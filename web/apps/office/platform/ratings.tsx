@@ -35,18 +35,26 @@ const REASONS = Object.keys(RATING_REASONS) as Reason[];
 
 type Today = Parameters<typeof dateLabel>[1];
 
+/** A day that stays on one line. */
+const onDay = (day: string, today: Today) =>
+  dateLabel(day, today).replaceAll(" ", "\u00a0");
+
 function since({ since, nth }: RatingVersion, today: Today) {
   if (!since) return nth ? `Earlier version ${nth}` : "Earlier version";
-  const words = `Since ${dateLabel(since, today)}`;
+  const words = `Since ${onDay(since, today)}`;
   return nth ? `${words}, version ${nth}` : words;
 }
 
-/** The version within a comment's line: "version since Dec 20", "earlier version". */
-function version(of: RatingVersion, today: Today) {
-  const words = since(of, today);
-  return of.since
-    ? `version ${words.charAt(0).toLowerCase()}${words.slice(1)}`
-    : words.charAt(0).toLowerCase() + words.slice(1);
+/** The version a comment was about, where it is not the newest: "since Dec 20", "earlier version". */
+function older(
+  one: PlatformRatings["comments"][number],
+  counts: PlatformRatings["counts"],
+  today: Today,
+) {
+  const newest = counts?.find(({ kind }) => kind === one.kind);
+  if (newest && newest.since === one.since && newest.nth === one.nth) return;
+  const words = since(one, today);
+  return words.charAt(0).toLowerCase() + words.slice(1);
 }
 
 function Counts({
@@ -100,9 +108,11 @@ function Counts({
 
 function Comments({
   comments,
+  counts,
   today,
 }: {
   comments: PlatformRatings["comments"];
+  counts: PlatformRatings["counts"];
   today: Today;
 }) {
   return (
@@ -116,12 +126,15 @@ function Comments({
           className="list-row--wrap"
           name={<bdi className="platform-words">{one.words}</bdi>}
           meta={[
-            dateLabel(one.day, today),
+            one.reason
+              ? RATING_REASONS[one.reason]
+              : one.verdict === "up"
+                ? "Thumbs up"
+                : "Thumbs down",
             KINDS.find(([kind]) => kind === one.kind)?.[1],
             ROLES[one.role],
-            one.verdict === "up" ? "Thumbs up" : "Thumbs down",
-            one.reason && RATING_REASONS[one.reason],
-            version(one, today),
+            older(one, counts, today),
+            onDay(one.day, today),
           ]
             .filter(Boolean)
             .join(", ")}
@@ -170,7 +183,9 @@ export function Ratings({
     <section className="platform-section">
       <h2>Comments</h2>
       {missed && <FailedRead strip what="comments" retry={again} />}
-      {comments.length > 0 && <Comments comments={comments} today={today} />}
+      {comments.length > 0 && (
+        <Comments comments={comments} counts={counts} today={today} />
+      )}
       {more && (
         <div className="platform-more">
           <Button disabled={loading} onClick={more}>

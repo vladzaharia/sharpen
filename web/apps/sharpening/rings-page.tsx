@@ -4,7 +4,6 @@ import { Ellipsis, History, ListChecks, Plus, Printer } from "lucide-react";
 import type { ReactNode } from "react";
 import {
   Button,
-  Empty,
   Group,
   IconButton,
   Menu,
@@ -12,7 +11,6 @@ import {
   Table,
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
-import { wearOf } from "../../../packages/ui/src/wear";
 import { HOLLOW_REQUESTS } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import { publicUrl } from "../../../src/hosts";
@@ -27,6 +25,7 @@ import { Styles } from "../../shell/styles";
 import { useTourPlan } from "../../tour/context";
 import { Pending } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
+import { officeSides } from "../office/sides";
 import lifeStyles from "./ring-life.css?url";
 import { Replaced, type StockTask, useStock } from "./ring-panes";
 import css from "./rings-page.css?url";
@@ -120,14 +119,13 @@ function Stock({ data }: { data: Dashboard }) {
   const { choose, pane, stale, beside } = useStock(data, grind);
   const side = useSide();
   const { on } = useSignal();
-  const ringOpen = grind && side.name === "ring";
+  const ringOpen = side.name === "ring";
   /** One thing stands beside the page: a tool takes a ring's place, and a ring a tool's. */
   const use = (next: StockTask) => {
     if (ringOpen) side.close();
     choose(next);
   };
   const openRing = (ring: Ring) => {
-    if (!grind) return choose({ kind: "details", ring });
     choose();
     side.open(`ring/${ring.id}`);
   };
@@ -239,7 +237,12 @@ function Stock({ data }: { data: Dashboard }) {
           </ul>
         )}
         {!empty && !grind && (
-          <OfficeTable rings={rings} settings={settings} choose={choose} />
+          <OfficeTable
+            rings={rings}
+            settings={settings}
+            choose={use}
+            onOpen={openRing}
+          />
         )}
         <div className="grind-rings-page__doors">
           {!empty && offer}
@@ -271,7 +274,10 @@ function Stock({ data }: { data: Dashboard }) {
         </div>
       </div>
       {pane}
-      {grind && <SideArea sides={grindSides} place={grindPaths.hollows} />}
+      <SideArea
+        sides={grind ? grindSides : officeSides}
+        place={grind ? grindPaths.hollows : "/hollows"}
+      />
     </StockPlace>
   );
 }
@@ -361,10 +367,12 @@ function OfficeTable({
   rings,
   settings,
   choose,
+  onOpen,
 }: {
   rings: Ring[];
   settings: Settings;
   choose: (next: StockTask) => void;
+  onOpen: (ring: Ring) => void;
 }) {
   return (
     <div className="grind-rings-page__table">
@@ -391,7 +399,7 @@ function OfficeTable({
                 className="grind-rings-page__table-name"
                 aria-haspopup="dialog"
                 data-tour={index ? undefined : "hollows-ring"}
-                onClick={() => choose({ kind: "details", ring })}
+                onClick={() => onOpen(ring)}
               >
                 <Drawn id={ring.id} />
                 <Cut id={ring.id} />

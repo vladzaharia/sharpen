@@ -356,11 +356,10 @@ async function checkRequests({ page, dashboard, url, by, writes, action }) {
   await by("button", "Keep it", other).click();
   await other.waitFor({ state: "hidden" });
   await decide(first, "Dismiss");
-  const dismiss = by("dialog", `Dismiss ${first.name}’s request?`);
+  const asking = `Dismiss ${first.name}’s request`;
+  const dismiss = by("dialog", asking).or(by("region", asking));
   await dismiss.getByText(first.note).waitFor();
-  await dismiss
-    .getByText(asSaid(`${first.name} gets a message that it is dismissed.`))
-    .waitFor();
+  await dismiss.getByText(asSaid(`${first.name} reads this.`)).waitFor();
   action((route) => {
     dashboard.requests = dashboard.requests.filter(
       (request) => request !== first,

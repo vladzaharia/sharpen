@@ -349,6 +349,9 @@ async function checkStock({
   const replace = by("dialog", "Replace this ring?");
   await button("Keep ring", replace).tap();
   await closeTask();
+  // The ring stays at the side under the question.
+  await button("Close", details).tap();
+  await details.waitFor({ state: "hidden" });
   assert.equal(writes.length, before);
   if (wide) {
     await button(`Actions for ${cut(low)}`, stock).tap();
@@ -382,7 +385,7 @@ async function checkStock({
   }));
   // Closing a pane is a step back in history: let it land before leaving.
   await page.waitForFunction(
-    () => !history.state?.layers && !history.state?.workDialog,
+    () => !history.state?.layers?.ids.length && !history.state?.workDialog,
   );
   await page.goto(`${origin}/requests?guild=${north}`);
   await page.getByText("Latest 200 requests").waitFor();

@@ -29,16 +29,16 @@ type SendEnv = Pick<Env, "HONE_RATINGS" | "HONE_SAVER" | "HONE_FILM">;
  * deletes or changes a rating can forget the store.
  */
 export function initRatingsSent(sql: Sql) {
-  // Steps also run on a server that has its tables and no list of them.
-  const there = sql
-    .exec(
-      "SELECT 1 FROM pragma_table_info('hone_ratings') WHERE name='sent_id'",
+  // ADD COLUMN has no IF NOT EXISTS, so a rerun skips the columns already there.
+  for (const column of ["sent_id TEXT", "sent_at INTEGER", "sent_known TEXT"])
+    if (
+      !has(
+        sql,
+        "SELECT 1 FROM pragma_table_info('hone_ratings') WHERE name=?",
+        column.split(" ")[0] ?? "",
+      )
     )
-    .toArray().length;
-  if (!there)
-    sql.exec(`ALTER TABLE hone_ratings ADD COLUMN sent_id TEXT;
-      ALTER TABLE hone_ratings ADD COLUMN sent_at INTEGER;
-      ALTER TABLE hone_ratings ADD COLUMN sent_known TEXT;`);
+      sql.exec(`ALTER TABLE hone_ratings ADD COLUMN ${column}`);
   sql.exec(`CREATE TABLE IF NOT EXISTS hone_ratings_gone (sent_id TEXT PRIMARY KEY, dropped INTEGER) STRICT;
     CREATE TABLE IF NOT EXISTS hone_ratings_choice (
       kind TEXT NOT NULL CHECK (kind IN ('drill','topic')), item TEXT NOT NULL,
@@ -486,7 +486,8 @@ export async function dropAllRatings(
   await dropGone(storage.sql, store, server, Math.floor(Date.now() / 1000));
 }
 
-const has = (sql: Sql, query: string) => !!sql.exec(query).toArray().length;
+const has = (sql: Sql, query: string, ...values: string[]) =>
+  !!sql.exec(query, ...values).toArray().length;
 
 /** When the ratings' daily run is due, in milliseconds. `halted`: only what has to be taken back. */
 export function ratingsWake(
@@ -496,6 +497,9 @@ export function ratingsWake(
   halted = false,
 ): number[] {
   const { sql } = storage;
+  // The alarm asks this for every server, also for one whose store has no ratings yet.
+  if (!has(sql, "SELECT 1 FROM sqlite_master WHERE name='hone_ratings_choice'"))
+    return [];
   const due = halted
     ? env.HONE_RATINGS && has(sql, "SELECT 1 FROM hone_ratings_gone LIMIT 1")
     : has(sql, "SELECT 1 FROM hone_ratings LIMIT 1") ||

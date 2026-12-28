@@ -285,6 +285,11 @@ def _video(source: Source) -> _Video:
         raise JobError("invalid_video")
     packets = pts
     pts = sorted(packets)
+    tail = last[0] - pts[0] + last[1]
+    # A camera that stores pictures out of order adds up their lengths in that order. A pause
+    # just before the last one leaves it too little of the stated length, or nothing.
+    if 0 < tail - duration < 1.5 * source.frame_ticks:
+        duration = tail
     require(
         0 < pixels <= source.max_pixels
         and len(set(pts)) == len(pts)
@@ -294,7 +299,6 @@ def _video(source: Source) -> _Video:
     )
     # An edit list can declare more time than the last presented packet.
     # Never stretch that packet to make the recording appear complete.
-    tail = last[0] - pts[0] + last[1]
     clean &= tail == duration
     if last[1] > 0:
         duration = min(duration, tail)

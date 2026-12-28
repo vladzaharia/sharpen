@@ -1140,9 +1140,10 @@ try {
     assert.deepEqual(hollows, stockBefore);
     await actionsFor("Alex").click();
     await page.getByRole("menuitem", { name: "Dismiss" }).click();
-    const dismissing = page.getByRole("dialog", {
-      name: /^Dismiss Alex.* request\?$/,
-    });
+    const named = { name: /^Dismiss Alex.* request$/ };
+    const dismissing = page
+      .getByRole("dialog", named)
+      .or(page.getByRole("region", named));
     const dismissed = await written(() =>
       dismissing.getByRole("button", { name: "Dismiss", exact: true }).click(),
     );
