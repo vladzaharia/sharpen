@@ -35,7 +35,7 @@ const WHY: Record<string, string> = {
   too_large: "The film is too large",
   clock: "LiveBarn’s times are off",
   short: "The film is too short",
-  apart: "Its half hours don’t join",
+  apart: "The film isn’t continuous",
   lost: "Paid for, then lost",
   lost_twice: "Paid for, then lost",
   dropped: "Paid for, then lost",
