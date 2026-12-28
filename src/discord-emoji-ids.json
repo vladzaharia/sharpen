@@ -1279,6 +1279,11 @@
       "animated": false,
       "art": "dca4de"
     },
+    "helpful": {
+      "id": "",
+      "name": "",
+      "animated": false
+    },
     "history": {
       "id": "1586338321926455406",
       "name": "sharpen_history_70677a",
@@ -1344,6 +1349,11 @@
       "name": "sharpen_next_e121b4",
       "animated": false,
       "art": "e121b4"
+    },
+    "not_helpful": {
+      "id": "",
+      "name": "",
+      "animated": false
     },
     "note": {
       "id": "1586338340423204885",

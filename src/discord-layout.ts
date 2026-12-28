@@ -153,6 +153,9 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
   ...anyOf("request", ["train-ice-run", "group-ice-run"]),
   ...anyOf("next", ["train-ice-ask", "group-ice-ask"]),
   ...anyOf("back", ["train-ice-back", "group-ice-back"]),
+  ...anyOf("back", ["train-rate-back", "group-rate-back"]),
+  ...anyOf("helpful", ["train-rate-up", "group-rate-up"]),
+  ...anyOf("not_helpful", ["train-rate-down", "group-rate-down"]),
   ...anyOf("undo", [
     "all-undo",
     "away-undo",

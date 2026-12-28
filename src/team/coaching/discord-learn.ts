@@ -18,6 +18,7 @@ import { drillLinks, observation } from "./discord-game";
 import { drillOption, lesson, panel, some } from "./discord-library";
 import { lineup } from "./discord-lineup";
 import { sessionMenu } from "./discord-plan";
+import { rateRow } from "./discord-rate";
 import { scrimmageAction } from "./discord-scrimmages";
 import { topicLesson } from "./lessons";
 import {
@@ -28,6 +29,7 @@ import {
   sample,
   trainingPosition,
 } from "./practice-reads";
+import { stepKey } from "./rating-types";
 import { comparisonGames, count, sampleLabel } from "./reads";
 import { stepCard } from "./step-card";
 import { topics } from "./topics";
@@ -58,6 +60,7 @@ function skillPlan(c: Training, role: "skater" | "goalie", empty = false) {
       move ? `**Off the ice:** ${move.title}${done(card.exercise.done)}` : "",
     ],
     body: [
+      ...rateRow(c, stepKey(step.id, drill.id), role === "goalie" ? "g" : "s"),
       pick(
         c.id("goal", c.stamp(role)),
         PICK_STEP,
@@ -251,7 +254,7 @@ function reports(c: Training, action: string) {
     ? sample(target, pinned.id)
     : overall;
   const args = token + (date ? `.${keyOf(date.id)}` : "");
-  const picks = lessons(findings);
+  const picks = lessons(findings, c.data.rate?.last.topics);
   const primary =
     action === "coach-pick" ? picks.find((p) => p.f.key === c.value) : picks[0];
   if (action === "coach-pick") check(primary);
@@ -331,7 +334,7 @@ function reports(c: Training, action: string) {
         row(recordingFocus(c, card)),
       );
     } else rows.push(...drillLinks(c, [], recap.drill));
-  } else lines.push("No clear observations");
+  } else lines.push("No observations");
   for (let i = 0; i < dates.length; i += 24) {
     const part = dates.slice(i, i + 24);
     rows.push(
