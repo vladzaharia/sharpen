@@ -383,7 +383,7 @@ describe("a minute that fails", () => {
     }) as typeof setTimeout);
     const render = (at: number, id = "r", span?: ReplayView) => {
       hooks.next = 0;
-      return useRecord(id, at, false, 0, span);
+      return useRecord(id, at, false, false, undefined, 0, span);
     };
     return { render, waits, state, asked: made.asked };
   }

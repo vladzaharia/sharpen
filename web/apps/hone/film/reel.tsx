@@ -4,6 +4,7 @@ import {
   type ReactNode,
   useEffect,
   useEffectEvent,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -11,8 +12,10 @@ import {
 import { useReducedMotion } from "../../../../packages/ui/src";
 import { ICE } from "../../../../packages/ui/src/ice";
 import type { Scene } from "../../../../src/training/motion";
+import { LessonView } from "../../../ice/lesson/view";
 import { useSignal } from "../../../offline/signal";
 import { iceStyle } from "../lesson/ice";
+import { useJerseys } from "../lesson/jersey";
 import type { usePlayback } from "../lesson/playback";
 import { Rink } from "../lesson/rink";
 import { LessonStyles } from "../lesson/styles";
@@ -182,6 +185,7 @@ export function DrillReel({
   wrong,
   bleed,
   plays,
+  three,
 }: Frame & {
   scene: Scene;
   /** From `usePlayback(scene, slow)`; the ruler and the steps share it. */
@@ -192,8 +196,20 @@ export function DrillReel({
   wrong?: boolean;
   /** Plays once by itself when it is in view. */
   plays?: boolean;
+  /** Only the full drill viewer supplies a reviewed pair. */
+  three?: { other: Scene; onShown(shown: boolean): void; failure(): void };
 }) {
   const { stage, time, playing, pause } = playback;
+  const kit = useJerseys();
+  const other = three?.other;
+  const lesson = useMemo(
+    () => ({ scene, kit, wrong, other }),
+    [scene, kit, wrong, other],
+  );
+  const guides = !!path || (time === 0 && !playing);
+  const rink = (
+    <Rink scene={scene} time={time} path={guides} calls wrong={wrong} />
+  );
   const still = useReducedMotion();
   const began = useRef<Scene>(undefined);
   useStops(stage, playing, pause);
@@ -224,13 +240,21 @@ export function DrillReel({
       <LessonStyles />
       <FilmStyles href={href} />
       <div className="hone-reel__cut">
-        <Rink
-          scene={scene}
-          time={time}
-          path={!!path || (time === 0 && !playing)}
-          calls
-          wrong={wrong}
-        />
+        {three ? (
+          <LessonView
+            lesson={lesson}
+            time={time}
+            guides={guides}
+            play={playing ? pause : playback.play}
+            label={`${playing ? "Pause" : "Play"}: ${scene.title}`}
+            onShown={three.onShown}
+            failure={three.failure}
+          >
+            {rink}
+          </LessonView>
+        ) : (
+          rink
+        )}
       </div>
     </fieldset>
   );

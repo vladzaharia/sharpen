@@ -161,7 +161,9 @@ describe("a film with no lens", () => {
         rate: "1",
       }) as unknown as Desk;
     const settings = (lens?: number[]) =>
-      renderToStaticMarkup(<Knobs desk={desk(lens)} close={vi.fn()} />);
+      renderToStaticMarkup(
+        <Knobs desk={desk(lens)} covered={false} close={vi.fn()} />,
+      );
     expect(settings()).not.toContain("Rink camera");
     expect(settings([0, 18, 0])).toContain("Rink camera");
     // Beside a goalie clip the key still names what is shown.

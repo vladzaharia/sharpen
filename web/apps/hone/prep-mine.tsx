@@ -377,7 +377,7 @@ function MyHabit({
         className={`hone-prep__picture${drill ? "" : " hone-prep__picture--map"}`}
       >
         {drill ? (
-          <Rink scene={drill.x.pair.show} />
+          <Rink drill={drill.x} />
         ) : (
           <HabitMap items={items} read={read} choose={choose} />
         )}
@@ -406,7 +406,7 @@ function MyReport({
   return (
     <div className="hone-prep__habit">
       <div {...paintProps("black")} className="hone-prep__picture">
-        {drill && <Rink scene={drill.pair.show} />}
+        {drill && <Rink drill={drill} />}
       </div>
       <div className="hone-prep__words" tabIndex={-1}>
         <Poster as="h2" lines={titleOf(drill?.title ?? "Film report")} />

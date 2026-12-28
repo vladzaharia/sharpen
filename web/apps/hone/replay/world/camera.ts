@@ -326,12 +326,68 @@ export function shifted(
   return aimed(view.pos, add(view.pos, way), (2 * Math.atan(half)) / RAD);
 }
 
-/** Part of the way from one level view to another. */
+/** Move the point we are watching across the ice and zoom about that point.
+ * A distant long lens and a close wide lens can frame the same stretch of
+ * ice. Interpolating position and FOV separately loses that framing. */
 export function toward(from: View, to: View, part: number): View {
   const mix = (a: V3, b: V3) => add(times(a, 1 - part), times(b, part));
+  if (
+    from.back[1] > 0.01 &&
+    to.back[1] > 0.01 &&
+    from.pos[1] > 0 &&
+    to.pos[1] > 0
+  ) {
+    const lens = ({ pos, back, fov }: View) => {
+      const distance = pos[1] / back[1];
+      return {
+        at: sub(pos, times(back, distance)),
+        distance,
+        half: distance * Math.tan((fov * RAD) / 2),
+        tilt: Math.asin(clamp(back[1], -1, 1)),
+        yaw: Math.atan2(back[0], back[2]),
+      };
+    };
+    const a = lens(from);
+    const b = lens(to);
+    const target = mix(a.at, b.at);
+    const tilt = a.tilt + part * (b.tilt - a.tilt);
+    const yaw = a.yaw + part * wrap(b.yaw - a.yaw);
+    const distance = a.distance * (b.distance / a.distance) ** part;
+    const half = a.half * (b.half / a.half) ** part;
+    const across = distance * Math.cos(tilt);
+    return aimed(
+      add(target, [
+        across * Math.sin(yaw),
+        distance * Math.sin(tilt),
+        across * Math.cos(yaw),
+      ]),
+      target,
+      (2 * Math.atan(half / distance)) / RAD,
+    );
+  }
   const pos = mix(from.pos, to.pos);
   const back = unit(mix(from.back, to.back));
   return aimed(pos, sub(pos, back), from.fov + (to.fov - from.fov) * part);
+}
+
+/** A trailing camera, steered only by sustained travel across the ice.
+ * The target is the recorded anchor even during a paused comparison. */
+export function behind(
+  rink: Sheet,
+  at: XY,
+  bearing: number,
+  aspect: number,
+): View {
+  const [x, , z] = ofRink(at, rink);
+  const distance = Math.max(15.6, 12 / Math.max(0.3, aspect));
+  const dx = Math.cos(bearing),
+    dz = Math.sin(bearing);
+  // A little to the side to reveal the blade without suggesting handedness.
+  return aimed(
+    [x - distance * dx - 3 * dz, 8.4, z - distance * dz + 3 * dx],
+    [x + 1.4 * dx, 2.22, z + 1.4 * dz],
+    34,
+  );
 }
 
 /** The whole rink from straight above, the camera's side at the bottom. */

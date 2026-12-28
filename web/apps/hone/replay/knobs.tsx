@@ -1,8 +1,14 @@
 import { Minus, Plus, X } from "lucide-react";
-import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import {
+  type RefObject,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import { Slab } from "../../../../packages/ui/src/slab";
 import { speedNames } from "./keys";
 import type { Desk } from "./use-desk";
+import type { RinkControls } from "./world/space";
 
 /** Too narrow or too low for Settings to stand in the page. */
 const small =
@@ -23,8 +29,19 @@ const useSmall = () =>
 
 /** The finer controls. The film and its keys stay in sight and in reach while
  * they are turned. */
-export function Knobs({ desk, close }: { desk: Desk; close(): void }) {
-  const { state, first, last, go, image, net, lockedCamera } = desk;
+export function Knobs({
+  desk,
+  covered,
+  rink,
+  close,
+}: {
+  desk: Desk;
+  covered: boolean;
+  rink?: RefObject<RinkControls | null>;
+  close(): void;
+}) {
+  const { state, first, last, go, net, lockedCamera } = desk;
+  const image = rink ?? desk.image;
   const over = useSmall() || desk.wide;
   const panel = useRef<HTMLElement>(null);
   // Above the page, its slanted edges and its menu. Full screen is such a layer
@@ -39,7 +56,7 @@ export function Knobs({ desk, close }: { desk: Desk; close(): void }) {
     };
   }, [over, desk.wide]);
   const both = net?.selected === "both";
-  const still = lockedCamera || desk.view === "pano";
+  const still = !rink && (lockedCamera || desk.view === "pano");
   return (
     <section
       ref={panel}
@@ -84,12 +101,14 @@ export function Knobs({ desk, close }: { desk: Desk; close(): void }) {
           <Plus aria-hidden />
         </button>
       </div>
-      {desk.index.lens && (
+      {(rink || (!covered && desk.index.lens)) && (
         <div className="hone-knobs__line">
           <b>Zoom</b>
           <button
             type="button"
-            disabled={lockedCamera || !(desk.manual || desk.following)}
+            disabled={
+              !rink && (lockedCamera || !(desk.manual || desk.following))
+            }
             onClick={() => image.current?.reset()}
           >
             Reset
@@ -114,7 +133,7 @@ export function Knobs({ desk, close }: { desk: Desk; close(): void }) {
           </button>
         </div>
       )}
-      {desk.index.lens && (
+      {!covered && desk.index.lens && (
         <div className="hone-knobs__line" data-off={!both || undefined}>
           <b>Rink camera</b>
           <Slab

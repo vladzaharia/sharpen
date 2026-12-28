@@ -8,17 +8,9 @@ import type {
 } from "../../../../src/team/coaching/learning-types";
 import type { HoneData } from "../../../../src/team/coaching/view";
 import { type Activity, previewDrill } from "../../../../src/training/practice";
-import {
-  DrillReel,
-  DrillRuler,
-  DrillStill,
-  FilmRuler,
-  FilmStill,
-  Reel,
-  useFilm,
-} from "../film";
+import { DrillPreview } from "../drill-band";
+import { DrillStill, FilmRuler, FilmStill, Reel, useFilm } from "../film";
 import { validScene } from "../lesson/geometry";
-import { usePlayback } from "../lesson/playback";
 import { replayClock } from "../replay/clock";
 
 export type Moment = {
@@ -115,25 +107,9 @@ function Board({ card }: { card: Opportunity }) {
   const scene = drill?.pair.show;
   if (!drill || !scene) return null;
   return validScene(scene) ? (
-    <Drawn scene={scene} title={drill.title} />
+    <DrillPreview drill={drill} />
   ) : (
     <DrillStill drill={drill} />
-  );
-}
-
-function Drawn({
-  scene,
-  title,
-}: {
-  scene: NonNullable<ReturnType<typeof drillOf>>["pair"]["show"];
-  title: string;
-}) {
-  const playback = usePlayback(scene, false);
-  return (
-    <>
-      <DrillReel scene={scene} playback={playback} bleed plays />
-      <DrillRuler scene={scene} playback={playback} label={title} bleed />
-    </>
   );
 }
 

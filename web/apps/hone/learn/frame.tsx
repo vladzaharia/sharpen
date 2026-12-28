@@ -2,12 +2,12 @@ import type { ReactNode, RefObject } from "react";
 import { Chips, Field, Options } from "../../../../packages/ui/src";
 import type { Activity } from "../../../../src/training/practice";
 import { PageBack } from "../../../shell/back";
-import { DrillReel, DrillRuler, DrillStill } from "../film";
+import { DrillPreview } from "../drill-band";
+import { DrillStill } from "../film";
 import { FilmStyles } from "../film/styles";
 import focus from "../focus/focus.css?url";
 import { validScene } from "../lesson/geometry";
 import { iceStyle } from "../lesson/ice";
-import { usePlayback } from "../lesson/playback";
 import practice from "../practice/practice.css?url";
 import { Band, type Head } from "../review/band";
 import styles from "./coaching.css?url";
@@ -103,18 +103,11 @@ export function Choose({
 export function DrillPlay({ x }: { x: Activity }) {
   return (
     <div className="hone-coaching">
-      {validScene(x.pair.show) ? <Drawn x={x} /> : <DrillStill drill={x} />}
+      {validScene(x.pair.show) ? (
+        <DrillPreview drill={x} />
+      ) : (
+        <DrillStill drill={x} />
+      )}
     </div>
-  );
-}
-
-function Drawn({ x }: { x: Activity }) {
-  const scene = x.pair.show;
-  const playback = usePlayback(scene, false);
-  return (
-    <>
-      <DrillReel scene={scene} playback={playback} bleed plays />
-      <DrillRuler scene={scene} playback={playback} label={x.title} bleed />
-    </>
   );
 }

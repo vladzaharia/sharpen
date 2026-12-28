@@ -78,6 +78,7 @@ export type ReplaySurfaceHandle = {
     priorLocal?: number,
     focusCamera?: boolean,
   ): boolean;
+  /** The film canvas, only when this frame was drawn without overlays. */
   frame(
     video: HTMLVideoElement,
     seconds: number,
@@ -86,7 +87,7 @@ export type ReplaySurfaceHandle = {
     join?: boolean,
     skipped?: ReplayTick[],
     preview?: Preview,
-  ): void;
+  ): HTMLCanvasElement | undefined;
   clear(join?: boolean): void;
   zoom(direction: 1 | -1): void;
   reset(): void;
@@ -109,6 +110,9 @@ export type ReplayFocus = {
   framing?: "net" | "jersey";
 };
 type Settings = {
+  covered?: boolean;
+  /** A smaller, unmarked film alongside the play. No source clears it. */
+  inset?: { width: number; paint(source?: HTMLCanvasElement): void };
   lens?: Lens;
   pano?: boolean;
   overlay?: boolean;
@@ -509,6 +513,13 @@ export function mountSurface(
   let gpu = prepareMesh();
   let backing: HTMLCanvasElement | undefined;
   let current: Frame | undefined;
+  // The decoder can move past a pause or a cue's exclusive end before the
+  // film returns. Retain one approved exposure, never read a later playhead.
+  let retained: VideoFrame | undefined;
+  const release = () => {
+    retained?.close();
+    retained = undefined;
+  };
   let requestedPuck: number | undefined;
   let cancelPresented: (() => void) | undefined;
   let view: Camera | null = null;
@@ -633,9 +644,11 @@ export function mountSurface(
     cancelPresented = undefined;
     current?.video.removeEventListener("play", playback);
     current?.video.removeEventListener("pause", playback);
+    release();
     current = undefined;
     view = null;
     gpu?.clear();
+    settings.inset?.paint();
     if (backing) backing.width = 0;
     ctx.clearRect(0, 0, layer.width, layer.height);
     marked = false;
@@ -737,19 +750,6 @@ export function mountSurface(
       h = view ? 1 : Math.min(1, 1 / ratio);
     const width = w * layer.width,
       height = h * layer.height;
-    if (marked || !gpu) ctx.clearRect(0, 0, layer.width, layer.height);
-    if (gpu) gpu.draw(view, w, h);
-    else if (backing) {
-      if (view) drawPerspective(ctx, backing, view);
-      else
-        ctx.drawImage(
-          backing,
-          (layer.width - width) / 2,
-          (layer.height - height) / 2,
-          width,
-          height,
-        );
-    }
     // At a stop the player it is about is ringed, with the overlay off too.
     const about =
       !jersey && lens && video.paused && settings.cited !== undefined
@@ -757,52 +757,73 @@ export function mountSurface(
         : undefined;
     const spots =
       !jersey && lens ? (overlay ? tick?.[4] : about ? [about] : null) : null;
-    const spot = found && project(found.at, view);
-    const dot = found && spot ? { at: spot, solid: found.solid } : undefined;
-    // Laid out for this very picture, so they stay put on the ice while the
-    // camera moves over it.
-    const { trails } = settings;
-    const at = (place: XY): Point | null => {
-      const mark = trails?.film(place);
-      if (!mark) return null;
-      const p: Point | null = view
-        ? view.project(mark.x, mark.y)
-        : share(mark.x, mark.y);
-      return p && [p[0] * width, p[1] * height];
-    };
-    const lines =
-      trails && lens && !video.ended
-        ? trails.laid.lay({
-            at: seconds,
-            shown: trails.shown,
-            still: !!reduced?.matches,
-            fine: (x, y, [ax, ay]) => {
-              const [a, b] = [at([x, y]), at([x + ax, y + ay])];
-              const long = a && b && Math.hypot(b[0] - a[0], b[1] - a[1]);
-              return long ? density / long : 0;
-            },
-          })
-        : [];
-    marked = !!spots?.length || !!marks.length || !!dot || !!lines.length;
-    if (marked)
-      observations(
-        ctx,
-        spots ?? [],
-        marks,
-        view,
-        width,
-        height,
-        accent,
-        font,
-        density,
-        net,
-        jersey,
-        following?.hidden ? undefined : following?.spot,
-        about,
-        settings.kits,
-        dot,
-        lines.length ? (ctx) => paintShapes(ctx, lines, at, inks) : undefined,
-      );
+    // Only the film itself goes into the inset, before any marks. Keep
+    // camera, chase and jersey readings live even with both pictures hidden.
+    if (!settings.covered || settings.inset) {
+      if (marked || !gpu) ctx.clearRect(0, 0, layer.width, layer.height);
+      marked = false;
+      if (gpu) gpu.draw(view, w, h);
+      else if (backing) {
+        if (view) drawPerspective(ctx, backing, view);
+        else
+          ctx.drawImage(
+            backing,
+            (layer.width - width) / 2,
+            (layer.height - height) / 2,
+            width,
+            height,
+          );
+      }
+      settings.inset?.paint(gpu ? base : layer);
+    }
+    if (!settings.covered) {
+      const spot = found && project(found.at, view);
+      const dot = found && spot ? { at: spot, solid: found.solid } : undefined;
+      // Laid out for this very picture, so they stay put on the ice while the
+      // camera moves over it.
+      const { trails } = settings;
+      const at = (place: XY): Point | null => {
+        const mark = trails?.film(place);
+        if (!mark) return null;
+        const p: Point | null = view
+          ? view.project(mark.x, mark.y)
+          : share(mark.x, mark.y);
+        return p && [p[0] * width, p[1] * height];
+      };
+      const lines =
+        trails && lens && !video.ended
+          ? trails.laid.lay({
+              at: seconds,
+              shown: trails.shown,
+              still: !!reduced?.matches,
+              fine: (x, y, [ax, ay]) => {
+                const [a, b] = [at([x, y]), at([x + ax, y + ay])];
+                const long = a && b && Math.hypot(b[0] - a[0], b[1] - a[1]);
+                return long ? density / long : 0;
+              },
+            })
+          : [];
+      marked = !!spots?.length || !!marks.length || !!dot || !!lines.length;
+      if (marked)
+        observations(
+          ctx,
+          spots ?? [],
+          marks,
+          view,
+          width,
+          height,
+          accent,
+          font,
+          density,
+          net,
+          jersey,
+          following?.hidden ? undefined : following?.spot,
+          about,
+          settings.kits,
+          dot,
+          lines.length ? (ctx) => paintShapes(ctx, lines, at, inks) : undefined,
+        );
+    }
     const paused =
       settings.onViewChange &&
       video.paused &&
@@ -857,9 +878,21 @@ export function mountSurface(
     if (!current) return;
     const { video } = current;
     if (!available(current, settings.lens)) return clear();
+    if (settings.covered && !settings.inset) {
+      release();
+      // Pin the decoder's frame without copying its pixels to the GPU.
+      // Other engines keep the usual texture, still without painting.
+      if (typeof VideoFrame === "function") {
+        try {
+          retained = new VideoFrame(video);
+        } catch {}
+        if (retained) return paint();
+      }
+    }
+    const source = retained ?? video;
     try {
       try {
-        if (gpu && !gpu.upload(video)) {
+        if (gpu && !gpu.upload(source)) {
           gpu.dispose();
           gpu = null;
         }
@@ -875,11 +908,13 @@ export function mountSurface(
           backing.height = video.videoHeight;
         const raw = backing.getContext("2d", { alpha: false });
         if (!raw) return clear();
-        raw.drawImage(video, 0, 0);
+        raw.drawImage(source, 0, 0);
       }
       paint();
     } catch {
       clear();
+    } finally {
+      release();
     }
   };
   const frame = (
@@ -1163,8 +1198,10 @@ export function mountSurface(
     if (resumed && current && following === resumed)
       settings.onJerseyPick?.(resumed.pinned, resumed.spot[0]);
     if (current) cancelPresented = onPresented(video, upload);
+    return current && gpu && !settings.covered ? base : undefined;
   };
   const recover = () => {
+    if (retained && current && available(current, settings.lens)) return;
     if (current && current.video.currentTime === current.local) upload();
     else clear();
   };
@@ -1182,6 +1219,18 @@ export function mountSurface(
   };
   base.addEventListener("webglcontextlost", lost);
   base.addEventListener("webglcontextrestored", restored);
+  // Keep the tracking coordinates at full scale. When only the small
+  // picture needs the projection, draw just that many pixels.
+  const fitFilm = () => {
+    if (settings.covered && !settings.inset) return;
+    const width =
+      settings.covered && settings.inset
+        ? 16 * Math.ceil(settings.inset.width / 16)
+        : layer.width;
+    if (base.width === width) return;
+    base.width = width;
+    base.height = (width * 9) / 16;
+  };
   const resize = () => {
     const displayed = Math.min(base.clientWidth, (base.clientHeight * 16) / 9);
     if (!displayed) return withdraw();
@@ -1192,10 +1241,11 @@ export function mountSurface(
     const width = 16 * Math.max(1, Math.round(pixels / 16));
     // A remount can reuse both canvas buffers. Their CSS scale is still new.
     density = width / displayed;
-    if (width !== base.width) {
-      base.width = layer.width = width;
-      base.height = layer.height = (width * 9) / 16;
+    if (width !== layer.width) {
+      layer.width = width;
+      layer.height = (width * 9) / 16;
     }
+    fitFilm();
     paint();
   };
   const observer = new ResizeObserver(resize);
@@ -1389,6 +1439,11 @@ export function mountSurface(
       );
     },
     configure(next: Settings) {
+      const insetChanged = settings.inset !== next.inset;
+      if (insetChanged) settings.inset?.paint();
+      const reveal =
+        (settings.covered && !next.covered) ||
+        (next.inset && (insetChanged || settings.covered !== next.covered));
       const puckChanged = next.puckFocus !== settings.puckFocus;
       if (puckChanged) {
         // A synchronous seek may already have presented the requested frame.
@@ -1448,6 +1503,7 @@ export function mountSurface(
       if (changed || selectionChanged || newLens) withdrawNumbers();
       if (current && (changed || newLens || !next.opening)) opening = false;
       settings = next;
+      if (reveal) fitFilm();
       if (changed) {
         cancel();
         follow();
@@ -1492,8 +1548,9 @@ export function mountSurface(
           }
           font = style.fontFamily;
         }
-        paint();
-      }
+      } else if (!reveal) return;
+      if (reveal && retained) upload();
+      else paint();
     },
     key(key: string, repeat = false) {
       if (!view) return false;
@@ -1615,6 +1672,8 @@ export function mountSurface(
 
 export function ReplaySurface({
   ref,
+  covered,
+  inset,
   lens,
   pano,
   overlay,
@@ -1666,6 +1725,8 @@ export function ReplaySurface({
   }, []);
   useLayoutEffect(() => {
     surface.current?.configure({
+      covered,
+      inset,
       lens,
       pano,
       overlay,
@@ -1688,6 +1749,8 @@ export function ReplaySurface({
     if (handoff.current && !pano) pan.current?.focus({ preventScroll: true });
     handoff.current = false;
   }, [
+    covered,
+    inset,
     lens,
     pano,
     overlay,

@@ -600,13 +600,12 @@ export function videoMesh(canvas: HTMLCanvasElement) {
     gl.clear(gl.COLOR_BUFFER_BIT);
   };
   return {
-    upload(video: HTMLVideoElement) {
-      if (
-        gl.isContextLost() ||
-        video.videoWidth > max ||
-        video.videoHeight > max
-      )
-        return false;
+    upload(video: HTMLVideoElement | VideoFrame) {
+      const width =
+        "videoWidth" in video ? video.videoWidth : video.displayWidth;
+      const height =
+        "videoHeight" in video ? video.videoHeight : video.displayHeight;
+      if (gl.isContextLost() || width > max || height > max) return false;
       const first = !texture;
       if (first) {
         texture = gl.createTexture();

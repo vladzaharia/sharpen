@@ -15,6 +15,7 @@ import type { FilmPuck } from "./world/puck";
  * plays, until somebody asks: a first tap wakes the glass, a second plays. */
 export function Stage({
   desk,
+  covered,
   recenter,
   awake,
   kits,
@@ -24,6 +25,8 @@ export function Stage({
   choose,
 }: {
   desk: Desk;
+  /** A complete picture stands in front of the film. */
+  covered?: boolean;
   /** Whether what stands on the picture is seen. */
   awake: boolean;
   kits?: Kits;
@@ -95,6 +98,8 @@ export function Stage({
       >
         <ReplaySurface
           ref={image}
+          covered={covered}
+          inset={desk.inset}
           lens={lensOf(index)}
           pano={fixed || view === "pano"}
           overlay={desk.overlay}

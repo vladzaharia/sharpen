@@ -398,6 +398,7 @@ function handOver() {
 worker.addEventListener("install", (event) => event.waitUntil(install()));
 worker.addEventListener("activate", (event) => event.waitUntil(activate()));
 const ofVersion = (path: string) =>
+  (!!config.hashes[path] && path.endsWith(".bin")) ||
   [config.files, ...Object.values(config.themes ?? {})].some((list) =>
     list.includes(path),
   );

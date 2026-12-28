@@ -14,7 +14,7 @@ const made = JSON.parse(
     "utf8",
   ),
 );
-const { prior: _, ...head } = made.head;
+const { prior: _, versions: __, ...head } = made.head;
 head.parts = Object.fromEntries(
   Object.entries(head.parts).map(([name, part]) => [
     name,

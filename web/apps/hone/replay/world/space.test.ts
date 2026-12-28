@@ -333,8 +333,8 @@ describe("3D view", () => {
       return [w.said.tags, w.said.kinds];
     };
     expect(speeds({ ours: "a", chosen: 1 })).toEqual([["7 mph"], ["speed"]]);
-    // An opponent picked: his is not shown, ours is not marked.
-    expect(speeds({ ours: "a", chosen: 2 })).toEqual([["7 mph"], ["feet"]]);
+    // An opponent picked: his is not shown. Our teammate still has a speed.
+    expect(speeds({ ours: "a", chosen: 2 })).toEqual([["7 mph"], ["speed"]]);
     expect(speeds({ ours: "a", figures: [2] })).toEqual([[], []]);
     expect(speeds({ ours: null, chosen: 1 })).toEqual([[], []]);
     expect(speeds({ chosen: 1 })).toEqual([[], []]);
@@ -471,6 +471,9 @@ describe("3D view", () => {
     expect(framed.first.angleTo(framed.last)).toBeCloseTo(0);
     const still = facing({ film }, true);
     expect(still.first.angleTo(framed.last)).toBeCloseTo(0);
+    // A film with no lens has no such place: the play is framed at once.
+    const flat = facing({ film: () => null });
+    expect(flat.first.angleTo(framed.last)).toBeCloseTo(0);
   });
 
   it.each([
