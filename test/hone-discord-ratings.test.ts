@@ -156,6 +156,9 @@ async function send(i: Interaction) {
     if (item.custom_id) {
       expect(String(item.custom_id).length).toBeLessThanOrEqual(100);
       expect(parseTeamId(String(item.custom_id))).not.toBeNull();
+      // This team's id has one letter; a real one has 36.
+      if (String(item.custom_id).includes("-rate"))
+        expect(String(item.custom_id).length + 35).toBeLessThanOrEqual(100);
     }
   const rows: Part[][] = [];
   const walk = (parts: Part[]) => {
@@ -321,6 +324,21 @@ describe("Thumbs under a play", () => {
     expect(sent.type).toBe(4);
     expect(sent.text).toContain("Saved");
     expect(sent.text).not.toContain("unavailable");
+  });
+
+  it("says how long to wait once an hour has had too many presses", async () => {
+    const before = await clip();
+    await db((sql) => {
+      sql.exec(
+        "INSERT INTO hone_rating_hours(discord_id,since,count) VALUES(?,?,120)",
+        userId,
+        Math.floor(Date.now() / 1000) - 600,
+      );
+    });
+    const refused = await click(before, "Helpful");
+    expect(refused.type).toBe(4);
+    expect(refused.text).toContain("Too many tries. Try again in 50 min");
+    expect(await stored()).toEqual({});
   });
 
   it("saves nothing for a clip that is gone and gives a way on", async () => {

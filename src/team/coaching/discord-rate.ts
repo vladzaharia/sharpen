@@ -237,7 +237,11 @@ export function rateAction(
       saved && "rating" in saved
         ? saved.rating
         : ratingsFor(sql, actor, answers).mine[key];
-    const bad = saved && "bad" in saved ? saved.bad : undefined;
+    // With a wait, the words are only when to try again.
+    const bad =
+      saved && "bad" in saved
+        ? `${saved.wait ? "Too many tries. " : ""}${saved.bad}`
+        : undefined;
     return { key, subject, rating, bad };
   });
   if (!done)

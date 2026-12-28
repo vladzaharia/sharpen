@@ -591,6 +591,11 @@ describe("Private Discord lineup decisions", () => {
     ]);
     const back = await open(captain, id(asked, "Back"));
     expect(back.controls.find((c) => c.label === "Not helpful")?.style).toBe(1);
+    expect(
+      await db((sql) =>
+        sql.exec("SELECT kind, verdict FROM hone_ratings").toArray(),
+      ),
+    ).toEqual([{ kind: "lineup", verdict: "down" }]);
   });
 
   it("shows the other pair's misses for a rotation swap with no film-led suggestion", async () => {

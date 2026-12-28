@@ -299,9 +299,8 @@ export function lineup(c: Training) {
     lines.push(reason);
     room -= reason.length + 1;
   }
-  const swap = evidence && draft.alternative;
-  const rows: MessageRows = swap
-    ? rateRow(c, lineupKey(next.id, swap.from, swap.to))
+  const rows: MessageRows = evidence
+    ? rateRow(c, lineupKey(next.id, draft))
     : [];
   if (evidence) {
     const { media } = evidence;

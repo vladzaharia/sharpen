@@ -476,7 +476,7 @@ function review(c: Training, action: string) {
         `**${goalie ? "Next shot" : "Next shift"}**\n${next}`,
       ],
       [
-        ...rateRow(c, reviewKey("all", "me", topic ?? "film"), role?.charAt(0)),
+        ...rateRow(c, reviewKey("all", "me", result.advice), role?.charAt(0)),
         games(c, dates, 0),
         ...drillLinks(
           c,
