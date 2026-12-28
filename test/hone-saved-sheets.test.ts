@@ -477,13 +477,29 @@ describe("the numbers dressed in a saved league game", () => {
       ]);
     }));
 
+  it("rests a sheet after it was refused three times", () =>
+    run(async (ctx) => {
+      for (let n = 0; n < 3; n++) {
+        await ctx.day();
+        ctx.answer({ status: 403, body: "" });
+        later(3 * DAY);
+      }
+      later(30 * DAY);
+      await ctx.day();
+      expect(ctx.sent).toHaveLength(3);
+      expect(ctx.stored()).toMatchObject([{ tries: 3 }]);
+    }));
+
   it.each([403, 429])("stops for a day at the first refusal: %i", (status) =>
     run(async (ctx) => {
       game(ctx.sql, "53471", "2030-01-11T20:00");
       ctx.to.films.add("2030-01-11T20:00");
       await ctx.day();
       ctx.answer({ status, body: "" });
-      expect(ctx.stored()).toMatchObject([{ tries: 0, outcome: "refused" }]);
+      // Only a slow-down keeps the try.
+      expect(ctx.stored()).toMatchObject([
+        { tries: status === 429 ? 0 : 1, outcome: "refused" },
+      ]);
       later(DAY - 1);
       await ctx.day();
       expect(ctx.sent).toHaveLength(1);

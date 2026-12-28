@@ -252,9 +252,9 @@ export class LeagueFeed extends DurableObject<Env> {
         `);
       });
     this.deliveries = new FeedDeliveries(ctx.storage.sql);
-    // Saved-sheet asks queued before `background` existed.
+    // Sheets queued before `background` existed. It matches nothing, and writes nothing, once they are marked.
     ctx.storage.sql.exec(
-      "UPDATE queue SET request=json_set(request,'$.background',json('true')) WHERE job_id LIKE 'saved-sheet:%'",
+      "UPDATE queue SET request=json_set(request,'$.background',json('true')) WHERE cls=0 AND (job_id LIKE 'saved-sheet:%' OR job_id LIKE 'sheet-backfill:%') AND json_extract(request,'$.background') IS NOT 1",
     );
   }
 
@@ -386,7 +386,15 @@ export class LeagueFeed extends DurableObject<Env> {
       }
       if (this.serveCached(guildId, jobId, request, now)) return;
       if (request.background && this.paused(this.hostOf(request.url), now)) {
-        this.refuse(guildId, jobId, request, "budget", now);
+        // A refusal reaches every job waiting for the page, so none is given while a team's ask for it is queued.
+        const waits = this.sql
+          .exec(
+            "SELECT 1 FROM queue WHERE guild_id=? AND key=? AND json_extract(request,'$.background') IS NOT 1",
+            guildId,
+            request.key,
+          )
+          .toArray().length;
+        if (!waits) this.refuse(guildId, jobId, request, "budget", now);
         return;
       }
       // A background ask never takes over a row a team waits for; its answer reaches both, by the key.
@@ -1585,10 +1593,19 @@ export class LeagueFeed extends DurableObject<Env> {
       if (got.network) this.holdPage(host, row, "error");
     } else if (refused) {
       status = 403;
-      // A refusal of one link is that link's; only a source with fixed hosts holds the host for it. A background
-      // request's holds nothing: a page the teams need has to be refused for that.
-      if (!this.perLink && !request.background)
-        this.setHold(host, "refused", DAY, 0);
+      // A refusal of one link is that link's; only a source with fixed hosts holds the host for it. A challenge or a
+      // 401 turns away this client, so it holds whatever was asked for. A plain 403 on a background request is that
+      // page's: it holds the host only as long as its Retry-After asks.
+      if (!this.perLink) {
+        const asked = readRetryAfter(
+          response?.headers.get("Retry-After") ?? null,
+          now,
+        );
+        if (challenge || answered === 401 || !request.background)
+          this.setHold(host, "refused", DAY, 0);
+        else if (asked !== undefined)
+          this.setHold(host, "retry-after", asked, 0);
+      }
       log("league_refused", said());
     } else if (status === 429 || status === 503) {
       this.holdPage(
@@ -1603,12 +1620,13 @@ export class LeagueFeed extends DurableObject<Env> {
       this.kv.delete(this.slot("hold", host));
       this.kv.delete(`linkhold:${row.key}`);
     }
-    if (request.background) {
-      if (status === 429) log("league_refused", said());
-      else if (!refused) log("league_background", said());
-      if (status === 200 || status === 304)
-        this.kv.delete(this.slot("background", host));
+    if (!refused) {
+      if (answered === 429 || (answered === 503 && !request.background))
+        log("league_refused", said());
+      else if (request.background) log("league_background", said());
     }
+    if (request.background && (status === 200 || status === 304))
+      this.kv.delete(this.slot("background", host));
     if (!failure && status === 200 && bytes === null) status = 413;
     this.ctx.storage.transactionSync(() => {
       // A link let go while it was being read leaves nothing behind. A server switched off keeps the row, to be refused.

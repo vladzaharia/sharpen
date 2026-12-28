@@ -308,12 +308,13 @@ export function savedSheetsResponse(
       );
       continue;
     }
-    // The league said no: nothing more is asked today, and this one was not read.
+    // The league said no: nothing more is asked today. Asked to slow down, the sheet keeps its try; refused, it does not,
+    // so that one refused again and again rests after its last.
     if (response.status === 403 || response.status === 429) {
       kv.put(WAIT, Date.now() + DAY);
       sql.exec(
         `UPDATE hone_saved_sheets SET tries=?,outcome='refused' WHERE ${ONE}`,
-        row.tries - 1,
+        response.status === 429 ? row.tries - 1 : row.tries,
         ...refs(row),
       );
       continue;
