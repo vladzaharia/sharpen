@@ -3,7 +3,8 @@
   .old-page:has(.hone-date) > .old-page__back {
     display: none;
   }
-  .old-page.old-page--own:has(.hone-date) {
+  /* Heavier than the top Rally gives its pages, whichever sheet comes last. */
+  .old-page.old-page--own:has(.hone-root .hone-date) {
     padding-block: 0;
   }
 }
