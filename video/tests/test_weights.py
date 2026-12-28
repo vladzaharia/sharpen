@@ -16,6 +16,7 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+from places import said
 from processor import job, weights
 from processor.server import Server
 from tiny_onnx import (
@@ -216,6 +217,27 @@ class HandoverTests(unittest.TestCase):
             job.execute(self.root, {})
             self.assertEqual(os.environ["HONE_MODELS"], str(self.root / "weights"))
         self.assertEqual(weights.ran(), {})
+
+    def test_a_part_that_was_dropped_is_not_named_and_neither_is_its_other_name(self) -> None:
+        self.addCleanup(weights.forget)
+        weights.forget()
+        for part, sha in (("finder-wide", "cd"), ("finder", "cd"), ("ink", "ef")):
+            weights.opened(part, sha)
+        weights.dropped("finder-wide")
+        self.assertEqual(weights.ran(), {"ink": "ef"})
+        # The usual one looked too, under its own name.
+        weights.opened("finder-wide", "cd")
+        weights.opened("finder", "ab")
+        weights.dropped("finder-wide")
+        self.assertEqual(weights.ran(), {"ink": "ef", "finder": "ab"})
+
+    def test_every_part_is_known_by_its_file_and_a_strange_file_is_not_named(self) -> None:
+        manifest = json.loads(weights._MANIFEST.read_bytes())
+        for name, note in manifest.items():
+            self.assertEqual(weights.part(note["live"]), name)
+            self.assertIn(f"network_off_chip {name}", said.WORDS)
+        self.assertEqual(weights.part("puck-b"), "puck-b")
+        self.assertEqual(weights.part("ab" * 32), "other")
 
 
 class CheckCommandTests(unittest.TestCase):

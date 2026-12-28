@@ -23,6 +23,7 @@ from livebarn import Block, Limits, LiveBarn, LiveBarnError, Quote
 from livebarn.planning import is_half_hour, middle_of
 from livebarn.signin import sign_in
 from reviewer.contract import Record
+from vision import detection
 
 from .contract import Half, JobError, require, save_order
 from .cut import CutError, cut
@@ -184,6 +185,7 @@ class SaveJob:
             result = {"state": "failed", "error": "processing_failed"}
         finally:
             job.clear()
+            detection.ended()
             with self.server.lock:
                 self._pieces = []
                 self._key = None

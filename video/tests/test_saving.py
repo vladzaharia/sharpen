@@ -27,6 +27,7 @@ from processor.server import Server
 from reviewer.contract import Record
 from test_livebarn import source
 from test_processor import Local
+from vision import detection
 
 # What the app's runner and this server say to each other, in order. The app's own test reads the same file.
 TALKS = json.loads((Path(__file__).parents[2] / "test/fixtures/save/talks.json").read_bytes())
@@ -454,10 +455,16 @@ class Job(unittest.TestCase):
                 refused = LiveBarnError("unauthorized")
                 refused.step = step
                 self.login.side_effect = refused
-                with redirect_stderr(io.StringIO()) as said:
+                with (
+                    patch.object(detection, "_asked", set()),
+                    patch.object(detection.chip, "HERE", True),
+                    redirect_stderr(io.StringIO()) as said,
+                ):
                     result = self.run_job(TWO)
                 self.assertEqual((result["error"], self.states(result)), (word, ["due", "due"]))
-                self.assertEqual(said.getvalue(), f"livebarn_refused_{step}\n")
+                # On a chip its log ends with this, for a job that has no use for a finder.
+                words = [f"livebarn_refused_{step}", "finder_not_needed"]
+                self.assertEqual(said.getvalue().splitlines(), words)
         self.assertEqual(self.barn.quoted, [])
 
     def test_two_paid_half_hours_lost_in_a_row_end_the_job(self) -> None:

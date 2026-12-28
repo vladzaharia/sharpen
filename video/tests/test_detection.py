@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import builtins
+import io
 import json
 import os
 import unittest
+from contextlib import redirect_stderr
 from fractions import Fraction
 from hashlib import sha256
 from pathlib import Path
@@ -54,6 +56,7 @@ def _session(width: int = 1472) -> Mock:
     session.get_inputs.return_value = [Mock(shape=[batch, 3, 736, width])]
     rows = {1472: 22_218, 1984: 29_946}[width]
     session.run.return_value = [np.zeros((1, rows, 6), np.float32)]
+    session.get_providers.return_value = ["CoreMLExecutionProvider", "CPUExecutionProvider"]
     return session
 
 
@@ -287,6 +290,7 @@ class WholeFinderFileTests(unittest.TestCase):
             patch.object(weights, "ready", return_value=Model(b"checked", "ab" * 32))
         )
         self.opened = self.enterContext(patch.object(weights, "opened", create=True))
+        self.enterContext(patch.object(detection.chip, "HERE", False))
         self.load = self.enterContext(patch.object(detection, "_open"))
         self.whole = self.load.return_value = _session()
         self.whole.run.return_value = [_output(_seen(1180, 815, 96, 170, 0.9))]
@@ -312,7 +316,7 @@ class WholeFinderFileTests(unittest.TestCase):
         self.assertEqual(len(self.look_rink()), 1)
         self.assertEqual(len(self.look_rink()), 1)
         self.ready.assert_called_once_with(Path("/nowhere"), "finder")
-        self.load.assert_called_once_with(b"checked")
+        self.load.assert_called_once_with(b"checked", chips=True)
         self.opened.assert_called_once_with("finder", "ab" * 32)
         self.today.run.assert_not_called()
 
@@ -345,6 +349,89 @@ class WholeFinderFileTests(unittest.TestCase):
                 self.assertEqual(self.today.run.call_count, 6)
                 self.assertEqual(self.whole.run.call_count, 3)
 
+    def test_one_that_fails_on_the_chip_goes_on_on_the_processors_and_is_still_named(self) -> None:
+        weights.forget()
+        self.addCleanup(weights.forget)
+        self.addCleanup(detection.chip.forget)
+        self.opened.side_effect = lambda name, sha: sha and weights._ran.update({name: sha})
+        good = self.whole.run.return_value
+        slow = _session()
+        refused = Exception("the runtime")
+        on_chip, slower = "finder_on_chip finder", "finder_on_processors finder"
+        # It goes on in this process, and so behind the same walls.
+        for start in ("subprocess.Popen", "os.posix_spawn", "os.fork"):
+            self.enterContext(patch(start, side_effect=AssertionError("started another")))
+        for name, slowly, looks, named, words in (
+            ("goes on", [good] * 3, 0, {"finder": "ab" * 32}, [on_chip, slower]),
+            (
+                "fails there too",
+                [good, good, refused],
+                3,
+                {},
+                [on_chip, slower, "finder_failed finder"],
+            ),
+            ("does not open there", [refused], 6, {}, [on_chip, "finder_not_opened finder"]),
+        ):
+            with (
+                self.subTest(name),
+                patch.object(detection.chip, "HERE", True),
+                patch.object(detection.chip, "left"),
+                redirect_stderr(io.StringIO()) as said,
+            ):
+                weights.forget()
+                self.load.reset_mock()
+                self.load.side_effect = [self.whole, slow]
+                self.today.run.reset_mock()
+                self.whole.run.side_effect = [good, good, refused]
+                slow.run.side_effect = slowly
+                self.detector = Detector()
+                self.detector.net = self.today
+                self.assertEqual(len(self.look_rink()), 1)
+                self.assertEqual(weights.ran(), {"finder": "ab" * 32})
+                self.look_rink()
+                self.look_rink()
+                self.assertEqual([one.kwargs["chips"] for one in self.load.call_args_list], [1, 0])
+                self.assertEqual(self.today.run.call_count, looks)
+                self.assertEqual(weights.ran(), named)
+                self.assertEqual(said.getvalue().splitlines(), words)
+
+    def test_a_missing_file_is_said_once(self) -> None:
+        self.ready.return_value = None
+        with redirect_stderr(io.StringIO()) as said:
+            self.look_rink()
+            self.look_rink()
+        self.assertEqual(said.getvalue(), "finder_not_opened finder\n")
+
+    def test_a_job_that_asked_for_no_finder_says_so_and_no_other_does(self) -> None:
+        for here, looks, words in (
+            (True, False, ["finder_not_needed"]),
+            (True, True, ["finder_not_opened finder"]),
+            (False, False, []),
+        ):
+            with (
+                self.subTest(here=here, looks=looks),
+                patch.object(detection, "_asked", set()),
+                patch.object(detection.chip, "HERE", here),
+                redirect_stderr(io.StringIO()) as said,
+            ):
+                self.ready.return_value = None
+                self.detector = Detector()
+                self.detector.net = self.today
+                if looks:
+                    self.look_rink()
+                detection.ended()
+                self.assertEqual(said.getvalue().splitlines(), words)
+        # The image's own finder is broken: one was wanted, and nobody can say that it ran.
+        with (
+            patch.object(detection, "_asked", set()),
+            patch.object(detection.chip, "HERE", True),
+            patch.dict(os.environ, HONE_YOLOX_PATH="/nowhere/finder"),
+            redirect_stderr(io.StringIO()) as said,
+        ):
+            self.assertRaises(detection.VisionError, Detector)
+            detection.ended()
+        self.assertEqual(said.getvalue(), "")
+
 
 class WidePictureTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -361,10 +448,11 @@ class WidePictureTests(unittest.TestCase):
         weights.forget()
         self.addCleanup(weights.forget)
         self.opened = self.enterContext(patch.object(weights, "opened", wraps=weights.opened))
+        self.enterContext(patch.object(detection.chip, "HERE", False))
         self.usual, self.wide = _session(), _session(1984)
         files = {b"usual": self.usual, b"wide": self.wide}
         self.load = self.enterContext(
-            patch.object(detection, "_open", side_effect=files.__getitem__)
+            patch.object(detection, "_open", side_effect=lambda data, chips: files[data])
         )
         self.detector = Detector()
         self.detector.net = Mock()
@@ -396,7 +484,7 @@ class WidePictureTests(unittest.TestCase):
         self.load.assert_not_called()
         self.look()
         self.look()
-        self.load.assert_called_once_with(b"wide")
+        self.load.assert_called_once_with(b"wide", chips=True)
         self.assertEqual(self.wide.run.call_count, 3)
         self.assertFalse(self.wide.run.call_args_list[0].args[1]["input"].any())
         self.assertEqual(
@@ -463,6 +551,7 @@ class WholeFinderRuntimeTests(unittest.TestCase):
             )
         )
         self.enterContext(patch.object(detection, "_CHIPS", []))
+        self.enterContext(patch.object(detection.chip, "HERE", False))
         import onnxruntime
 
         self.sessions = self.enterContext(

@@ -26,6 +26,7 @@ from processor.server import Server
 from reviewer import review
 from reviewer.contract import Record
 from test_panorama import _movie
+from vision import detection
 
 START = 1_800_000_000
 EMPTY = {
@@ -234,6 +235,20 @@ class Offline(unittest.TestCase):
 
 
 class HTTPTests(Offline):
+    def test_a_job_that_looked_for_nobody_says_that_it_needed_no_finder(self) -> None:
+        for asked, words in ((set(), ["finder_not_needed"]), ({"finder"}, [])):
+            with (
+                self.subTest(asked),
+                self.service() as local,
+                patch("processor.server.execute", return_value={"state": "failed"}),
+                patch.object(detection, "_asked", asked),
+                patch.object(detection.chip, "HERE", True),
+                redirect_stderr(io.StringIO()) as said,
+            ):
+                local.server.start({})
+                local.server.worker.join()
+                self.assertEqual(said.getvalue().splitlines(), words)
+
     def test_fresh_job_limits_bound_the_review_and_leave_cache_slots_unfunded(self) -> None:
         for level, limit in (("own", 384), ("medium", 80), ("deep", 120)):
             for count, short in ((limit + 1, 0), (limit, 1), (limit, 0)):
