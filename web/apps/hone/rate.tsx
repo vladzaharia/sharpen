@@ -359,9 +359,10 @@ export function awaySide(
       width * height - inside,
     ] as const;
   };
-  let best: Side = "top";
+  // Below the thumbs, so the words being judged stay in sight.
+  let best: Side = "bottom";
   let least = cost(best);
-  for (const side of ["bottom", "left", "right"] as const) {
+  for (const side of ["top", "left", "right"] as const) {
     const next = cost(side);
     if ((next[0] - least[0] || next[1] - least[1]) < 0) {
       best = side;
@@ -434,7 +435,7 @@ function useLeaving(
  * comes to the popover itself, never into the text. */
 function Above({ label, anchor, back, onClose, children }: Asking) {
   const popup = useRef<HTMLDivElement>(null);
-  const [side, setSide] = useState<Side>("top");
+  const [side, setSide] = useState<Side>("bottom");
   useLeaving(anchor, popup, onClose);
   const placed = useCallback(
     (node: HTMLDivElement | null) => {
