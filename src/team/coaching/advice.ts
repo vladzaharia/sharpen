@@ -3,9 +3,10 @@
  * when it is read, by what decides the figures of a shift, so whoever is hidden, left out, forgotten or put right
  * is right everywhere.
  */
+import { sha256Hex } from "../../sha256";
 import { teamMemberIds } from "../whos-in";
 import type { Head, PathRow, Shift } from "./record/form";
-import { isGame, whoWears, wornIn } from "./record/grant";
+import { countedFor, isGame, whoWears, wornIn } from "./record/grant";
 import { numbersOf } from "./record/numbers";
 import { printKey } from "./replay-print";
 import { withdrawnFilm } from "./storage";
@@ -97,7 +98,9 @@ function expand(stored: string) {
 export function initAdvice(sql: Sql) {
   sql.exec(`CREATE TABLE IF NOT EXISTS hone_advice (
     job TEXT PRIMARY KEY REFERENCES hone_jobs(id) ON DELETE CASCADE,
-    record TEXT NOT NULL, moments TEXT NOT NULL
+    record TEXT NOT NULL, moments TEXT NOT NULL,
+    -- Whose each moment was at the last read, and what that was decided from.
+    told TEXT
   )`);
   // A film that is withdrawn takes its advice along.
   sql.exec(`CREATE TRIGGER IF NOT EXISTS hone_advice_withdrawn AFTER UPDATE OF state,coverage,request ON hone_jobs
@@ -164,27 +167,80 @@ export function saveAdvice(
     );
 }
 
-/** The moments of one review whose player is surely one of ours today. The others are nothing. */
-export function adviceReads(
+type Worn = ReturnType<typeof wornIn>;
+
+/**
+ * The sweater each moment belongs to, in the order they were stored. Deciding takes the whole record, so it is kept
+ * with what it was decided from, and worked out again only when that moved.
+ */
+function deciding(
   sql: Sql,
-  team: string,
   job: string,
-  record: string,
-) {
-  const film = `game-${job}`;
-  const numbers = numbersOf(sql, team, film);
-  if (!numbers) return [];
-  const worn = wornIn(sql, team, film, teamMemberIds(sql, team));
-  if (!worn.length) return [];
+  film: string,
+  numbers: NonNullable<ReturnType<typeof numbersOf>>,
+  worn: Worn,
+): (string | null)[] {
   const game = isGame(sql, film);
+  const key = sha256Hex(
+    new TextEncoder().encode(
+      JSON.stringify([
+        game,
+        numbers,
+        worn.map((w) => `${w.number}/${w.color}`).sort(),
+      ]),
+    ),
+  );
+  const [kept] = sql
+    .exec<{ told: string | null }>(
+      "SELECT told FROM hone_advice WHERE job=?",
+      job,
+    )
+    .toArray();
+  if (!kept) return [];
+  const told = kept.told
+    ? (JSON.parse(kept.told) as [string, (string | null)[]])
+    : undefined;
+  if (told?.[0] === key) return told[1];
+  const { record, moments } = sql
+    .exec<{ record: string; moments: string }>(
+      "SELECT record,moments FROM hone_advice WHERE job=?",
+      job,
+    )
+    .one();
   const { sides, paths, shifts } = expand(record);
-  let who: ReturnType<typeof whoWears>;
+  let said: (string | null)[] = [];
   try {
-    who = whoWears({ game, numbers }, worn, shifts, sides, paths);
+    const who = whoWears({ game, numbers }, worn, shifts, sides, paths);
+    said = (JSON.parse(moments) as { at: number; path: number }[]).map((m) =>
+      who(m.path, m.at / 10),
+    );
   } catch {
     // Numbers that do not fit the record tell nobody.
-    return [];
   }
+  sql.exec(
+    "UPDATE hone_advice SET told=? WHERE job=?",
+    JSON.stringify([key, said]),
+    job,
+  );
+  return said;
+}
+
+/**
+ * The moments of one review whose player is surely one of ours today. The others are nothing, and where the film's
+ * figures count nobody, all of them are.
+ */
+export function adviceReads(sql: Sql, team: string, job: string) {
+  const film = `game-${job}`;
+  const counted = countedFor(sql, film);
+  if (counted === undefined) return [];
+  const numbers = numbersOf(sql, team, film);
+  if (!numbers) return [];
+  const worn = wornIn(sql, team, film, teamMemberIds(sql, team)).filter(
+    (w) => counted === "both" || w.color === counted,
+  );
+  if (!worn.length) return [];
+  const game = isGame(sql, film);
+  const said = deciding(sql, job, film, numbers, worn);
   return sql
     .exec<{
       clip: string;
@@ -192,21 +248,21 @@ export function adviceReads(
       end: number;
       at: number;
       expires: number;
+      key: number;
       moment: string;
     }>(
-      `SELECT c.id clip,c.start,c.end,c.at,c.expires,m.value moment
+      `SELECT c.id clip,c.start,c.end,c.at,c.expires,m.key,m.value moment
         FROM hone_advice a, json_each(a.moments) m
         JOIN hone_clips c ON c.job=a.job AND c.source='advice-'||m.key WHERE a.job=?`,
       job,
     )
     .toArray()
-    .flatMap(({ moment, ...clip }) => {
+    .flatMap(({ moment, key, ...clip }) => {
       const m = JSON.parse(moment) as Pick<
         AdviceMoment,
-        "kind" | "path" | "shift" | "says"
+        "kind" | "shift" | "says"
       > & { sure: number };
-      const said = who(m.path, clip.at);
-      const sweater = worn.find((w) => `${w.number}/${w.color}` === said);
+      const sweater = worn.find((w) => `${w.number}/${w.color}` === said[key]);
       if (!sweater) return [];
       return [
         {

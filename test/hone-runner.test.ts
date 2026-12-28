@@ -97,6 +97,7 @@ import { forget as forgetLineupRows } from "../src/team/smartmatch/store";
 import questions from "./fixtures/asks/example.json" with { type: "json" };
 import madeUp from "./fixtures/record/made-up.json";
 import { guildId, userId, workshop } from "./helpers";
+import { countedJobs } from "./helpers/hone-jobs";
 import { iceNow, icePolicy, iceSchedule } from "./hone-ice-fixture";
 import { expectLogs, outbound } from "./setup";
 import { seedGame, seedTeam } from "./smartmatch-golden";
@@ -464,7 +465,7 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
       .filter((r) => r.method === "POST" && r.path !== "/read")
       .map((r) => JSON.parse(r.body));
   const job = () =>
-    db((sql) => jobs(sql, teamId).find((j) => j.id === ticket.id));
+    db((sql) => countedJobs(sql, teamId).find((j) => j.id === ticket.id));
   return {
     ticket,
     quote,
@@ -2123,15 +2124,13 @@ describe("Hone+ timeline screening", () => {
       expect(h.container.start).toHaveBeenCalledTimes(1);
       expect(await balance()).toEqual(settled);
       const visible = await db((sql) => videoJobs(sql, teamId));
-      expect(visible).toMatchObject([
-        {
-          state: "complete",
-          clips: result.clips.length,
-          seen: result.clips.length,
-          coverage: { complete: false, sampledFrames: 900 },
-        },
-      ]);
-      expect(visible[0]?.coverage?.screening).toEqual({
+      expect(visible).toMatchObject([{ state: "complete", coverage: null }]);
+      const [stored] = await db((sql) => jobs(sql, teamId));
+      expect(stored?.coverage).toMatchObject({
+        complete: false,
+        sampledFrames: 900,
+      });
+      expect(stored?.coverage?.screening).toEqual({
         windows: 23,
         frames: 180,
         reviewed: count,

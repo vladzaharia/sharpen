@@ -12,6 +12,7 @@ import {
 import type { Env } from "../src/env";
 import { InputError } from "../src/errors";
 import type { KitChange, StudyKits } from "../src/team/coaching/learning-types";
+import { countedFor } from "../src/team/coaching/record/grant";
 import { scrimmageKey } from "../src/team/coaching/scrimmage-types";
 import { drainStudies } from "../src/team/coaching/study-index";
 import {
@@ -234,6 +235,17 @@ describe("Recording-specific sweater choices", () => {
     expect(row).toMatchObject({ title: "Wolves", choices: [4, 9] });
     await panel(change(row));
     expect(await current("game-s")).toMatchObject({ home: 9, away: 4 });
+    // Blue against White is named too: staff say that both sides are ours.
+    const whom = () => db((sql) => countedFor(sql, "game-s"));
+    expect(await whom()).toBe(9);
+    await panel(change(await current("game-s"), 0, 0));
+    expect(await current("game-s")).toMatchObject({ both: true });
+    expect(await whom()).toBe("both");
+    await panel(change(await current("game-s"), null, null));
+    expect((await current("game-s")).both).toBeUndefined();
+    // A game is against another team whatever anybody says.
+    expect((await current()).mayBeBoth).toBeUndefined();
+    expect(await panel(change(await current(), 0, 0))).toHaveProperty("error");
     // A team of the server's, or no team at all: both sides are ours, and nothing is asked.
     await db((sql) => {
       sql.exec("INSERT INTO teams(id,name) VALUES('w','Wolves')");

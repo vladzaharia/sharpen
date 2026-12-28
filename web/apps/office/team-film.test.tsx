@@ -138,8 +138,6 @@ describe("Front Office team analysis", () => {
         level: i === 8 ? "medium" : "own",
         created: Date.UTC(2030, 0, 1, 8, i) / 1000,
         startsAt: 1_893_470_000,
-        clips: 0,
-        seen: 0,
         coverage: null,
       }),
     );

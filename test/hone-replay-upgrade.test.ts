@@ -16,6 +16,7 @@ import { totalCost } from "../src/team/coaching/budget-pricing";
 import { clipLocation, evidence } from "../src/team/coaching/evidence";
 import {
   commitReceipt,
+  jobs,
   lifecycle,
   type Update,
   videoJobs,
@@ -36,6 +37,7 @@ import type { ReviewedClip, RunRequest } from "../src/team/coaching/video-api";
 import type { CoachingActor } from "../src/team/coaching/view";
 import { teamModule } from "../src/team/module";
 import { guildId, userId, workshop } from "./helpers";
+import { countedJobs } from "./helpers/hone-jobs";
 import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -321,13 +323,11 @@ describe("Mapped scouting upgrades", () => {
       expect(JSON.stringify(history)).not.toMatch(
         /Micros|protocol|profile|skills|crossChecks/,
       );
-      expect(history.find((j) => j.id === deep.jobId)?.additionalReviews).toBe(
-        1,
-      );
-      expect(history.find((j) => j.id === medium)).not.toHaveProperty(
-        "additionalReviews",
-      );
-      expect(history.find((j) => j.id === deep.jobId)?.coverage).toEqual({
+      // The page gets only how far the film was seen, and this was seen whole.
+      expect(history.find((j) => j.id === deep.jobId)?.coverage).toBeNull();
+      expect(
+        jobs(sql, teamId).find((j) => j.id === deep.jobId)?.coverage,
+      ).toEqual({
         complete: false,
         mode: "clips",
         sampledFrames: 6000,
@@ -415,7 +415,7 @@ describe("Mapped scouting upgrades", () => {
           spent: { anthropicMicros: 0 },
         });
         expect(
-          videoJobs(sql, teamId).find((j) => j.id === deep.jobId),
+          countedJobs(sql, teamId).find((j) => j.id === deep.jobId),
         ).toMatchObject({
           state: "failed",
           coverage: null,

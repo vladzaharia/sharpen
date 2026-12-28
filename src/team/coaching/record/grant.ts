@@ -170,12 +170,14 @@ export const isPractice = (sql: Sql, id: string) =>
 export const outsideOpponent =
   "trim(g.opponent)<>'' AND g.opponent_team_id IS NULL";
 
-/** Whether another team is named that is not one of the server's. */
+/** Whether another team is named that is not one of the server's, and staff did not say both sides are ours. */
 const strangers = (sql: Sql, id: string) =>
   sql
     .exec(
       `SELECT 1 FROM hone_jobs j JOIN games g ON g.id=j.game_id
-        WHERE j.id=? AND ${outsideOpponent}`,
+        WHERE j.id=? AND ${outsideOpponent} AND NOT EXISTS (
+          SELECT 1 FROM hone_studies d WHERE d.team_id=j.team_id AND d.source='game-'||j.id
+            AND d.home_color=0 AND d.away_color=0)`,
       id.slice(5),
     )
     .toArray().length > 0;

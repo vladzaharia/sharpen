@@ -160,7 +160,6 @@ export type VideoJob = {
   goalieCamera?: true;
   cameraSessionId?: string;
   replayOnly?: true;
-  additionalReviews?: number;
   id: string;
   gameId: string | null;
   title: string;
@@ -170,9 +169,8 @@ export type VideoJob = {
   level: BudgetLevel;
   startsAt: number;
   created: number;
-  clips: number;
-  seen: number;
-  coverage: Coverage | null;
+  /** Only how far the film was seen, when time ran out. */
+  coverage: Pick<Coverage, "cut"> | null;
   error: string | null;
 };
 // The browser only receives film and recording quantities. All monetary

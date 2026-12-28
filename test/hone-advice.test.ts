@@ -322,13 +322,79 @@ describe("advice from the tracking", () => {
     });
   });
 
-  it("leaves a scrimmage, where both sides are ours, as it was", async () => {
+  /** The film as a scrimmage, every sweater of ours in color 1. */
+  const scrimmage = (sql: SqlStorage, opponent: string) => {
+    sql.exec("UPDATE games SET kind='scrimmage',opponent=?", opponent);
+    sql.exec(
+      "UPDATE hone_jobs SET kind='scrimmage',request=? WHERE id='first'",
+      JSON.stringify({
+        assignment: {
+          numbers: [9, 17].map((number) => ({
+            number,
+            color: 1,
+            goalie: false,
+          })),
+        },
+      }),
+    );
+    sql.exec("UPDATE hone_numbers SET color=1");
+  };
+  const wearing = (sql: SqlStorage, home: number, away: number) =>
+    sql.exec("UPDATE hone_studies SET home_color=?,away_color=?", home, away);
+  const spoken = (sql: SqlStorage) => [own(sql, "t-a"), own(sql, "t-b")];
+  const both = [mine, [["returning", 0, 1]]];
+
+  it("speaks in our own scrimmage, where both sides are ours", async () => {
     await reviewed((sql) => {
       unset(sql);
-      sql.exec("UPDATE hone_jobs SET kind='scrimmage' WHERE id='first'");
-      const before = found(sql, "t-a").personal;
+      scrimmage(sql, "");
       sheet(sql, ours, theirs);
-      expect(found(sql, "t-a").personal).toEqual(before);
+      expect(spoken(sql)).toEqual(both);
+    });
+  });
+
+  it("says nothing of a scrimmage against another team while our color is open, nor of the others in it", async () => {
+    await reviewed((sql) => {
+      scrimmage(sql, "Wolves");
+      // We wear 1.
+      wearing(sql, 1, 6);
+      expect(spoken(sql)).toEqual(both);
+      unset(sql);
+      expect(ownColor(sql, "first")).toBeUndefined();
+      expect(spoken(sql)).toEqual([[], []]);
+      // We wear 6: whoever wore 1 skated for the others.
+      wearing(sql, 6, 1);
+      expect(spoken(sql)).toEqual([[], []]);
+      // Staff's answer that both sides are ours.
+      wearing(sql, 0, 0);
+      expect(spoken(sql)).toEqual(both);
+    });
+  });
+
+  it("reads the record once for a film, and again only when who it may be moved", async () => {
+    await reviewed((sql) => {
+      let reads = 0;
+      const counted = {
+        exec: (query: string, ...values: unknown[]) => {
+          if (/SELECT record\b/.test(query)) reads += 1;
+          return sql.exec(query, ...values);
+        },
+      } as SqlStorage;
+      const read = () => [own(counted, "t-a"), own(counted, "t-b")];
+      expect(read()).toEqual(both);
+      expect(read()).toEqual(both);
+      expect(reads).toBe(1);
+      putFix(sql, "t", "game-first", {
+        path: 1,
+        first: nine[5],
+        moment: nine[5],
+        number: 17,
+        by: userId,
+        at: now,
+      });
+      expect(read()[0]).toEqual([]);
+      read();
+      expect(reads).toBe(2);
     });
   });
 
@@ -361,7 +427,9 @@ describe("advice from the tracking", () => {
   it("does not read an opponent's path as our player's", async () => {
     await reviewed(
       (sql) => {
-        row(sql, 3, 17, 1, 30, 94, 100, 400);
+        // A number that nobody else wears, surely read.
+        wears(sql, "t-b", 61);
+        row(sql, 3, 61, 1, 30, 97, 100, 400);
         expect(found(sql, "t-b").personal).toEqual([]);
       },
       [seen(3, 3, 200)],

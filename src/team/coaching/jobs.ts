@@ -20,7 +20,6 @@ import {
 import { emptyUsage } from "./budget-pricing";
 import { expectVideo, jobKey, saveEvidence } from "./evidence";
 import { filmHints } from "./film-hints";
-import { filmLimits } from "./film-limits";
 import { askedLast, type Span } from "./film-standing";
 import { gameJerseys, visiblePlayers } from "./game-jerseys";
 import { settleIcePrints } from "./ice-prints";
@@ -287,23 +286,14 @@ export function jobs(sql: Sql, teamId: string) {
         coverage: string | null;
         error: string | null;
         paid: number | null;
-        additional: number | null;
         camera_session: string | null;
         waiting: number;
         partial: number;
-        clips: number;
-        seen: number;
       }
     >(
       `SELECT j.*,json_extract(b.actual,'$.totalMicros') paid,
       CASE WHEN j.game_id IS NULL AND j.level='own' THEN j.request->>'$.cameraSession.id' END camera_session,
-      ${runDetailSql},
-      CASE WHEN j.level='deep' AND j.state='complete' AND b.completed=1
-        AND json_type(b.actual,'$.upgrade')='true'
-        AND json_type(b.actual,'$.clips')='integer'
-        THEN json_extract(b.actual,'$.clips') END additional,
-      (SELECT count(*) FROM hone_clips WHERE job=j.id) clips,
-      (SELECT count(*) FROM hone_clips c JOIN hone_reads r ON r.clip=c.id WHERE c.job=j.id AND r.observed IS NOT NULL) seen
+      ${runDetailSql}
       FROM hone_jobs j JOIN hone_budget_jobs b ON b.team_id=j.team_id AND b.job_id=j.id
       WHERE j.team_id=? ORDER BY j.created DESC,j.id DESC LIMIT 40`,
       teamId,
@@ -334,11 +324,6 @@ export function jobs(sql: Sql, teamId: string) {
     paidMicros: r.paid,
     heldMicros:
       r.paid === null ? (JSON.parse(r.quote) as BudgetQuote).totalMicros : 0,
-    clips: r.clips,
-    seen: r.seen,
-    ...(r.additional !== null &&
-      r.additional >= 1 &&
-      r.additional <= filmLimits.deep && { additionalReviews: r.additional }),
   }));
 }
 /** Whitelist client fields, including for old jobs with accounting messages. */
@@ -354,9 +339,6 @@ export function videoJobs(sql: Sql, teamId: string): VideoJob[] {
       level,
       startsAt,
       created,
-      clips,
-      seen,
-      additionalReviews,
       replayOnly,
       goalieCamera,
       cameraSessionId,
@@ -372,13 +354,10 @@ export function videoJobs(sql: Sql, teamId: string): VideoJob[] {
       level,
       startsAt,
       created,
-      clips,
-      seen,
-      ...(additionalReviews !== undefined && { additionalReviews }),
       ...(replayOnly && { replayOnly }),
       ...(goalieCamera && { goalieCamera }),
       ...(cameraSessionId && { cameraSessionId }),
-      coverage,
+      coverage: coverage?.cut === undefined ? null : { cut: coverage.cut },
       error:
         state === "uncertain"
           ? "Analysis needs review."

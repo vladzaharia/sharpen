@@ -27,7 +27,7 @@ import {
 } from "./form";
 import type { CountedFor } from "./grant";
 import { countsAs } from "./judge";
-import list from "./stats.json";
+import list from "./stats.json" with { type: "json" };
 
 /** Of both sides as they come: they wait until it is known whom they are counted for, and only that is stored. */
 export const WAITS = ["tally", "answers"] as const;

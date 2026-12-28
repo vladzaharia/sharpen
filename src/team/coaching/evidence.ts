@@ -683,15 +683,15 @@ function facts(
     .exec<ClipRow & { record: string }>(
       `WITH ${recent} SELECT ${gameOf} game,j.direct_game,j.id job,j.fixture,j.starts_at,j.home_ref,j.away_ref,
         j.home_name,j.away_name,coalesce(j.our_side,'home') our_side,j.kind,j.ends_at-j.starts_at seconds,
-        j.replay,j.inherited,a.record
+        j.replay,j.inherited
       FROM recent j JOIN hone_advice a ON a.job=j.id WHERE j.replay=1`,
       team,
       now - 180 * 86400,
       now,
     )
     .toArray()
-    .flatMap(({ record, ...job }) =>
-      adviceReads(sql, team, job.job, record).map(
+    .flatMap((job) =>
+      adviceReads(sql, team, job.job).map(
         (read): ClipRow => ({
           ...job,
           ...read,
