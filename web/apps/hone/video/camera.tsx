@@ -674,7 +674,8 @@ export function Camera({
         title="Behind the net"
         paint={query.error ? failedPaint : plusPaint}
         way={
-          <PageBack onBack={onBack} disabled={busy}>
+          <>
+            <PageBack onBack={onBack} disabled={busy} />
             <IconButton
               label="Back"
               variant="quiet"
@@ -683,8 +684,9 @@ export function Camera({
             >
               <ChevronLeft size={22} aria-hidden />
             </IconButton>
-          </PageBack>
+          </>
         }
+        wide
         fact={shown ? when(shown.startsAt) : undefined}
         action={
           !query.error && (
