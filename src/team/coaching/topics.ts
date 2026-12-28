@@ -95,6 +95,10 @@ export type ClipMarker = {
   angle: Angle;
   score: number;
   matched: boolean;
+  /** Names this play to the thumbs under it. */
+  rate?: string;
+  /** The viewer said it is not them, or never happened. It stands last in its own game's clips, and nowhere else. */
+  out?: true;
   /** Places of this decision's own pictures. Absent means none. */
   stills?: { at: number; before?: number; after?: number };
 };
