@@ -483,7 +483,7 @@ async function otherJobs(browser, origin) {
   // One block is open at a time; the others are one line each.
   await main.getByRole("button", { name: /Can you sub/ }).click();
   for (const said of [
-    "Vic asks",
+    "Huff asks",
     /^Answer by /,
     "Light jersey",
     "11 skaters, 1 goalie",
@@ -547,7 +547,7 @@ async function reads(browser, origin) {
   failed.state.homeFail = false;
   await failed.main.getByRole("button", { name: "Try again" }).click();
   await failed.main.getByText("Running late", { exact: true }).waitFor();
-  await heading(failed.page, /Next|Ice Hogs/);
+  await heading(failed.page, /Next|Northshore/);
   await failed.context.close();
 
   const slow = await open(browser, origin, 390, { mock: { slow: 1500 } });

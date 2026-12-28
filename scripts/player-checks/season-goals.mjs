@@ -34,7 +34,7 @@ export default async ({ browser, origin, output }) => {
       goals,
       meFields: {
         teams: [teams[0]],
-        stats: [{ teamId: "t1", teamName: "Blue Team", line, reliability }],
+        stats: [{ teamId: "t1", teamName: "Ice Owls", line, reliability }],
       },
     });
     await page.goto(playerUrl(origin, "/profile") + more);

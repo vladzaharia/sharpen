@@ -44,11 +44,15 @@ async function switchClub(browser, origin, output) {
   await fixtureMedia(page);
   const other = "100000000000000016";
   const servers = [
-    { guildId, name: "Ice Owls", identity: { name: "Kim Lee", number: "19" } },
+    {
+      guildId,
+      name: "Ice Owls",
+      identity: { name: "Hollander", number: "24" },
+    },
     {
       guildId: other,
       name: "Northshore",
-      identity: { name: "Kim Moreno", number: "00" },
+      identity: { name: "Germaine", number: "00" },
     },
   ];
   await mockPlayer(page, origin, {
@@ -87,7 +91,7 @@ async function switchClub(browser, origin, output) {
           settings: false,
           enabledModules: ["team"],
           server: { id: other, name: "Northshore" },
-          profile: { name: "Kim Moreno", display_name: "Kim Moreno" },
+          profile: { name: "Germaine", display_name: "Germaine" },
           teams: [],
           events: [],
           hollows: [],
@@ -106,7 +110,7 @@ async function switchClub(browser, origin, output) {
           ...base,
           ...meFields(PINNED_NOW, {
             teams: [team],
-            name: "Kim Moreno",
+            name: "Germaine",
             numeral: "00",
             gameDay: false,
           }),
@@ -173,7 +177,7 @@ async function switchClub(browser, origin, output) {
   );
   // A phone shows the app by its mark, which names it, and the club in words.
   assert.ok(await appSwitch(page).locator("img").isVisible());
-  const club = header.getByText("Blue Team", { exact: true });
+  const club = header.getByText("Ice Owls", { exact: true });
   await club.waitFor();
   assert.ok(
     await club.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
@@ -197,11 +201,11 @@ async function switchClub(browser, origin, output) {
   const picker = page.getByRole("region", { name: "Switch server" });
   await picker.waitFor();
   await picker
-    .getByRole("button", { name: /Ice Owls.*Kim Lee.*#19/, pressed: true })
+    .getByRole("button", { name: /Ice Owls.*Hollander.*#19/, pressed: true })
     .waitFor();
   await picker
     .getByRole("button", {
-      name: /Northshore.*Kim Moreno.*#00/,
+      name: /Northshore.*Germaine.*#00/,
       pressed: false,
     })
     .waitFor();
@@ -223,7 +227,7 @@ async function switchClub(browser, origin, output) {
     .filter({ hasText: /^Rapids, / })
     .waitFor();
   await accountTrigger(page)
-    .and(page.locator('[aria-label*="Kim Moreno"]'))
+    .and(page.locator('[aria-label*="Germaine"]'))
     .waitFor();
   assert.match(await accountName(page), / 00$/);
   await header.getByText("Surge", { exact: true }).waitFor();
@@ -231,7 +235,7 @@ async function switchClub(browser, origin, output) {
     await page.evaluate(() => localStorage.getItem("sharpen-server")),
     other,
   );
-  assert.equal(await app.getByText("Kim Lee", { exact: true }).count(), 0);
+  assert.equal(await app.getByText("Hollander", { exact: true }).count(), 0);
   assert.ok(
     reads.length >= 2 &&
       reads.every(
@@ -279,7 +283,7 @@ async function teamShortcuts(browser, origin, output) {
   const panel = await openAccount(page);
   const goalies = panel.getByRole("group", { name: "Hone+ for Goalies" });
   await goalies
-    .getByRole("switch", { name: /Blue Team/, checked: false })
+    .getByRole("switch", { name: /Ice Owls/, checked: false })
     .waitFor();
   await goalies
     .getByRole("switch", { name: /Purple Team/, checked: true })
@@ -316,7 +320,7 @@ async function teamShortcuts(browser, origin, output) {
     .getByRole("switch", { name: /^Hone\+ for Goalies/, checked: true })
     .waitFor();
   assert.equal(
-    await panel.getByRole("switch", { name: /Blue Team/ }).count(),
+    await panel.getByRole("switch", { name: /Ice Owls/ }).count(),
     0,
   );
   await panel.getByRole("link", { name: "Settings", exact: true }).click();
@@ -605,7 +609,7 @@ export default async function ({ browser, origin, output }) {
           guildId,
           name: "Ice Owls",
           context: team.name,
-          identity: { name: "Kim Lee", number: numeral },
+          identity: { name: "Hollander", number: numeral },
         },
       ],
     };
@@ -633,7 +637,7 @@ export default async function ({ browser, origin, output }) {
       return link.first();
     };
     const main = page.getByRole("main");
-    const ice = main.getByRole("region", { name: /vs Ice Hogs/ });
+    const ice = main.getByRole("region", { name: /vs Northshore/ });
     const late = ice.getByRole("button", { name: "Running late", exact: true });
     await late.waitFor();
     await accountTrigger(page)
@@ -787,7 +791,7 @@ export default async function ({ browser, origin, output }) {
       // Once it has failed, the list of apps says who this is.
       await header
         .getByRole("button", {
-          name: `My account, Kim Lee ${numeral}`,
+          name: `My account, Hollander ${numeral}`,
           exact: true,
         })
         .waitFor();

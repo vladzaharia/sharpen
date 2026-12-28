@@ -62,9 +62,9 @@ const DAY = 86400;
 /** The one instant every check sees as now (epoch seconds); the runner pins the page clock to it. */
 export const PINNED_NOW = Date.parse("2026-12-10T20:00:00Z") / 1000;
 
-export const person = { personId: "p1", name: "Kim Lee", numeral: "19" };
+export const person = { personId: "p1", name: "Hollander", numeral: "24" };
 export const teams = [
-  { id: "t1", name: "Blue Team" },
+  { id: "t1", name: "Ice Owls" },
   { id: "t2", name: "Purple Team" },
 ];
 
@@ -83,8 +83,8 @@ export function game(id, now, o = {}) {
   return {
     id,
     teamId: "t1",
-    teamName: "Blue Team",
-    opponent: "Ice Hogs",
+    teamName: "Ice Owls",
+    opponent: "Northshore",
     opponentLogo: null,
     teamLogo: "/team-logos/blue.png",
     teamColor: "#2a6fdb",
@@ -135,8 +135,8 @@ const CLASH = {
   },
   tonight: {
     id: "g-hero",
-    name: "Blue Team vs Ice Hogs",
-    out: "Out vs Ice Hogs",
+    name: "Ice Owls vs Northshore",
+    out: "Out vs Northshore",
   },
 };
 const clashing = (stage) => stage === "clash" || stage === "clash-one";
@@ -168,7 +168,7 @@ export function hero(scenario, now) {
           unofficial: false,
           goalsFor: 5,
           goalsAgainst: 3,
-          mvp: "Sam Ortiz",
+          mvp: "Dolo",
         },
         myLine: line(),
       }),
@@ -223,15 +223,15 @@ export function hero(scenario, now) {
             slot: "L2W1",
             label: "L2",
             mates: [
-              { personId: "p3", name: "Jo Park", numeral: "7", position: "C" },
+              { personId: "p3", name: "Dunlop", numeral: "7", position: "C" },
               {
                 personId: "p4",
-                name: "Alex Wu",
+                name: "Wu",
                 numeral: "22",
                 position: "RW",
               },
             ],
-            goalie: { personId: "p6", name: "Remy Boucher", numeral: "31" },
+            goalie: { personId: "p6", name: "Gaffney", numeral: "6" },
           }
         : null,
   };
@@ -264,7 +264,14 @@ export const iceSession = (now, o = {}) => ({
   ...o,
 });
 
-const OPPONENTS = ["Wolves", "Owls", "Hawks", "Bears", "Stars", "Ice Hogs"];
+const OPPONENTS = [
+  "Wolves",
+  "Owls",
+  "Fog Hawks",
+  "Bears",
+  "Stars",
+  "Northshore",
+];
 
 /**
  * The schedule for any asked range, made from the calendar so every month has the same pattern:
@@ -284,7 +291,7 @@ export function eventFixtures(startsAt, answers = {}) {
     return {
       id,
       teamId: "t1",
-      teamName: "Blue Team",
+      teamName: "Ice Owls",
       myAnswerVersion: answer ? 0 : null,
       title,
       startsAt: startsAt[id],
@@ -451,7 +458,7 @@ export function schedulePayload({
         event: {
           id: `e-${date}`,
           teamId: "t1",
-          teamName: "Blue Team",
+          teamName: "Ice Owls",
           myAnswerVersion: null,
           title: "Team dinner",
           startsAt: at(date, "18:30"),
@@ -657,7 +664,7 @@ export function homePayload(
     endsAt: now + 4 * DAY + 3 * HOUR,
     previousStartsAt: now + 4 * DAY,
     reconfirm: true,
-    opponent: "Hawks",
+    opponent: "Fog Hawks",
   });
   const unanswered = game("g-open", now, {
     startsAt: now + 5 * DAY,
@@ -719,7 +726,7 @@ export function homePayload(
           until: now + 12 * HOUR,
           closesAt: askGame.startsAt - 1800,
           turnEnded: false,
-          asker: "Vic",
+          asker: "Huff",
           counts: {
             skaters: { in: 11, max: 15 },
             goalies: { in: 1, max: 1 },
@@ -815,7 +822,7 @@ export function gamesPayload(segment, now, team, season) {
       waitlist: { place: 2, seat: "skater" },
     }),
     game("u3", now, {
-      opponent: "Hawks",
+      opponent: "Fog Hawks",
       startsAt: now + 3 * DAY + 2 * HOUR,
       endsAt: now + 3 * DAY + 3 * HOUR,
       previousStartsAt: now + 3 * DAY,
@@ -871,7 +878,7 @@ export function gamesPayload(segment, now, team, season) {
       myLine: line({ goals: 0, assists: 0, points: 0 }),
     }),
     game("r3", now, {
-      opponent: "Hawks",
+      opponent: "Fog Hawks",
       startsAt: now - 17 * DAY,
       endsAt: now - 17 * DAY + HOUR,
       state: "final",
@@ -906,13 +913,13 @@ export function gamesPayload(segment, now, team, season) {
     }),
   ];
   const skaters = [
-    ["p2", "Sam Ortiz", 12, 9, 4],
-    ["p1", "Kim Lee", 12, 7, 6],
-    ["p3", "Jo Park", 11, 5, 8],
-    ["p4", "Alex Wu", 12, 4, 6],
-    ["p5", "Riley Fox", 10, 4, 3],
-    ["p7", "Max Hill", 12, 2, 5],
-    ["p8", "Dana Cruz", 9, 1, 2],
+    ["p2", "Dolo", 12, 9, 4],
+    ["p1", "Hollander", 12, 7, 6],
+    ["p3", "Dunlop", 11, 5, 8],
+    ["p4", "Wu", 12, 4, 6],
+    ["p5", "Conway", 10, 4, 3],
+    ["p7", "Reilly", 12, 2, 5],
+    ["p8", "Boone", 9, 1, 2],
   ].map(([personId, name, games, goals, assists], index) => ({
     personId,
     name,
@@ -956,7 +963,7 @@ export function gamesPayload(segment, now, team, season) {
             goalies: [
               {
                 personId: "p6",
-                name: "Remy Boucher",
+                name: "Gaffney",
                 games: 10,
                 saves: 220,
                 savePct: ".912",
@@ -973,7 +980,7 @@ export function gamesPayload(segment, now, team, season) {
 /** The register form's saved values and choices, as the `me` read carries them. */
 export const registration = {
   memberships: [],
-  name: "Kim Lee",
+  name: "Hollander",
   number: "19",
   teamId: "t1",
   customTeam: "",
@@ -1030,7 +1037,7 @@ export function meFields(now, o = {}) {
       subPositions: ["C", "D"],
       reminders: "gameday",
     },
-    nextGame: game("g-next", now, { opponent: "Hawks" }),
+    nextGame: game("g-next", now, { opponent: "Fog Hawks" }),
     timeZone: zone,
     teams: [
       {
@@ -1087,11 +1094,11 @@ export function sharpeningPayload(now, o = {}) {
         game: {
           id: "g1",
           teamId: "t1",
-          teamName: "Blue Team",
+          teamName: "Ice Owls",
           opponent: "Wolves",
           teamLogo: "/team-logos/blue.png",
           opponentLogo: null,
-          name: "Blue Team vs Wolves",
+          name: "Ice Owls vs Wolves",
         },
       },
       {
@@ -1376,11 +1383,11 @@ export async function mockPlayer(page, origin, initial = {}) {
           server: { id: guildId, name: "Ice Owls", icon: serverIcon },
           profile: {
             discord_id: "200000000000000001",
-            name: "Kim",
-            display_name: "Kim",
+            name: "Hollander",
+            display_name: "Hollander",
             person: {
               id: "p1",
-              name: "Kim",
+              name: "Hollander",
               number: "19",
               team_override: null,
             },
@@ -1496,7 +1503,7 @@ export async function mockPlayer(page, origin, initial = {}) {
       const segment = url.searchParams.get("segment") ?? "upcoming";
       const team = url.searchParams.get("team") || undefined;
       state.gamesRequests?.push(url.search);
-      // `goals` names the set of season goals the Blue Team has.
+      // `goals` names the set of season goals the Ice Owls has.
       if (segment === "goals")
         return route.fulfill({
           json: {

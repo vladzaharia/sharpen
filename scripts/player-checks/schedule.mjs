@@ -352,18 +352,18 @@ async function agenda(browser, origin, output, width) {
   ]);
   await only(dialog, "Games");
   await shot(page, output, "types");
-  await button(dialog, "Blue Team").click();
+  await button(dialog, "Ice Owls").click();
   await apply(page);
-  await button(page, "Filter, All events, Games, Blue Team").waitFor();
+  await button(page, "Filter, All events, Games, Ice Owls").waitFor();
   assert.equal(query(page).get("teams"), "t1");
   assert.equal(query(page).get("include"), "game");
   await lines(page).nth(1).waitFor({ state: "detached" });
   assert.equal(await lines(page).count(), 1);
   const originalDay = query(page).get("day");
   for (const [from, to, id] of [
-    ["Blue Team", "Purple Team", "t2"],
+    ["Ice Owls", "Purple Team", "t2"],
     ["Purple Team", "All teams", null],
-    ["All teams", "Blue Team", "t1"],
+    ["All teams", "Ice Owls", "t1"],
   ]) {
     await pickTeam(page, to, from);
     assert.equal(query(page).get("teams"), id);
@@ -869,7 +869,7 @@ async function gameOverview(browser, origin, output) {
   const room = {
     label: "7",
     source: "team",
-    reportedBy: "Kim Lee",
+    reportedBy: "Hollander",
     canReport: true,
     revision: "r1",
   };
@@ -969,16 +969,16 @@ async function gameOverview(browser, origin, output) {
     // The guide stands beside the game and knows its room.
     const guide = page.locator(".rinks-guide");
     await page.locator(standing("l7")).waitFor();
-    await guide.getByText("Shared by Kim Lee").waitFor();
+    await guide.getByText("Shared by Hollander").waitFor();
     await button(guide, "Update room").waitFor();
     await shot(page, output, "reply-game");
     assert.equal(await dialog.getByText("Watch replay").count(), 0);
     // A second player enters the room, then the rink posts an assignment
     // while the first player is still editing the previous report.
-    Object.assign(room, { label: "9", reportedBy: "Alex Kim", revision: "r2" });
+    Object.assign(room, { label: "9", reportedBy: "Wu", revision: "r2" });
     await page.clock.fastForward(21_000);
     await guide.locator(standing("l9")).waitFor();
-    await guide.getByText("Shared by Alex Kim").waitFor();
+    await guide.getByText("Shared by Wu").waitFor();
     await button(guide, "Update room").click();
     const form = page.getByRole("dialog", { name: "Update room" });
     await form.waitFor();
