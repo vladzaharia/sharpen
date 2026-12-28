@@ -1,13 +1,8 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
-import {
-  Block,
-  Button,
-  Sheet,
-  SignInWay as SignInWayContext,
-  Steps,
-} from "../../packages/ui/src";
+import { Block, Button, Sheet, Steps } from "../../packages/ui/src";
 import { paintProps } from "../../packages/ui/src/paint";
+import { SignInWay as SignInWayContext } from "../../packages/ui/src/states";
 import webm from "../../scripts/fixtures/breakout.webm?url";
 import { activity } from "../../src/training/practice";
 import {

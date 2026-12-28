@@ -2,7 +2,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider, useRouterState } from "@tanstack/react-router";
 import { lazy, type ReactNode, Suspense, useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
-import { SignInWay as SignInWayContext } from "../packages/ui/src";
+import { SignInWay as SignInWayContext } from "../packages/ui/src/states";
 import { adoptWait, settleWait } from "../packages/ui/src/wait";
 import { nativeClient } from "../src/core/native-client";
 import { entryApp } from "../src/core/sweater";

@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
-import { SignInWay as SignInWayContext } from "../../packages/ui/src";
+import { SignInWay as SignInWayContext } from "../../packages/ui/src/states";
 import webm from "../../scripts/fixtures/breakout.webm?url";
 import type { Metric } from "../../src/team/coaching/topics";
 import { FilmRuler, Reel, useFilm } from "../apps/hone/film";
