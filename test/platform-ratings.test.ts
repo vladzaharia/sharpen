@@ -198,7 +198,7 @@ describe("GET /api/platform/ratings", () => {
   it("gives 50 at a time, newest first, and neither doubles nor loses one while servers come and go", async () => {
     // Pairs share a second across the two servers, and one such pair straddles the page's end.
     const row = (n: number): Row => ({
-      id: `r${String(n).padStart(3, "0")}`,
+      id: `rating-${String(n).padStart(3, "0")}`,
       at: at(1) + Math.floor((n + 1) / 2),
     });
     await rate(
@@ -212,7 +212,7 @@ describe("GET /api/platform/ratings", () => {
     const first = await read();
     expect(first.comments).toHaveLength(50);
     expect(first.next).toMatch(/^[\w-]+$/);
-    expect(first.next).not.toContain("r0");
+    expect(first.next).not.toContain("rating");
     const C = "100000000000000013";
     await seedServers([A, B, C]);
     await team(C);

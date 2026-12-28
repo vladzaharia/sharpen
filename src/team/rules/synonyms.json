@@ -1,0 +1,20 @@
+{
+  "tossed": ["ejected", "ejection"],
+  "chirp": ["taunting", "unsportsmanlike"],
+  "chirped": ["taunting", "unsportsmanlike"],
+  "sub": ["substitute", "spare"],
+  "paint": ["crease"],
+  "quit": ["leaving"],
+  "sign": ["register", "joining"],
+  "tryout": ["evaluation"],
+  "chain": ["jewelry"],
+  "earrings": ["jewelry"],
+  "dm": ["approach"],
+  "ban": ["suspension"],
+  "punching": ["fighting"],
+  "license": ["id"],
+  "lineup": ["roster"],
+  "money": ["refunds", "dues"],
+  "refs": ["officials"],
+  "offsides": ["offside"]
+}
