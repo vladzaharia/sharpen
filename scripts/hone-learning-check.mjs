@@ -29,7 +29,7 @@ export function checkTeaching(capture) {
         .click();
     await lesson.waitFor();
     const body = (await lesson.textContent()) ?? "";
-    assert.match(body, /Highlight/);
+    assert.match(body, /highlight/);
     assert.doesNotMatch(body, /My focus|Game focus/);
     assert.equal(body.includes("During shift 1"), !staff);
     // What to train stands first, the scrimmages under it, and the film review

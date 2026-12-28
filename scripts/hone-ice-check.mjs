@@ -207,7 +207,7 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
     await page.waitForURL((url) => url.searchParams.get("detail") === going.id);
     await mineList
       .getByRole("button", {
-        name: /^Stick and Puck .*East, Going, Reviewed$/,
+        name: /^Stick and Puck, .*East, Going, Reviewed$/,
       })
       .waitFor();
     await wears("Light blue 85");
@@ -220,7 +220,7 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
     await capture("automatic");
 
     const row = sessions.getByRole("button", {
-      name: /^Drop-in .*West(, .+)?$/,
+      name: /^Drop-in, .*West(, .+)?$/,
     });
     assert.equal(
       await mineList.getByRole("button", { name: /West/ }).count(),
@@ -463,7 +463,7 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
     await capture("empty");
     catalog.events = events;
     await button("Refresh").click();
-    await mineList.getByRole("button", { name: /^Stick and Puck / }).waitFor();
+    await mineList.getByRole("button", { name: /^Stick and Puck, / }).waitFor();
     await button("Back").click();
     await hubHeading(page, "Hone+");
     if (!staff) {

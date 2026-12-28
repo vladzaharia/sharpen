@@ -145,14 +145,14 @@ export function fixture(team, staff, jerseyFrames = false) {
       games: [
         {
           ...recent,
-          print: { number: 19 },
+          print: { number: 24 },
           clips: recent.clips.map((c, i) =>
             i
               ? c
               : {
                   ...c,
                   sourceStart: 35,
-                  print: { number: 19, seenAt: [36, 37.4] },
+                  print: { number: 24, seenAt: [36, 37.4] },
                 },
           ),
         },
@@ -172,7 +172,7 @@ export function fixture(team, staff, jerseyFrames = false) {
           hits: 1,
           seen: 1,
           unclear: 0,
-          print: { number: 19 },
+          print: { number: 24 },
           clips: [
             {
               id: "personal-wall",
@@ -186,7 +186,7 @@ export function fixture(team, staff, jerseyFrames = false) {
               sourceStart: 113,
               sequence: { before: 114, after: 120 },
               print: {
-                number: 19,
+                number: 24,
                 color: 9,
                 seenAt: [114.2, 118],
                 points: [
