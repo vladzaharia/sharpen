@@ -18,8 +18,8 @@ _PATH = re.compile(r"/(?!/)[A-Za-z0-9/._-]*")
 _ASK = re.compile(r"^/ask\?by=[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
 # The doors of the film program.
 _DOORS = {
-    "GET": {"status", "cache", "clip", "replay", "record", "stills", "evidence"},
-    "PUT": {"weights", "cache", "input", "film", "map"},
+    "GET": {"status", "cache", "clip", "replay", "record", "stills", "evidence", "made"},
+    "PUT": {"weights", "cache", "input", "film", "map", "give"},
     "POST": {"run", "read", "authorize", "answer", "bodies"},
 }
 _HEADER = re.compile(r"X-Hone-[A-Za-z0-9-]{1,32}", re.IGNORECASE)

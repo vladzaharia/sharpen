@@ -6,6 +6,7 @@ numbers, never a key, a pass, an address or a name.
 
 from __future__ import annotations
 
+import math
 import os
 import re
 import shutil
@@ -23,12 +24,13 @@ from pathlib import Path
 
 from . import locks, report, settings
 from .job import Free, Job, Walls, log, packed, parsed, sent_json
-from .link import Full, Gone, Link, Refused, Reply, wait_for
+from .link import Full, Gone, Link, Refused, Reply, store, wait_for
 from .machine import Machine, State, booted, macos
 from .package import Packages
 
 LEASE = re.compile(r"[0-9a-f]{64}\.[1-3]")
 SECRET = re.compile(r"[A-Za-z0-9_-]{43}")
+SPARE = re.compile(r"[0-9]{1,15}")  # `X-Spare`: until when, in ms.
 
 
 @dataclass
@@ -46,6 +48,8 @@ class Courier:
     app_stop: Path | None = None  # One of `stops`: where the app's word is written.
     macos: int = 0
     up: int = 0
+    store: Link | None = None  # The learning store, and its key. No key: it is never asked.
+    store_key: str = ""
 
     def __post_init__(self) -> None:
         self.calls = self.home / "calls"
@@ -67,6 +71,8 @@ class Courier:
         self.failures = 0
         self.walls_failed = False
         self.last: dict[str, object] | None = None  # The last job, for the report.
+        self.app_heard = 0.0  # When the app last said something, in a job of the store.
+        self.store_after = 0.0  # Not before this is the store asked again.
 
     def want(self) -> bool:
         """Holds `game`. False when that cannot be done: then this machine is busy."""
@@ -153,10 +159,18 @@ class Courier:
         }
         return said
 
-    def work(self, state: State, package: str | None, why: str = "none") -> Reply | None:
+    def work(
+        self,
+        state: State | str,
+        package: str | None,
+        why: str = "none",
+        over: Callable[[], bool] | None = None,
+    ) -> Reply | None:
         said = {"protocol": 3, "state": state, "package": package, "report": self.report(why)}
         body = packed(said)
-        return self.link.once("POST", "/api/film/work", sent_json(self.key, body), body)
+        return self.link.once(
+            "POST", "/api/film/work", sent_json(self.key, body), body, over=over
+        )
 
     def heed(self, said: str | None) -> None:
         """Writes the app's stop word beside its file and renames it. An unknown one is `none`."""
@@ -205,13 +219,77 @@ class Courier:
             if state == "free" and wanted != package and self.packages.fetch(wanted):
                 log("package_taken")
                 return 0
+            if state == "free" and package and wanted in ("", package) and self.spare(named):
+                return self.ask_store(package)
         elif reply.status == 200 and state == "free" and package and self.word() != "none":
             return self.take(parsed(reply.data), package)
         else:
             log("work_refused", reply.status)
         return settings.ASK_EVERY
 
-    def take(self, handed: dict[str, object], package: str) -> float:
+    def night_left(self, named: dict[str, str]) -> bool:
+        """`X-Spare` is when the night's spare time ends. Whether that is still to come."""
+        said = named.get("x-spare", "")
+        return bool(SPARE.fullmatch(said)) and int(said) / 1000 > self.now()
+
+    def spare(self, named: dict[str, str]) -> bool:
+        """Whether the app's answer says there is time, and the store is to be asked."""
+        return bool(
+            self.store
+            and self.store_key
+            and self.night_left(named)
+            and self.now() >= self.store_after
+            and self.word() == "all"
+        )
+
+    def ask_store(self, package: str) -> float:
+        """The same question, to the store. The seconds until the app is asked again."""
+        assert self.store
+        body = packed({"protocol": 3, "state": "free", "package": package})
+        self.store_after = self.now() + settings.STORE_WAIT
+        reply = self.store.once("POST", "/work", sent_json(self.store_key, body), body)
+        if not reply or reply.status != 200:
+            if reply and reply.status != 204:
+                log("store_refused", reply.status)
+            return settings.ASK_EVERY
+        self.store_after = 0.0  # After a job it is asked at once.
+        wait = self.take(parsed(reply.data), package, spare=True)
+        if wait:
+            self.store_after = self.now() + settings.STORE_WAIT
+        return wait
+
+    def tend(self, job: Job, package: str) -> None:
+        """Asks the app during a job of the store. Its word gone, the job makes way."""
+        reply = self.work("spare", package, over=job.stopped.is_set)
+        if not reply:
+            return
+        named = {name.lower(): value for name, value in reply.headers.items()}
+        if reply.status in (200, 204, 426):
+            self.heed(named.get("x-word"))
+        if (
+            reply.status != 204
+            or not self.night_left(named)
+            or named.get("x-package", package) != package
+        ):
+            log("spare_over")
+            job.stop("busy")
+        else:
+            self.app_heard = self.now()
+
+    def tending(self, job: Job, package: str) -> None:
+        """The thread that asks: at once, so the app knows, and then every few seconds."""
+        asked = -math.inf
+        try:
+            while not job.stopped.is_set():
+                if self.now() - asked >= settings.SPARE_ASK:
+                    asked = self.now()
+                    self.tend(job, package)
+                job.stopped.wait(settings.TICK)
+        except BaseException:  # noqa: BLE001 - without it nobody gives way
+            log("watch_failed")
+            job.stop("busy")
+
+    def take(self, handed: dict[str, object], package: str, spare: bool = False) -> float:
         lease, secret, until = (handed.get(name) for name in ("lease", "pass", "until"))
         if not (
             isinstance(lease, str)
@@ -219,20 +297,35 @@ class Courier:
             and isinstance(secret, str)
             and SECRET.fullmatch(secret)
             and type(until) is int
+            # The order's kind picks the program and its walls, here and nowhere else.
+            # Without one it is film, and there is no other yet.
+            and handed.get("kind", "film") == "film"
         ):
             log("work_malformed")
             return settings.ASK_EVERY
         program = self.packages.folder / package
-        return self.run_lease(lease, secret, package, program, until / 1000)
+        return self.run_lease(lease, secret, package, program, until / 1000, spare)
 
     def run_lease(
-        self, lease: str, secret: str, package: str, program: Path, until: float
+        self,
+        lease: str,
+        secret: str,
+        package: str,
+        program: Path,
+        until: float,
+        spare: bool = False,
     ) -> float:
         """Does the job. The seconds until the next ask."""
         wait = 0.0
-        job = Job(self, lease, secret, until)
-        log("job_taken")
+        job = Job(self, lease, secret, until, spare)
+        log("spare_taken" if spare else "job_taken")
+        tender = None
         try:
+            if spare:
+                tender = threading.Thread(
+                    target=self.tending, args=(job, package), name="tend", daemon=True
+                )
+                tender.start()
             if self.want() and self.tests_gone():
                 job.run(package, program)
             else:
@@ -256,13 +349,17 @@ class Courier:
             self.cleanup()
             self.release()
             job.tell_end()
+            if tender:
+                tender.join(timeout=1)
             film, took, _, others = job.numbers()
-            self.last = {
-                "film": report.number(film, "film", report.LAST),
-                "took": report.number(took, "took", report.LAST),
-                "others": report.number(others, "others", report.LAST),
-                "ended": job.why if job.why in report.WORDS["ended"] else "app",
-            }
+            # The app hears of its own jobs only.
+            if not spare:
+                self.last = {
+                    "film": report.number(film, "film", report.LAST),
+                    "took": report.number(took, "took", report.LAST),
+                    "others": report.number(others, "others", report.LAST),
+                    "ended": job.why if job.why in report.WORDS["ended"] else "app",
+                }
             log("job_over", *job.numbers())
         return wait
 
@@ -346,6 +443,8 @@ def main() -> None:
         Machine(settings.HOME, settings.SHARED / "jobs", settings.HOUSE_FILE),
         key=read_key(settings.KEY_FILE),
         key_file=settings.KEY_FILE,
+        store=Link(time.sleep, store, host=settings.STORE_HOST),
+        store_key=read_key(settings.STORE_KEY_FILE) if settings.STORE_KEY_FILE.exists() else "",
         shared=settings.SHARED,
         stops=settings.STOP_FILES,
         app_stop=settings.APP_STOP,

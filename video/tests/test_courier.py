@@ -243,7 +243,10 @@ class Case(unittest.TestCase):
         extra = set(headers) - set(wanted["headers"]) - {"Host", "Accept-Encoding"}
         self.assertLessEqual(extra, {"Content-Length"})
         if "json" in wanted:
-            self.assertEqual(json.loads(body), wanted["json"])
+            expected = wanted["json"]
+            if "report" in expected:  # The examples were made with the first courier.
+                expected["report"]["courier"] = settings.VERSION
+            self.assertEqual(json.loads(body), expected)
         else:
             self.assertEqual(body, wanted.get("text", "").encode())
 
@@ -761,6 +764,164 @@ class Jobs(Leased):
         self.courier.ask()
         self.assertEqual(self.answered()[0][2]["X-Status"], "599")
         self.assertEqual([seen[1] for seen in self.walls.programs[0].asked], ["/status"])
+
+
+class Spare(Leased):
+    """Store work, asked for only while the app says there is time."""
+
+    STORE_KEY = "s" * 64
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.store = App()
+        self.addCleanup(self.store.server.stop)
+        self.store.route = self.route_store
+        self.free_until = str(int((NOW + 3600) * 1000))
+        self.named: dict[str, str] = {
+            "X-Package": VALUES["package"],
+            "X-Spare": self.free_until,
+        }
+        self.word_of_the_app = lambda: None
+        self.courier.store = Link(
+            self.sleep, self.store.connect, lambda: self.clock, settings.STORE_HOST
+        )
+        self.courier.store_key = self.STORE_KEY
+        self.app.route = self.route_app
+
+    def route_app(self, seen) -> tuple[int, dict, bytes]:
+        if json.loads(seen[3])["state"] == "spare" and (answer := self.word_of_the_app()):
+            return answer
+        return 204, self.named, b""
+
+    def route_store(self, seen) -> tuple[int, dict, bytes]:
+        path = seen[1].replace("/leases/", "/api/film/leases/", 1)
+        if path == "/work":
+            path = "/api/film/work"
+        return self.route((seen[0], path, *seen[2:]))
+
+    def answered(self) -> list[tuple]:
+        return [seen for seen in self.store.seen if seen[0] == "PUT"]
+
+    def states(self) -> list[str]:
+        return [json.loads(seen[3])["state"] for seen in self.app.seen]
+
+    def test_a_job_of_the_store_from_the_question_to_the_end(self) -> None:
+        self.assertEqual(self.courier.ask(), 0)
+        method, path, headers, body = self.store.seen[0]
+        self.assertEqual((method, path), ("POST", "/work"))
+        self.assertEqual(headers["Host"], settings.STORE_HOST)
+        self.assertEqual(headers["Authorization"], f"Bearer {self.STORE_KEY}")
+        self.assertEqual(
+            json.loads(body), {"protocol": 3, "state": "free", "package": VALUES["package"]}
+        )
+        paths = [seen[1] for seen in self.store.seen[1:]]
+        self.assertTrue(all(path.startswith("/leases/") for path in paths))
+        # The app is asked as before, hears of the job, and of nothing that is in it.
+        self.assertEqual(self.states()[0], "free")
+        self.assertIn("spare", self.states())
+        self.assertTrue(all(seen[1] == "/api/film/work" for seen in self.app.seen))
+        self.assertIsNone(self.courier.last)
+        self.assertNotIn(self.STORE_KEY, self.said.getvalue())
+        self.assertNotIn(VALUES["key"], str(self.store.seen))
+        self.assertNotIn(self.STORE_KEY, str(self.app.seen))
+        self.assert_clean()
+
+    def test_without_a_second_key_or_the_apps_word_the_store_is_not_asked(self) -> None:
+        other = {"X-Package": "0" * 64, "X-Spare": self.free_until}
+        cases = {
+            "no key": ("", self.named),
+            "no word": (self.STORE_KEY, {"X-Package": VALUES["package"]}),
+            "no number": (self.STORE_KEY, {**self.named, "X-Spare": "soon"}),
+            "past": (self.STORE_KEY, {**self.named, "X-Spare": str(int(NOW * 1000))}),
+        }
+        for name, (key, named) in cases.items():
+            with self.subTest(name):
+                self.courier.store_key, self.named = key, named
+                self.assertEqual(self.courier.ask(), settings.ASK_EVERY)
+                self.assertEqual(self.store.seen, [])
+        self.courier.store_key = self.STORE_KEY
+        self.named = {"X-Package": VALUES["package"], "X-Spare": self.free_until}
+        with mock.patch.object(self.courier, "word", return_value="games"):
+            self.courier.ask()
+        self.assertEqual(self.store.seen, [])
+        # Another package named: it is fetched from the app, and the store is left alone.
+        self.courier.store_key, self.named = self.STORE_KEY, other
+        with mock.patch.object(self.courier.packages, "fetch", return_value=False):
+            self.courier.ask()
+        self.assertEqual(self.store.seen, [])
+
+    def test_a_store_with_nothing_is_left_for_five_minutes(self) -> None:
+        self.store.route = lambda seen: (204, {"X-Package": "0" * 64}, b"")
+        self.courier.ask()
+        self.clock += settings.STORE_WAIT - 1
+        self.courier.ask()
+        self.assertEqual(len(self.store.seen), 1)
+        self.clock += 1
+        self.courier.ask()
+        self.assertEqual(len(self.store.seen), 2)
+
+    def test_after_a_job_the_store_is_asked_at_once(self) -> None:
+        self.courier.ask()
+        self.assertEqual(self.courier.store_after, 0.0)
+
+    def test_no_two_jobs_share_a_folder(self) -> None:
+        """Part of the walls between the programs: what one job left, no other can read."""
+        given: list[tuple[Path, Path, list[str]]] = []
+        start = self.walls.start
+
+        def noted(program, job, listening):
+            given.append((program, job, sorted(os.listdir(job))))
+            return start(program, job, listening)
+
+        self.walls.start = noted
+        self.courier.ask()
+        self.courier.ask()
+        jobs = [job for _, job, _ in given if job.parent == self.courier.jobs]
+        self.assertGreaterEqual(len(jobs), 2)
+        self.assertEqual(len(set(jobs)), len(jobs))
+        self.assertTrue(all(held == [] for _, _, held in given))
+        self.assertFalse(any(job.exists() for job in jobs))
+
+    def test_an_order_of_an_unknown_kind_is_not_run(self) -> None:
+        handed = json.loads(reply_of("work-job")[2])
+        self.store.route = lambda seen: (200, {}, json.dumps({**handed, "kind": "x"}).encode())
+        self.assertEqual(self.courier.ask(), settings.ASK_EVERY)
+        self.assertEqual(self.walls.programs, [])
+
+    def test_the_app_takes_the_mini_back_within_a_minute(self) -> None:
+        """Every way the app's word can end, with a clock that only the test moves."""
+        ways = {
+            "a job": reply_of("work-job"),
+            "no word": (204, {"X-Package": VALUES["package"]}, b""),
+            "another package": (204, {**self.named, "X-Package": "0" * 64}, b""),
+            "night over": (204, {**self.named, "X-Spare": str(int(NOW * 1000))}, b""),
+            "silence": (503, {}, b""),
+        }
+        self.calls = []
+        for name, answer in ways.items():
+            with self.subTest(name):
+                self.clock, self.courier.store_after = NOW, 0.0
+                asked: list[float] = []
+
+                def said(answer=answer, asked=asked):
+                    asked.append(self.clock)
+                    return answer if len(asked) > 1 else None
+
+                def on_calls() -> None:
+                    time.sleep(settings.TICK * 4)  # The other thread looks in between.
+                    self.clock += 1
+
+                self.word_of_the_app, self.on_calls = said, on_calls
+                self.store.seen.clear()
+                self.courier.ask()
+                ends = [seen for seen in self.store.seen if seen[1].endswith("/end")]
+                self.assertEqual([json.loads(seen[3])["why"] for seen in ends], ["busy"])
+                self.assertLessEqual(self.clock - asked[0], 2 * 60)
+                if name != "silence":
+                    self.assertLessEqual(self.clock - asked[1], settings.END_WAIT)
+                else:
+                    self.assertLessEqual(self.clock - asked[0], settings.SPARE_SILENCE + 30)
+                self.assert_clean()
 
 
 def until(what) -> bool:

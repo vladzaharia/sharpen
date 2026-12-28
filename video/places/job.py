@@ -92,9 +92,15 @@ def parsed(data: bytes) -> dict[str, object]:
 class Job:
     """One lease. `why` is what `end` says, or None when the app knows already."""
 
-    def __init__(self, courier: Courier, lease: str, secret: str, until: float):
+    def __init__(
+        self, courier: Courier, lease: str, secret: str, until: float, spare: bool = False
+    ):
         self.courier = courier
-        self.base = f"/api/film/leases/{lease}"
+        self.spare = spare  # A job of the learning store, in time the app has no use for.
+        link = courier.store if spare else courier.link
+        assert link
+        self.link = link
+        self.base = f"{'' if spare else '/api/film'}/leases/{lease}"
         self.secret = secret
         self.until = until
         self.why: str | None = None
@@ -106,7 +112,8 @@ class Job:
         self.seen: set[str] = set()
         self.address = courier.local
         self.token = ""
-        self.heard = self.began = courier.now()  # When the app last answered.
+        self.heard = self.began = courier.now()  # When the job's host last answered.
+        courier.app_heard = self.began
         self.started = False  # Whether there is a program to pause.
         self.wanted: bool | None = None  # The last signal sent, None before the first pause.
         self.sent = 0.0
@@ -150,7 +157,10 @@ class Job:
         if self.courier.now() - self.heard >= settings.APP_SILENCE:
             log("app_silent")
             self.stop(None)
-        elif self.courier.word() == "none":
+        elif self.courier.word() == "none" or (self.spare and self.courier.word() != "all"):
+            self.stop("busy")
+        elif self.spare and self.courier.now() - self.courier.app_heard >= settings.SPARE_SILENCE:
+            log("app_silent")
             self.stop("busy")
         elif seen:
             found = seen()
@@ -221,7 +231,7 @@ class Job:
         sink: Path | None = None,
         over: Callable[[], bool] | None = None,
     ) -> Reply:
-        reply = self.courier.link.send(
+        reply = self.link.send(
             method,
             f"{self.base}/{door}",
             headers,
@@ -282,7 +292,7 @@ class Job:
                 named = {name.lower(): value for name, value in said.headers.items()}
                 mark = named.get("x-hone-program", "")
                 return mark if MARK.fullmatch(mark) else ""
-            self.courier.link.sleep(1)
+            self.link.sleep(1)
         return ""
 
     def begin(self, package: str, mark: str) -> bool:
@@ -323,7 +333,7 @@ class Job:
         reply = self.send("GET", f"calls?have={have}", headers)
         if reply.status == 204:
             if self.courier.now() - asked < 1:
-                self.courier.link.sleep(1)
+                self.link.sleep(1)
             return []
         said = parsed(reply.data)
         calls, drop = said.get("calls"), said.get("drop")
@@ -399,7 +409,9 @@ class Job:
         self, call: Call, path: Path, dropped: Callable[[], bool] | None = None
     ) -> Path | None:
         """The bytes to put in: a kept copy by hash, else from the app."""
-        kept = self.courier.weights / call.sha if call.sha else None
+        # What is handed to the program as a file is large and used once: it is not kept.
+        once = call.path.startswith("/give/")
+        kept = self.courier.weights / call.sha if call.sha and not once else None
         if kept and kept.is_file():
             if kept.stat().st_size == call.length and digest(kept) == call.sha:
                 os.utime(kept)
@@ -430,7 +442,7 @@ class Job:
             log("body_wrong")
             if (dropped or self.over)():
                 return None
-            self.courier.link.sleep(wait_for(tries))
+            self.link.sleep(wait_for(tries))
             tries += 1
         if not kept:
             return path
@@ -494,8 +506,12 @@ class Job:
             return
         body = packed({"why": self.why})
 
+        asked = self.courier.now()
+        tries_left = 1 if self.spare else settings.END_TRIES
+        end = min(self.until, asked + settings.END_WAIT) if self.spare else self.until
+
         def late() -> bool:
-            return self.courier.now() >= self.until
+            return self.courier.now() >= end
 
         with suppress(Gone):
             self.send(
@@ -503,6 +519,6 @@ class Job:
                 "end",
                 sent_json(self.secret, body),
                 body,
-                give_up=lambda tries: tries >= settings.END_TRIES or late(),
+                give_up=lambda tries: tries >= tries_left or late(),
                 over=late,
             )

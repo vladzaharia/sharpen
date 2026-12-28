@@ -1,6 +1,6 @@
 {
-  "made": "84b5b71728a3f0be:1,1,1,1",
-  "no": "processor/again.py lets a film be tried again when measuring its parts took too long. No record is made otherwise.",
+  "made": "d73da2c48158ce7b:1,1,1,1",
+  "no": "Only a job that reads a saved film whole takes new paths; every other job makes its record with the same code",
   "places": [
     {
       "gain": "What main made on December 27, 2026"

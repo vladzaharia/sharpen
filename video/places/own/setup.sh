@@ -1040,25 +1040,31 @@ update() {
     echo "updated to $1"
 }
 
-# A new key never leaves the machine; its hash does. It is used after `key use`.
+# A new key never leaves the machine; its hash does. It is used after `key use`. `key store` is the
+# second one, for the learning store.
 key() {
     guarded
     [ -n "$(installed)" ] || die "Nothing is installed."
     [ ! -L "$ROOT$KEPT" ] || die "$KEPT is a link: nothing more is done there."
+    name=key
+    if [ "${1:-}" = store ]; then
+        name=store-key
+        shift
+    fi
     case ${1:-} in
     '')
         made=$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n')
         [ ${#made} = 43 ] || die "No key could be made."
-        printf '%s' "$made" | as "$COURIER_ACCOUNT" sh -c 'umask 077 && cat >"$1/key.new"' sh "$ROOT$KEPT"
+        printf '%s' "$made" | as "$COURIER_ACCOUNT" sh -c 'umask 077 && cat >"$1.new"' sh "$ROOT$KEPT/$name"
         printf '%s' "$made" | shasum -a 256 | awk '{ print $1 }'
         ;;
     use)
-        taken "$KEPT/key.new" || die "There is no new key."
-        as "$COURIER_ACCOUNT" mv -f "$ROOT$KEPT/key.new" "$ROOT$KEPT/key"
-        start_courier
+        taken "$KEPT/$name.new" || die "There is no new key."
+        as "$COURIER_ACCOUNT" mv -f "$ROOT$KEPT/$name.new" "$ROOT$KEPT/$name"
+        ! has_key || start_courier
         echo "the new key is in use"
         ;;
-    *) die "usage: setup.sh key [use]" ;;
+    *) die "usage: setup.sh key [store] [use]" ;;
     esac
 }
 
@@ -1086,10 +1092,10 @@ main() {
     look) look ;;
     install) install "${2:-}" ;;
     update) update "${2:-}" ;;
-    key) key "${2:-}" ;;
+    key) key "${2:-}" "${3:-}" ;;
     remove) remove ;;
     *)
-        echo "usage: setup.sh look | install <commit> | update <commit> | key [use] | remove" >&2
+        echo "usage: setup.sh look | install <commit> | update <commit> | key [store] [use] | remove" >&2
         exit 64
         ;;
     esac
