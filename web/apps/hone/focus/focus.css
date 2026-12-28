@@ -200,30 +200,8 @@
   .hf-watch {
     display: flex;
     flex-wrap: wrap;
-    column-gap: 22px;
-  }
-  .hf-watch button {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    min-block-size: 44px;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: inherit;
-    font: 700 1rem / 1.2 var(--body);
-    text-align: start;
-    text-decoration: underline;
-    text-decoration-thickness: 1px;
-    text-underline-offset: 4px;
-    cursor: pointer;
-  }
-  .hf-watch button:hover {
-    text-decoration-thickness: 2px;
-  }
-  .hf-watch button:disabled {
-    cursor: default;
-    opacity: 0.5;
+    gap: var(--space-sm);
+    margin-block-start: var(--space-xs);
   }
   .hf-history {
     border-block-start: 1px solid
