@@ -36,7 +36,7 @@ type Selection = {
 
 function saved({ home, away }: StudyKits) {
   if (validColor(home) && validColor(away) && home !== away)
-    return `Home · ${shirtColors[home]} / Away · ${shirtColors[away]}`;
+    return `Home ${shirtColors[home].toLowerCase()}, away ${shirtColors[away].toLowerCase()}`;
 }
 
 // The recording is the only source of choices. Keep a saved pair removable
@@ -79,7 +79,7 @@ export function colorReview(
 }
 
 function gameLabel(row: StudyKits) {
-  return `${row.title || "Game"} · ${when(row.startsAt)}`;
+  return `${row.title || "Game"}, ${when(row.startsAt)}`;
 }
 
 export function ReplayColors({
@@ -133,14 +133,14 @@ export function ReplayColors({
               meta={
                 <>
                   <span>
-                    {when(row.startsAt)} · We’re {row.ourSide}
+                    {when(row.startsAt)}, we’re {row.ourSide}
                   </span>
                   {pair && <span>{pair}</span>}
                 </>
               }
               action={
                 <Button
-                  variant="quiet"
+                  variant="secondary"
                   aria-label={`${action} for ${gameLabel(row)}`}
                   aria-haspopup="dialog"
                   disabled={busy && active?.id !== row.id}
@@ -258,7 +258,7 @@ function ColorDialog({
       ) : (
         <Form className="stack" onSubmit={(e) => e.preventDefault()}>
           <strong>
-            {gameLabel(opened)} · We’re {opened.ourSide}
+            {gameLabel(opened)}, we’re {opened.ourSide}
           </strong>
           {pair && (
             <div className="spread">
