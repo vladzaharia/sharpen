@@ -1,0 +1,368 @@
+// How strong each team of a division is, from final scores alone, and which of its figures are sure enough to say.
+import { type Game, pull, spread } from "../coaching/record/usual";
+
+export type StrengthGame = {
+  gameRef: string;
+  homeRef: string;
+  awayRef: string;
+  homeScore: number;
+  awayScore: number;
+  localStart?: string | null;
+};
+
+export type TeamStrength = {
+  games: number;
+  /** Goals a game better than the division's average, opponents counted in, pulled toward zero. */
+  rating: number;
+  /** The plain goal difference a game. */
+  difference: number;
+  /** The luck (variance) of one game's margin in this division. */
+  luck: number;
+};
+
+/** Games a team needs before anything about it is said. */
+export const MIN_GAMES = 5;
+/** Home side's goals. */
+const HOME = 0.2;
+const CAP = 5;
+/** One game's luck before the division has shown its own, and how many games that start weighs. */
+const LUCK = 2.7;
+const LUCK_GAMES = 20;
+/** How far teams lie apart before the division has shown it. */
+const APART = 0.8;
+
+const mean = (xs: number[]) => xs.reduce((a, x) => a + x, 0) / xs.length;
+
+/** Every team of these games, rated. Pass only the games before the day asked about. */
+export function strengths(games: StrengthGame[]): Map<string, TeamStrength> {
+  const rows = new Map<
+    string,
+    { margin: number; goals: number; o: string }[]
+  >();
+  const add = (team: string, o: string, goals: number) => {
+    let list = rows.get(team);
+    if (!list) {
+      list = [];
+      rows.set(team, list);
+    }
+    list.push({ margin: Math.max(-CAP, Math.min(CAP, goals)), goals, o });
+  };
+  for (const g of games) {
+    add(g.homeRef, g.awayRef, g.homeScore - g.awayScore);
+    add(g.awayRef, g.homeRef, g.awayScore - g.homeScore);
+  }
+  const repeat = [...rows.values()].filter((list) => list.length > 1);
+  const means = repeat.map((list) => mean(list.map((r) => r.margin)));
+  let squares = 0;
+  let free = 0;
+  repeat.forEach((list, i) => {
+    for (const r of list) squares += (r.margin - (means[i] ?? 0)) ** 2;
+    free += list.length - 1;
+  });
+  const luck = (squares + LUCK_GAMES * LUCK ** 2) / (free + LUCK_GAMES);
+  const played = repeat.length ? mean(repeat.map((list) => list.length)) : 0;
+  let own = APART ** 2;
+  if (means.length >= 4) {
+    const middle = mean(means);
+    const variance =
+      means.reduce((a, m) => a + (m - middle) ** 2, 0) / (means.length - 1);
+    own = Math.max(0, variance - luck / played);
+  }
+  const w = Math.min(1, played / 30);
+  // The last term keeps an even division after 30 games from dividing by nothing.
+  const k = luck / ((1 - w) * APART ** 2 + w * own + 0.001);
+  let rating = new Map<string, number>();
+  // One pass without the opponents, then eight with them.
+  for (let pass = 0; pass <= 8; pass++)
+    rating = new Map(
+      [...rows].map(([team, list]) => [
+        team,
+        list.reduce((a, r) => a + r.margin + (rating.get(r.o) ?? 0), 0) /
+          (list.length + k),
+      ]),
+    );
+  return new Map(
+    [...rows].map(([team, list]) => [
+      team,
+      {
+        games: list.length,
+        rating: rating.get(team) ?? 0,
+        difference: mean(list.map((r) => r.goals)),
+        luck,
+      },
+    ]),
+  );
+}
+
+/** The standard normal's share below z (Abramowitz and Stegun 7.1.26). */
+function normal(z: number) {
+  const x = Math.abs(z) / Math.SQRT2;
+  const t = 1 / (1 + 0.3275911 * x);
+  const tail =
+    t *
+    (0.254829592 +
+      t *
+        (-0.284496736 +
+          t * (1.421413741 + t * (-1.453152027 + t * 1.061405429)))) *
+    Math.exp(-x * x);
+  return z < 0 ? tail / 2 : 1 - tail / 2;
+}
+
+/** The chance that the home side wins, a tie counting half. */
+export const chance = (home: TeamStrength, away: TeamStrength) =>
+  normal((HOME + home.rating - away.rating) / Math.sqrt(home.luck));
+
+export type TeamTotals = {
+  team: string;
+  games: number;
+  goalsFor: number;
+  goalsAgainst: number;
+  /** Penalty minutes over those games, or null where they are not known whole. */
+  minutes: number | null;
+};
+
+/** Each team's goals over these games. Penalty minutes are not in a score. */
+export function totals(games: StrengthGame[]): Map<string, TeamTotals> {
+  const teams = new Map<string, TeamTotals>();
+  const add = (team: string, goalsFor: number, goalsAgainst: number) => {
+    let t = teams.get(team);
+    if (!t) {
+      t = { team, games: 0, goalsFor: 0, goalsAgainst: 0, minutes: null };
+      teams.set(team, t);
+    }
+    t.games++;
+    t.goalsFor += goalsFor;
+    t.goalsAgainst += goalsAgainst;
+  };
+  for (const g of games) {
+    add(g.homeRef, g.homeScore, g.awayScore);
+    add(g.awayRef, g.awayScore, g.homeScore);
+  }
+  return teams;
+}
+
+export type Figure = {
+  /** The plain fact, a game. */
+  value: number;
+  /** The division's, a game. */
+  usual: number;
+  pulled: number;
+  /** The side of the usual the team is surely on. */
+  told: "high" | "low" | null;
+};
+
+export type TeamFigures = {
+  games: number;
+  goalsFor: Figure;
+  goalsAgainst: Figure;
+  penaltyMinutes: Figure | null;
+};
+
+type Key = "goalsFor" | "goalsAgainst" | "minutes";
+/** Per figure: the luck of one game in usuals, and how far teams lie apart to start with. */
+const FIGURES: Record<Key, { luck: number; start: number }> = {
+  goalsFor: { luck: 1, start: 0.4 },
+  goalsAgainst: { luck: 1, start: 0.4 },
+  minutes: { luck: 5, start: 1.1 },
+};
+const REPEATS = 0.3;
+/** Of the half range of 80 in 100, so 0.84 of 1.28: sure of the side 80 times in 100. */
+const SURE = 0.66;
+
+function figure(teams: TeamTotals[], key: Key) {
+  const known = teams.filter((t) => t[key] !== null && t.games > 0);
+  const games = known.reduce((a, t) => a + t.games, 0);
+  const usual = known.reduce((a, t) => a + (t[key] ?? 0), 0) / (games || 1);
+  // A usual of nothing has no luck to measure against.
+  const v = FIGURES[key].luck * usual || 1;
+  const own = known.map((t) =>
+    Array<Game>(t.games).fill({ x: (t[key] ?? 0) / t.games, v }),
+  );
+  const apart = spread(FIGURES[key].start, own);
+  return new Map(
+    known.map((t, i): [string, Figure] => {
+      const p = pull(own[i] ?? [], usual, apart);
+      const share = apart ** 2 / (apart ** 2 + v / t.games);
+      const sure =
+        usual > 0 &&
+        t.games >= MIN_GAMES &&
+        share >= REPEATS &&
+        Math.abs(p.value - usual) >= (SURE * (p.high - p.low)) / 2;
+      return [
+        t.team,
+        {
+          value: (t[key] ?? 0) / t.games,
+          usual,
+          pulled: p.value,
+          told: sure ? (p.value > usual ? "high" : "low") : null,
+        },
+      ];
+    }),
+  );
+}
+
+/** The figures of every team of one division. */
+export function figures(teams: TeamTotals[]): Map<string, TeamFigures> {
+  const scored = figure(teams, "goalsFor");
+  const given = figure(teams, "goalsAgainst");
+  const sat = figure(teams, "minutes");
+  return new Map(
+    teams.flatMap((t): [string, TeamFigures][] => {
+      const goalsFor = scored.get(t.team);
+      const goalsAgainst = given.get(t.team);
+      return goalsFor && goalsAgainst
+        ? [
+            [
+              t.team,
+              {
+                games: t.games,
+                goalsFor,
+                goalsAgainst,
+                penaltyMinutes: sat.get(t.team) ?? null,
+              },
+            ],
+          ]
+        : [];
+    }),
+  );
+}
+
+export type FigureExam = { told: number; right: number; silenced: boolean };
+export type Exam = {
+  /** Games forecast from earlier days with both teams at five or more. */
+  counted: number;
+  /** Mean log loss over the latest of them, and the plain guess's; null with none. */
+  miss: number | null;
+  plainMiss: number | null;
+  speaking: boolean;
+  goalsFor: FigureExam;
+  goalsAgainst: FigureExam;
+};
+
+const COUNTED_BEFORE_SPEAKING = 30;
+const WINDOW = 60;
+/** The plain guess's home share to start with, and how many games that weighs. */
+const HOME_SHARE = 0.54;
+const HOME_SHARE_GAMES = 10;
+
+type Timed = StrengthGame & { day: string };
+const timed = (games: StrengthGame[]) =>
+  games
+    .flatMap((g): Timed[] =>
+      g.localStart ? [{ ...g, day: g.localStart.slice(0, 10) }] : [],
+    )
+    .sort(
+      (a, b) =>
+        a.day.localeCompare(b.day) || a.gameRef.localeCompare(b.gameRef),
+    );
+const loss = (p: number, won: number) =>
+  -(won * Math.log(p) + (1 - won) * Math.log(1 - p));
+
+type Forecast = { day: string; gameRef: string; p: number; won: number };
+
+function forecasts(games: Timed[]): Forecast[] {
+  const out: Forecast[] = [];
+  let day = "";
+  let known = new Map<string, TeamStrength>();
+  for (const [i, g] of games.entries()) {
+    if (g.day !== day) {
+      day = g.day;
+      known = strengths(games.slice(0, i));
+    }
+    const home = known.get(g.homeRef);
+    const away = known.get(g.awayRef);
+    if (!home || !away || Math.min(home.games, away.games) < MIN_GAMES)
+      continue;
+    const margin = g.homeScore - g.awayScore;
+    out.push({
+      day,
+      gameRef: g.gameRef,
+      p: chance(home, away),
+      won: margin > 0 ? 1 : margin < 0 ? 0 : 0.5,
+    });
+  }
+  return out;
+}
+
+/** At each team's halfway game: was the side told then the side of its later games? */
+function examineFigures(divisions: Timed[][]) {
+  const exam = {
+    goalsFor: { told: 0, right: 0 },
+    goalsAgainst: { told: 0, right: 0 },
+  };
+  // A team met across divisions is examined where it played most.
+  const own = new Map<string, { games: Timed[]; all: Timed[] }>();
+  for (const all of divisions)
+    for (const team of totals(all).keys()) {
+      const games = all.filter((g) => g.homeRef === team || g.awayRef === team);
+      if (games.length > (own.get(team)?.games.length ?? 0))
+        own.set(team, { games, all });
+    }
+  for (const [team, { games, all }] of own) {
+    const cut = games[Math.floor(games.length / 2)]?.day;
+    if (!cut) continue;
+    const then = figures([
+      ...totals(all.filter((g) => g.day < cut)).values(),
+    ]).get(team);
+    const later = totals(games.filter((g) => g.day >= cut)).get(team);
+    if (!then || !later) continue;
+    for (const key of ["goalsFor", "goalsAgainst"] as const) {
+      const { told, usual } = then[key];
+      if (!told) continue;
+      const after = later[key] / later.games;
+      exam[key].told++;
+      if (told === "high" ? after > usual : after < usual) exam[key].right++;
+    }
+  }
+  const judged = (f: { told: number; right: number }) => ({
+    ...f,
+    silenced: f.told >= 20 && f.right / f.told < 0.6,
+  });
+  return {
+    goalsFor: judged(exam.goalsFor),
+    goalsAgainst: judged(exam.goalsAgainst),
+  };
+}
+
+/**
+ * The exam by replay over the divisions of one league season: each game forecast from earlier days of its division only,
+ * then counted, once however many divisions hold it. A game without a start is left out.
+ */
+export function examine(divisions: StrengthGame[][]): Exam {
+  const seasons = divisions.map(timed);
+  const byGame = new Map<string, Forecast>();
+  for (const games of seasons)
+    for (const f of forecasts(games))
+      if (!byGame.has(f.gameRef)) byGame.set(f.gameRef, f);
+  const all = [...byGame.values()].sort(
+    (a, b) => a.day.localeCompare(b.day) || a.gameRef.localeCompare(b.gameRef),
+  );
+  let day = "";
+  let wins = 0;
+  let games = 0;
+  let share = HOME_SHARE;
+  const misses = all.map((f, i) => {
+    if (f.day !== day) {
+      day = f.day;
+      for (const earlier of all.slice(games, i)) wins += earlier.won;
+      games = i;
+      share =
+        (wins + HOME_SHARE * HOME_SHARE_GAMES) / (games + HOME_SHARE_GAMES);
+    }
+    return { own: loss(f.p, f.won), plain: loss(share, f.won) };
+  });
+  const latest = misses.slice(-WINDOW);
+  const miss = latest.length ? mean(latest.map((m) => m.own)) : null;
+  const plainMiss = latest.length ? mean(latest.map((m) => m.plain)) : null;
+  return {
+    counted: all.length,
+    miss,
+    plainMiss,
+    speaking:
+      all.length >= COUNTED_BEFORE_SPEAKING &&
+      miss !== null &&
+      plainMiss !== null &&
+      miss < plainMiss,
+    ...examineFigures(seasons),
+  };
+}

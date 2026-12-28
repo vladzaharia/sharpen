@@ -639,6 +639,7 @@ describe("what a consumer reads", () => {
           awayRef: "T-X",
           homeScore: 4,
           awayScore: 2,
+          localStart: "2030-01-01T20:00",
         },
       ]);
     }));
