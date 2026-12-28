@@ -52,9 +52,9 @@ function Summary({ job }: { job: VideoJob }) {
   );
 }
 
-/** Where an analysis is read, once it can be. */
 const day = (at: number) => dayLabel(at, Date.now() / 1000);
 
+/** Where an analysis is read, once it can be. */
 export function placeOfJob(job: VideoJob, data: Desk["data"]) {
   if (job.replayOnly && data.replays?.some((r) => r.id === `game-${job.id}`))
     return { section: "replays" as const, game: `game-${job.id}` };
