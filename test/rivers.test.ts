@@ -6,10 +6,16 @@ import {
   knownSteps,
   opened,
   rivers,
+  standingAt,
   before as stepsBefore,
   suggested,
 } from "../src/team/coaching/rivers";
-import type { Place, Step, StepList } from "../src/team/coaching/steps";
+import {
+  type Place,
+  type Step,
+  type StepList,
+  stepList,
+} from "../src/team/coaching/steps";
 
 const step = (
   id: string,
@@ -149,28 +155,81 @@ describe("changing the focus and what is done", () => {
       "old-skill",
     );
   });
-  it("refuses a step the player's place does not have", () => {
-    for (const more of [
-      { op: "goal", skill: "snow" },
-      { op: "step", skill: "snow", done: true },
-      { op: "start", skill: "snow" },
-    ])
-      expect(() =>
-        change({ steps: { stand: 1 } }, { ...more, place: "defense" }),
-      ).toThrow("Choose a step.");
+  it("takes a skater's step at the other spot when their own lacks it", () => {
+    const at = { place: "defense" };
+    const state = { steps: { stand: 1 } };
+    expect(
+      change(state, { ...at, op: "goal", skill: "snow" }).goals.skater,
+    ).toBe("snow");
+    expect(
+      change(state, { ...at, op: "step", skill: "snow", done: true }).steps,
+    ).toEqual({ stand: 1, snow: 100 });
+    expect(change({}, { ...at, op: "start", skill: "snow" }).steps).toEqual({
+      stand: 100,
+    });
+    expect(() =>
+      change({}, { ...at, op: "step", skill: "snow", done: true }),
+    ).toThrow("Finish the step before it first.");
+  });
+  it("shows a focus only where the known place has it", () => {
+    const shown = (place: Place | undefined, saved?: string) => {
+      const { at, focus } = standingAt(place, saved, list);
+      return [at, focus?.id];
+    };
+    expect(shown("forward", "snow")).toEqual(["forward", "snow"]);
+    expect(shown("defense", "snow")).toEqual(["defense", undefined]);
+    expect(shown("forward", "snow")).toEqual(["forward", "snow"]);
+    // A saved starting skill names the step that took it over.
+    expect(shown("defense", "starts")).toEqual(["defense", "stand"]);
+    // No place known: the skaters who have the focus, else the forwards.
+    expect(shown(undefined, "snow")).toEqual(["forward", "snow"]);
+    expect(shown(undefined, "stand")).toEqual(["forward", "stand"]);
+    expect(shown(undefined)).toEqual(["forward", undefined]);
+    const back = {
+      ...list,
+      steps: [step("gap", "stops", 8, [], ["defense"])],
+    };
+    expect(standingAt(undefined, "gap", back).at).toBe("defense");
+    expect(standingAt("forward", "gap", back)).toEqual({ at: "forward" });
+  });
+  it("gives the focus back when Done is taken back", () => {
+    const done = change(
+      { goals: { skater: "starts" } },
+      { op: "step", skill: "stand", done: true },
+    );
+    expect(done.goals).toEqual({});
+    const again = change(done, { op: "step", skill: "stand", done: true });
+    const back = change(again, { op: "step", skill: "stand", done: false });
+    expect(back).toEqual({ goals: { skater: "starts" }, steps: {} });
+    // A focus picked since stays.
+    const picked = change(done, { op: "goal", skill: "grip" });
+    expect(
+      change(picked, { op: "step", skill: "stand", done: false }).goals,
+    ).toEqual({ skater: "grip" });
+    // A step that was not the focus does not become it.
     expect(
       change(
-        { steps: { snow: 1 } },
-        { op: "step", skill: "snow", done: false, place: "defense" },
-      ).steps,
+        { steps: { stand: 1 } },
+        { op: "step", skill: "stand", done: false },
+      ).goals,
     ).toEqual({});
+  });
+  it("refuses a step change that does not say done or not", () => {
+    for (const done of [undefined, "false", 0])
+      expect(() =>
+        change({ steps: { stand: 1 } }, { op: "step", skill: "stand", done }),
+      ).toThrow("Choose a step.");
   });
   it("marks done once and clears the focus on it", () => {
     const first = change(
       { goals: { skater: "starts", goalie: "g" } },
       { op: "step", skill: "stand", done: true },
     );
-    expect(first).toEqual({ goals: { goalie: "g" }, steps: { stand: 100 } });
+    expect(first).toEqual({
+      goals: { goalie: "g" },
+      steps: { stand: 100 },
+      left: { skater: "starts" },
+    });
     expect(
       change(first, { op: "step", skill: "stand", done: true }, 200),
     ).toEqual(first);
@@ -207,4 +266,22 @@ describe("changing the focus and what is done", () => {
       rivers("forward", {}, "both", list)[0]?.steps.find((r) => r.focus),
     ).toMatchObject({ state: "ahead", step: { id: "both" } });
   });
+});
+
+describe("the real list", () => {
+  it.each(["forward", "defense", "goalie"] as const)(
+    "has every %s step in its streams exactly once",
+    (place) => {
+      const shown = rivers(place, {}).flatMap((s) =>
+        s.steps.map((r) => r.step.id),
+      );
+      expect(shown.sort()).toEqual(
+        stepList.steps
+          .filter((s) => s.order[place] !== undefined)
+          .map((s) => s.id)
+          .sort(),
+      );
+      expect(new Set(shown).size).toBe(shown.length);
+    },
+  );
 });

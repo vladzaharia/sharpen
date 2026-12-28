@@ -10,12 +10,12 @@ import {
 } from "vitest";
 import { messageSize } from "../src/discord-layout";
 import type { Message } from "../src/protocol";
-import { rivers } from "../src/team/coaching/rivers";
+import { stepList } from "../src/team/coaching/steps";
 import { teamModule } from "../src/team/module";
 import { interaction, nextId, shown, userId, workshop } from "./helpers";
 import { partsOf } from "./message-aggregate";
 import { outbound } from "./setup";
-import { seedTeam } from "./smartmatch-golden";
+import { seedGame, seedTeam } from "./smartmatch-golden";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -45,21 +45,21 @@ type Control = {
   placeholder?: string;
   options?: { label: string; value: string; description?: string }[];
 };
-async function send(custom_id: string, value?: string) {
-  const reply = (await shown(
-    await workshop().handle(
-      interaction({
-        type: 3,
-        member: {
-          user: { id: userId, username: "Skater" },
-          roles: [],
-          permissions: "0",
-        },
-        message: { id: nextId(), flags: 64 },
-        data: { custom_id, values: value ? [value] : undefined },
-      }),
-    ),
-  )) as { data: Message };
+const press = (custom_id: string, value?: string) =>
+  interaction({
+    type: 3,
+    member: {
+      user: { id: userId, username: "Skater" },
+      roles: [],
+      permissions: "0",
+    },
+    message: { id: nextId(), flags: 64 },
+    data: { custom_id, values: value ? [value] : undefined },
+  });
+async function deliver(sent: ReturnType<typeof press>) {
+  const reply = (await shown(await workshop().handle(sent))) as {
+    data: Message;
+  };
   expect(messageSize(reply.data).components).toBeLessThanOrEqual(40);
   const { lines, controls } = partsOf(reply.data);
   const all = controls as unknown as Control[];
@@ -69,6 +69,21 @@ async function send(custom_id: string, value?: string) {
   }
   return { text: lines.join("\n"), controls: all };
 }
+const send = (custom_id: string, value?: string) =>
+  deliver(press(custom_id, value));
+/** What is stored for the player. */
+const stored = () =>
+  runInDurableObject(workshop(), (_, { storage }) => {
+    const [row] = [
+      ...storage.sql.exec<{ data: string }>("SELECT data FROM hone_practice"),
+    ];
+    return JSON.parse(row?.data ?? "{}") as {
+      goals?: Record<string, string>;
+      steps?: Record<string, number>;
+    };
+  });
+const values = (page: Page, name: string) =>
+  control(page, name).options.map((o) => o.value);
 type Page = Awaited<ReturnType<typeof send>>;
 function control(page: Page, name: string) {
   const found = page.controls.find(
@@ -84,48 +99,190 @@ const choose = (page: Page, name: string, value: string) =>
   send(control(page, name).id, value);
 
 describe("the streams of steps in Discord", () => {
-  it.each(["skater", "goalie"] as const)(
+  const skater = {
+    forward: {
+      streams: [
+        "shifts",
+        "stops-starts",
+        "getting-open",
+        "rush",
+        "own-zone",
+        "catching",
+        "passing",
+        "turns",
+        "stickhandling",
+        "shooting",
+        "under-pressure",
+        "defending",
+        "backward-gaps",
+      ],
+      first: [
+        "suggested",
+        "short-shifts",
+        "covered-change",
+        "call-it-early",
+        "back-inside",
+        "shoulder-check-back",
+      ],
+      total: 94,
+    },
+    defense: {
+      streams: [
+        "defending",
+        "shifts",
+        "stops-starts",
+        "backward-gaps",
+        "own-zone",
+        "catching",
+        "passing",
+        "under-pressure",
+        "getting-open",
+        "turns",
+        "stickhandling",
+        "shooting",
+        "rush",
+      ],
+      first: [
+        "suggested",
+        "inside-lane",
+        "blade-in-the-lane",
+        "feet-before-stick",
+        "close-under-control",
+        "go-on-their-pass",
+        "two-on-one-take-pass",
+        "come-from-the-middle",
+      ],
+      total: 93,
+    },
+    goalie: {
+      streams: [
+        "g-stance-recovery",
+        "g-angles",
+        "g-movement",
+        "g-stick",
+        "g-rebounds",
+        "g-depth-control",
+        "g-posts",
+      ],
+      first: [
+        "suggested",
+        "g-stance",
+        "g-set-for-shot",
+        "g-weight-forward",
+        "g-hands-forward",
+        "g-up-one-skate",
+        "g-recover-both",
+      ],
+      total: 49,
+    },
+  };
+
+  it.each(["forward", "defense", "goalie"] as const)(
     "lists every %s step, a stream at a time",
-    async (role) => {
-      const streams = rivers(role === "goalie" ? "goalie" : "forward", {});
+    async (place) => {
+      if (place === "defense")
+        await runInDurableObject(workshop(), (_, { storage }) => {
+          storage.sql.exec(
+            "UPDATE profiles SET person_id='t-c' WHERE discord_id=?",
+            userId,
+          );
+          // The test games are dated 2030; this one has been played.
+          seedGame(storage.sql, "t", "g", 3000, {});
+        });
+      const role = place === "goalie" ? "goalie" : "skater";
+      const want = skater[place];
       let page = await send(`tm:me:t:train-develop:${role}`);
-      expect(control(page, "Stream").options.map((o) => o.value)).toEqual(
-        streams.map((s) => s.id),
-      );
-      for (const stream of streams) {
-        page = await choose(page, "Stream", stream.id);
-        expect(
-          control(page, "Pick a step").options.map((o) => o.value),
-        ).toEqual(stream.steps.map((r) => r.step.id));
+      expect(values(page, "Stream")).toEqual(want.streams);
+      expect(values(page, "Pick a step")).toEqual(want.first);
+      const all: string[] = [];
+      for (const stream of want.streams) {
+        page = await choose(page, "Stream", stream);
+        all.push(...values(page, "Pick a step").slice(1));
       }
+      expect(all).toHaveLength(want.total);
+      expect(new Set(all).size).toBe(want.total);
     },
   );
 
-  it("marks done without asking and offers to take it back", async () => {
-    const page = await send("tm:me:t:train-develop:skater");
+  it("marks done without asking and gives the focus back", async () => {
+    let page = await send("tm:me:t:train-develop:skater");
+    page = await choose(page, "Pick a step", "short-shifts");
     const done = await click(page, "Done");
-    expect(has(done, "Not done")).toBe(true);
-    const next = control(done, "Pick a step").options;
-    expect(next.length).toBeGreaterThan(0);
+    expect(Object.keys((await stored()).steps ?? {})).toEqual(["short-shifts"]);
+    expect(values(done, "Pick a step")[0]).toBe("covered-change");
     const back = await click(done, "Not done");
     expect(has(back, "Done")).toBe(true);
+    expect(await stored()).toMatchObject({
+      goals: { skater: "short-shifts" },
+      steps: {},
+    });
   });
 
-  it("says what starting a step ahead marks, before it marks it", async () => {
-    const streams = rivers("forward", {});
-    const stream = streams.find((s) =>
-      s.steps.some((r) => r.state === "ahead"),
-    );
-    const ahead = stream?.steps.find((r) => r.state === "ahead")?.step;
-    expect.assert(stream && ahead);
+  it("clears the focus from the list, as older messages do", async () => {
     let page = await send("tm:me:t:train-develop:skater");
-    page = await choose(page, "Stream", stream.id);
-    const asked = await choose(page, "Pick a step", ahead.id);
-    expect(asked.text).toMatch(/This marks \d+ steps? as done/);
-    const started = await click(asked, "Start here");
-    expect(started.text).toContain(ahead.cue);
+    page = await choose(page, "Pick a step", "short-shifts");
+    await choose(page, "Pick a step", "suggested");
+    expect((await stored()).goals).toEqual({});
+  });
+
+  it("only asks from the card of a saved focus that is ahead", async () => {
+    let page = await send("tm:me:t:train-develop:skater");
+    await choose(page, "Pick a step", "short-shifts");
+    await runInDurableObject(workshop(), (_, { storage }) => {
+      storage.sql.exec(
+        `UPDATE hone_practice SET data=json_set(data,'$.goals',json('{"skater":"link-your-turns"}'))`,
+      );
+    });
+    page = await send("tm:me:t:train-develop:skater");
+    const asked = await click(page, "Start here");
+    expect(asked.text).toContain("This marks 2 steps as done");
+    expect((await stored()).steps).toEqual({});
+
+    const start = press(control(asked, "Start here").id);
+    const started = await deliver(start);
     expect(has(started, "Done")).toBe(true);
-    const options = control(started, "Pick a step").options;
-    expect(options.filter((o) => o.description === "Done")).not.toHaveLength(0);
+    const first = await stored();
+    expect(Object.keys(first.steps ?? {}).sort()).toEqual([
+      "edges-and-turns",
+      "turn-both-ways",
+    ]);
+    // The same delivery again changes nothing.
+    await deliver(start);
+    expect(await stored()).toEqual(first);
+    // The card from before asks no more.
+    expect(has(await click(page, "Start here"), "Done")).toBe(true);
+  });
+
+  it("refuses a Start here from a message that is out of date", async () => {
+    let page = await send("tm:me:t:train-develop:skater");
+    page = await choose(page, "Stream", "turns");
+    const asked = await choose(page, "Pick a step", "link-your-turns");
+    expect(asked.text).toContain("This marks 2 steps as done");
+    page = await send("tm:me:t:train-develop:skater");
+    await choose(page, "Pick a step", "short-shifts");
+    const stale = await click(asked, "Start here");
+    expect(stale.text).toContain("Your plan changed");
+    expect((await stored()).steps).toEqual({});
+  });
+
+  it("offers the list once every step is done", async () => {
+    await choose(
+      await send("tm:me:t:train-develop:skater"),
+      "Pick a step",
+      "short-shifts",
+    );
+    const steps = Object.fromEntries(stepList.steps.map((s) => [s.id, 1]));
+    await runInDurableObject(workshop(), (_, { storage }) => {
+      storage.sql.exec(
+        "UPDATE hone_practice SET data=json_set(data,'$.goals',json('{}'),'$.steps',json(?))",
+        JSON.stringify(steps),
+      );
+    });
+    const page = await send("tm:me:t:train-develop:skater");
+    expect(page.text).toContain("Every step is done");
+    expect(has(page, "Done")).toBe(false);
+    expect(values(page, "Pick a step")[0]).toBe("short-shifts");
+    const picked = await choose(page, "Pick a step", "covered-change");
+    expect(has(picked, "Not done")).toBe(true);
   });
 });

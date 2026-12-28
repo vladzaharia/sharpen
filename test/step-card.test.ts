@@ -29,6 +29,8 @@ describe("the step on the card", () => {
     expect(line({ next: at("Left defense") })).toBe(
       "A good next step for defense.",
     );
+    // The words a published lineup uses for a pair.
+    expect(line({ next: at("Right D") })).toBe("A good next step for defense.");
     expect(line({ next: at("Center") })).toBe("A good next step for forwards.");
     expect(line({ last: { unit: [], spot: "Pair 1, Left" } })).toBe(
       "A good next step for defense.",
@@ -60,6 +62,33 @@ describe("the step on the card", () => {
       step: { id: "quick-turn-up" },
       line: "Your pick",
     });
+  });
+  it("keeps a focus the place lacks for when they are back there", () => {
+    const goals = { skater: "across-to-partner" };
+    const card = (position?: string) =>
+      stepCard(
+        data(position ? { next: at(position) } : {}, { goals }),
+        "skater",
+      );
+    const theirs = { step: { id: "across-to-partner" }, line: "Your pick" };
+    expect(card("Left D")).toMatchObject(theirs);
+    const forward = card("Center");
+    expect(forward?.step.order.forward).toBeDefined();
+    expect(forward?.line).toBe("A good next step for forwards.");
+    expect(card("Left D")).toMatchObject(theirs);
+    // With no lineup, they are where their focus is.
+    expect(card()).toMatchObject(theirs);
+    expect(card()?.groups.flatMap((g) => g.steps.map((x) => x.id))).toContain(
+      "front-while-partner-goes",
+    );
+  });
+  it("has no card once every step is done, unless one is picked", () => {
+    const steps = Object.fromEntries(stepList.steps.map((s) => [s.id, 1]));
+    expect(stepCard(data({}, { steps }), "skater")).toBeUndefined();
+    const goals = { skater: "short-shifts" };
+    expect(stepCard(data({}, { goals, steps }), "skater")?.line).toBe(
+      "Your pick",
+    );
   });
   it("marks a drill logged today", () => {
     const first = stepCard(data(), "skater");

@@ -2,7 +2,7 @@ import { loggedSheet } from "../../training/away/session";
 import type { Position } from "../../training/platform";
 import { previewDrill } from "../../training/practice";
 import { drillsFor, nextStep, stepsFor } from "./next-step";
-import { namedStep, suggested } from "./rivers";
+import { standingAt, suggested } from "./rivers";
 import type { Place, Step } from "./steps";
 import type { HoneData } from "./view";
 
@@ -15,7 +15,8 @@ export function stepPlace(
   for (const game of [next, last]) {
     const spot = game && (game.unit.find((u) => u.self)?.position ?? game.spot);
     if (!spot || /goal/i.test(spot)) continue;
-    return /defen[sc]e|\bpair\b/i.test(spot) ? "defense" : "forward";
+    // A lineup's own words for a pair are "Left D" and "Right D".
+    return /defen[sc]e|\bpair\b|\bD\b/i.test(spot) ? "defense" : "forward";
   }
   return;
 }
@@ -37,12 +38,13 @@ export function stepCard(
 ) {
   const { practice, rate, now, timeZone = "America/Los_Angeles" } = data;
   const place = stepPlace(data, role);
-  const at = place ?? "forward";
+  const { at, focus } = standingAt(place, practice.goals?.[role]);
   const done = practice.steps ?? {};
-  const focus = namedStep(practice.goals?.[role], role === "goalie");
   const next = suggested(at, done);
+  // Every step is done and none is picked: there is no step to show.
+  if (!focus && !next) return;
   const card = nextStep({
-    place,
+    place: at,
     // The focus, else the step the river goes on with.
     pick: (focus ?? next)?.id,
     kept,
@@ -67,7 +69,7 @@ export function stepCard(
     detail: `${x.selectedCount}${x.selectedGoalie ? "g" : "s"}`,
     line: card.step === focus ? "Your pick" : place ? LINE[place] : "",
     groups: stepGroups(at, card.step),
-    suggested: next ?? stepsFor(at)[0],
+    suggested: next,
   };
 }
 export type StepCard = NonNullable<ReturnType<typeof stepCard>>;
