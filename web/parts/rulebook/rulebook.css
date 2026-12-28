@@ -447,6 +447,8 @@
   }
   .parts-rulebook__nothing {
     display: grid;
+    /* The column, never what stands in it, sets the width. */
+    grid-template-columns: minmax(0, 1fr);
     justify-items: start;
     gap: 18px;
     padding: 12px var(--pad-r) 20px var(--pad);
@@ -465,6 +467,18 @@
   }
   .parts-rulebook__nothing > .button {
     inline-size: 100%;
+  }
+  /* Two ways on, in equal halves: what the first one does moves nothing. */
+  .parts-rulebook__acts {
+    display: grid;
+    /* One under the other where the column cannot hold both labels on a line. */
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr));
+    gap: 10px;
+    inline-size: 100%;
+  }
+  .parts-rulebook__acts > .button {
+    padding-inline: 8px;
+    white-space: nowrap;
   }
 
   /* ---------- from one view to the next ---------- */
@@ -501,6 +515,9 @@
     }
     .parts-rulebook__nothing > .button {
       max-inline-size: 340px;
+    }
+    .parts-rulebook__acts {
+      max-inline-size: 480px;
     }
   }
   @media (min-width: 1100px) {

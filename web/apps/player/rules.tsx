@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
 import type { Paint } from "../../../packages/ui/src/paint";
 import { RULEBOOK } from "../../../src/copy";
+import { post } from "../../client";
 import { RulebookPage } from "../../parts/rulebook/page";
 import { useTop } from "../../shell/stage";
 import { useRuleLink } from "../../team/rule-link";
@@ -58,6 +59,12 @@ export function RulesPage() {
       read={read}
       data={data}
       online={!read.isPaused}
+      ask={(q, topic) =>
+        post("/api/team/rules/search", guild, read.data?.csrf ?? "", {
+          q,
+          ...(topic && { topic }),
+        })
+      }
       Frame={Frame}
       back={
         from?.label && (

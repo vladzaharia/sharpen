@@ -4,7 +4,9 @@
  * none. The numbers and the wording are the tested ones: change none of them
  * without a new exam.
  */
-import stock from "./books/vectors.json" with { type: "json" };
+import stockFile from "../../../web/generated/rule-vectors.json" with {
+  type: "json",
+};
 import {
   packVectors,
   ruleHash,
@@ -199,16 +201,37 @@ export function rankByMeaning<T extends Ranked>(
 
 const unpack = (base64: string) =>
   new Int8Array(Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)).buffer);
-const STOCK = stock as Record<string, string>;
-const unpacked = new Map<string, Int8Array>();
-function stockVector(hash: string) {
-  const known = unpacked.get(hash);
-  if (known) return known;
-  const packed = STOCK[hash];
-  if (!packed) return undefined;
-  const vector = unpack(packed);
-  unpacked.set(hash, vector);
-  return vector;
+export type Assets = { fetch(request: Request): Promise<Response> };
+/** The stock books' vectors, each unpacked when first read. */
+type Stock = {
+  has(hash: string): boolean;
+  get(hash: string): Int8Array | undefined;
+};
+let stock: Stock | undefined;
+/** Read from the app's own files on the first question. Only what was read is kept, so a failed read is tried again. */
+async function stockVectors(assets: Assets) {
+  if (stock) return stock;
+  const reply = await assets.fetch(
+    new Request(new URL(stockFile.path, "https://assets.invalid")),
+  );
+  if (!reply.ok) throw new Error("stock vectors");
+  const packed = new Map(
+    Object.entries((await reply.json()) as Record<string, string>),
+  );
+  const unpacked = new Map<string, Int8Array>();
+  stock = {
+    has: (hash) => packed.has(hash),
+    get(hash) {
+      const known = unpacked.get(hash);
+      if (known) return known;
+      const base64 = packed.get(hash);
+      if (!base64) return undefined;
+      const vector = unpack(base64);
+      unpacked.set(hash, vector);
+      return vector;
+    },
+  };
+  return stock;
 }
 
 async function embed(ai: Ai, texts: string[]) {
@@ -227,9 +250,14 @@ async function embed(ai: Ai, texts: string[]) {
 type Sql = Pick<SqlStorage, "exec">;
 
 /** Every entry's vectors: the stock books' from the file, a team's own or edited words from storage, computed once. */
-async function entryVectors(ai: Ai, sql: Sql, entries: readonly Ranked[]) {
+async function entryVectors(
+  ai: Ai,
+  sql: Sql,
+  stock: Stock,
+  entries: readonly Ranked[],
+) {
   const hashes = await Promise.all(entries.map(ruleHash));
-  const own = hashes.filter((hash) => !STOCK[hash]);
+  const own = hashes.filter((hash) => !stock.has(hash));
   const stores =
     sql
       .exec("SELECT 1 FROM sqlite_master WHERE name = 'rule_vectors'")
@@ -252,7 +280,7 @@ async function entryVectors(ai: Ai, sql: Sql, entries: readonly Ranked[]) {
   const batches: { hash: string; texts: string[] }[][] = [];
   let room = 0;
   for (const [i, hash] of hashes.entries()) {
-    if (STOCK[hash] || found.has(hash)) continue;
+    if (stock.has(hash) || found.has(hash)) continue;
     const texts = ruleTexts(entries[i] as Ranked);
     if (texts.length > room) {
       batches.push([]);
@@ -282,7 +310,7 @@ async function entryVectors(ai: Ai, sql: Sql, entries: readonly Ranked[]) {
     }),
   );
   return hashes.map(
-    (hash) => (stockVector(hash) ?? found.get(hash)) as Int8Array,
+    (hash) => (stock.get(hash) ?? found.get(hash)) as Int8Array,
   );
 }
 
@@ -334,6 +362,7 @@ export const asksByWords = (words: string) => /\p{L}/u.test(words);
  */
 export async function findByMeaning<T extends Ranked>({
   ai,
+  assets,
   sql,
   entries,
   words,
@@ -341,6 +370,7 @@ export async function findByMeaning<T extends Ranked>({
   budget = BUDGET_MS,
 }: {
   ai: Ai | undefined;
+  assets: Assets | undefined;
   sql: Sql;
   entries: readonly T[];
   words: string;
@@ -367,11 +397,13 @@ export async function findByMeaning<T extends Ranked>({
       clearTimeout(timer);
     }
   };
-  if (ai && entries.length && asksByWords(question)) {
+  if (ai && assets && entries.length && asksByWords(question)) {
     const ready = await within(
       Promise.all([
         embed(ai, [question]),
-        entryVectors(ai, sql, entries),
+        stockVectors(assets).then((read) =>
+          entryVectors(ai, sql, read, entries),
+        ),
       ] as const),
     );
     if (ready) {

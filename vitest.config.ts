@@ -36,7 +36,8 @@ export default defineConfig(({ mode }) => ({
               );
             if (
               path === "/assets/stride-tags.pdf" ||
-              /^\/assets\/sharpen-ui-[a-f0-9]{8}\.(tgz|zip)$/.test(path)
+              /^\/assets\/sharpen-ui-[a-f0-9]{8}\.(tgz|zip)$/.test(path) ||
+              /^\/assets\/rule-vectors-[a-f0-9]{8}\.json$/.test(path)
             )
               return new Response(
                 new Uint8Array(await readFile(`public${path}`)),

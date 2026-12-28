@@ -2810,6 +2810,7 @@ export class Workshop extends DurableObject<Env> {
     )
       found = await findByMeaning({
         ai: this.env.AI,
+        assets: this.env.ASSETS,
         sql,
         entries,
         words,

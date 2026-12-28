@@ -6,7 +6,7 @@ import { buttonClass } from "../../../../packages/ui/src/buttons";
 import type { Paint } from "../../../../packages/ui/src/paint";
 import { RULEBOOK } from "../../../../src/copy";
 import type { gamedayRules } from "../../../../src/team/rules/gameday";
-import { appHref, get } from "../../../client";
+import { appHref, get, post } from "../../../client";
 import { RulebookPage } from "../../../parts/rulebook/page";
 import { useTop } from "../../../shell/stage";
 import { useRuleLink } from "../../../team/rule-link";
@@ -59,6 +59,14 @@ export default function Rules({ team, guild }: ViewProps) {
       read={read}
       data={data}
       online={online}
+      ask={(q, topic) =>
+        post(
+          "/api/team/rules/search",
+          guild,
+          (read.data as { csrf?: string } | undefined)?.csrf ?? "",
+          { q, ...(topic && { topic }) },
+        )
+      }
       broken="broke"
       Frame={Frame}
       onward={

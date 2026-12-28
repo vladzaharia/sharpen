@@ -2,6 +2,7 @@ import { runInDurableObject, SELF } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { RULES_PUBLISHED_LOCKED } from "../src/copy";
 import { runMigrations } from "../src/core/migrations";
+import { ruleKey } from "../src/mobile/model";
 import { fileChangedKey } from "../src/team/league/rules-file";
 import { teamModule } from "../src/team/module";
 import { applyRuleAction } from "../src/team/rules/actions";
@@ -951,6 +952,72 @@ describe("HTTP", () => {
     };
     expect(body.entries.map((e) => e.key)).toContain("appeals");
     expect(body.canEdit).toBe(false);
+  });
+  it("searches in a player's words for members only, under the usual guards", async () => {
+    const session = await login();
+    await workshop().mutate(admin, guildId, {
+      requestId: crypto.randomUUID(),
+      action: "module-state",
+      module: "team",
+      on: true,
+    });
+    const ask = (
+      body: Record<string, unknown>,
+      { cookie = session.cookie, csrf = session.csrf as string | null } = {},
+    ) =>
+      SELF.fetch(
+        `https://sharpen.example/api/team/rules/search?guild=${guildId}`,
+        {
+          method: "POST",
+          headers: {
+            Cookie: cookie,
+            Origin: "https://sharpen.example",
+            "Content-Type": "application/json",
+            ...(csrf === null ? {} : { "X-CSRF-Token": csrf }),
+          },
+          body: JSON.stringify(body),
+        },
+      );
+    const keys = async (body: Record<string, unknown>) => {
+      const response = await ask(body);
+      expect(response.status).toBe(200);
+      return ((await response.json()) as { keys: string[] }).keys;
+    };
+    const all = await keys({ q: "appeal" });
+    const read = await SELF.fetch(
+      `https://sharpen.example/api/team/rules?guild=${guildId}`,
+      { headers: { Cookie: session.cookie } },
+    );
+    const { entries } = (await read.json()) as {
+      entries: Parameters<typeof ruleKey>[0][] & { topic: string }[];
+    };
+    const appeals = entries.find((entry) => entry.key === "appeals");
+    if (!appeals) throw new Error("The book has no appeals rule.");
+    expect(all).toContain(ruleKey(appeals));
+    const { topic } = appeals as unknown as { topic: string };
+    const narrowed = await keys({ q: "appeal", topic });
+    expect(narrowed.length).toBeGreaterThan(0);
+    for (const key of narrowed) expect(all).toContain(key);
+    for (const q of ["", "   ", "a".repeat(101), 7])
+      expect((await ask({ q })).status).toBe(400);
+    expect((await ask({ q: "appeal" }, { csrf: null })).status).toBe(403);
+    expect((await ask({ q: "appeal" }, { cookie: "" })).status).toBe(401);
+    // Signed in, but not in this server.
+    vi.setSystemTime(Date.now() + 61_000);
+    const stranger = await signedIn({ id: "100000000000000555" });
+    outbound.mockImplementation(async (input) =>
+      String(input).includes("/members/")
+        ? Response.json({ message: "Unknown Member" }, { status: 404 })
+        : Response.json({ owner_id: "100000000000000099" }),
+    );
+    expect(
+      (
+        await ask(
+          { q: "appeal" },
+          { cookie: stranger.cookie, csrf: stranger.csrf },
+        )
+      ).status,
+    ).toBe(403);
   });
   it("sits the rule writes behind the Teams gate and the member tier", async () => {
     expectLogs("request_failed:input");

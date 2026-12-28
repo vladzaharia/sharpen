@@ -43,6 +43,9 @@ const rule = (key: string, title: string, body: string) => ({
   provider: "khl",
 });
 /** Words no stock book holds, so their vectors are the team's own. */
+const assets = {
+  fetch: async () => Response.json(stock),
+};
 const own = [
   rule("zamboni", "Zamboni", "Stay off. The machine goes first."),
   rule("coolers", "Coolers", "No glass."),
@@ -129,6 +132,7 @@ describe("search by meaning", () => {
       table(sql);
       return findByMeaning({
         ai,
+        assets,
         sql,
         entries: own,
         words: `beer box ${"x".repeat(200)}`,
@@ -183,7 +187,14 @@ describe("search by meaning", () => {
     vi.useRealTimers();
     const ask = (ai: ReturnType<typeof fake> | undefined) =>
       inSql((sql) =>
-        findByMeaning({ ai, sql, entries: own, words: "beer", budget: 200 }),
+        findByMeaning({
+          ai,
+          assets,
+          sql,
+          entries: own,
+          words: "beer",
+          budget: 200,
+        }),
       );
     expect(await ask(fake("none", "pick"))).toHaveLength(2);
     expect(await ask(fake("none", "vector"))).toEqual([]);
@@ -201,7 +212,7 @@ describe("search by meaning", () => {
       table(sql);
       const ai = fake();
       const ask = (entries: typeof own) =>
-        findByMeaning({ ai, sql, entries, words: "beer" });
+        findByMeaning({ ai, assets, sql, entries, words: "beer" });
       const embedded = () =>
         ai.calls.filter(
           (c) =>

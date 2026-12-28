@@ -9,7 +9,7 @@ const heights = { 390: 844, 820: 1180, 1440: 900 };
 
 async function open(browser, origin, width, initial = {}) {
   const context = await browser.newContext({
-    viewport: { width, height: heights[width] },
+    viewport: { width, height: heights[width] ?? 800 },
   });
   const page = await context.newPage();
   await fixtureMedia(page);
@@ -211,4 +211,128 @@ export default async function ({ browser, origin, output }) {
   await failed.page.getByRole("button", { name: "Try again" }).click();
   await book(failed.page);
   await failed.context.close();
+
+  await asked(browser, origin, output, 390);
+}
+
+/** Words typing has nothing for are put to the server: every state of that one button. */
+export async function asked(browser, origin, output, width, shot = "ask") {
+  const { page, context } = await open(browser, origin, width);
+  const rule = RULES[0];
+  const key = digest(rule.rule_set_id, rule.key, rule.title, rule.url);
+  const asks = [];
+  let answer;
+  await page.route(`${origin}/api/team/rules/search*`, async (route) => {
+    const request = route.request();
+    asks.push({
+      body: request.postDataJSON(),
+      csrf: request.headers()["x-csrf-token"],
+    });
+    // Each answer waits for the check to give it.
+    await route.fulfill(await new Promise((give) => (answer = give)));
+  });
+  const given = async (reply) => {
+    while (!answer) await page.waitForTimeout(20);
+    answer(reply);
+    answer = undefined;
+  };
+  const search = page.getByRole("searchbox", { name: "Find a rule" });
+  const ask = page.getByRole("button", { name: "Ask the rulebook" });
+  const clear = page
+    .getByRole("button", { name: "Clear search" })
+    .filter({ hasText: "Clear search" });
+  const heading = (name) =>
+    page.getByRole("heading", { level: 2, name, exact: true });
+  const picture = async (name) => {
+    await settle(page);
+    await noOverflow(page, `${shot} ${name} ${width}`);
+    await page.screenshot({ path: `${output}/${shot}-${name}-${width}.png` });
+  };
+  await page.goto(playerUrl(origin, "/rules"), {
+    waitUntil: "domcontentloaded",
+  });
+  await book(page);
+
+  // Nothing typed matches: one button asks, one clears.
+  await search.fill("zamboni rage");
+  await heading("No rules found").waitFor();
+  await page.waitForURL((url) => url.searchParams.get("q") === "zamboni rage");
+  await settle(page);
+  const stood = await clear.boundingBox();
+  const main = await ask.boundingBox();
+  assert.equal(stood.height, main.height);
+  // Side by side, or one under the other in a narrow column.
+  if (stood.y !== main.y) {
+    assert.equal(stood.x, main.x);
+    assert.equal(stood.width, main.width);
+  }
+  await picture("empty");
+
+  // Enter asks. The button is busy under its own name and nothing moves.
+  await search.press("Enter");
+  await page.locator('button[aria-busy="true"]').waitFor();
+  assert.equal(await ask.isDisabled(), true);
+  assert.deepEqual(await clear.boundingBox(), stood);
+  await heading("No rules found").waitFor();
+  assert.equal(await found(page).count(), 0);
+  await picture("busy");
+  await given({ json: { keys: [key] } });
+  await heading("1 rule").waitFor();
+  await found(page).filter({ hasText: rule.title }).waitFor();
+  assert.deepEqual(asks, [{ body: { q: "zamboni rage" }, csrf: "csrf" }]);
+  assert.equal(
+    await page.evaluate(() =>
+      JSON.stringify([{ ...localStorage }, { ...sessionStorage }]).includes(
+        "zamboni",
+      ),
+    ),
+    false,
+  );
+  await picture("found");
+
+  // One more letter is back on typing, and a late answer to other words is dropped.
+  await search.fill("zamboni rages");
+  await heading("No rules found").waitFor();
+  await ask.click();
+  while (!answer) await page.waitForTimeout(20);
+  await search.fill("zamboni ragess");
+  assert.equal(await ask.isEnabled(), true);
+  const late = page.waitForResponse(/api\/team\/rules\/search/);
+  await given({ json: { keys: [key] } });
+  await late;
+  await settle(page);
+  assert.equal(await found(page).count(), 0);
+  await heading("No rules found").waitFor();
+
+  // Nothing fits: the asking goes, the clearing stays.
+  await ask.click();
+  await given({ json: { keys: [] } });
+  await ask.waitFor({ state: "detached" });
+  await heading("No rules found").waitFor();
+  await clear.waitFor();
+  await picture("fits-nothing");
+
+  // A request that fails is refused in its place, and asked again.
+  await search.fill("zamboni fumes");
+  await ask.click();
+  await given({ status: 500, json: { error: "Broke." } });
+  await heading("Couldn’t search the rules").waitFor();
+  await clear.waitFor();
+  await picture("failed");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await given({ json: { keys: [key] } });
+  await heading("1 rule").waitFor();
+
+  // Without a signal typing still works, and the button waits.
+  await context.setOffline(true);
+  await search.fill("zamboni ice");
+  await heading("No rules found").waitFor();
+  await ask.and(page.locator(":disabled")).waitFor();
+  const before = asks.length;
+  await search.press("Enter");
+  await picture("offline");
+  assert.equal(asks.length, before);
+  await search.fill("three");
+  await found(page).filter({ hasText: rule.title }).waitFor();
+  await context.close();
 }

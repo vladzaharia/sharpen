@@ -390,6 +390,7 @@ export async function ruleSearchAnswer(
   const lib = library(core, dm);
   const found = await findByMeaning({
     ai: core.env?.AI,
+    assets: core.env?.ASSETS,
     sql: core.storage.sql,
     entries: lib.entries,
     words,
