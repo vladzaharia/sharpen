@@ -82,6 +82,8 @@
   .stride-season__hero > .failure > .failure__line {
     /* On the season's own colours it stays black, with light words. */
     --ink: var(--solid-ink);
+    /* And the sign takes the red that reads on black. */
+    --edge: var(--solid-danger);
     margin-block: 0;
     padding-inline: var(--pad) var(--pad-r);
     background: var(--solid);

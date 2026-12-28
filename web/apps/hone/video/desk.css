@@ -699,8 +699,17 @@
       .hv-align .lt {
         --lane: 56px;
       }
+      /* Side by side where each keeps its words on one line, else under each other. */
       .hv-main:has(> :nth-child(2)) {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        display: flex;
+        flex-wrap: wrap;
+      }
+      .hv-main:has(> :nth-child(2)) > * {
+        flex: 1 1 11.5rem;
+      }
+      .hv-main:has(> :nth-child(2)) .button--big {
+        padding-inline: 18px;
+        white-space: nowrap;
       }
       .hv-offset {
         grid-template-columns: 110px minmax(0, 260px) 110px;
@@ -773,6 +782,9 @@
       }
       .hv-go > .hv-main:has(+ .ui-actions-row) {
         flex: 1 1 14rem;
+      }
+      .hv-go > .hv-main:has(> :nth-child(2)):has(+ .ui-actions-row) {
+        flex-basis: 24rem;
       }
       .hv-go > .hv-main + .ui-actions-row {
         flex: 1 1 19rem;

@@ -147,8 +147,7 @@
       padding-inline: 12px;
     }
   }
-  /* The name and its state keep one line each. The person's side says where the
-     person is known from. */
+  /* The name keeps one line. The person's side says where the person is known from. */
   @container office-players (inline-size <= 540px) {
     .office-players[data-menu] .office-players__table tr > :nth-child(4) {
       display: none;
@@ -159,12 +158,12 @@
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    /* What a conflict is with breaks: cut, it would not say with whom. */
     .office-players__table .office-person__word {
       display: block;
       max-inline-size: 100%;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      white-space: normal;
+      overflow-wrap: break-word;
     }
   }
   /* A phone has the team as its crest. */
