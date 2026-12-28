@@ -81,17 +81,28 @@ export function SendClip({
   player,
   name,
   focus,
+  chosen,
 }: {
   surface: Surface;
   subject: Subject;
   player: string;
   name: string;
   focus?: Finding;
+  /** The clip that stands on the page: it is the first to send. */
+  chosen?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [done, setDone] = useState<string[]>([]);
   const self = surface.data.practice.self?.id;
-  const first = focus && clipOf(focus);
+  const first =
+    (chosen &&
+      focus?.games
+        .map((g) => ({
+          game: g.id,
+          clip: g.clips.find((c) => c.id === chosen),
+        }))
+        .find((one): one is Choice => !!one.clip)) ||
+    (focus && clipOf(focus));
   if (!focus || !first || !surface.tell || player === self) return null;
   const clips = focus.games
     .toSorted((a, b) => b.at - a.at)
@@ -107,7 +118,14 @@ export function SendClip({
     <>
       <Styles href={css} />
       {left.length ? (
-        <Button className="hone-clip-send__go" onClick={() => setOpen(true)}>
+        <Button
+          variant="ink"
+          size="big"
+          wide
+          className="hone-clip-send__go"
+          onClick={() => setOpen(true)}
+        >
+          <Send size={20} aria-hidden />
           Send to {name}
         </Button>
       ) : (
@@ -207,39 +225,24 @@ function Sheet({
       footer={
         <>
           {failed && <Refusal error={failed.error}>{failed.words}</Refusal>}
-          <p className="hone-clip-send__sees">{name} sees it</p>
-          <div className="hone-clip-send__ways">
-            {surface.replay && (
-              <Button
-                size="big"
-                disabled={busy || !film}
-                onClick={() => {
-                  if (!film) return;
-                  surface.replay?.({
-                    page: "replays",
-                    ...film,
-                    draw: { player, clip: clip.id },
-                  });
-                }}
-              >
-                <Pencil size={20} aria-hidden />
-                Draw
-              </Button>
-            )}
-            <Button
-              variant="primary"
-              size="big"
-              wide
-              aria-busy={busy}
-              disabled={
-                busy || !online || !words.trim() || sent(chosen) || surface.busy
-              }
-              onClick={() => void send()}
-            >
-              <Send size={20} aria-hidden />
-              Send
-            </Button>
-          </div>
+          {!online && (
+            <p className="hone-clip-send__sees" role="status">
+              <WifiOff size={18} aria-hidden /> No signal
+            </p>
+          )}
+          <Button
+            variant="primary"
+            size="big"
+            wide
+            aria-busy={busy}
+            disabled={
+              busy || !online || !words.trim() || sent(chosen) || surface.busy
+            }
+            onClick={() => void send()}
+          >
+            <Send size={20} aria-hidden />
+            Send clip
+          </Button>
         </>
       }
     >
@@ -248,6 +251,24 @@ function Sheet({
         <span className="hone-clip-send__still layer-fill">
           <ClipStill clip={clip} />
         </span>
+        {surface.replay && (
+          <button
+            type="button"
+            className="hone-clip-send__draw"
+            disabled={busy || !film}
+            onClick={() => {
+              if (!film) return;
+              surface.replay?.({
+                page: "replays",
+                ...film,
+                draw: { player, clip: clip.id },
+              });
+            }}
+          >
+            <Pencil size={20} aria-hidden />
+            Draw
+          </button>
+        )}
         {clips.length > 1 && (
           <fieldset className="hone-clip-send__clips" disabled={busy}>
             <legend className="sr-only">Clip</legend>
@@ -274,7 +295,7 @@ function Sheet({
                 </span>
                 <span>
                   {sent(one) ? (
-                    "Sent"
+                    <b>Sent</b>
                   ) : (
                     <>
                       {judged &&
@@ -283,7 +304,7 @@ function Sheet({
                         ) : (
                           <X size={16} strokeWidth={3} aria-hidden />
                         ))}
-                      {one.clip.matched ? made : missed}
+                      <b>{one.clip.matched ? made : missed}</b>
                     </>
                   )}
                 </span>
@@ -292,8 +313,9 @@ function Sheet({
           </fieldset>
         )}
         <TextArea
-          label="Message"
-          rows={3}
+          label="Note"
+          hint={`Only ${name} sees it`}
+          rows={2}
           grow
           maxLength={WORDS}
           value={words}
@@ -308,8 +330,6 @@ function Sheet({
     </Task>
   );
 }
-
-const listed = new Intl.ListFormat("en-US", { type: "conjunction" });
 
 /** One moment with its drawing, to whoever of those on it the sender chooses.
  * The still is the caller's: only the page with the film can paint on it. */
@@ -404,7 +424,7 @@ export function SendDrawing({
 
   return (
     <Task
-      title="Send clip"
+      title="Draw and send"
       paint={plusPaint}
       unshared
       onClose={onClose}
@@ -417,15 +437,8 @@ export function SendDrawing({
             <p className="hone-clip-send__sees" role="status">
               <WifiOff size={18} aria-hidden /> No signal
             </p>
-          ) : failed ? (
-            <Refusal error={failed.error}>{failed.words}</Refusal>
           ) : (
-            !!to.length && (
-              <p className="hone-clip-send__sees">
-                {listed.format(to.map((p) => p.name))}{" "}
-                {to.length === 1 ? "sees" : "see"} it
-              </p>
-            )
+            failed && <Refusal error={failed.error}>{failed.words}</Refusal>
           )}
           <Button
             variant="primary"
@@ -436,7 +449,7 @@ export function SendDrawing({
             onClick={() => void send()}
           >
             <Send size={20} aria-hidden />
-            Send
+            Send clip
           </Button>
         </>
       }
@@ -448,7 +461,7 @@ export function SendDrawing({
           <small>{observationTime(drawing.at)}</small>
         </span>
         <fieldset className="hone-clip-send__players" disabled={busy}>
-          <legend>Players</legend>
+          <legend>In this clip</legend>
           {players.map((p) => (
             <label key={p.player}>
               <input
@@ -473,8 +486,9 @@ export function SendDrawing({
           ))}
         </fieldset>
         <TextArea
-          label="Message"
-          rows={3}
+          label="Note"
+          hint="Only the people you pick see it"
+          rows={2}
           grow
           disabled={busy}
           maxLength={WORDS}

@@ -59,15 +59,15 @@ describe("Send clip", () => {
   it("shows the still and the players, with nobody chosen and no words", () => {
     signal.on = true;
     const html = sheet([player("a", "Moreau"), player("b", "Germaine", true)]);
-    expect(html).toContain('aria-label="Send clip"');
+    expect(html).toContain('aria-label="Draw and send"');
     expect(html).toContain("<canvas>");
     expect(html).toContain("Moreau");
     expect(html).toContain('<span class="sr-only">, sent</span>');
     expect(html.match(/type="checkbox"/g)).toHaveLength(2);
     expect(html.match(/checked=""/g)).toHaveLength(1);
     expect(html).toMatch(/<textarea[^>]*><\/textarea>/);
-    expect(html).not.toContain(" it</p>");
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>.*Send<\/button>/);
+    expect(html).toContain("Only the people you pick see it");
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>.*Send clip<\/button>/);
   });
 
   it("says there is no signal", () => {
