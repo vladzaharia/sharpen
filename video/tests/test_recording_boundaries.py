@@ -7,13 +7,14 @@ import tempfile
 import unittest
 from fractions import Fraction
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 from livebarn import Block, LiveBarnError
 from livebarn.client import _verify
 from processor import media
 from processor.contract import JobError
-from processor.replay_plan import plan
+from processor.replay_plan import _packets, plan
 from test_master import ffmpeg, hashes, recording, sample
 from vision.media import MAX_BYTES, probe
 
@@ -245,6 +246,60 @@ class RecordingBoundaries(unittest.TestCase):
         with self.assertRaisesRegex(JobError, "incomplete"):
             media._trim(recording(self.source, block), self.master, START, MAX_BYTES)
         self.assertFalse(self.master.exists())
+
+    def short_of_its_last_picture(self, seconds: int, pause: int) -> None:
+        # A camera that stores pictures out of order adds up their lengths in that order. A pause
+        # just before the last one then leaves no length for it.
+        whole = self.root / "whole.mp4"
+        ffmpeg(
+            *("-f", "lavfi", "-i", "testsrc2=s=64x32:r=30", "-frames:v", str(seconds * 30 + 1)),
+            *("-c:v", "libx264", "-bf", "2", "-pix_fmt", "yuv420p", "-threads:v", "1"),
+            *("-video_track_timescale", "90000", str(whole)),
+        )
+        late = f"setts=pts='if(eq(PTS,{seconds * 90000}),PTS+{pause},PTS)'"
+        ffmpeg("-i", str(whole), "-c", "copy", "-bsf:v", late, str(self.source))
+        packets, stated = _packets(probe(0, self.film(self.source)))
+        assert stated is not None
+        self.assertEqual(max(p[0] for p in packets) - stated, pause - 3000)
+
+    def film(self, path: Path) -> dict[str, Any]:
+        return {"id": "a", "path": str(path), "offset": 0, "angle": "rink"}
+
+    def test_a_film_whose_length_ends_where_its_last_picture_begins(self) -> None:
+        job = {
+            "startsAt": START // 1000,
+            "endsAt": START // 1000 + 5,
+            "kind": "game",
+            "level": "own",
+            "feeds": [{"panorama": True}],
+        }
+        # The camera's clock wavers by a thousandth of a second.
+        for pause in (2910, 3000, 3090):
+            with self.subTest(pause):
+                self.source.unlink(missing_ok=True)
+                self.master.unlink(missing_ok=True)
+                self.short_of_its_last_picture(4, pause)
+                (self.root / "whole.mp4").unlink()
+                # A length that ends within the last picture stands.
+                end = int((363_000 if pause < 3000 else 363_000 + pause) / 0.09)
+                _, parts = plan([self.film(self.source)], job, [])
+                self.assertEqual((parts[0].start, parts[-1].end), (0, end))
+                # The same film as the provider sends it: nothing of it is lost or encoded.
+                packets = hashes(self.source, copy=True)
+                block = Block(START, START + 4100, 0, 4100)
+                made = media._trim(recording(self.source, block), self.master, START, MAX_BYTES)
+                self.assertEqual(hashes(self.master, copy=True), packets)
+                _, parts = plan([{**self.film(self.master), **made}], job, [])
+                self.assertEqual((parts[0].start, parts[-1].end), (0, end))
+
+    def test_a_film_that_goes_on_past_its_length_is_refused(self) -> None:
+        self.short_of_its_last_picture(4, 9000)
+        source = probe(0, self.film(self.source))
+        with self.assertRaisesRegex(JobError, "invalid_video"):
+            media._video(source)
+        job = {"startsAt": 0, "endsAt": 5, "kind": "game", "level": "own"}
+        with self.assertRaisesRegex(JobError, "invalid_video"):
+            plan([self.film(self.source)], {**job, "feeds": [{"panorama": True}]}, [])
 
     def test_gap_with_no_complete_exposure_is_not_a_recording(self) -> None:
         sample(self.source, NTSC, 120)
