@@ -490,14 +490,14 @@ describe("without a key for the machine at home", () => {
   });
 
   it("says so in the log once a day, and still answers the app", async () => {
-    await runInDurableObject(lab(), (store) => {
+    await runInDurableObject(lab(), async (store) => {
       const its = store as unknown as { env: typeof env };
       its.env = { ...its.env, LAB_MINI_KEY_HASH: undefined };
-      expect(store.learned().stuck).toBeNull();
-      store.learned();
+      expect((await store.learned()).stuck).toBeNull();
+      await store.learned();
       expect(told).toEqual([{ event: "no_key" }]);
       vi.setSystemTime(NOW + 24 * HOUR);
-      store.learned();
+      await store.learned();
       expect(told).toHaveLength(2);
     });
   });

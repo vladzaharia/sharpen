@@ -644,6 +644,26 @@ describe("the two sides of a record", () => {
   /** A round that has written down its exam. */
   const examined = async () =>
     turn(await wants("wants exam", EXAM), { ...laid, "state-1": "state one" });
+  const older = (game: string) =>
+    sql(
+      `UPDATE readings SET made = 'an older version' WHERE film_id = ?`,
+      films[game] ?? "",
+    );
+  /** A film is read, by the program as it is and not with a candidate. */
+  const anew = async (sides: object = SIDES) => {
+    const courier = await taken(new Reader(sides));
+    expect(courier.handed).not.toHaveProperty("kind");
+    await courier.begin();
+    await courier.program.finish();
+    await courier.until(
+      async () =>
+        !(await rows("readings")).some(({ runner }) => runner !== null),
+    );
+    expect(courier.program.order).not.toMatchObject({ keep: ["record"] });
+  };
+  /** The store as it starts again: it knows no head. */
+  const restarted = () =>
+    runInDurableObject(lab(), (_, state) => state.abort()).catch(() => {});
 
   it("are asked of a game before it is set aside or chosen", async () => {
     const [choose, day] = [gameOf("choose"), "2026-12-08"];
@@ -657,8 +677,12 @@ describe("the two sides of a record", () => {
 
   it("put off a round while too few games have them", async () => {
     await ready({ [oldest]: { a: 11, b: null } });
+    // Whoever looks sees why, whether or not a night was planned since.
+    const lacks = [{ what: "games", needed: 1 }, NO_PUCK];
+    expect((await learned()).exceptions).toEqual(lacks);
     await idle();
     expect(await rows("rounds")).toEqual([]);
+    expect((await learned()).exceptions).toEqual(lacks);
     await read(later, "2026-12-08");
     expect((await turn({ state: "goes on" })).round).toBe("numbers-1");
   });
@@ -667,6 +691,10 @@ describe("the two sides of a record", () => {
     await ready({ [CHOOSE]: ALIKE });
     await idle();
     expect(await rows("rounds")).toEqual([]);
+    expect((await learned()).exceptions).toEqual([
+      { what: "games", needed: 1 },
+      NO_PUCK,
+    ]);
   });
 
   it("are not looked at again while a round goes on, and no game is swapped", async () => {
@@ -700,22 +728,122 @@ describe("the two sides of a record", () => {
     expect(exam?.games.map(({ game }) => game)).toEqual(EXAM);
   });
 
+  it("are read with the version of today before a use is spent", async () => {
+    await ready();
+    await older(oldest);
+    await older(newest);
+    await anew();
+    await anew();
+    expect(await round()).toMatchObject({ state: "open", exam: null });
+    await examined();
+    expect(await round()).toMatchObject({ exam: JSON.stringify(EXAM) });
+  });
+
+  it("close a round unspent when a set-aside game loses them, or cannot be read", async () => {
+    await ready();
+    await older(oldest);
+    await anew(ALIKE);
+    await idle();
+    const unspent = { state: "closed", exam: null, exam_night: null };
+    expect(await round()).toMatchObject(unspent);
+    expect((await learned()).exceptions).toEqual([
+      { what: "games", needed: 1 },
+      NO_PUCK,
+    ]);
+    await read(later, "2026-12-08");
+    expect((await turn({ state: "goes on" })).round).toBe("numbers-2");
+    await sql(
+      `UPDATE readings SET read_at = NULL, tries = 3, package = ? WHERE film_id = ?`,
+      env.HONE_PACKAGE ?? "",
+      films[later] ?? "",
+    );
+    await idle();
+    expect(await round(1)).toMatchObject(unspent);
+  });
+
+  it("are looked at again before a use is spent when a release comes during the turn", async () => {
+    await ready();
+    const program = new Teacher();
+    const courier = await taken(program);
+    await courier.begin();
+    await courier.until(() => !!program.turn);
+    await older(newest);
+    await program.says(await wants("wants exam", EXAM), laid);
+    await courier.until(free);
+    expect(await round()).toMatchObject({ state: "open", exam: null, same: 0 });
+    await anew();
+    await examined();
+    expect(await round()).toMatchObject({ exam: JSON.stringify(EXAM) });
+  });
+
+  it("wait for a head that cannot be read, and hold up nothing else", async () => {
+    await ready();
+    await examined();
+    const film = await saved(Number(later), "2026-12-08");
+    await restarted();
+    const get = env.FILMS.get.bind(env.FILMS);
+    const [head] = await sql(
+      `SELECT film_id || '/' || id AS key FROM files WHERE film_id = ? AND name = 'head.json'`,
+      films[oldest] ?? "",
+    );
+    let broken = true;
+    await runInDurableObject(lab(), (store) => {
+      const its = store as unknown as { env: typeof env };
+      const FILMS = {
+        get: async (key: string) => {
+          if (broken && key === head?.key) throw new Error("get: (10001)");
+          return get(key);
+        },
+        put: env.FILMS.put.bind(env.FILMS),
+        head: env.FILMS.head.bind(env.FILMS),
+      };
+      its.env = { ...its.env, FILMS } as unknown as typeof env;
+    });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    // A film is read all the same.
+    await anew();
+    expect(await rows("readings")).toContainEqual(
+      expect.objectContaining({ film_id: film, read_at: NOW }),
+    );
+    // The round is neither closed nor goes on.
+    await idle();
+    expect(await round()).toMatchObject({ state: "open", wait: "exam" });
+    broken = false;
+    expect(await second()).toMatchObject({ keep: ["record"] });
+  });
+
+  it("are looked up without gathering the films once for each head", async () => {
+    await ready({ [oldest]: ALIKE });
+    await restarted();
+    let gathered = 0;
+    await runInDurableObject(lab(), (store) => {
+      const its = store as unknown as { shelf: () => unknown };
+      const shelf = its.shelf.bind(store);
+      its.shelf = () => {
+        gathered += 1;
+        return shelf();
+      };
+    });
+    await idle();
+    const first = gathered;
+    expect(first).toBeGreaterThan(0);
+    await idle();
+    // Every head is known by now.
+    expect(gathered - first).toBe(first);
+  });
+
+  it("end the round at once when a game set aside is taken out", async () => {
+    await ready();
+    await turn({ state: "goes on" }, { "state-1": "state one" });
+    await call("remove", { film: films[oldest], reason: "person_asked" });
+    expect(await round()).toMatchObject({ state: "withdrawn", exam: null });
+  });
+
   it("end the exam without a pass when a later reading loses them", async () => {
     await ready();
     await examined();
-    await sql(
-      `UPDATE readings SET made = 'an older version' WHERE film_id = ?`,
-      films[oldest] ?? "",
-    );
-    // It is read anew, by the program as it is, and not with the candidate.
-    const courier = await taken(new Reader(ALIKE));
-    await courier.begin();
-    expect(courier.program.order).not.toMatchObject({ keep: ["record"] });
-    await courier.program.finish();
-    await courier.until(
-      async () =>
-        !(await rows("readings")).some(({ runner }) => runner !== null),
-    );
+    await older(oldest);
+    await anew(ALIKE);
     await idle();
     // Nothing went online or waits for a review, and the set stays spent.
     expect(await round()).toMatchObject({

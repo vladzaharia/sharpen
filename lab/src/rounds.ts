@@ -61,8 +61,8 @@ export type Film = Record<Part, Side> & {
   rests: boolean;
   /** The version of the record its reading was made with. */
   made: string | null;
-  /** Whether its record tells its two teams apart. Known only while a try is planned. */
-  sided: boolean;
+  /** Whether its record tells its two teams apart. Null: its head could not be looked at yet. */
+  sided: boolean | null;
   dressed?: { home: number[]; away: number[] };
   files: Stored[];
 };
@@ -132,6 +132,13 @@ type NetRow = {
   net_bytes: number;
   taught: string;
   marked: number | null;
+};
+/** What a new round is made with. `aside` for numbers alone. */
+type Due = {
+  base: NetRow;
+  teach: string[];
+  choose: string[];
+  aside: string[] | null;
 };
 /** An open try that is no first reading: a turn of a round, or a second reading with its candidate. */
 export type TurnRow = {
@@ -498,7 +505,7 @@ export class Rounds {
    */
   private stock(part: Part, films: Film[], round?: RoundRow) {
     const isAside = ({ game, sided }: Film) =>
-      round ? listOf(round.aside).includes(game) : sided;
+      round ? listOf(round.aside).includes(game) : !!sided;
     const taught = listOf(this.base(part)?.taught ?? null);
     return films
       .filter(
@@ -520,6 +527,14 @@ export class Rounds {
   private nextSet(part: Part, films: Film[], round?: RoundRow) {
     const stock = this.stock(part, films, round).map(({ game }) => game);
     return nextSet(this.used(part), stock);
+  }
+  /** So many games are missing for another exam set. */
+  private lacking(part: Part, films: Film[], round?: RoundRow) {
+    const used = this.used(part).flat();
+    const free = this.stock(part, films, round).filter(
+      ({ game }) => !used.includes(game),
+    );
+    return rules.set - free.length;
   }
   private examined(part: Part, night: string) {
     return this.rows(part).some(({ exam_night }) => exam_night === night);
@@ -558,18 +573,26 @@ export class Rounds {
         `SELECT * FROM rounds WHERE state = 'open' ORDER BY began, part`,
       )
       .toArray();
-    for (const row of open) {
+    const goOn = (row: RoundRow) => {
       const step = this.step(row, films, night);
-      if (!step) continue;
+      if (!step) return null;
       if (left >= (step === "turn" ? TURN_NEEDS : READING_NEEDS))
         return step === "turn" ? turn(row.name) : step;
       late = true;
+      return null;
+    };
+    for (const row of open) {
+      const next = goOn(row);
+      if (next) return next;
     }
     for (const part of PARTS) {
       const due = this.due(part, films);
-      if (due && left >= TURN_NEEDS)
-        return turn(this.begun(part, due, now, pack));
-      late ||= !!due;
+      if (!due || "needed" in due) continue;
+      if (left < TURN_NEEDS) late = true;
+      else {
+        const next = goOn(this.row(this.begun(part, due, now, pack)));
+        if (next) return next;
+      }
     }
     return late ? "no_time" : null;
   }
@@ -586,15 +609,25 @@ export class Rounds {
           ? listOf(row.exam)
           : [];
     const games = [row.teach, row.choose, row.aside, row.exam].flatMap(listOf);
-    const lostSides = (game: string) => {
-      const film = of(game);
-      return part === "numbers" && !!film?.read && !film.sided;
-    };
-    // A film that expired is gone from a round that was made with it. An exam game that was read anew and has lost its
-    // sides can show nothing: the exam is not held, and stays spent.
-    if (!games.every(of) || listOf(row.exam).some(lostSides)) {
+    const set =
+      part === "numbers"
+        ? listOf(row.exam ?? row.aside).flatMap((game) => of(game) ?? [])
+        : [];
+    // Read anew, a game may have lost its sides and shows nothing: no exam is held with it. One that was written down
+    // stays spent. Before that, a game that cannot be read any more ends the round as well.
+    const isLost = ({ read, rests, sided }: Film) =>
+      read ? sided === false : rests && !row.exam;
+    // A film that expired is gone from a round that was made with it.
+    if (!games.every(of) || set.some(isLost)) {
       this.finish(row, "closed");
       return null;
+    }
+    if (set.some(({ read, sided }) => read && sided === null)) return null;
+    if (!row.exam) {
+      // They are read with the version of today before their use is spent.
+      if (set.some(({ read }) => !read)) return null;
+      const old = set.find(({ made }) => made !== record.made);
+      if (old) return { do: "anew", film: old.film } as const;
     }
     if (row.wait === "night")
       return this.examined(part, night.day) || !this.nextSet(part, films, row)
@@ -615,8 +648,8 @@ export class Rounds {
     return "turn";
   }
 
-  /** The games of the round that is due, or null. */
-  private due(part: Part, films: Film[]) {
+  /** The games of the round that is due, how many games with both sides it still needs, or null. */
+  private due(part: Part, films: Film[]): Due | { needed: number } | null {
     const base = this.base(part);
     const rows = this.rows(part);
     if (!LAB_TEACH.program || !base || !this.open(part)) return null;
@@ -652,9 +685,8 @@ export class Rounds {
         room -= bytesOf(files);
         return true;
       });
-    if (!choose.length || teach.filter(isNew).length < rules.new) return null;
-    const aside = part === "numbers" ? this.nextSet(part, films) : null;
-    if (part === "numbers" && !aside) return null;
+    if (part === "puck" && !choose.length) return null;
+    if (teach.filter(isNew).length < rules.new) return null;
     // A round that stopped or found nothing is not tried again with the same.
     const last = rows.findLast(({ state }) => state !== "closed");
     if (last?.program === LAB_TEACH.program && last.base === base.onnx) {
@@ -666,23 +698,19 @@ export class Rounds {
       )
         return null;
     }
+    const aside = part === "numbers" ? this.nextSet(part, films) : null;
+    if (part === "numbers" && !(aside && choose.length))
+      return {
+        needed:
+          (aside ? 0 : this.lacking(part, films)) + (choose.length ? 0 : 1),
+      };
     const numbers = (list: Film[]) => list.map(({ game }) => game).sort();
     return { base, teach: numbers(teach), choose: numbers(choose), aside };
   }
 
   private begun(
     part: Part,
-    {
-      base,
-      teach,
-      choose,
-      aside,
-    }: {
-      base: NetRow;
-      teach: string[];
-      choose: string[];
-      aside: string[] | null;
-    },
+    { base, teach, choose, aside }: Due,
     now: number,
     pack: string,
   ): string {
@@ -1159,6 +1187,11 @@ export class Rounds {
           !this.examined(part, turn.night) &&
           same(games, this.nextSet(part, this.shelf(), row) ?? []);
         if (!fits) return this.trouble(row, "wants");
+        const isOld = ({ game, made }: Film) =>
+          games.includes(game) && made !== record.made;
+        // A release came during the turn: they are read anew first, and nothing is spent.
+        if (part === "numbers" && this.shelf().some(isOld))
+          return this.on(row, null);
         // Written before a game of the exam is handed out. From here on it is spent.
         this.set(row.name, {
           onnx: candidate,
@@ -1235,8 +1268,8 @@ export class Rounds {
       for (const row of this.rows(part))
         if (
           (row.state === "open" || row.state === "passed") &&
-          [row.teach, row.choose, row.exam, this.taught(row)].some((list) =>
-            listOf(list).includes(game),
+          [row.teach, row.choose, row.aside, row.exam, this.taught(row)].some(
+            (list) => listOf(list).includes(game),
           )
         )
           this.finish(row, "withdrawn");
@@ -1272,9 +1305,14 @@ export class Rounds {
       // Its network was never entered, or none is left that never saw a game taken out.
       if (LAB_TEACH.program && !this.base(part))
         return [{ what: "failed", part, bar: null }];
+      const due = this.due(part, films);
+      const lacks =
+        due && "needed" in due
+          ? [{ what: "games" as const, needed: due.needed }]
+          : [];
       switch (last?.state) {
         case "failed":
-          return [{ what: "failed", part, bar: missed(last) }];
+          return [{ what: "failed", part, bar: missed(last) }, ...lacks];
         case "stopped":
           return [{ what: "failed", part, bar: null }];
         case "passed":
@@ -1282,14 +1320,10 @@ export class Rounds {
         case "open": {
           if (last.wait !== "night" || this.nextSet(part, films, last))
             return [];
-          const used = this.used(part).flat();
-          const free = this.stock(part, films, last).filter(
-            ({ game }) => !used.includes(game),
-          );
-          return [{ what: "games", needed: rules.set - free.length }];
+          return [{ what: "games", needed: this.lacking(part, films, last) }];
         }
       }
-      return [];
+      return lacks;
     });
   }
   /** What a line in the log says of a round that ended. */

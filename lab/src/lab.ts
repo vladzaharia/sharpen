@@ -1795,6 +1795,10 @@ export class HoneLab extends DurableObject<Env> {
       const { home, away } = JSON.parse(
         sheet?.numbers ?? "{}",
       ) as Partial<SavedSheet>;
+      const own = files.filter(({ film_id }) => film_id === row.film);
+      const head = own.find(
+        ({ kind, name }) => kind === "kept" && name === "head.json",
+      );
       return {
         film: row.film,
         game: numberOf(row.game),
@@ -1804,9 +1808,7 @@ export class HoneLab extends DurableObject<Env> {
         read: row.read_at !== null,
         rests: row.read_at === null && row.tries >= TRIES,
         made: row.made,
-        sided: files.some(
-          ({ film_id, id }) => film_id === row.film && this.sided.get(id),
-        ),
+        sided: head ? (this.sided.get(head.id) ?? null) : false,
         ...(home &&
           away && {
             dressed: {
@@ -1814,29 +1816,30 @@ export class HoneLab extends DurableObject<Env> {
               away: [...away.skaters, ...away.goalies],
             },
           }),
-        files: files.filter(({ film_id }) => film_id === row.film),
+        files: own,
       };
     });
   }
 
   /**
    * Looks into the heads of the exam and choosing games: whether the record tells the two teams apart. The head as it was
-   * kept says it, never a second reading with a candidate. Nothing is awaited after the last one, so a plan knows all.
+   * kept says it, never a second reading with a candidate. One that cannot be read now is looked at again next time.
    */
   private async lookForSides() {
-    const next = () =>
-      this.shelf()
-        .filter(({ read, numbers }) => read && numbers !== "teach")
-        .flatMap(({ film, files }) =>
-          files
-            .filter(({ kind, name }) => kind === "kept" && name === "head.json")
-            .map(({ id }) => ({ id, key: `${film}/${id}` })),
-        )
-        .find(({ id }) => !this.sided.has(id));
-    for (let head = next(); head; head = next()) {
-      const kept = await this.env.FILMS.get(head.key);
-      const text = (await kept?.text()) ?? "";
-      this.sided.set(head.id, hasSides(text));
+    const heads = this.sql
+      .exec<{ id: string; key: string }>(
+        `SELECT id, film_id || '/' || id AS key FROM files JOIN sides USING (film_id)
+         WHERE kind = 'kept' AND name = 'head.json' AND stored_at IS NOT NULL AND numbers <> 'teach'`,
+      )
+      .toArray();
+    for (const { id, key } of heads) {
+      if (this.sided.has(id)) continue;
+      try {
+        const head = await this.env.FILMS.get(key);
+        this.sided.set(id, hasSides((await head?.text()) ?? ""));
+      } catch {
+        console.error("bucket_failed");
+      }
     }
   }
 
@@ -2316,7 +2319,8 @@ export class HoneLab extends DurableObject<Env> {
   }
 
   /** What the app may know of it. It asks every day, so a missing key is told here, once a day. */
-  learned(): Learned {
+  async learned(): Promise<Learned> {
+    await this.lookForSides();
     const today = new Date().toISOString().slice(0, 10);
     const { kv } = this.ctx.storage;
     if (!keyHash(this.env) && kv.get("keyless") !== today) {
