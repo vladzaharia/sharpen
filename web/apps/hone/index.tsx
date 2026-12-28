@@ -71,6 +71,9 @@ const Review = lazy(async () => ({
 const DatePage = lazy(async () => ({
   default: (await import("./date")).DatePage,
 }));
+const PlayersPage = lazy(async () => ({
+  default: (await import("./players")).PlayersPage,
+}));
 const NoScrimmage = lazy(async () => ({
   default: (await import("./date/none")).NoScrimmage,
 }));
@@ -445,6 +448,29 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
               hasReview(query.data, "goalie") &&
               hasReview(query.data, "skater")
             }
+            color={color}
+            logo={logo}
+            origin={origin}
+            clip={clip}
+            write={write}
+            change={(next) => select(next, "replace")}
+            go={navigate}
+            onBack={back}
+          />
+        </Drawings>
+      );
+    }
+    // One player of a scrimmage keeps the page that reads their skating.
+    if (page === "players" && !(player && (game || visit.move))) {
+      if (!plus) return home;
+      return (
+        <Drawings value={drawings}>
+          <PlayersPage
+            data={data}
+            staff={staff}
+            visit={visit}
+            busy={busy}
+            offline={!signal.on}
             color={color}
             logo={logo}
             origin={origin}
