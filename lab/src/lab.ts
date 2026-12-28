@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { Temporal } from "@js-temporal/polyfill";
+import type { Answer as LiveNetworks } from "../../src/team/coaching/places/networks";
 import type {
   RatingCount,
   RatingRow,
@@ -30,6 +31,7 @@ import {
 import { type Ask, MAX_BYTES as MAX_ANSWER, readDay } from "./calendar";
 import { keyHash } from "./doors";
 import type { Env } from "./index";
+import { weightsOf, wordOf } from "./networks";
 import {
   HEAD_NIGHTS,
   type Idle,
@@ -46,13 +48,7 @@ import {
   type Unread,
 } from "./orders";
 import { casesOf, type Rated, sums, type Tallied } from "./ratings";
-import {
-  type Film,
-  type Next,
-  Rounds,
-  type TurnRow,
-  weightsOf,
-} from "./rounds";
+import { type Film, type Next, Rounds, type TurnRow } from "./rounds";
 import { PARTS, type Part, purposeOf, type Sides, sidesOf } from "./rules";
 import type { End, Job } from "./runner";
 import {
@@ -256,7 +252,11 @@ export type Learned = {
         part: Part;
         bar: "answered" | "sure" | "offRoster" | "agree" | "open" | null;
       }
-    | { what: "review"; part: Part }
+    | {
+        what: "back";
+        part: Part;
+        bar: "answered" | "sure" | "offRoster" | "agree" | "open" | null;
+      }
     | { what: "games"; needed: number }
     /** So many exam and choosing games count as without a head, since the bucket did not give it for days. */
     | { what: "heads"; missing: number }
@@ -475,7 +475,11 @@ export class HoneLab extends DurableObject<Env> {
     this.addColumn("readings", "quiet", "INTEGER NOT NULL DEFAULT 0");
     this.addColumn("readings", "quiet_night", "TEXT");
     this.addColumn("nights", "turns", "INTEGER NOT NULL DEFAULT 0");
-    this.rounds = new Rounds(this.sql, () => this.shelf());
+    this.rounds = new Rounds(
+      this.sql,
+      () => this.shelf(),
+      (run) => ctx.storage.transactionSync(run),
+    );
     this.settleSides();
     if (!this.ctx.storage.kv.get("reading_since"))
       this.ctx.storage.kv.put("reading_since", Date.now());
@@ -2017,7 +2021,12 @@ export class HoneLab extends DurableObject<Env> {
     );
     const candidate = turn && this.rounds.candidate(turn.round);
     if (!film || candidate === null) return null;
-    const order = lessonsOrder(film, candidate);
+    // Frozen into the job: whatever is switched later, every step of it names these.
+    const live = {
+      numbers: this.rounds.live.of("numbers").net,
+      puck: this.rounds.live.of("puck").net,
+    };
+    const order = lessonsOrder(film, live, candidate);
     const gift = { key: `${film.film}/${film.file}`, given: order.whole };
     return { kind: "film", order, gifts: [gift], until };
   }
@@ -2309,6 +2318,14 @@ export class HoneLab extends DurableObject<Env> {
         given_back: gave_way,
         idle_why,
       });
+  }
+
+  /** The app's question for the live networks, which also tells what it has to say of them. */
+  async networks(said: unknown): Promise<LiveNetworks> {
+    const answer = this.rounds.networks(wordOf(said));
+    await this.clear();
+    await this.schedule();
+    return answer;
   }
 
   /** What the app may know of it. It asks every day, so a missing key is told here, once a day. */

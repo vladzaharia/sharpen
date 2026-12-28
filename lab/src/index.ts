@@ -1,5 +1,10 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 import type {
+  Answer,
+  Networks,
+  Word,
+} from "../../src/team/coaching/places/networks";
+import type {
   RatingCount,
   RatingRow,
 } from "../../src/team/coaching/rating-row";
@@ -163,8 +168,12 @@ export class Saving extends WorkerEntrypoint<Env> {
   }
 }
 
-/** What the app calls to show how far the lessons are: numbers and fixed words. Every public method can be called. */
-export class Learning extends WorkerEntrypoint<Env> {
+/** What the app calls to show how far the lessons are, and which networks are live: numbers, hashes and fixed words. Every public method can be called. */
+export class Learning extends WorkerEntrypoint<Env> implements Networks {
+  async networks(said: Word): Promise<Answer> {
+    return storeOf(this.env).networks(said);
+  }
+
   async now(): Promise<Learned> {
     return storeOf(this.env).learned();
   }

@@ -19,12 +19,12 @@ import {
   liveWeights,
   type Weight,
 } from "../../src/team/coaching/weights";
+import rules from "../../video/teach/rules.json";
 import type { Env } from "./index";
 import {
   type Gift,
   type LessonsOrder,
   type Made,
-  type Net,
   type Said,
   type Spot,
   saidOf,
@@ -143,13 +143,12 @@ function madeOf(files: unknown, { kind, order }: Job): Made[] | null {
     : null;
 }
 
-/** The networks of a reading. A candidate takes the place of the one that is online. */
+/** The networks of a reading: those its order names take the place of the released ones. */
 function weightsOf({ weights }: LessonsOrder): Weight[] {
   const live = [...liveWeights("review"), ...liveWeights("bodies")];
   return live.map((weight) => {
-    const net = PARTS.flatMap((part): Net[] =>
-      part === weight.part ? [weights?.[part]].flatMap((one) => one ?? []) : [],
-    )[0];
+    const part = PARTS.find((one) => rules.parts[one].weights === weight.part);
+    const net = part && weights?.[part];
     return net ? { part: weight.part, file: weight.file, ...net } : weight;
   });
 }

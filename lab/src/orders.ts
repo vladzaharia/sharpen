@@ -257,11 +257,20 @@ export function nextOrder(
   return until - now < READING_NEEDS ? "no_time" : first;
 }
 
+const asNet = ({ form, ...net }: Parameters<typeof lessonsOrder>[1][Part]) => ({
+  ...net,
+  ...(form && { chip: form }),
+});
+
 /**
  * The program is not told who dressed: it must read an exam without knowing the answers. With a candidate it reads a
  * second time, for the record alone.
  */
-export function lessonsOrder(film: Unread, candidate?: Net): LessonsOrder {
+export function lessonsOrder(
+  film: Unread,
+  live: Record<Part, { sha256: string; bytes: number; form?: Net["chip"] }>,
+  candidate?: Net,
+): LessonsOrder {
   const sheet = list.sheets.find(({ id }) => id === film.sheet);
   if (!sheet) throw new Error("No such sheet");
   const seconds = (instantOf(film.ends_at) - instantOf(film.starts_at)) / 1000;
@@ -293,6 +302,10 @@ export function lessonsOrder(film: Unread, candidate?: Net): LessonsOrder {
       offset: film.piece_offset ?? 0,
     },
     keep: candidate ? ["record"] : [...PARTS],
-    ...(candidate && { weights: { numbers: candidate } }),
+    weights: {
+      numbers: asNet(live.numbers),
+      puck: asNet(live.puck),
+      ...(candidate && { numbers: candidate }),
+    },
   };
 }

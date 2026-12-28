@@ -309,10 +309,8 @@ describe("a round of teaching", () => {
       passed: true,
       failed_bar: null,
     });
-    expect((await learned()).exceptions).toEqual([
-      { what: "review", part: "numbers" },
-      NO_PUCK,
-    ]);
+    // A round that waits to go live is nobody's concern.
+    expect((await learned()).exceptions).toEqual([NO_PUCK]);
     // Nothing is taught while it waits.
     await idle();
   }, 30_000);
@@ -390,6 +388,35 @@ describe("a round of teaching", () => {
     expect(await rows("rounds")).toHaveLength(2);
     await idle();
   });
+
+  it("is tried again after it stopped only with three games that were not in it", async () => {
+    await turn(null);
+    await turn(null);
+    await idle();
+    vi.setSystemTime(NOW + DAY);
+    await turn(null);
+    expect(await round()).toMatchObject({ state: "stopped" });
+    vi.setSystemTime(NOW + 2 * DAY);
+    await read(gameOf("teach", "numbers", 0), "2026-12-07");
+    await read(gameOf("teach", "numbers", 1), "2026-12-08");
+    await idle();
+    expect(await rows("rounds")).toHaveLength(1);
+    await read(gameOf("teach", "numbers", 2), "2026-12-09");
+    expect((await taken(new Teacher())).handed).toMatchObject({
+      kind: "teach",
+    });
+    expect(await round(1)).toMatchObject({ name: "numbers-2", state: "open" });
+  }, 30_000);
+
+  it.each(["trial", "watch"])(
+    "begins no other round of its part while one is in its %s",
+    async (state) => {
+      await passed();
+      await sql(`UPDATE rounds SET state = ?`, state);
+      await idle();
+      expect(await rows("rounds")).toHaveLength(1);
+    },
+  );
 
   it("stops after three nights in which it silenced the machine", async () => {
     for (const n of [1, 2, 3]) {

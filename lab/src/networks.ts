@@ -1,0 +1,224 @@
+import type {
+  LiveNet,
+  Net,
+  TaughtPart,
+  Word,
+} from "../../src/team/coaching/places/networks";
+import rules from "../../video/teach/rules.json";
+import manifest from "../../video/weights.json";
+import { PARTS, type Part } from "./rules";
+import { fields, hash, oneOf, Refusal, several, whole } from "./shape";
+
+// Which network of each part is live: the released one of video/weights.json, the floor, or one that teaching put
+// over it. Rounds move it (rounds.ts).
+
+/** At least so much of the open test set a number reader answers as surely as it must. */
+const LEAST_SHARE = 16.71;
+const DAY = 24 * 60 * 60_000;
+/** Between two switches of one part. */
+const APART = 14 * DAY;
+
+/** The store says `puck` where the app and weights.json say `puck-judge`. */
+const nameOf = (part: Part) => rules.parts[part].weights as TaughtPart;
+export const weightsOf = (part: Part) => manifest[nameOf(part)];
+
+export function floorOf(part: Part): Net {
+  const { live, versions } = weightsOf(part);
+  const { bytes, chip } = (
+    versions as Record<string, { bytes: number; chip?: Net["form"] }>
+  )[live] as { bytes: number; chip?: Net["form"] };
+  const form = part === "numbers" && chip;
+  return {
+    sha256: live,
+    bytes,
+    ...(form && { form: { sha256: form.sha256, bytes: form.bytes } }),
+  };
+}
+
+/** What the app says, checked in every field. */
+export function wordOf(value: unknown): Word {
+  const said = fields(value, ["v", "word", "failed", "counted"]);
+  if (said.v !== 1) throw new Refusal("bad_request", 400);
+  const failed = several(said.failed, 4).map((one) => {
+    const row = fields(one, ["part", "sha256", "inRow"]);
+    return {
+      part: oneOf(row.part, PARTS.map(nameOf)),
+      sha256: hash(row.sha256),
+      inRow: whole(row.inRow, 0, Number.MAX_SAFE_INTEGER),
+    };
+  });
+  let counted: Word["counted"] = null;
+  if (said.counted !== null) {
+    const one = fields(said.counted, ["sha256", "share", "cuts"]);
+    const share = one.share;
+    if (typeof share !== "number" || !(share >= 0 && share <= 100))
+      throw new Refusal("bad_request", 400);
+    counted = {
+      sha256: hash(one.sha256),
+      share,
+      cuts: whole(one.cuts, 0, 10_000_000),
+    };
+  }
+  return {
+    v: 1,
+    word: oneOf(said.word, ["itself", "released"]),
+    failed,
+    counted,
+  };
+}
+export const partOf = (name: TaughtPart) =>
+  PARTS.find((part) => nameOf(part) === name) as Part;
+
+/** Why a round that passed its trial does not go live yet, by the first thing that is missing. */
+export type Missing =
+  "trial" | "form" | "count" | "days" | "watch" | "app" | "word" | "taken_out";
+export function missingOf(
+  round: {
+    part: Part;
+    state: string;
+    onnx: string | null;
+    form_at: number | null;
+  },
+  now: number,
+  {
+    said,
+    lastSwitch,
+    watched,
+    unmarked,
+  }: {
+    said: Said | null;
+    /** Of this part. */
+    lastSwitch: number | null;
+    /** A round of either part is in its watch. */
+    watched: boolean;
+    /** Its network never saw a game that was taken out. */
+    unmarked: boolean;
+  },
+): Missing | null {
+  if (round.state !== "trial") return "trial";
+  if (round.part === "numbers") {
+    if (round.form_at === null) return "form";
+    const count = said?.counted;
+    if (count?.sha256 !== round.onnx || count.share < LEAST_SHARE)
+      return "count";
+  }
+  if (lastSwitch !== null && now - lastSwitch < APART) return "days";
+  if (watched) return "watch";
+  if (!said || now - said.at > DAY) return "app";
+  if (said.word !== "itself") return "word";
+  return unmarked ? null : "taken_out";
+}
+
+type LiveRow = {
+  part: Part;
+  onnx: string;
+  bytes: number;
+  form: string | null;
+  form_bytes: number | null;
+  floor: string;
+  before: string | null;
+  since: number;
+};
+export type Said = {
+  word: Word["word"];
+  at: number;
+  counted: Word["counted"];
+};
+
+export class Live {
+  constructor(private readonly sql: SqlStorage) {
+    sql.exec(`
+      CREATE TABLE IF NOT EXISTS live (
+        part TEXT PRIMARY KEY CHECK (part IN ('numbers', 'puck')),
+        onnx TEXT NOT NULL,
+        bytes INTEGER NOT NULL,
+        form TEXT,
+        form_bytes INTEGER,
+        floor TEXT NOT NULL,
+        before TEXT,
+        since INTEGER NOT NULL
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS said (
+        one INTEGER PRIMARY KEY CHECK (one = 1),
+        word TEXT NOT NULL CHECK (word IN ('itself', 'released')),
+        at INTEGER NOT NULL,
+        counted TEXT
+      ) STRICT;
+    `);
+  }
+
+  row(part: Part): LiveRow | undefined {
+    return this.sql
+      .exec<LiveRow>(`SELECT * FROM live WHERE part = ?`, part)
+      .toArray()[0];
+  }
+  /** A row counts only while the floor it stands on is the released one. */
+  of(part: Part): { net: Net; since: number; before: Net | null } {
+    const row = this.row(part);
+    if (row?.floor !== weightsOf(part).live)
+      return { net: floorOf(part), since: 0, before: null };
+    const { onnx, bytes, form, form_bytes, before, since } = row;
+    return {
+      net: {
+        sha256: onnx,
+        bytes,
+        ...(form &&
+          form_bytes && { form: { sha256: form, bytes: form_bytes } }),
+      },
+      since,
+      before: before ? JSON.parse(before) : null,
+    };
+  }
+  write(
+    part: Part,
+    { sha256, bytes, form }: Net,
+    floor: string,
+    before: Net | null,
+    since: number,
+  ) {
+    this.sql.exec(
+      `INSERT OR REPLACE INTO live (part, onnx, bytes, form, form_bytes, floor, before, since)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      part,
+      sha256,
+      bytes,
+      form?.sha256 ?? null,
+      form?.bytes ?? null,
+      floor,
+      before && JSON.stringify(before),
+      since,
+    );
+  }
+
+  hear({ word, counted }: Word, at: number) {
+    this.sql.exec(
+      `INSERT OR REPLACE INTO said (one, word, at, counted) VALUES (1, ?, ?, ?)`,
+      word,
+      at,
+      counted && JSON.stringify(counted),
+    );
+  }
+  said(): Said | null {
+    const [row] = this.sql
+      .exec<{ word: Word["word"]; at: number; counted: string | null }>(
+        `SELECT word, at, counted FROM said`,
+      )
+      .toArray();
+    return row
+      ? { ...row, counted: row.counted ? JSON.parse(row.counted) : null }
+      : null;
+  }
+
+  answer(watched: (part: Part) => boolean): LiveNet[] {
+    return PARTS.map((part) => {
+      const { net, since } = this.of(part);
+      return {
+        part: nameOf(part),
+        floor: weightsOf(part).live,
+        net,
+        since,
+        settled: !watched(part),
+      };
+    });
+  }
+}
