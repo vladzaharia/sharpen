@@ -1,5 +1,6 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
+import { useCallback, useState } from "react";
 import { AddButton, Poster, Sweater } from "../../../packages/ui/src";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
 import { wearOf } from "../../../packages/ui/src/wear";
@@ -131,10 +132,18 @@ export function Rail({
   colors?: { primary: string; secondary: string };
 }) {
   const wide = !!useFrame().pane;
-  const many = wide ? 7 : 4;
+  // A card open beside a small desktop leaves the rail too narrow for seven names.
+  const [narrow, setNarrow] = useState(false);
+  const measured = useCallback((rail: HTMLDivElement | null) => {
+    if (!rail) return;
+    const watch = new ResizeObserver(() => setNarrow(rail.clientWidth < 480));
+    watch.observe(rail);
+    return () => watch.disconnect();
+  }, []);
+  const many = wide && !narrow ? 7 : 4;
   const to = usePlayerLink();
   return (
-    <div className="stride-season__rail">
+    <div className="stride-season__rail" ref={measured}>
       {racksOf(
         groups.flatMap((group) => group.players),
         many,
