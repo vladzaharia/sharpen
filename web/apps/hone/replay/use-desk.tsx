@@ -16,6 +16,7 @@ import {
 } from "../../../../src/team/coaching/replay-print";
 import type { ReplayPuckPath } from "../../../../src/team/coaching/replay-puck";
 import type { ReplayReturn } from "../data";
+import { useFullScreen } from "../full-screen";
 import { playExclusively } from "../lesson/playback";
 import type { ReadReplay } from "./access";
 import { againFrom, againSpeed, isAgain } from "./again";
@@ -119,13 +120,19 @@ export function useDesk({
   const room = useRef<HTMLElement>(null);
   const [passed] = useState(() => new Passed());
   const picture = useRef<HTMLDivElement>(null);
-  /** The film small beside another picture: a copy, made as it is drawn. */
-  const small = useRef<HTMLCanvasElement>(null);
-  const beside = useCallback((canvas: HTMLCanvasElement | null) => {
-    small.current = canvas;
-    // Film that stands still draws once more for it.
-    if (canvas) deck.current?.redraw();
-  }, []);
+  // The small film shares the surface's last approved exposure, even at a
+  // pause or the end of a cue. Mounting it must never move the deck clock.
+  const [small, beside] = useState<HTMLCanvasElement | null>(null);
+  const inset = useMemo(
+    () =>
+      small
+        ? {
+            width: small.width,
+            paint: (source?: HTMLCanvasElement) => copyFilm(source, small),
+          }
+        : undefined,
+    [small],
+  );
   const detailPanel = useRef<HTMLDivElement>(null);
   const returnTarget = useRef<{ from: HTMLElement; row: string } | null>(null);
   const [view, angle] = useState(bookmark?.angle === "pano" ? "pano" : "auto");
@@ -158,7 +165,7 @@ export function useDesk({
   const [followed, followPath] = useState<Followed>();
   // Numbers put right by hand are read again, with everything open left as it is.
   const [revision, setRevision] = useState(0);
-  const [wide, expand] = useState(false);
+  const screen = useFullScreen(room);
   const [rate, speed] = useState(bookmark?.rate ?? "1");
   const [extended, context] = useState(false);
   const [inspection, inspect] = useState<{ id: string; time: number }>();
@@ -200,6 +207,7 @@ export function useDesk({
           ? `shift-${bookmark.shift}`
           : undefined),
   );
+  const [seek, setSeek] = useState(0);
   const [state, update] = useState<DeckState>({
     seconds: at,
     playing: false,
@@ -622,12 +630,13 @@ export function useDesk({
     setDrawn(false);
     const d = new Deck({
       index,
+      jumped: () => setSeek((n) => n + 1),
       completed: (start, end) => completed(start, end),
       movieUrl: (part) => load.movieUrl?.(id, part),
       load: (part, map, signal) =>
         load(id, { part, ...(map && { map: 1 as const }) }, signal),
       frame: (video, t, tick, join, skipped) => {
-        image.current?.frame(
+        const canvas = image.current?.frame(
           video,
           t,
           tick,
@@ -636,9 +645,7 @@ export function useDesk({
           skipped,
           d.preview,
         );
-        const film = picture.current?.querySelector("canvas");
-        passed.take(film, t);
-        copyFilm(film, small.current);
+        if (canvas) passed.take(canvas, t);
         setDrawn(true);
       },
       clear: (join) => image.current?.clear(join),
@@ -740,37 +747,6 @@ export function useDesk({
       release();
     };
   }, [state.playing]);
-  useEffect(() => {
-    const change = () =>
-      expand(!!room.current && document.fullscreenElement === room.current);
-    document.addEventListener("fullscreenchange", change);
-    return () => document.removeEventListener("fullscreenchange", change);
-  }, []);
-  // Where the browser gives no full screen to a page, it stands over the rest.
-  useLayoutEffect(() => {
-    const page = room.current;
-    if (!wide || !page?.showPopover || document.fullscreenElement === page)
-      return;
-    page.popover = "manual";
-    page.showPopover();
-    return () => {
-      page.popover = null;
-    };
-  }, [wide]);
-  function fullscreen() {
-    if (document.fullscreenElement) {
-      void document.exitFullscreen().catch(() => expand(false));
-      return;
-    }
-    if (wide) {
-      expand(false);
-      return;
-    }
-    const target = room.current;
-    if (target?.requestFullscreen)
-      void target.requestFullscreen().catch(() => expand(true));
-    else expand(true);
-  }
   function unfreeze() {
     inspect(undefined);
     if (study?.step !== undefined) open({ play: study.play });
@@ -1159,6 +1135,7 @@ export function useDesk({
     leave,
     picture,
     beside,
+    inset,
     detailPanel,
     view,
     angle,
@@ -1181,8 +1158,7 @@ export function useDesk({
       void deck.current?.remap();
     },
     pause: () => deck.current?.pause(),
-    wide,
-    expand,
+    ...screen,
     rate,
     speed,
     extended,
@@ -1190,6 +1166,8 @@ export function useDesk({
     moment,
     current,
     state,
+    seekNumber: seek,
+    unavailable,
     step,
     groups,
     windows,
@@ -1245,7 +1223,6 @@ export function useDesk({
     selected,
     times,
     control,
-    fullscreen,
     go,
     findPuck,
     chooseMapJersey,

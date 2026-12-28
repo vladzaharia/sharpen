@@ -239,9 +239,17 @@ async function responsiveSections(browser, origin) {
       await inner.waitFor();
       // The way back is the first thing to reach.
       const back = button(inner, "Back to Settings");
-      await back.and(page.locator(":focus")).waitFor();
       await settled(page);
-      await back.press("Enter");
+      // The sheet reclaims focus as the row leaves. The panel gives it
+      // back on the next frame. Enter must go to the actual focus target.
+      await page.evaluate(
+        () =>
+          new Promise((done) =>
+            requestAnimationFrame(() => requestAnimationFrame(done)),
+          ),
+      );
+      await back.and(page.locator(":focus")).waitFor();
+      await page.keyboard.press("Enter");
       await sheet(page).waitFor();
       await row.and(page.locator(":focus")).waitFor();
     }

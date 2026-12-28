@@ -4,8 +4,11 @@
 // record, so a filled-in place can never count. Before scanning, it checks that
 // planted reads are caught and clean ones are left alone.
 //
-// A body in a record is for drawing only, so outside those folders nothing names
-// its rows and nothing takes _summed, which adds up their steps.
+// A body in a record is for drawing only, so outside those folders nothing but
+// the page's reader, stance.ts, names its rows, nothing takes _summed, which
+// adds up their steps, and nothing in src/ takes anything from that reader. The
+// reader may read how a body is known, only from `row.how`; every other
+// rule holds for it too.
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
@@ -13,15 +16,22 @@ const HOMES = ["video/vision/record/", "src/team/coaching/record/"];
 // Hone is where a record can be at hand. Elsewhere `how` is another word.
 const NEAR = /^(src\/team\/coaching|web\/apps\/hone|video)\//;
 
+const READER = "web/apps/hone/replay/world/stance.ts";
 const ROWS = /\b(BodyFile|BodyRow|_summed)\b/;
+const DRAWING = [
+  /(\bfrom|\bimport\s*\(?|\brequire\s*\()\s*["'`][^"'`\n]*\/stance(\.[jt]s)?["'`]/,
+];
 
+// `how` as a field, and in the page's reader as any but a body row's.
+const HOW = /\.\s*how\b(?!\s*\()/;
+const ROW_HOW = /(?<!\brow)\.\s*how\b(?!\s*\()/;
 const LISTS =
   "at|length|slice|map|filter|reduce|forEach|every|some|find|findIndex|indexOf|includes|entries|values|join|charAt|split|startsWith|endsWith";
 const RULES = {
   ts: [
     // The types that hold the lists, and the lists by name.
     /\b(PathMinute|MoveMinute)\b/,
-    /\.\s*how\b(?!\s*\()/,
+    HOW,
     /\[\s*["'`](how|off)["'`]\s*\]/,
     // By id it is a table of what is switched off, by moment the list.
     new RegExp(
@@ -128,6 +138,7 @@ const CLEAN = {
 };
 
 const PLANTED_BODIES = [
+  [READER, "const row = _summed(file);"],
   [
     "src/team/coaching/tally.ts",
     "import type { BodyRow } from './record/body';",
@@ -136,10 +147,45 @@ const PLANTED_BODIES = [
   ["video/vision/tally.py", "from .record.body import BodyRow"],
   ["video/vision/tally.py", "from .record.body import (\n    _summed,\n)"],
   ["video/vision/film.py", "values = body._summed(row[name], limits)"],
+  [
+    "src/team/coaching/replays.ts",
+    'import { openBodies } from "../../../web/apps/hone/replay/world/stance";',
+  ],
+  [
+    "src/team/coaching/replays.ts",
+    'export * from "../../../web/apps/hone/replay/world/stance.ts";',
+  ],
+  [
+    "src/team/coaching/replays.ts",
+    'await import("../../../web/apps/hone/replay/world/stance")',
+  ],
 ];
 const CLEAN_BODIES = [
-  ["src/team/coaching/replays.ts", "// a BodyRow is the record's"],
+  [READER, "import type { BodyFile } from '.../record/body';"],
+  [
+    "web/apps/hone/replay/world/floor.ts",
+    'import type { Drawing } from "./stance";',
+  ],
+  ["src/team/coaching/replays.ts", "// BodyRow are the page's"],
+  ["src/team/coaching/replays.ts", 'const feet = "stance";'],
 ];
+
+const HOLDING = "import { validPart } from './record/form';\n";
+const PLANTED_HOW = [[READER, "const size = row.how[0].length;"]].map(
+  ([name, code]) => [name, code, false],
+);
+PLANTED_HOW.push(
+  ...[
+    [READER, "import type { PathMinute } from './record/form';"],
+    [READER, "const feet = row.off[i] / 10;"],
+    [READER, `${HOLDING}row as any`],
+    [READER, `${HOLDING}row[key]`],
+    [READER, "const seen = minute.how;"],
+    [READER, "const known = m.way.how[n];"],
+    ["web/apps/hone/replay/world/load.ts", "const size = row.how[0].length;"],
+    ["web/apps/hone/replay/world/place.ts", "const known = m.way.how[n];"],
+  ].map(([name, code]) => [name, code, true]),
+);
 
 /** Comments are blanked, and keep their lines. */
 const bare = (source, kind) =>
@@ -155,15 +201,20 @@ const found_in = (code, rules) =>
       ({ index }) => code.slice(0, index).split("\n").length,
     ),
   );
-const reads = (source, kind) => {
+const reads = (source, kind, name) => {
   const code = bare(source, kind);
   return found_in(code, [
-    ...RULES[kind],
+    ...(name === READER
+      ? RULES[kind].map((rule) => (rule === HOW ? ROW_HOW : rule))
+      : RULES[kind]),
     ...(RECORD.test(code) && HOLDS.test(code) ? HELD[kind] : []),
   ]);
 };
 const opens = (source, name) =>
-  found_in(bare(source, name.endsWith(".py") ? "py" : "ts"), [ROWS]);
+  found_in(bare(source, name.endsWith(".py") ? "py" : "ts"), [
+    name === READER ? /\b_summed\b/ : ROWS,
+    ...(name.startsWith("src/") ? DRAWING : []),
+  ]);
 
 const wrong = [
   ...["ts", "py"].flatMap((kind) => [
@@ -174,6 +225,12 @@ const wrong = [
       .filter((code) => reads(code, kind).length)
       .map((code) => `refused: ${code}`),
   ]),
+  ...PLANTED_HOW.filter(
+    ([name, code, caught]) => reads(code, "ts", name).length > 0 !== caught,
+  ).map(
+    ([name, code, caught]) =>
+      `${caught ? "missed" : "refused"} in ${name}: ${code}`,
+  ),
   ...PLANTED_BODIES.filter(([name, code]) => !opens(code, name).length).map(
     ([name, code]) => `missed in ${name}: ${code}`,
   ),
@@ -208,12 +265,16 @@ for (const path of ["src", "web", "video"].flatMap((dir) =>
   const name = relative(root, path).split("\\").join("/");
   if (HOMES.some((home) => name.startsWith(home))) {
     homes++;
+    if (name.startsWith("src/")) {
+      const imports = found_in(bare(readFileSync(path, "utf8"), "ts"), DRAWING);
+      found.push(...imports.map((line) => `${name}:${line}`));
+    }
     continue;
   }
   const source = readFileSync(path, "utf8");
   const lines = opens(source, name);
   if (NEAR.test(name) || RECORD.test(source))
-    lines.push(...reads(source, name.endsWith(".py") ? "py" : "ts"));
+    lines.push(...reads(source, name.endsWith(".py") ? "py" : "ts", name));
   found.push(...new Set(lines.map((line) => `${name}:${line}`)));
 }
 if (found.length || !homes) {
