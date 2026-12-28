@@ -36,6 +36,10 @@ export type Moment = ReviewFrame & {
   /** The clip it was found in, by which its pictures are kept. */
   clip?: string;
   stills?: ClipMarker["stills"];
+  /** What the answer is rated as, for a viewer who rates. */
+  rate?: string;
+  /** It is about the reader themselves. */
+  own?: boolean;
 };
 
 // A game can have a failed recovery copy and a later analyzed recording.
@@ -107,6 +111,7 @@ export function moments(
             unclear: g.unclear,
             clip: c.id,
             ...(c.stills && { stills: c.stills }),
+            ...(c.rate && { rate: c.rate, own: personal }),
           };
           items.set(id, {
             moment,

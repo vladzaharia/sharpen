@@ -11,6 +11,21 @@
     gap: 4px;
     margin-inline-start: auto;
   }
+  /* An answer's last lines with the thumbs at their end: on the same line
+     where there is room, on a short row of their own where there is not. */
+  .hone-rate__beside {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 4px 12px;
+  }
+  /* One line alone stands at the middle of the thumbs beside it. */
+  .hone-rate__beside > :first-child {
+    flex: 1 1 18rem;
+    align-content: center;
+    min-block-size: 44px;
+    min-inline-size: 0;
+  }
   .hone-rate:is([data-scheme="light"] *, [data-paint] *) {
     --rate-chosen: var(--ink);
   }
@@ -74,6 +89,7 @@
      keys while they are up. Its top climbs as a notice's does. */
   .hone-rate__bar,
   .hone-rate__left {
+    container: hone-rate / inline-size;
     --control-height: 44px;
     --rise: calc(100vw * var(--tan, 0));
     position: fixed;
@@ -191,6 +207,19 @@
   .hone-rate__bar .field textarea::placeholder,
   .hone-rate__left .field textarea::placeholder {
     color: var(--muted);
+  }
+  /* Large text, by the bar's width in its own letters: the reasons wrap and
+     the line's name has its two rows. */
+  @container hone-rate (max-width: 18rem) {
+    .hone-rate__bar .ui-chips,
+    .hone-rate__left .ui-chips {
+      flex-wrap: wrap;
+      overflow-x: visible;
+    }
+    .hone-rate__bar .field textarea,
+    .hone-rate__left .field textarea {
+      min-block-size: calc(2lh + 20px);
+    }
   }
   .hone-rate__foot > p:not(.sr-only) {
     margin: 0;

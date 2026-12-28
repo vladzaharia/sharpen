@@ -22,6 +22,15 @@ import {
   toast,
 } from "../../../packages/ui/src";
 import { feel } from "../../../packages/ui/src/feel";
+import {
+  COMMENT,
+  type RateKind,
+  type Rating,
+  type RatingChange,
+  REASONS,
+  type Reason,
+  type Verdict,
+} from "../../../src/team/coaching/rating-types";
 import { ApiError } from "../../client";
 import { useSignal } from "../../offline/signal";
 import { useMedia } from "../../shell/standing";
@@ -29,33 +38,17 @@ import { FilmStyles } from "./film/styles";
 import mark from "./mark.css?url";
 import css from "./rate.css?url";
 
-export type Reason =
-  "notMe" | "didntHappen" | "notUseful" | "wrongTeam" | "wrongPosition";
-export type Verdict = "up" | "down";
-export type Rating = { verdict: Verdict; reason?: Reason; noted?: boolean };
-/** One write. A field that is not there stays as it is. */
-export type Change = {
-  verdict: Verdict | null;
-  reason?: Reason | null;
-  comment?: string;
-};
-export type Kind = "play" | "step" | "review" | "habit" | "lineup";
+export type { Rating, Reason, Verdict };
+export type Change = RatingChange;
+export type Kind = RateKind;
 type Send = (change: Change) => Promise<boolean>;
 
-const MOST = 300;
-const NOT_ME = { value: "notMe", label: "Not me" } as const;
-const NOT_HERE = { value: "didntHappen", label: "Didn’t happen" } as const;
-const NO_USE = { value: "notUseful", label: "Not useful" } as const;
-const FACTS = [NOT_ME, NOT_HERE, NO_USE];
-export const REASONS: Record<
-  Kind,
-  readonly { value: Reason; label: string }[]
-> = {
-  play: FACTS,
-  step: FACTS,
-  review: FACTS,
-  habit: [{ value: "wrongTeam", label: "Wrong team" }, NOT_HERE, NO_USE],
-  lineup: [{ value: "wrongPosition", label: "Wrong position" }, NO_USE],
+const LABELS: Record<Reason, string> = {
+  notMe: "Not me",
+  didntHappen: "Didn’t happen",
+  notUseful: "Not useful",
+  wrongTeam: "Wrong team",
+  wrongPosition: "Wrong position",
 };
 
 /** The rating as it is after a write. */
@@ -216,7 +209,7 @@ export function createRatings() {
       write(key, { verdict: "down", reason }, send, false);
     },
     comment(key: string, words: string, send: Send) {
-      const comment = words.trim().slice(0, MOST);
+      const comment = words.trim().slice(0, COMMENT);
       const verdict = shown(answer(key))?.verdict;
       if (comment && verdict) write(key, { verdict, comment }, send, false);
     },
@@ -239,7 +232,7 @@ function grow(field: HTMLTextAreaElement) {
 
 /** What is asked, in the popover or in the bar. Unsaved words go with it. */
 export function Question({
-  kind,
+  reasons,
   rating,
   on,
   saving,
@@ -248,7 +241,7 @@ export function Question({
   onSave,
   onClose,
 }: {
-  kind: Kind;
+  reasons: readonly Reason[];
   rating: Rating;
   on: boolean;
   saving: boolean;
@@ -273,7 +266,7 @@ export function Question({
         <Chips
           single
           label="What was off?"
-          options={REASONS[kind]}
+          options={reasons.map((value) => ({ value, label: LABELS[value] }))}
           value={rating.reason ? [rating.reason] : []}
           onChange={([next]) => onReason(next ?? null)}
           blocked={on ? undefined : "No signal"}
@@ -289,7 +282,7 @@ export function Question({
         <Field label={<span className="sr-only">Comment</span>}>
           <textarea
             rows={bar ? 1 : 2}
-            maxLength={MOST}
+            maxLength={COMMENT}
             value={words}
             readOnly={saving}
             placeholder={bar ? WHO : undefined}
@@ -496,7 +489,7 @@ function Bar({ label, anchor, back, onClose, children }: Asking) {
         copy.inert = true;
         copy.setAttribute("aria-hidden", "true");
         copy.classList.replace("hone-rate__bar", "hone-rate__left");
-        home.append(copy);
+        home.appendChild(copy);
         copy
           .animate({ translate: "0 100%" }, { duration: 200, fill: "forwards" })
           .finished.finally(() => copy.remove());
@@ -588,11 +581,14 @@ export function Rate({
   subject,
   value,
   send,
+  reasons = REASONS[kind],
 }: {
   kind: Kind;
   subject: string;
   value: Rating | undefined;
   send: Send;
+  /** Fewer than the kind has, where one of them would be refused. */
+  reasons?: readonly Reason[];
 }) {
   const [ratings] = useState(createRatings);
   useSyncExternalStore(ratings.subscribe, ratings.version, ratings.version);
@@ -657,7 +653,7 @@ export function Rate({
           onClose={ratings.close}
         >
           <Question
-            kind={kind}
+            reasons={reasons}
             rating={rating}
             on={on}
             saving={saving}

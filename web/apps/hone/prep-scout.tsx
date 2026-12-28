@@ -16,6 +16,7 @@ import {
 import { paintProps } from "../../../packages/ui/src/paint";
 import { Slab } from "../../../packages/ui/src/slab";
 import { recordingDates } from "../../../src/team/coaching/practice-reads";
+import { habitKey } from "../../../src/team/coaching/rating-types";
 import {
   count,
   directGames,
@@ -33,6 +34,7 @@ import { Nothing } from "./prep-rink";
 import { Ticks } from "./prep-ticks";
 import { chosen, firstOpponent, type Read, result } from "./prep-words";
 import { workOn } from "./prep-work";
+import { Rated } from "./rated";
 import { Control } from "./review/control";
 import {
   matchup,
@@ -219,6 +221,7 @@ export function Opponent({
                   })
                 }
               />
+              <Rated kind="habit" subject={habitKey(id, read.finding.key)} />
             </Seen>
           )
         }

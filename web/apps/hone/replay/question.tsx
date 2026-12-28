@@ -6,6 +6,7 @@ import type { ReplayPlay } from "../../../../src/team/coaching/replay-plays";
 import { topics } from "../../../../src/team/coaching/topics";
 import type { Scene } from "../../../../src/training/motion";
 import { FilmMoments, momentStills, partAt, useStills } from "../film";
+import { Rated } from "../rated";
 import { Answer, TaughtAnswer } from "./answer";
 import { answerWords } from "./answer-words";
 import type { Asked } from "./asked";
@@ -177,7 +178,7 @@ function Ask({
   const part = times && partAt(times, desk.state.seconds);
   const open = said !== undefined;
   return (
-    <div className="hone-question" ref={near}>
+    <div className="hone-question" ref={near} data-rated>
       {embedded && (
         <Name label="All moments" back={desk.back}>
           {topics[moment.key].name}
@@ -282,7 +283,11 @@ function Ask({
           }}
         />
       )}
-      {open && <Seen moment={moment} />}
+      {open && (
+        <Rated kind="play" subject={moment.rate} own={moment.own}>
+          <Seen moment={moment} />
+        </Rated>
+      )}
       {next && (
         <button
           type="button"

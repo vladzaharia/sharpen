@@ -1,6 +1,7 @@
 import postcss from "postcss";
 import { renderToStaticMarkup as html } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { REASONS, type Reason } from "../../../src/team/coaching/rating-types";
 import { ApiError } from "../../client";
 import {
   Ask,
@@ -10,7 +11,6 @@ import {
   Question,
   Rate,
   type Rating,
-  REASONS,
 } from "./rate";
 import css from "./rate.css?raw";
 
@@ -228,18 +228,27 @@ describe("A reason", () => {
     });
   });
 
-  it("is one of its kind’s own", () => {
-    const words = (kind: keyof typeof REASONS) =>
-      REASONS[kind].map(({ value, label }) => `${value} ${label}`);
-    const facts = [
-      "notMe Not me",
-      "didntHappen Didn’t happen",
-      "notUseful Not useful",
-    ];
-    for (const kind of ["play", "step", "review"] as const)
-      expect(words(kind)).toEqual(facts);
-    expect(words("habit")).toEqual(["wrongTeam Wrong team", ...facts.slice(1)]);
-    expect(words("lineup")).toEqual(["wrongPosition Wrong position", facts[2]]);
+  it("is one of its kind’s own, or one of the fewer a page names", () => {
+    const words = (reasons: readonly Reason[]) =>
+      [
+        ...html(
+          <Question
+            reasons={reasons}
+            rating={{ verdict: "down" }}
+            on
+            saving={false}
+            onReason={() => {}}
+            onSave={() => {}}
+            onClose={() => {}}
+          />,
+        ).matchAll(/ui-chips__chip[^>]*>(?:<[^>]*>)*([^<]+)/g),
+      ].map((chip) => chip[1]);
+    const facts = ["Not me", "Didn’t happen", "Not useful"];
+    for (const kind of ["play", "review"] as const)
+      expect(words(REASONS[kind])).toEqual(facts);
+    expect(words(REASONS.habit)).toEqual(["Wrong team", ...facts.slice(1)]);
+    expect(words(REASONS.lineup)).toEqual(["Wrong position", "Not useful"]);
+    expect(words(REASONS.step)).toEqual(["Not useful"]);
   });
 });
 
@@ -350,7 +359,7 @@ describe("What is drawn", () => {
   const question = (verdict: "up" | "down", more?: object) =>
     html(
       <Question
-        kind="play"
+        reasons={REASONS.play}
         rating={{ verdict }}
         on
         saving={false}

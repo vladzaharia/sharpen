@@ -1,6 +1,7 @@
 import { Button, ListRow, Panel, RowList } from "../../../../packages/ui/src";
 import { spacingReview } from "../../../../src/team/coaching/position-review";
 import { exampleFor } from "../../../../src/team/coaching/practice-reads";
+import { reviewKey } from "../../../../src/team/coaching/rating-types";
 import {
   count,
   type DateRow,
@@ -28,6 +29,7 @@ import { sampleScope } from "../card";
 import { clubDates } from "../club-zone";
 import { personalIce } from "../ice/model";
 import { PlayerSpacing } from "../observations";
+import { Rated } from "../rated";
 import { scoring } from "../scrimmages/score";
 import { drillFor } from "../training-choice";
 import { Drill } from "./findings";
@@ -266,7 +268,7 @@ export function overallParts(props: Props) {
     next: ((advice && !skating) || findings.length > 0) && (
       <>
         {advice && !skating && (
-          <Panel className="hr-advice">
+          <Panel className="hr-advice" data-rated>
             {advice.notes.map((note) => (
               <div key={note.heading} className="hr-tight">
                 <h2>{note.heading}</h2>
@@ -282,6 +284,14 @@ export function overallParts(props: Props) {
                 setup={advice.topic && drillFor(advice.topic)}
               />
             </div>
+            {/* The written review is rated by its reader alone. */}
+            {subject.kind === "personal" && !surface.staff && (
+              <Rated
+                kind="review"
+                subject={reviewKey("all", "me", advice.topic ?? "film")}
+                own
+              />
+            )}
           </Panel>
         )}
         {findings.length > 0 && (
