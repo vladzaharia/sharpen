@@ -53,6 +53,7 @@
   }
   .hone-draw[aria-disabled] {
     cursor: default;
+    opacity: 1;
   }
   .hone-draw:focus-visible {
     outline: 3px solid var(--hone);
@@ -113,6 +114,10 @@
     font-stretch: 84%;
     clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
   }
+  .hone-draw__plate[data-foot="left"] {
+    right: auto;
+    left: 12px;
+  }
   @media (min-width: 48em) and (min-height: 30em) {
     .hone-draw__key {
       right: 20px;
@@ -123,6 +128,9 @@
     .hone-draw__plate {
       right: 20px;
       bottom: calc(var(--r) + 20px);
+    }
+    .hone-draw__plate[data-foot="left"] {
+      left: 20px;
     }
   }
 
@@ -339,6 +347,15 @@
       bottom: 12px;
       left: 50%;
       translate: -50%;
+    }
+    .hone-draw__plate[data-foot]:is(.hone-room[data-full] *) {
+      right: var(--pad);
+      left: auto;
+      translate: none;
+    }
+    .hone-draw__plate[data-foot="left"]:is(.hone-room[data-full] *) {
+      right: auto;
+      left: var(--pad);
     }
     .hone-draw__tools:is(
       .hone-room[data-full] .hone-room__view > .hone-keys__console > *

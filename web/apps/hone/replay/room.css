@@ -1263,11 +1263,7 @@
   @media (min-width: 68.75em) {
     .hone-room__block-body > .hone-cues {
       --cue-pad: 0 0 16px;
-      --cue-still: 100%;
-    }
-    .hone-room__block-body > .hone-cues > li {
-      flex-direction: column;
-      align-items: stretch;
+      --cue-still: 40%;
     }
   }
   @media (orientation: landscape) {

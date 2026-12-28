@@ -23,7 +23,7 @@ import {
   toldOn,
 } from "./drawings";
 import type { Eye } from "./eye";
-import { Ink } from "./ink";
+import { Flag, Ink } from "./ink";
 import type { Desk } from "./use-desk";
 
 /** The film as it is on screen: as much of it as the stop needs. */
@@ -153,7 +153,9 @@ export function useTold({
           }
           again={again}
         />
-        <p className="hone-draw__plate">From {here.cue.from}</p>
+        <Flag eye={eye} shapes={shapes}>
+          From {here.cue.from}
+        </Flag>
       </>
     ),
     said: (

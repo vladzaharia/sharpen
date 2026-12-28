@@ -1,6 +1,18 @@
-import { type RefObject, useEffect, useRef } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import type { Point, Shape } from "../../../../src/team/coaching/clip-drawing";
-import { fromAbove, outline, paintDrawing, type Sheet } from "./drawing";
+import {
+  freeFoot,
+  fromAbove,
+  outline,
+  paintDrawing,
+  type Sheet,
+} from "./drawing";
 import type { Eye } from "./eye";
 
 export type Colors = { mark: string; edge: string };
@@ -64,6 +76,43 @@ export function Ink({
   // With every shape that changes, whatever the picture does.
   useEffect(() => paint.current());
   return <canvas ref={canvas} className="hone-draw__ink" aria-hidden />;
+}
+
+/** Whose drawing it is, in the corner at the foot that the drawing leaves free. */
+export function Flag({
+  eye,
+  shapes,
+  children,
+}: {
+  eye: Eye;
+  shapes: Shape[];
+  children: ReactNode;
+}) {
+  const flag = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    const place = () => {
+      const look = eye.get();
+      const it = flag.current;
+      const box = it?.offsetParent;
+      if (!look || !it || !box) return;
+      const [width, height] = [it.offsetWidth, it.offsetHeight];
+      const over = box.clientWidth - width;
+      const near =
+        it.dataset.foot === "left" ? it.offsetLeft : over - it.offsetLeft;
+      const y = it.offsetTop - look.y;
+      it.dataset.foot = freeFoot(shapes, look.view, {
+        left: { x: near - look.x, y, width, height },
+        right: { x: over - near - look.x, y, width, height },
+      });
+    };
+    place();
+    return eye.hear(place);
+  }, [eye, shapes]);
+  return (
+    <p ref={flag} className="hone-draw__plate" data-foot="right">
+      {children}
+    </p>
+  );
 }
 
 /** The same drawing in a small rink: paths, in feet from its upper corner. */

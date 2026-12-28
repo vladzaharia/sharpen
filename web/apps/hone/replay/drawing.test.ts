@@ -3,6 +3,7 @@ import type { Point, Shape } from "../../../../src/team/coaching/clip-drawing";
 import { readDrawing } from "../../../../src/team/coaching/clip-drawing";
 import {
   drawingOf,
+  freeFoot,
   fromAbove,
   type IceView,
   inBoards,
@@ -152,5 +153,33 @@ describe("painting", () => {
   it("puts an arrow's head at its end", () => {
     const points = outline({ ...line, kind: "arrow" }, above);
     expect(points).toContainEqual([150, 40]);
+  });
+});
+
+describe("the corner a drawing leaves free", () => {
+  const flag = { y: 290, width: 140, height: 40 };
+  const feet = { left: { x: 12, ...flag }, right: { x: 648, ...flag } };
+  const at = (x: number, y: number): Shape => ({
+    kind: "circle",
+    at: [x, y],
+    r: 6,
+  });
+
+  it("is the right one, until a shape reaches under it", () => {
+    expect(freeFoot([], above, feet)).toBe("right");
+    expect(freeFoot([at(100, 42)], above, feet)).toBe("right");
+    expect(freeFoot([at(180, 8)], above, feet)).toBe("left");
+  });
+
+  it("is the one with less under it where both are taken", () => {
+    expect(freeFoot([at(180, 8), at(20, 8)], above, feet)).toBe("right");
+    expect(freeFoot([at(180, 8), at(175, 8), at(20, 8)], above, feet)).toBe(
+      "left",
+    );
+  });
+
+  it("does not count what the picture cannot show", () => {
+    const behind: IceView = { ...above, project: () => null };
+    expect(freeFoot([at(180, 8)], behind, feet)).toBe("right");
   });
 });

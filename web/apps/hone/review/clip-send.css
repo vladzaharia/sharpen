@@ -173,6 +173,10 @@
     font-size: var(--t-small, 0.875rem);
     font-weight: 650;
   }
+  /* The rink stays clear of the slant, or what is drawn at its edge is cut. */
+  .hone-clip-send__still.layer-fill > svg {
+    block-size: calc(100% - var(--rise));
+  }
   .hone-cues .hone-clip-send__still {
     flex: none;
     inline-size: var(--cue-still, 40%);

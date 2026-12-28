@@ -587,8 +587,19 @@ export function useDraw({
       past: tool.past,
     };
 
+  // Said once the tool is closed: in full screen no toast lies over the film.
   if (!on)
-    return { typed, pad: null, tools: null, sheet: null, shapes: undefined };
+    return {
+      typed,
+      pad: null,
+      tools: null,
+      sheet: note && (
+        <p className="hone-draw__plate hone-draw__sent" role="status">
+          {note}
+        </p>
+      ),
+      shapes: undefined,
+    };
 
   const stop = full(tool);
   type Key = {
@@ -730,11 +741,6 @@ export function useDraw({
     ),
     sheet: (
       <LayerHome value={desk.wide ? desk.room.current : null}>
-        {note && (
-          <p className="hone-draw__plate hone-draw__sent" role="status">
-            {note}
-          </p>
-        )}
         {asking && (
           <ConfirmDialog
             title="Discard drawing?"

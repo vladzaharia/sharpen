@@ -15,6 +15,7 @@ import { Crest } from "../../../../packages/ui/src/crest";
 import { Group } from "../../../../packages/ui/src/group";
 import { paintProps } from "../../../../packages/ui/src/paint";
 import { ListRow, RowList } from "../../../../packages/ui/src/rows";
+import type { Shape } from "../../../../src/team/coaching/clip-drawing";
 import {
   type ReplaySpot,
   viewStretch,
@@ -464,6 +465,7 @@ export function Room({
   // The second of the film somebody draws on.
   const [drawing, setDrawing] = useState<{ at: number; keys: boolean }>();
   const [filmed, setFilmed] = useState(true);
+  const [toHold, setToHold] = useState<Shape[]>();
   const inked = !!drawing;
   const [eye] = useState(makeEye);
   const pictures = usePictures({
@@ -472,6 +474,7 @@ export function Room({
       [inked, filmed],
     ),
     overhead: eye.above,
+    marked: toHold,
     passingOpen: open === "passing",
     id: heading ? desk.id : "",
     recorded,
@@ -531,6 +534,10 @@ export function Room({
     setDrawing({ at, keys });
   };
   const told = useTold({ desk, eye, pictures, filmed: lies, off: inked });
+  // Under the hand that draws from above, the rink stays as it is.
+  const kept = inked && pictures.shown === "above";
+  const marks = kept ? toHold : inked ? draw.shapes : told.shapes;
+  if (marks !== toHold) setToHold(marks);
   const { ask, names: ours } = useNames(desk.id, pictures.offered);
   const nameOf = useCallback(
     (one: Pick<Chosen, "number"> & { side?: "a" | "b" }) =>

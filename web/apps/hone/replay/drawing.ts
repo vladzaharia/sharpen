@@ -261,6 +261,36 @@ export function outline(shape: Shape, view: IceView, part = 1): Point[] {
   ];
 }
 
+type Box = { x: number; y: number; width: number; height: number };
+
+/** The corner at the foot of the picture that a drawing leaves free for a flag:
+ * the right one, unless a shape reaches further under it than at the left. */
+export function freeFoot(
+  shapes: Shape[],
+  view: IceView,
+  { left, right }: { left: Box; right: Box },
+): "left" | "right" {
+  const under = { left: 0, right: 0 };
+  for (const shape of shapes) {
+    const on = outline(shape, view).flatMap((p) => {
+      const at = view.project(p);
+      return at ? [at] : [];
+    });
+    if (!on.length) continue;
+    const [xs, ys] = [on.map(([x]) => x), on.map(([, y]) => y)];
+    const [x0, x1] = [Math.min(...xs), Math.max(...xs)];
+    const [y0, y1] = [Math.min(...ys), Math.max(...ys)];
+    for (const [foot, box] of [
+      ["left", left],
+      ["right", right],
+    ] as const)
+      under[foot] +=
+        Math.max(0, Math.min(x1, box.x + box.width) - Math.max(x0, box.x)) *
+        Math.max(0, Math.min(y1, box.y + box.height) - Math.max(y0, box.y));
+  }
+  return under.right > under.left ? "left" : "right";
+}
+
 /** Each shape with its dark edge, the newest on top. What the picture cannot
  * show is cut from a shape, and the rest of it stays. */
 export function paintDrawing(

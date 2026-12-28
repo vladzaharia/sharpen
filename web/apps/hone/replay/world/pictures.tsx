@@ -204,6 +204,7 @@ export function usePictures({
   answers,
   drawing,
   overhead,
+  marked,
 }: {
   /** Empty: a film without the choice. */
   id: string;
@@ -237,6 +238,8 @@ export function usePictures({
   drawing?: { film: boolean };
   /** Told how the rink from above lies in its box. */
   overhead?: AboveProps["seen"];
+  /** What is drawn on the ice, to be seen whole from above. */
+  marked?: Shape[];
 }) {
   const [wanted, want] = useState<Picture>("film");
   const [presented, show] = useState(false);
@@ -552,7 +555,14 @@ export function usePictures({
   let over = null;
   if (seen && shown === "above")
     over = (
-      <Above {...seen} lens={film} slot={slot} pause={pause} seen={overhead} />
+      <Above
+        {...seen}
+        lens={film}
+        slot={slot}
+        pause={pause}
+        seen={overhead}
+        hold={marked}
+      />
     );
   else if (seen && shown === "space" && Space)
     over = (
@@ -595,7 +605,9 @@ export function usePictures({
     /** A place of the ice can be drawn on now. */
     draws: stands && !moved.length,
     /** The film says where the ice lies. */
-    filmed: !!at && spots.some((one) => at(one)),
+    get filmed() {
+      return !!at && spots.some((one) => at(one));
+    },
     /** The size of the ice. */
     sheet: head?.rink,
     /** Which picture stands. */
