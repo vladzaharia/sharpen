@@ -137,6 +137,7 @@ it("names every folder of the film bucket", () => {
     "src/team/coaching/record/again-work.ts",
     "src/team/coaching/record/again.ts",
     "src/team/coaching/record/body-work.ts",
+    "src/team/coaching/record/goals.ts",
     "src/team/coaching/runner.ts",
     // A scouted game's record, among the replays.
     "src/team/coaching/scout-run.ts",
