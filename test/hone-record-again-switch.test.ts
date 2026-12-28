@@ -425,7 +425,7 @@ describe("a film that was read again", () => {
 
   it.each([
     firstStep,
-    { of: "maps", at: 0 },
+    { of: "record", at: 0 },
     "closed",
     0,
     "switch",
@@ -442,7 +442,7 @@ describe("a film that was read again", () => {
           next(it, {
             ...alive(),
             call: async (name, work) => {
-              if (name.endsWith("places/1")) throw new Killed(name);
+              if (name.endsWith("map/1")) throw new Killed(name);
               return work();
             },
           }),
@@ -627,17 +627,73 @@ describe("a film that was read again", () => {
     ).toEqual({ state: "done", run: null, stale: 0, shut: "[]" });
   });
 
-  it("does not switch to a reading that lost a file, or has no skeletons where the old one has", async () => {
+  it("does not switch to a reading that lost a file", async () => {
     await store();
     const it = run();
     await all(it, "switch");
     await bucket().delete(`${prefix}${folder(2)}/1.json`);
     await next(it);
     expect(it.end).toEqual({ refused: "late" });
-    const bare = run(3, folder(3), false);
-    await all(bare);
-    expect(bare.end).toEqual({ refused: "form" });
     expect(await stands()).toBe(1);
+  });
+
+  it.each(["body", "puck", "plays"] as const)(
+    "keeps the old reading whole when the new one has no %s",
+    async (part) => {
+      await store();
+      if (part !== "body") {
+        const head = headOf(1);
+        const made = { make: "1a".padEnd(12, "0"), of: { code: "made-up-1" } };
+        const files = part === "puck" ? 2 : 1;
+        head.parts[part] = { ...made, files, from: {} };
+        await bucket().put(headKey(prefix), JSON.stringify(head));
+        for (let n = 0; n < files; n++)
+          await bucket().put(
+            recordKey(prefix, part, made.make, n, files),
+            "old",
+          );
+      }
+      const was = await keys();
+      const it = run(2, folder(2), part !== "body");
+      expect(await all(it)).toEqual({ refused: "less" });
+      expect(await stands()).toBe(1);
+      expect(await seen()).toEqual([1, 2, 3]);
+      later(day);
+      await drain();
+      expect(await keys()).toEqual(was);
+    },
+  );
+
+  it("writes the new head after every file it stands for", async () => {
+    await store();
+    const own = `${prefix}${folder(2)}/`;
+    const written: string[] = [];
+    const real = bucket();
+    const film = {
+      get: (key: string) => real.get(key),
+      list: (options: R2ListOptions) => real.list(options),
+      delete: (some: string | string[]) => real.delete(some),
+      put: (key: string, ...rest: [ArrayBuffer | string, R2PutOptions]) => {
+        written.push(key.slice(own.length));
+        return real.put(key, ...rest);
+      },
+    } as unknown as R2Bucket;
+    const it = run();
+    while (!it.end) await next(it, { ...alive(), bucket: film });
+    expect(it.end).toEqual({ ok: true, waiting: [] });
+    const heads = written.flatMap((key, n) =>
+      key === "record/head.json" ? [n] : [],
+    );
+    // Once for the maps and the record, and once more with the skeletons.
+    expect(heads).toHaveLength(2);
+    const before = written.slice(0, heads[0]);
+    expect(before).toEqual(
+      expect.arrayContaining(["0.json", "1.json", "index.json"]),
+    );
+    expect(
+      written.slice((heads[0] ?? 0) + 1, -1).every((k) => /body/.test(k)),
+    ).toBe(true);
+    expect(heads[1]).toBe(written.length - 1);
   });
 });
 

@@ -73,6 +73,8 @@ export type Stop =
   | "changed"
   /** Skeletons of the reading that stands are being made: the same call again when they are done. */
   | "busy"
+  /** The old reading has the puck, the plays or skeletons and the new one has none: the old one stays, whole. */
+  | "less"
   /** The files were given up, or are being removed. Begin again with another `made`. */
   | "late";
 export type Stopped = { refused: Stop; why?: Refusal[] };
@@ -166,10 +168,11 @@ export function reserveAgain(
 
 /** Where a transfer goes on. */
 export type AgainStep = { of: "record" | "maps"; at: number };
-export const firstStep: AgainStep = { of: "record", at: 0 };
+export const firstStep: AgainStep = { of: "maps", at: 0 };
 
 /**
- * One step of the record and the maps, from the film program into the reading's own folder. An answer other than a step
+ * One step of the maps and the record, from the film program into the reading's own folder. The head comes last, so a
+ * folder with a head has every file the head stands for, wherever a run was killed. An answer other than a step
  * ends it: "refused" is out of form. It throws when the program or the bucket did not answer; the same step may be tried
  * again. `sent` is the program's word: the head, and the pieces that have a map.
  */
@@ -200,7 +203,7 @@ export async function transferAgain(
     if (next !== "done") return { of, at: next };
     const made = sent.head.parts.tally;
     if (tally && made) await storeTally(bucket, prefix, tally, again.own, made);
-    return { of: "maps", at: 0 };
+    return "done";
   }
   const wait = () => AbortSignal.any([limit, AbortSignal.timeout(storeWait)]);
   const index = await filmIndex(bucket, film);
@@ -256,7 +259,7 @@ export async function transferAgain(
     }),
     wait(),
   );
-  return "done";
+  return { of: "record", at: 0 };
 }
 
 const json = "application/json";
@@ -378,6 +381,9 @@ async function whole(bucket: R2Bucket, prefix: string, head: Head) {
   );
 }
 
+const lost = (old: Reading, now: Reading, part: "puck" | "plays" | "body") =>
+  !!old.head.parts[part] && !now.head.parts[part];
+
 /** Both readings, opened: the slow half, before a transaction. */
 async function readBoth(
   storage: DurableObjectStorage,
@@ -394,6 +400,8 @@ async function readBoth(
   const now = await readReading(bucket, folder);
   if (!now || !(await whole(bucket, folder, now.head)))
     return { refused: "late" };
+  if (lost(old, now, "puck") || lost(old, now, "plays"))
+    return { refused: "less" };
   return { stands, old, now };
 }
 
@@ -478,8 +486,9 @@ export async function switchFilm(
       .toArray();
     // Its maker writes into the reading that stands.
     if (bodies?.state === "running") throw stop("busy");
+    // Its skeletons are of the old paths and cannot stand beside the new maps.
+    if (lost(both.old, both.now, "body")) throw stop("less");
     const has = !!both.now.head.parts.body;
-    if (both.old.head.parts.body && !has) throw stop("form");
     const { waiting, closed } = exchange(sql, again, both, took.rows);
     const without = new Set(took.closed);
     if (has && !closed.every((path) => without.has(path)))
