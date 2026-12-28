@@ -99,7 +99,7 @@ final class OfflineGame {
         if (glance != null) glance.accept(game);
         text(R.id.game_title, game.title());
         text(R.id.game_start, GameTime.day(game, game.start()));
-        text(R.id.game_place, game.place());
+        text(R.id.game_place, RinkWords.place(game.place()));
         text(R.id.game_updated, activity.getString(R.string.game_saved,
                 GameTime.sameDay(game, copy.snapshot().at(), copy.now()) ? GameTime.noticeClock(game, copy.snapshot().at())
                         : GameTime.noticeWhen(game, copy.snapshot().at())));

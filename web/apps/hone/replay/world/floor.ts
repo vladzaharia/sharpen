@@ -1060,10 +1060,11 @@ export function open3d(
     if (!fingers.delete(e.pointerId)) return;
     if (canvas.hasPointerCapture?.(e.pointerId))
       canvas.releasePointerCapture(e.pointerId);
-    if (!cancelled && !moved && !fingers.size && drag && !compactRink(canvas)) {
+    if (!cancelled && !moved && !fingers.size && drag) {
       const id = drag.as === "player" ? drag.id : hit(p, 10);
-      if (id === undefined) props.toggle?.();
-      else pick(id);
+      if (id !== undefined) pick(id);
+      // While the rows are folded, a tap on the ice only brings them back.
+      else if (!compactRink(canvas)) props.toggle?.();
     }
     // The view may widen to a player now that he is put down.
     if (drag?.as === "player") invalidate();

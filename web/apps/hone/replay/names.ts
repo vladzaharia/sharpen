@@ -1,6 +1,6 @@
 // What the record says of our own people: who wears a number. Held in memory
 // only, like the rest of the record, and the server alone says what may be told.
-import { useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { type Asset, ReadContext, type ReadReplay } from "./context";
 
 type Side = "a" | "b";
@@ -50,6 +50,11 @@ export const namesIn = (v: unknown): Name[] =>
 export function rowOf(names: readonly Name[], { side, number }: Sweater) {
   return names.find((row) => row[1] === number && (!side || row[0] === side));
 }
+
+/** What the room calls one of ours, for the pictures in it. */
+export const NameOf = createContext<
+  (one: Pick<Sweater, "number"> & { side?: Side }) => string | undefined
+>(() => undefined);
 
 /** The names of one game, asked for once the game has a record. */
 export function useNames(id: string, offered: boolean) {

@@ -3,6 +3,7 @@
 
 import type { Kind, XY } from "../../../../../src/team/coaching/record/form";
 import { countsAs } from "../../../../../src/team/coaching/record/judge";
+import type { Cuts } from "./place";
 import type { Skater } from "./seen";
 import type { Moved } from "./view";
 
@@ -23,6 +24,16 @@ export type Around = {
     blocker?: number;
   }[];
 };
+
+/** Where the piece of a path starts that is drawn at `now`, in tenths. The same
+ * path is somebody else after a cut. -1: no cut before it. */
+export function pieceOf(cuts: Cuts | undefined, id: number, now: number) {
+  let piece = -1;
+  for (const [path, from] of cuts ?? [])
+    if (path === id && from <= Math.round(now * 10))
+      piece = Math.max(piece, from);
+  return piece;
+}
 
 export const playing = (kind: Kind) => kind === "skater" || kind === "goalie";
 

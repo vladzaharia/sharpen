@@ -63,6 +63,11 @@ function refusedWords(error: unknown, given: ReactNode): ReactNode {
   return said ?? "Something went wrong";
 }
 
+/** The same words for a notice or a line that stands beside its own Try again. A lost answer
+ * that was not kept reads as no signal. */
+export const refusalWords = (error: unknown): string =>
+  refusedWords(error ?? new TypeError(), undefined) as string;
+
 /** A refused save: over the button that was pressed, on the foot's own ground.
  * The same words are then not said again in a banner. With `error`, a session that ran out
  * says so, offers Sign in and holds the layer's main button. */
