@@ -44,7 +44,14 @@ import {
 } from "./film-standing";
 import { checkForgotten } from "./forgotten";
 import { visiblePlayers } from "./game-jerseys";
-import { type Camera, cameraBudget, cameraRequest } from "./goalie-camera";
+import {
+  type Camera,
+  cameraBudget,
+  cameraInput,
+  cameraPermission,
+  cameraRequest,
+  HELD_FOR,
+} from "./goalie-camera";
 import { atGameRink, iceRink } from "./ice-rinks";
 import { iceAccess, iceFixture, iceRequest } from "./ice-source";
 import { resolvedOpponent } from "./identity";
@@ -55,6 +62,7 @@ import {
   liveBarnAccess,
   mediaPermission,
   type Runtime,
+  uploadPath,
 } from "./resources";
 import type { ScoutGame } from "./scout-games";
 import { chartAssignments } from "./scrimmage-conflicts";
@@ -460,6 +468,50 @@ export function admitCamera(
   );
   expectVideo(dispatch, "This clip has already been submitted.");
   return dispatch;
+}
+
+/** A Captain's or an Alternate's answer to a held clip. Yes orders it with
+ * the team paying, once; a second answer of the same kind does nothing. A
+ * refused order leaves the clip waiting. The player's position stays as it is. */
+export function answerGoalie(
+  storage: DurableObjectStorage,
+  a: CoachingActor,
+  env: Runtime,
+  id: unknown,
+  yes: unknown,
+): { dispatch?: VideoDispatch; discard?: string } {
+  const { sql } = storage;
+  cameraPermission(sql, a);
+  expectVideo(a.staff && isMutationId(id) && typeof yes === "boolean");
+  const [row] = sql
+    .exec<{ held: string; camera: string; created: number }>(
+      "SELECT held,goalie_camera camera,created FROM hone_uploads WHERE team_id=? AND id=? AND held IS NOT NULL AND completed IS NOT NULL",
+      a.teamId,
+      id,
+    )
+    .toArray();
+  expectVideo(row, "Clip unavailable.");
+  const answer = yes ? "yes" : "no";
+  if (row.held === answer) return {};
+  expectVideo(row.held === "waiting", "This clip was already answered.");
+  if (!yes) {
+    sql.exec("UPDATE hone_uploads SET held='no' WHERE id=?", id);
+    return { discard: uploadPath(a.guildId, a.teamId, id, true) };
+  }
+  expectVideo(row.created >= a.now - HELD_FOR, "Clip unavailable.");
+  const { startsAt, endsAt, held, staff, ...asked } = JSON.parse(
+    row.camera,
+  ) as Camera;
+  const camera = cameraInput(storage, a, asked);
+  // The order is the Captain's from here, and its file is read like a new one.
+  sql.exec(
+    "UPDATE hone_uploads SET held='yes',owner=?,created=?,goalie_camera=? WHERE id=?",
+    a.userId,
+    a.now,
+    JSON.stringify(camera),
+    id,
+  );
+  return { dispatch: admitCamera(storage, a, env, id) };
 }
 
 export type FilmSkip =
@@ -906,6 +958,7 @@ function consider(
       seconds: f.seconds,
       angle: f.angle,
       ...(f.panorama && { panorama: true as const }),
+      ...(camera && f.held && { held: true as const }),
     };
   });
   expectVideo(

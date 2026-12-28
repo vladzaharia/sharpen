@@ -92,8 +92,9 @@ export function videoUsage(
 export function keyOf(guild: string, team: string) {
   return sha256Hex(new TextEncoder().encode(JSON.stringify([guild, team])));
 }
-export const uploadPath = (g: string, t: string, id: string) =>
-  `source/${keyOf(g, t)}/${id}`;
+/** A held clip lies apart: what is under `source/` is deleted after a day. */
+export const uploadPath = (g: string, t: string, id: string, held?: boolean) =>
+  `${held ? "held" : "source"}/${keyOf(g, t)}/${id}`;
 export const clipPath = (g: string, t: string, job: string, id: string) =>
   `clips/${keyOf(g, t)}/${job}/${id}.mp4`;
 export const stillsPath = (g: string, t: string, job: string, id: string) =>

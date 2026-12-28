@@ -18,7 +18,7 @@ import {
 } from "../src/credits/ledger";
 import type { Env } from "../src/env";
 import { InputError } from "../src/errors";
-import { admit } from "../src/team/coaching/admission";
+import { admit, answerGoalie } from "../src/team/coaching/admission";
 import {
   type BudgetQuote,
   getBudget,
@@ -32,6 +32,7 @@ import {
   verificationPacket,
 } from "../src/team/coaching/budget-pricing";
 import { evidence } from "../src/team/coaching/evidence";
+import { goalieAsks, HELD_FOR } from "../src/team/coaching/goalie-camera";
 import { iceCatalog, iceChange } from "../src/team/coaching/ice-service";
 import { lifecycle, type Update, videoJobs } from "../src/team/coaching/jobs";
 import { gameReplays } from "../src/team/coaching/replays";
@@ -56,6 +57,7 @@ import type {
 import {
   eventAction,
   mediaOperation,
+  videoOperation,
 } from "../src/team/coaching/video-service";
 import { type CoachingActor, honeView } from "../src/team/coaching/view";
 import { teamModule } from "../src/team/module";
@@ -1639,22 +1641,136 @@ describe("Behind-net reviews", () => {
       );
     }));
 
-  it("sends a goalie who only set the position themselves to a Captain", () =>
+  // A goalie by their own answer alone, with nothing else saying so.
+  const claimed = (sql: SqlStorage) => {
+    sql.exec("UPDATE games SET kind='practice'");
+    sql.exec("DELETE FROM rosters");
+    sql.exec(
+      "INSERT INTO player_kinds VALUES ('t-a','t','goalie','self','me',1)",
+    );
+  };
+  const net = {
+    ...camera,
+    color: 4,
+    colors: undefined,
+    expectedSide: "home" as const,
+  };
+  const column = (sql: SqlStorage) =>
+    sql.exec<{ held: string }>("SELECT held FROM hone_uploads").one().held;
+  const jobs = (sql: SqlStorage) =>
+    sql.exec("SELECT * FROM hone_jobs").toArray().length;
+
+  it("holds a self-said goalie's clip with no job, budget or credits until a yes, and orders it once", () =>
     run(async (storage) => {
       const { sql } = storage;
-      const { submit } = setup(storage);
-      sql.exec("UPDATE games SET kind='practice'");
-      sql.exec("DELETE FROM rosters");
-      sql.exec(
-        "INSERT INTO player_kinds VALUES ('t-a','t','goalie','self','me',1)",
+      const { submit, staged, mock, dispatch, service, schedule } =
+        setup(storage);
+      claimed(sql);
+      expect(await submit(goalie)).toMatchObject({ upload: true });
+      // The team has nothing left, which holds nothing up here.
+      reserveCredits(
+        sql,
+        {
+          teamId,
+          userId: null,
+          feature: "game",
+          reference: "other-game",
+          amount: 300,
+        },
+        now,
       );
-      await expect(submit(goalie)).rejects.toThrow(
-        /^Ask a Captain to upload your clip\.$/,
-      );
-      sql.exec("UPDATE player_kinds SET source='ca'");
+      const id = await staged(goalie, net);
+      await submit(goalie, finish(id));
+      await submit(goalie, finish(id));
+      expect(column(sql)).toBe("waiting");
+      expect(jobs(sql)).toBe(0);
+      expect(sql.exec("SELECT * FROM hone_budget_jobs").toArray()).toEqual([]);
+      expect(dispatch).not.toHaveBeenCalled();
+      expect(mock.createMultipartUpload.mock.calls[0]?.[0]).toMatch(/^held\//);
       expect(await submit(goalie)).toMatchObject({
-        games: [{ kind: "practice" }],
+        held: [{ id, state: "waiting" }],
       });
+      expect(await submit(user)).not.toHaveProperty("held");
+      const ask = (who: CoachingActor, yes: unknown, team = who.teamId) =>
+        videoOperation(
+          {
+            core: { storage, env: service },
+            ctx: { storage, waitUntil: vi.fn() },
+            env: service,
+            access: () => ({ ...who, teamId: team }),
+            schedule,
+          } as unknown as Parameters<typeof videoOperation>[0],
+          { action: "goalie", id, yes },
+        );
+      await expect(ask(goalie, true)).rejects.toThrow(InputError);
+      await expect(ask(user, false)).rejects.toThrow(InputError);
+      await expect(ask(actor, true, "u")).rejects.toThrow(InputError);
+      // Short of credits, it stays held.
+      await expect(ask(actor, true)).rejects.toThrow(InputError);
+      expect(column(sql)).toBe("waiting");
+      expect(jobs(sql)).toBe(0);
+      settleCredits(sql, teamId, "other-game", false, now);
+      const captain = {
+        ...actor,
+        userId: "captain",
+        now: now + SOURCE_AGE * 3,
+      };
+      await Promise.all([ask(captain, true), ask(captain, true)]);
+      await ask({ ...captain, userId: "alternate" }, true);
+      await expect(ask(captain, false)).rejects.toThrow(
+        /^This clip was already answered\.$/,
+      );
+      expect(column(sql)).toBe("yes");
+      expect(jobs(sql)).toBe(1);
+      expect(dispatch).toHaveBeenCalledTimes(1);
+      expect(creditBalance(sql, { teamId, userId: null }, now).reserved).toBe(
+        1,
+      );
+      const [job] = sql
+        .exec<{ request: string }>("SELECT request FROM hone_jobs")
+        .toArray();
+      expect(JSON.parse(job?.request ?? "").feeds[0]).toMatchObject({
+        held: true,
+      });
+      expect(sql.exec("SELECT source FROM player_kinds").one()).toStrictEqual({
+        source: "self",
+      });
+    }));
+
+  it("deletes a refused clip and lets an unanswered one run out after 7 days", () =>
+    run(async (storage) => {
+      const { sql } = storage;
+      const { submit, staged, mock, service } = setup(storage);
+      claimed(sql);
+      const id = await staged(goalie, net);
+      await submit(goalie, finish(id));
+      const later = { ...goalie, now: now + HELD_FOR + 1 };
+      expect(await submit(later)).toMatchObject({
+        held: [{ state: "no" }],
+      });
+      expect(goalieAsks(sql, actor)).toHaveLength(1);
+      expect(goalieAsks(sql, { ...actor, now: later.now })).toEqual([]);
+      expect(goalieAsks(sql, goalie)).toEqual([]);
+      expect(() =>
+        answerGoalie(storage, { ...actor, now: later.now }, service, id, true),
+      ).toThrow(InputError);
+      expect(answerGoalie(storage, actor, service, id, false)).toEqual({
+        discard: uploadPath(guildId, teamId, id, true),
+      });
+      expect(answerGoalie(storage, actor, service, id, false)).toEqual({});
+      expect(await submit(goalie)).toMatchObject({ held: [{ state: "no" }] });
+      expect(mock.createMultipartUpload).toHaveBeenCalledTimes(1);
+      expect(jobs(sql)).toBe(0);
+    }));
+
+  it("never holds a Captain's own upload", () =>
+    run(async (storage) => {
+      const { sql } = storage;
+      const { submit, staged, dispatch } = setup(storage);
+      claimed(sql);
+      await submit(actor, finish(await staged(actor, net)));
+      expect(column(sql)).toBe(null);
+      expect(dispatch).toHaveBeenCalledTimes(1);
     }));
 
   it("keeps one player to a daily share of team credits", () =>

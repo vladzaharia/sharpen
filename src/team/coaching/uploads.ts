@@ -11,6 +11,7 @@ import {
   cameraBudget,
   cameraInput,
   cameraPermission,
+  HELD_FOR,
 } from "./goalie-camera";
 import { filmReady, mediaPermission, uploadPath } from "./resources";
 import { PART_SIZE, SOURCE_LIMIT } from "./staging";
@@ -37,6 +38,7 @@ type Row = {
   upload: string | null;
   parts: string;
   goalie_camera: string | null;
+  held: string | null;
   completed: number | null;
   job: string | null;
   level: RunRequest["level"] | null;
@@ -79,7 +81,7 @@ function current(
   expectVideo(isMutationId(id));
   const row = sql
     .exec<Row>(
-      `SELECT u.id,u.bytes,u.upload,u.parts,u.completed,u.job,u.goalie_camera,s.level,s.state
+      `SELECT u.id,u.bytes,u.upload,u.parts,u.completed,u.job,u.goalie_camera,u.held,s.level,s.state
        FROM hone_uploads u LEFT JOIN hone_budget_staging s ON s.id=u.id AND s.team_id=u.team_id
        WHERE u.id=? AND u.team_id=? AND u.owner=? AND u.created>=?`,
       id,
@@ -139,7 +141,7 @@ export function acceptPart(
   );
   return {
     id: row.id,
-    key: uploadPath(a.guildId, a.teamId, row.id),
+    key: uploadPath(a.guildId, a.teamId, row.id, !!row.held),
     uploadId: row.upload,
     part,
   };
@@ -169,14 +171,14 @@ export function receivedPart(
   if (row.state) transition(sql, id, "writing", "open");
 }
 
-type Stale = Pick<Row, "id" | "upload">;
+type Stale = Pick<Row, "id" | "upload" | "held">;
 function prepare(
   storage: DurableObjectStorage,
   a: CoachingActor,
   env: Env,
   body: Record<string, unknown>,
   camera = false,
-): { reply: Start; stale?: Stale[] } {
+): { reply: Start; stale?: Stale[]; held?: boolean } {
   const { sql } = storage;
   const { bytes, level, id: requestId, ceiling } = body;
   const { teamId, now, userId } = a;
@@ -226,10 +228,11 @@ function prepare(
     .exec<{ total: number; files: number; mine: number; own: number }>(
       `SELECT coalesce(sum(bytes),0) total,count(*) files,
         coalesce(sum(bytes) FILTER (WHERE owner=?3),0) mine,count(*) FILTER (WHERE owner=?3) own
-       FROM hone_uploads WHERE team_id=?1 AND created>=?2`,
+       FROM hone_uploads WHERE team_id=?1 AND (created>=?2 OR (held='waiting' AND created>=?4))`,
       teamId,
       cutoff,
       userId,
+      now - HELD_FOR,
     )
     .one();
   expectVideo(
@@ -248,6 +251,7 @@ function prepare(
   );
   // Check the whole review before asking for any bytes. Admission checks
   // again at completion, since another game may have spent capacity.
+  // A held clip spends no credits until a Captain says yes.
   if (source) {
     if (source.seconds > likelyRinkFilmMinutes * 60 && filmLimited(sql, a))
       throw new LongFilmError("upload", true);
@@ -257,21 +261,23 @@ function prepare(
       now,
       filmReady(env),
     );
-    checkFilmCredits(
-      sql,
-      a,
-      filmCharge(a, quote, { kind: "goalie", goalieSeconds: source.seconds }),
-      false,
-    );
+    if (!source.held)
+      checkFilmCredits(
+        sql,
+        a,
+        filmCharge(a, quote, { kind: "goalie", goalieSeconds: source.seconds }),
+        false,
+      );
   }
   sql.exec(
-    "INSERT INTO hone_uploads(id,team_id,owner,created,bytes,parts,goalie_camera) VALUES(?,?,?,?,?,'[]',?)",
+    "INSERT INTO hone_uploads(id,team_id,owner,created,bytes,parts,goalie_camera,held) VALUES(?,?,?,?,?,'[]',?,?)",
     id,
     teamId,
     userId,
     now,
     bytes,
     metadata,
+    source?.held ? "waiting" : null,
   );
 
   // Leave claimed objects to the runner. Claim a bounded batch of expired
@@ -284,18 +290,27 @@ function prepare(
   const stale = sql
     .exec<Stale>(
       `DELETE FROM hone_uploads WHERE id IN (
-       SELECT id FROM hone_uploads WHERE team_id=? AND job IS NULL AND created<? ORDER BY created LIMIT 8
-     ) RETURNING id, upload`,
+       SELECT id FROM hone_uploads WHERE team_id=?1 AND job IS NULL AND created<?2
+         AND (held IS NULL OR created<?3) ORDER BY created LIMIT 8
+     ) RETURNING id, upload, held`,
       teamId,
       cutoff,
+      // Kept a second week, so that the goalie reads that it was not confirmed.
+      now - 2 * HELD_FOR,
     )
     .toArray();
-  return { reply: { id, chunk: PART_SIZE, stagingMicros }, stale };
+  return {
+    reply: { id, chunk: PART_SIZE, stagingMicros },
+    stale,
+    held: !!source?.held,
+  };
 }
 
 async function cleanup(bucket: R2Bucket, a: CoachingActor, stale: Stale[]) {
   if (!stale.length) return;
-  const keys = stale.map(({ id }) => uploadPath(a.guildId, a.teamId, id));
+  const keys = stale.map(({ id, held }) =>
+    uploadPath(a.guildId, a.teamId, id, !!held),
+  );
   await Promise.allSettled(
     stale.map(async ({ upload }, i) => {
       const key = keys[i];
@@ -314,7 +329,7 @@ async function start(
   camera = false,
 ) {
   const { sql } = storage;
-  const { reply, stale } = storage.transactionSync(() =>
+  const { reply, stale, held } = storage.transactionSync(() =>
     prepare(storage, a, env, body, camera),
   );
   if (!stale) return reply;
@@ -322,7 +337,7 @@ async function start(
   await cleanup(env.HONE_FILM, a, stale);
   try {
     const active = await env.HONE_FILM.createMultipartUpload(
-      uploadPath(a.guildId, a.teamId, id),
+      uploadPath(a.guildId, a.teamId, id, held),
       {
         httpMetadata: {
           contentType: "application/octet-stream",
@@ -381,7 +396,7 @@ export async function uploadOperation(
   )
     return { ok: true };
   expectVideo(row.upload && !row.completed);
-  const key = uploadPath(a.guildId, a.teamId, row.id);
+  const key = uploadPath(a.guildId, a.teamId, row.id, !!row.held);
   if (action === "abort") {
     const { state } = row;
     expectVideo(state === "open" || state === "writing" || state === "failed");

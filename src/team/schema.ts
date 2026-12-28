@@ -2686,4 +2686,19 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       initAgain(sql);
     },
   },
+  {
+    // A goalie clip that waits for a Captain: waiting, yes or no.
+    name: "team-0122-hone-goalie-confirm",
+    run(sql) {
+      if (
+        !sql
+          .exec<{ name: string }>("PRAGMA table_info(hone_uploads)")
+          .toArray()
+          .some((c) => c.name === "held")
+      )
+        sql.exec(
+          "ALTER TABLE hone_uploads ADD COLUMN held TEXT CHECK(held IN ('waiting','yes','no'))",
+        );
+    },
+  },
 ];

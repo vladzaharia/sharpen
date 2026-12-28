@@ -237,7 +237,8 @@ export function forgetFilm(sql: Sql, personId: string, now: number) {
   }
   if (tables.has("hone_uploads"))
     sql.exec(
-      `UPDATE hone_uploads SET goalie_camera=json_remove(goalie_camera,'$.personId','$.number')
+      `UPDATE hone_uploads SET goalie_camera=json_remove(goalie_camera,'$.personId','$.number'),
+        held=iif(held='waiting','no',held)
         WHERE ${LINKED.hone_uploads}`,
       people,
     );
