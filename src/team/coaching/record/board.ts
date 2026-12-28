@@ -59,6 +59,8 @@ const NET = 8;
 const NEXT = 60;
 /** Seconds a clock shows the same when it stands. */
 const STANDS = 4;
+/** The clock also counts the break between two periods, from no more than this. */
+const BREAK = 5 * 60;
 /** Two goals are this far apart at least, or half of what the sheet has between them where that is less. */
 const APART = 8;
 
@@ -81,6 +83,37 @@ function known(
     const value = values[i];
     if (value != null) return { i, value };
   }
+}
+
+/**
+ * Where the clock counts the break, or may: the period had time to run out since the last reading, and the clock went up,
+ * or was dark for longer than was left. Until a new period. One that goes up sooner was put back by hand.
+ */
+function breaks({ times, clock, period }: Pictures) {
+  const out = clock.map(() => false);
+  let [on, number, last] = [false, 0, -1];
+  for (const [i, left] of clock.entries()) {
+    number = period[i] ?? number;
+    if (left === null) {
+      out[i] = on;
+      continue;
+    }
+    if (left > BREAK || number > 3) on = false;
+    else if (last >= 0) {
+      const before = clock[last] as number;
+      const gone = (times[i] as number) - (times[last] as number);
+      if (
+        left > before ? gone >= before - SPARE : i - last > 1 && gone > before
+      ) {
+        on = true;
+        // The dark before it may be the break too.
+        out.fill(true, last + 1, i);
+      }
+    }
+    out[i] = on;
+    last = i;
+  }
+  return out;
 }
 
 /** Since when the clock has stood that stands at this picture. */
@@ -160,6 +193,8 @@ export function boardGoals(
     clock: spread(part.clock),
     period: spread(part.period),
   };
+  const pause = breaks(pictures);
+  pictures.clock = pictures.clock.map((left, i) => (pause[i] ? null : left));
   const { times, clock, period } = pictures;
   // A period that falls is another game's.
   let [game, last] = [0, 0];
@@ -195,7 +230,8 @@ export function boardGoals(
     const goal: BoardGoal = {
       ...{ side: change.side, count: change.to - change.from },
       ...{ game: games[b] ?? 0, after, by, rest, puck: [] },
-      marks: first && second ? [first, second] : null,
+      // A number put up in the break does not say when the goal was.
+      marks: first && second && !pause[b] ? [first, second] : null,
       stood: stopAt(pictures, b),
     };
     return {
