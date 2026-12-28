@@ -506,7 +506,8 @@ export function Session(props: Details) {
             <Cost
               price={
                 <>
-                  {price.credits} <small>credits</small>
+                  {price.credits}{" "}
+                  <small>{price.credits === 1 ? "credit" : "credits"}</small>
                 </>
               }
               left={
