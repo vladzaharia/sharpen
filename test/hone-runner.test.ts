@@ -463,10 +463,10 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
       closed: storage.kv.get("closed"),
     }));
   const start = () => stub.start(ticket);
-  // The word that it reads after all is no submission, and nor is an answer to its question, which may be back before the second step ends.
+  // The word that it reads after all is no submission.
   const posts = () =>
     traffic
-      .filter((r) => r.method === "POST" && !/^\/(read|answer)$/.test(r.path))
+      .filter((r) => r.method === "POST" && r.path !== "/read")
       .map((r) => JSON.parse(r.body));
   const job = () =>
     db((sql) => countedJobs(sql, teamId).find((j) => j.id === ticket.id));
