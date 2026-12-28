@@ -202,8 +202,13 @@
       /* A letter of the heading face is a little over half its size wide at most. */
       font-size: clamp(
         11px,
-        (var(--wide) - var(--pad-who, 12px) - var(--signs, 0) * (1.15em + 4px)) /
-          (var(--letters) * 0.54),
+        (
+          var(--wide) -
+          var(--pad-who, 12px) -
+          var(--signs, 0) *
+          (1.15em + 4px)
+        ) /
+        (var(--letters) * 0.54),
         1em
       );
     }
