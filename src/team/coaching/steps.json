@@ -163,7 +163,6 @@
         "forward": 23,
         "defense": 85
       },
-      "group": "Getting out",
       "seen": "positions",
       "cue": "Leave room between you and your teammate.",
       "question": "Is your nearest teammate more than two stick lengths away?",
@@ -220,7 +219,6 @@
         "forward": 1,
         "defense": 8
       },
-      "group": "Changing",
       "seen": "positions",
       "cue": "Head off while you can still skate hard.",
       "question": "Did you leave with a hard stride left?",
@@ -263,7 +261,6 @@
         "forward": 4,
         "defense": 11
       },
-      "group": "Defending",
       "seen": "positions",
       "cue": "After a turnover, skate back through the middle first.",
       "question": "Are you between the late attacker and the net?",
@@ -321,7 +318,6 @@
         "forward": 19,
         "defense": 64
       },
-      "group": "Getting out",
       "seen": "stand-in",
       "cue": "Stop close enough for an easy pass, with a clear lane.",
       "question": "Can your teammate reach you with a short pass?",
@@ -379,7 +375,6 @@
         "forward": 2,
         "defense": 9
       },
-      "group": "Changing",
       "seen": "positions",
       "cue": "Check who is behind you before you leave.",
       "question": "Is the ice behind you covered?",
@@ -423,7 +418,6 @@
         "forward": 13,
         "defense": 20
       },
-      "group": "Changing",
       "seen": "positions",
       "cue": "When the puck turns over, stop and go.",
       "question": "Are your feet moving the new way right away?",
@@ -482,7 +476,6 @@
         "forward": 93,
         "defense": 25
       },
-      "group": "Defending",
       "seen": "stand-in",
       "cue": "Shorten your backward pushes as they slow. Hold the inside lane.",
       "question": "How close are you as they cross the line?",
@@ -541,7 +534,6 @@
         "forward": 81,
         "defense": 1
       },
-      "group": "Defending",
       "seen": "stand-in",
       "cue": "Stay on the line from the puck to your net.",
       "question": "Is their easiest route to the outside?",
@@ -598,7 +590,6 @@
         "forward": 35,
         "defense": 34
       },
-      "group": "Defending",
       "seen": "positions",
       "cue": "Look across before you follow the puck.",
       "question": "Who is open on the far side?",
@@ -655,7 +646,6 @@
       "order": {
         "forward": 85
       },
-      "group": "Defending",
       "seen": "stand-in",
       "cue": "Stay above the puck while two go in.",
       "question": "Are you above the puck?",
@@ -713,7 +703,6 @@
         "forward": 27,
         "defense": 89
       },
-      "group": "Entering",
       "seen": "positions",
       "cue": "Come in behind the play where your stick shows.",
       "question": "Which lane is empty?",
@@ -771,7 +760,6 @@
         "forward": 94,
         "defense": 26
       },
-      "group": "Defending",
       "seen": "stand-in",
       "cue": "Close up early and turn before they reach you.",
       "question": "How close are you at the red line?",
@@ -829,7 +817,6 @@
         "forward": 50,
         "defense": 49
       },
-      "group": "Getting out",
       "seen": "puck",
       "cue": "Look before the puck arrives, then pass flat.",
       "question": "Do you know your target before you touch it?",
@@ -888,7 +875,6 @@
         "forward": 63,
         "defense": 91
       },
-      "group": "Entering",
       "seen": "puck",
       "cue": "Build speed before the line and keep your head up.",
       "question": "Is there room to carry it in?",
@@ -947,7 +933,6 @@
         "forward": 40,
         "defense": 39
       },
-      "group": "Puck skills",
       "seen": "puck",
       "cue": "Give with your blade as the puck arrives.",
       "question": "Is the puck in reach for your next play?",
@@ -1005,7 +990,6 @@
         "forward": 70,
         "defense": 80
       },
-      "group": "Scoring",
       "seen": "puck",
       "cue": "Find the target before the puck reaches your blade.",
       "question": "Did you see the target before you shot?",
@@ -1062,7 +1046,6 @@
         "forward": 11,
         "defense": 18
       },
-      "group": "Skating",
       "seen": "never",
       "cue": "Stop facing each way, with weight on both skates.",
       "question": "Which side do you avoid?",
@@ -1113,7 +1096,6 @@
         "forward": 54,
         "defense": 67
       },
-      "group": "Skating",
       "seen": "never",
       "cue": "Look where you are going, then turn. Stay low.",
       "question": "Where are your eyes in the tight part of the turn?",
@@ -1171,7 +1153,6 @@
         "forward": 62,
         "defense": 75
       },
-      "group": "Puck skills",
       "seen": "never",
       "cue": "Move the puck wide and look up between touches.",
       "question": "How many touches can you take looking ahead?",
@@ -1230,7 +1211,6 @@
         "forward": 37,
         "defense": 36
       },
-      "group": "Puck skills",
       "seen": "never",
       "cue": "Show your blade early and soften your hands.",
       "question": "Does the puck stay on your blade?",
@@ -1288,7 +1268,6 @@
         "forward": 39,
         "defense": 38
       },
-      "group": "Puck skills",
       "seen": "never",
       "cue": "Check both shoulders before the puck arrives.",
       "question": "Who did you see before the puck came?",
@@ -1346,7 +1325,6 @@
         "forward": 92,
         "defense": 24
       },
-      "group": "Skating",
       "seen": "never",
       "cue": "Stay low through the pivot and keep your stick ahead.",
       "question": "Do you stay low as you turn?",
@@ -1397,7 +1375,6 @@
         "forward": 73,
         "defense": 83
       },
-      "group": "Scoring",
       "seen": "never",
       "cue": "Keep your feet moving through the shot.",
       "question": "Do you stop gliding to shoot?",
@@ -1456,7 +1433,6 @@
         "forward": 75,
         "defense": 53
       },
-      "group": "Puck skills",
       "seen": "never",
       "cue": "Put your body between the puck and the pressure.",
       "question": "Where is the closest stick?",
@@ -1512,7 +1488,6 @@
       "order": {
         "goalie": 1
       },
-      "group": "Stance",
       "seen": "never",
       "cue": "Keep both blades down and the same bend in your knees.",
       "question": "Is your stance the same after you move?",
@@ -1568,7 +1543,6 @@
       "order": {
         "goalie": 17
       },
-      "group": "Stance",
       "seen": "never",
       "cue": "Push with the trailing skate and keep your stance width.",
       "question": "Do your skates stay apart?",
@@ -1631,7 +1605,6 @@
       "order": {
         "goalie": 20
       },
-      "group": "Stance",
       "seen": "never",
       "cue": "Look first, point the lead toe, then push.",
       "question": "Are you set when you stop?",
@@ -1688,7 +1661,6 @@
       "order": {
         "goalie": 41
       },
-      "group": "Angles",
       "seen": "never",
       "cue": "Move out early and leave room to retreat.",
       "question": "Can you still back up as they close?",
@@ -1745,7 +1717,6 @@
       "order": {
         "goalie": 7
       },
-      "group": "Angles",
       "seen": "never",
       "cue": "Line up with the puck and the middle of the net.",
       "question": "Are puck, chest and net in line?",
@@ -1801,7 +1772,6 @@
       "order": {
         "goalie": 47
       },
-      "group": "Posts",
       "seen": "never",
       "cue": "Seal the short side until the pass leaves the blade.",
       "question": "Did your eyes lead the push across?",
@@ -1858,7 +1828,6 @@
       "order": {
         "goalie": 35
       },
-      "group": "Rebounds",
       "seen": "never",
       "cue": "Check the edge of your glove before you call it covered.",
       "question": "Is the puck all under you?",
@@ -1915,7 +1884,6 @@
       "order": {
         "goalie": 16
       },
-      "group": "Angles",
       "seen": "never",
       "cue": "Watch the puck through a pause or a fake pass.",
       "question": "Did your feet start the wrong way?",
@@ -1972,7 +1940,6 @@
       "order": {
         "goalie": 45
       },
-      "group": "Posts",
       "seen": "never",
       "cue": "Keep the post sealed until you need to move out.",
       "question": "Is there a gap between your pad and the post?",
@@ -2029,7 +1996,6 @@
       "order": {
         "goalie": 14
       },
-      "group": "Angles",
       "seen": "never",
       "cue": "Move your head first and keep your feet on the shot line.",
       "question": "Can you see the release past the screen?",
@@ -2086,7 +2052,6 @@
       "order": {
         "goalie": 12
       },
-      "group": "Angles",
       "seen": "never",
       "cue": "Watch the puck through each stick fake.",
       "question": "Do your feet move before the puck does?",
@@ -2143,7 +2108,6 @@
       "order": {
         "goalie": 6
       },
-      "group": "Rebounds",
       "seen": "never",
       "cue": "Find the new target first, then plant and push.",
       "question": "Which way does your head turn first?",
@@ -2200,7 +2164,6 @@
       "order": {
         "goalie": 25
       },
-      "group": "Angles",
       "seen": "never",
       "cue": "Follow the pass and stop on the new angle.",
       "question": "Are your feet stopped when the pass back arrives?",
@@ -2257,7 +2220,6 @@
       "order": {
         "goalie": 31
       },
-      "group": "Outlets",
       "seen": "never",
       "cue": "Look up before you receive, then pass ahead.",
       "question": "How soon are you back in the crease?",
@@ -2315,7 +2277,6 @@
         "forward": 6,
         "defense": 13
       },
-      "group": "Skating",
       "seen": "never",
       "cue": "Sit into your knees before you push.",
       "question": "Are your knees still bent late in the shift?",
@@ -2379,7 +2340,6 @@
         "forward": 8,
         "defense": 15
       },
-      "group": "Skating",
       "seen": "never",
       "cue": "After a push, bring that skate back under your hips.",
       "question": "Does your skate come all the way back?",
@@ -2444,7 +2404,6 @@
         "forward": 7,
         "defense": 14
       },
-      "group": "Skating",
       "seen": "never",
       "cue": "Turn your toes out and take three short pushes.",
       "question": "Are your first three pushes short and quick?",
@@ -2516,7 +2475,6 @@
         "forward": 9,
         "defense": 16
       },
-      "group": "Skating",
       "seen": "never",
       "cue": "Look up the ice, not down at your skates.",
       "question": "Where do you look while you skate?",
@@ -2581,7 +2539,6 @@
         "forward": 10,
         "defense": 17
       },
-      "group": "Skating",
       "seen": "never",
       "cue": "Drop your hips as you turn your skates to stop.",
       "question": "Do you get lower or stand up as you stop?",
@@ -2646,7 +2603,6 @@
         "forward": 57,
         "defense": 70
       },
-      "group": "Skating",
       "seen": "never",
       "cue": "Turn to your weaker side when you have time and room.",
       "question": "Which way do you turn when you have a choice?",
@@ -2718,7 +2674,6 @@
         "forward": 89,
         "defense": 21
       },
-      "group": "Skating",
       "seen": "never",
       "cue": "Push one skate out in a C, bring it in, then use the other.",
       "question": "Can you go straight back with both skates pushing?",
@@ -2789,7 +2744,6 @@
         "forward": 90,
         "defense": 22
       },
-      "group": "Skating",
       "seen": "never",
       "cue": "Keep your hips down and your chest up as you back up.",
       "question": "Do you stand up when you skate backward?",
@@ -2854,7 +2808,6 @@
         "forward": 14,
         "defense": 59
       },
-      "group": "Support",
       "seen": "never",
       "cue": "Put your blade on the ice where you want the puck.",
       "question": "Is your blade down when you are open?",
@@ -2925,7 +2878,6 @@
         "forward": 15,
         "defense": 60
       },
-      "group": "Support",
       "seen": "stand-in",
       "cue": "Move until nobody stands between you and the puck.",
       "question": "Is there a clear line from the puck to you?",
@@ -2997,7 +2949,6 @@
         "forward": 16,
         "defense": 61
       },
-      "group": "Support",
       "seen": "stand-in",
       "cue": "Start up ice once your teammate has the puck and turns.",
       "question": "Did you leave before your team had the puck?",
@@ -3069,7 +3020,6 @@
         "forward": 24,
         "defense": 86
       },
-      "group": "Support",
       "seen": "positions",
       "cue": "If two are ahead, stay a few strides behind the puck.",
       "question": "Could you get back if the puck came out?",
@@ -3134,7 +3084,6 @@
         "forward": 80,
         "defense": 58
       },
-      "group": "Getting out",
       "seen": "puck",
       "cue": "If the middle is covered, take the puck up the boards.",
       "question": "Do you force it through the middle?",
@@ -3206,7 +3155,6 @@
         "forward": 82,
         "defense": 2
       },
-      "group": "Defending",
       "seen": "never",
       "cue": "Lay your blade on the ice where their pass wants to go.",
       "question": "Is your stick on the ice when they look to pass?",
@@ -3285,7 +3233,6 @@
         "forward": 29,
         "defense": 27
       },
-      "group": "Own zone",
       "seen": "positions",
       "cue": "Keep yourself between your player and your net.",
       "question": "Are you closer to your net than your player is?",
@@ -3349,7 +3296,6 @@
         "forward": 33,
         "defense": 31
       },
-      "group": "Own zone",
       "seen": "never",
       "cue": "Look from the puck to your player and back again.",
       "question": "When did you last look at your player?",
@@ -3407,7 +3353,6 @@
         "forward": 30,
         "defense": 28
       },
-      "group": "Own zone",
       "seen": "positions",
       "cue": "When you are unsure, hold the middle of the ice.",
       "question": "Did you leave the middle open to chase?",
@@ -3479,7 +3424,6 @@
         "forward": 84,
         "defense": 4
       },
-      "group": "Defending",
       "seen": "never",
       "cue": "Brake a little early so you can still turn with them.",
       "question": "Do you fly past the player you go to?",
@@ -3557,7 +3501,6 @@
       "order": {
         "defense": 32
       },
-      "group": "Own zone",
       "seen": "positions",
       "cue": "When your partner goes to the corner, stay near the front.",
       "question": "Did you both go to the puck?",
@@ -3622,7 +3565,6 @@
         "forward": 32,
         "defense": 30
       },
-      "group": "Own zone",
       "seen": "positions",
       "cue": "Defend from just outside the blue paint.",
       "question": "Is your goalie free to move across?",
@@ -3687,7 +3629,6 @@
         "forward": 31,
         "defense": 29
       },
-      "group": "Own zone",
       "seen": "puck",
       "cue": "Get your blade on it and send it flat, away from the net.",
       "question": "Is the loose puck in front gone in one touch?",
@@ -3752,7 +3693,6 @@
         "forward": 12,
         "defense": 19
       },
-      "group": "Skating",
       "seen": "never",
       "cue": "Pick your spot and start the stop early enough to end there.",
       "question": "Do you glide past where you meant to stop?",
@@ -3824,7 +3764,6 @@
         "forward": 55,
         "defense": 68
       },
-      "group": "Skating",
       "seen": "never",
       "cue": "Slide your inside skate a little ahead as you turn.",
       "question": "Which skate is in front in your turns?",
@@ -3896,7 +3835,6 @@
         "forward": 58,
         "defense": 71
       },
-      "group": "Skating",
       "seen": "never",
       "cue": "Change edges between turns without stopping.",
       "question": "Do you pause between a left turn and a right turn?",
@@ -3961,7 +3899,6 @@
         "forward": 56,
         "defense": 69
       },
-      "group": "Skating",
       "seen": "never",
       "cue": "As the turn ends, push again right away.",
       "question": "Do you coast out of your turns?",
@@ -4026,7 +3963,6 @@
         "forward": 91,
         "defense": 23
       },
-      "group": "Skating",
       "seen": "never",
       "cue": "Turn your toes out and press into the ice with both skates.",
       "question": "Can you stop backward without turning around?",
@@ -4091,7 +4027,6 @@
         "forward": 18,
         "defense": 63
       },
-      "group": "Support",
       "seen": "never",
       "cue": "Keep your feet going as you get open for the puck.",
       "question": "Are you standing still when you want the puck?",
@@ -4163,7 +4098,6 @@
         "forward": 17,
         "defense": 62
       },
-      "group": "Support",
       "seen": "never",
       "cue": "Glance back at the puck as you skate up ice.",
       "question": "Can you see the puck as you get open?",
@@ -4228,7 +4162,6 @@
         "forward": 20,
         "defense": 65
       },
-      "group": "Support",
       "seen": "stand-in",
       "cue": "If they cover you, circle back closer to the puck.",
       "question": "When you are covered, do you come back to help?",
@@ -4292,7 +4225,6 @@
       "order": {
         "forward": 21
       },
-      "group": "Getting out",
       "seen": "stand-in",
       "cue": "Playing center, curl low in the middle as your defense turns.",
       "question": "Are you low enough for your defense to reach you?",
@@ -4357,7 +4289,6 @@
         "forward": 83,
         "defense": 3
       },
-      "group": "Defending",
       "seen": "never",
       "cue": "Get in their way with your skates first, then use your stick.",
       "question": "Are you reaching from behind or out to the side?",
@@ -4422,7 +4353,6 @@
         "forward": 86,
         "defense": 5
       },
-      "group": "Defending",
       "seen": "never",
       "cue": "Hold your spot, then go when the puck leaves their blade.",
       "question": "Do you start before they let go of the puck?",
@@ -4494,7 +4424,6 @@
         "forward": 34,
         "defense": 33
       },
-      "group": "Own zone",
       "seen": "never",
       "cue": "When the puck changes sides, move across with it.",
       "question": "Are you still on the side the puck left?",
@@ -4552,7 +4481,6 @@
         "forward": 5,
         "defense": 12
       },
-      "group": "Backchecking",
       "seen": "never",
       "cue": "Skating back, check your shoulder for their trailing player.",
       "question": "Did you look behind you on the way back?",
@@ -4610,7 +4538,6 @@
         "forward": 88,
         "defense": 7
       },
-      "group": "Forechecking",
       "seen": "stand-in",
       "cue": "Curve in from the middle side and leave them the wall.",
       "question": "Could they still go through the middle past you?",
@@ -4675,7 +4602,6 @@
         "forward": 3,
         "defense": 10
       },
-      "group": "Talking",
       "seen": "never",
       "cue": "Use one short word before your teammate needs it.",
       "question": "Did a teammate hear you last shift?",
@@ -4733,7 +4659,6 @@
         "forward": 22,
         "defense": 66
       },
-      "group": "Support",
       "seen": "puck",
       "cue": "Come with speed and take the puck off the boards in stride.",
       "question": "Do you reach the loose puck while still moving?",
@@ -4798,7 +4723,6 @@
         "forward": 61,
         "defense": 74
       },
-      "group": "Puck skills",
       "seen": "never",
       "cue": "Carry the puck out in front, where you can see past it.",
       "question": "Could you see the puck and the ice ahead together?",
@@ -4856,7 +4780,6 @@
         "forward": 66,
         "defense": 76
       },
-      "group": "Puck skills",
       "seen": "never",
       "cue": "When the puck is on your backhand side, play it from there.",
       "question": "Did you step around the puck to use your forehand?",
@@ -4921,7 +4844,6 @@
         "forward": 68,
         "defense": 78
       },
-      "group": "Puck skills",
       "seen": "never",
       "cue": "Pull the puck across your body before a stick can reach it.",
       "question": "Did you move the puck before their stick got close?",
@@ -4979,7 +4901,6 @@
         "forward": 67,
         "defense": 77
       },
-      "group": "Puck skills",
       "seen": "never",
       "cue": "Keep your blade on the puck and bring it round as you turn.",
       "question": "Did the puck stay with you through your turns?",
@@ -5037,7 +4958,6 @@
         "forward": 69,
         "defense": 79
       },
-      "group": "Puck skills",
       "seen": "never",
       "cue": "With open ice in front of you, carry the puck before you pass it.",
       "question": "Did you give the puck away with room to skate?",
@@ -5102,7 +5022,6 @@
         "forward": 76,
         "defense": 54
       },
-      "group": "Protecting",
       "seen": "never",
       "cue": "Under pressure, bend your knees and keep your feet wide.",
       "question": "Were your knees bent when they got to you?",
@@ -5167,7 +5086,6 @@
         "forward": 78,
         "defense": 56
       },
-      "group": "Protecting",
       "seen": "never",
       "cue": "When someone closes in, turn away and take the puck with you.",
       "question": "Did you turn away from them or into them?",
@@ -5225,7 +5143,6 @@
         "forward": 77,
         "defense": 55
       },
-      "group": "Along the boards",
       "seen": "never",
       "cue": "At the boards, leave enough space to move your hands.",
       "question": "Did the boards get in the way of your stick?",
@@ -5283,7 +5200,6 @@
         "forward": 79,
         "defense": 57
       },
-      "group": "Along the boards",
       "seen": "never",
       "cue": "With the puck at the boards, check the middle before you move it.",
       "question": "Did you check the middle before you played it?",
@@ -5341,7 +5257,6 @@
         "forward": 42,
         "defense": 41
       },
-      "group": "Along the boards",
       "seen": "never",
       "cue": "Watch the angle and set your blade where the puck comes out.",
       "question": "Did a puck off the boards get past you?",
@@ -5406,7 +5321,6 @@
         "forward": 38,
         "defense": 37
       },
-      "group": "Puck skills",
       "seen": "never",
       "cue": "Set your blade flat and square to where the puck comes from.",
       "question": "Did a pass glance off your blade?",
@@ -5464,7 +5378,6 @@
         "forward": 41,
         "defense": 40
       },
-      "group": "Puck skills",
       "seen": "never",
       "cue": "Reach your blade forward and take the puck ahead of your feet.",
       "question": "Did the puck get back into your skates?",
@@ -5522,7 +5435,6 @@
         "forward": 43,
         "defense": 42
       },
-      "group": "Puck skills",
       "seen": "never",
       "cue": "Take the pass and keep your feet going for two more strides.",
       "question": "Did you stop your feet to take the pass?",
@@ -5587,7 +5499,6 @@
         "forward": 44,
         "defense": 43
       },
-      "group": "Passing",
       "seen": "never",
       "cue": "Let your blade follow the puck toward your teammate’s stick.",
       "question": "Where did your blade point after you let go?",
@@ -5651,7 +5562,6 @@
         "forward": 45,
         "defense": 44
       },
-      "group": "Passing",
       "seen": "never",
       "cue": "With a close teammate open, use them before trying a long pass.",
       "question": "Did you try a long pass with a short one open?",
@@ -5709,7 +5619,6 @@
         "forward": 48,
         "defense": 47
       },
-      "group": "Passing",
       "seen": "never",
       "cue": "Put the puck a little ahead of a moving teammate’s blade.",
       "question": "Did your teammate have to slow down for your pass?",
@@ -5788,7 +5697,6 @@
         "forward": 51,
         "defense": 50
       },
-      "group": "Passing",
       "seen": "never",
       "cue": "With a stick in the passing lane, keep the puck and look again.",
       "question": "Did you pass into someone’s stick or skates?",
@@ -5853,7 +5761,6 @@
         "forward": 47,
         "defense": 46
       },
-      "group": "Passing",
       "seen": "never",
       "cue": "Let the puck go while you are still gliding.",
       "question": "Did you stop to make your pass?",
@@ -5911,7 +5818,6 @@
         "forward": 46,
         "defense": 45
       },
-      "group": "Passing",
       "seen": "never",
       "cue": "To a teammate nearby, push the puck gently along the ice.",
       "question": "Could your close teammate handle your pass?",
@@ -5968,7 +5874,6 @@
       "order": {
         "forward": 52
       },
-      "group": "Passing",
       "seen": "never",
       "cue": "With no way forward, give the puck to a teammate behind you.",
       "question": "Did you force it forward with help behind you?",
@@ -6025,7 +5930,6 @@
       "order": {
         "defense": 51
       },
-      "group": "Passing",
       "seen": "never",
       "cue": "With no way up, pass to your partner, away from your net front.",
       "question": "Did you look for your partner before forcing it?",
@@ -6083,7 +5987,6 @@
         "forward": 49,
         "defense": 48
       },
-      "group": "Passing",
       "seen": "never",
       "cue": "When a stick blocks the straight line, aim off the boards.",
       "question": "Did you try the boards when the line was blocked?",
@@ -6155,7 +6058,6 @@
         "forward": 26,
         "defense": 88
       },
-      "group": "Entering",
       "seen": "never",
       "cue": "On the wing, look to the middle before you reach the blue line.",
       "question": "Did you know where your teammates were at the line?",
@@ -6213,7 +6115,6 @@
         "forward": 64,
         "defense": 92
       },
-      "group": "Entering",
       "seen": "never",
       "cue": "With nobody near to help, curl away from the line with the puck.",
       "question": "Was a teammate with you when you took it in?",
@@ -6271,7 +6172,6 @@
         "forward": 65,
         "defense": 93
       },
-      "group": "Entering",
       "seen": "never",
       "cue": "With help coming fast, push the puck softly past the defender.",
       "question": "Did you carry into a defender with help coming?",
@@ -6329,7 +6229,6 @@
         "forward": 71,
         "defense": 81
       },
-      "group": "Attacking",
       "seen": "never",
       "cue": "Close to their net, keep your blade on the ice and ready.",
       "question": "Was your blade down when the puck came near?",
@@ -6387,7 +6286,6 @@
         "forward": 25,
         "defense": 87
       },
-      "group": "Attacking",
       "seen": "positions",
       "cue": "Going in two against one, stay well wide of your teammate.",
       "question": "Could one defender cover both of you?",
@@ -6445,7 +6343,6 @@
         "forward": 28,
         "defense": 90
       },
-      "group": "Attacking",
       "seen": "never",
       "cue": "When your teammate on the far side is open, send the puck across.",
       "question": "Did you look across before you shot?",
@@ -6503,7 +6400,6 @@
         "forward": 72,
         "defense": 82
       },
-      "group": "Scoring",
       "seen": "never",
       "cue": "Finish your shot with your blade low and toward the net.",
       "question": "Did your blade finish low?",
@@ -6568,7 +6464,6 @@
         "forward": 74,
         "defense": 84
       },
-      "group": "Scoring",
       "seen": "never",
       "cue": "If the puck is set, shoot or pass it without another touch.",
       "question": "Did you take an extra touch and lose the chance?",
@@ -6626,7 +6521,6 @@
         "forward": 87,
         "defense": 6
       },
-      "group": "Defending",
       "seen": "positions",
       "cue": "Alone against two, keep your blade in the lane between them.",
       "question": "Did their pass get across you?",
@@ -6691,7 +6585,6 @@
         "forward": 36,
         "defense": 35
       },
-      "group": "Penalty kill",
       "seen": "positions",
       "cue": "On the kill, let the puck go round the outside and stay inside it.",
       "question": "Did you get pulled out toward the boards?",
@@ -6756,7 +6649,6 @@
         "forward": 60,
         "defense": 73
       },
-      "group": "Puck skills",
       "seen": "never",
       "cue": "As you move the puck across, tilt your blade a little over it.",
       "question": "Did the puck roll off the end of your blade?",
@@ -6814,7 +6706,6 @@
         "forward": 59,
         "defense": 72
       },
-      "group": "Puck skills",
       "seen": "never",
       "cue": "Keep your hands a little away from your hips, free to move.",
       "question": "Were your hands tucked against your body?",
@@ -6871,7 +6762,6 @@
         "forward": 53,
         "defense": 52
       },
-      "group": "Passing",
       "seen": "never",
       "cue": "Aim at your teammate’s side that is away from the defender.",
       "question": "Could the defender reach the pass you gave?",
@@ -6928,7 +6818,6 @@
       "order": {
         "goalie": 2
       },
-      "group": "Stance",
       "seen": "never",
       "cue": "Finish your move and hold your stance before the puck is shot.",
       "question": "Were your skates stopped when the shot left the stick?",
@@ -7006,7 +6895,6 @@
       "order": {
         "goalie": 3
       },
-      "group": "Stance",
       "seen": "never",
       "cue": "As you set, keep your weight on the balls of your feet.",
       "question": "Do you rock back when the shot comes?",
@@ -7070,7 +6958,6 @@
       "order": {
         "goalie": 4
       },
-      "group": "Glove and blocker",
       "seen": "never",
       "cue": "Set both gloves ahead of your pads where you can see them.",
       "question": "Can you see both gloves while you are set?",
@@ -7141,7 +7028,6 @@
       "order": {
         "goalie": 19
       },
-      "group": "Stance",
       "seen": "never",
       "cue": "Finish a move with your weight shared between both skates.",
       "question": "Do you end up leaning on one leg?",
@@ -7205,7 +7091,6 @@
       "order": {
         "goalie": 38
       },
-      "group": "Skating",
       "seen": "never",
       "cue": "Carve forward on your inside edges with both skates on the ice.",
       "question": "Do your skates stay down as you move out?",
@@ -7261,7 +7146,6 @@
       "order": {
         "goalie": 39
       },
-      "group": "Skating",
       "seen": "never",
       "cue": "Press from the front of each skate in small backward curves.",
       "question": "Can you back up without standing tall?",
@@ -7325,7 +7209,6 @@
       "order": {
         "goalie": 21
       },
-      "group": "Skating",
       "seen": "never",
       "cue": "At your spot, turn your lead skate and press its inside edge.",
       "question": "Do you drift past your spot when you brake?",
@@ -7396,7 +7279,6 @@
       "order": {
         "goalie": 18
       },
-      "group": "Skating",
       "seen": "never",
       "cue": "After a push, draw the trailing skate back to stance width.",
       "question": "Are your skates back under you when you arrive?",
@@ -7460,7 +7342,6 @@
       "order": {
         "goalie": 22
       },
-      "group": "Skating",
       "seen": "never",
       "cue": "Push off your weaker leg as firmly as the other one.",
       "question": "Which way is your push slower?",
@@ -7524,7 +7405,6 @@
       "order": {
         "goalie": 8
       },
-      "group": "Angles",
       "seen": "never",
       "cue": "Point your toes and chest straight at the puck.",
       "question": "Is your chest facing the puck or the player?",
@@ -7588,7 +7468,6 @@
       "order": {
         "goalie": 10
       },
-      "group": "Angles",
       "seen": "never",
       "cue": "With the puck far away, check a post over your shoulder.",
       "question": "Did you know where your net was on that shot?",
@@ -7652,7 +7531,6 @@
       "order": {
         "goalie": 11
       },
-      "group": "Depth",
       "seen": "never",
       "cue": "As you shuffle with the puck, stay the same distance out.",
       "question": "Do you drift deeper as you move across?",
@@ -7709,7 +7587,6 @@
       "order": {
         "goalie": 42
       },
-      "group": "Depth",
       "seen": "never",
       "cue": "Get on the puck’s line first, then move out and back along it.",
       "question": "Do you wander sideways as you come out?",
@@ -7766,7 +7643,6 @@
       "order": {
         "goalie": 40
       },
-      "group": "Depth",
       "seen": "never",
       "cue": "End your retreat inside the crease, clear of the goal line.",
       "question": "Do you end up backed into your net?",
@@ -7830,7 +7706,6 @@
       "order": {
         "goalie": 43
       },
-      "group": "Breakaways",
       "seen": "never",
       "cue": "When the puck carrier brakes, stop too and hold.",
       "question": "Do you keep gliding back after they stop?",
@@ -7887,7 +7762,6 @@
       "order": {
         "goalie": 24
       },
-      "group": "Going across",
       "seen": "never",
       "cue": "Start across the moment the pass is off the stick.",
       "question": "Are you across by the time they play it?",
@@ -7965,7 +7839,6 @@
       "order": {
         "goalie": 23
       },
-      "group": "Going across",
       "seen": "never",
       "cue": "Push across on your feet and go down only for the shot.",
       "question": "Do you slide on your knees when you could skate there?",
@@ -8043,7 +7916,6 @@
       "order": {
         "goalie": 13
       },
-      "group": "Going across",
       "seen": "never",
       "cue": "While the carrier holds it, check the far side and look straight back.",
       "question": "Did you know who was open across from the puck?",
@@ -8100,7 +7972,6 @@
       "order": {
         "goalie": 32
       },
-      "group": "Tracking",
       "seen": "never",
       "cue": "Turn your head with the puck until it reaches you.",
       "question": "Did you see the puck reach your stick or pad?",
@@ -8170,7 +8041,6 @@
       "order": {
         "goalie": 26
       },
-      "group": "Pads and stick",
       "seen": "never",
       "cue": "Rest your stick blade flat in front of the gap between your skates.",
       "question": "Was your blade flat on the ice for the last shot?",
@@ -8240,7 +8110,6 @@
       "order": {
         "goalie": 27
       },
-      "group": "Rebounds",
       "seen": "never",
       "cue": "Angle your stick blade so a low puck leaves toward the boards.",
       "question": "Where did the last low shot go off your stick?",
@@ -8304,7 +8173,6 @@
       "order": {
         "goalie": 33
       },
-      "group": "Glove and blocker",
       "seen": "never",
       "cue": "Slow the puck with your paddle, then close your glove over it.",
       "question": "Did your stick get there before your glove?",
@@ -8361,7 +8229,6 @@
       "order": {
         "goalie": 34
       },
-      "group": "Rebounds",
       "seen": "never",
       "cue": "Keep your eyes on the puck as it leaves your pad or stick.",
       "question": "Did you see where the last rebound went?",
@@ -8425,7 +8292,6 @@
       "order": {
         "goalie": 36
       },
-      "group": "Rebounds",
       "seen": "never",
       "cue": "Turn to the loose puck and take your stance toward it.",
       "question": "Were you facing the rebound when they reached it?",
@@ -8482,7 +8348,6 @@
       "order": {
         "goalie": 37
       },
-      "group": "Rebounds",
       "seen": "never",
       "cue": "Cover a puck you can reach easily and steer the others to a corner.",
       "question": "Did you reach for a puck you could not hold?",
@@ -8546,7 +8411,6 @@
       "order": {
         "goalie": 5
       },
-      "group": "Recovery",
       "seen": "never",
       "cue": "From one knee or both, plant one skate under you and stand.",
       "question": "Do you push off the ice with your hands to get up?",
@@ -8617,7 +8481,6 @@
       "order": {
         "goalie": 44
       },
-      "group": "Posts",
       "seen": "never",
       "cue": "Touch the post with your pad and keep your weight on your skates.",
       "question": "Are you holding yourself up on the net?",
@@ -8680,7 +8543,6 @@
       "order": {
         "goalie": 48
       },
-      "group": "Posts",
       "seen": "never",
       "cue": "When the puck goes out front, leave the post with a firm push.",
       "question": "Were you still on your post when they shot from out front?",
@@ -8744,7 +8606,6 @@
       "order": {
         "goalie": 46
       },
-      "group": "Posts",
       "seen": "never",
       "cue": "When the puck goes down low, push back to that post in one move.",
       "question": "Are you at the post before the puck gets low?",
@@ -8801,7 +8662,6 @@
       "order": {
         "goalie": 49
       },
-      "group": "Posts",
       "seen": "never",
       "cue": "Hold your post and watch the puck down low over your near shoulder.",
       "question": "Did you lose sight of a puck down low?",
@@ -8858,7 +8718,6 @@
       "order": {
         "goalie": 15
       },
-      "group": "Screens",
       "seen": "never",
       "cue": "When the puck shows past the screen, shuffle onto its line.",
       "question": "Did your feet follow once you found the puck?",
@@ -8915,7 +8774,6 @@
       "order": {
         "goalie": 29
       },
-      "group": "Outlets",
       "seen": "never",
       "cue": "Keep your stick blade flat and sweep the puck along the ice.",
       "question": "Does your pass stay on the ice?",
@@ -8979,7 +8837,6 @@
       "order": {
         "goalie": 28
       },
-      "group": "Outlets",
       "seen": "never",
       "cue": "Let your stick give a little as the puck arrives.",
       "question": "Does the puck bounce away when you stop it?",
@@ -9036,7 +8893,6 @@
       "order": {
         "goalie": 30
       },
-      "group": "Outlets",
       "seen": "never",
       "cue": "Once the puck is gone, return your blocker hand to the paddle.",
       "question": "Are both hands back in place after your pass?",
@@ -9093,7 +8949,6 @@
       "order": {
         "goalie": 9
       },
-      "group": "Between plays",
       "seen": "never",
       "cue": "Face the faceoff spot and line yourself up before the puck drops.",
       "question": "Were you set when the puck dropped?",

@@ -328,7 +328,9 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
     const saved = await write(
       {
         action: "practice",
-        revision: data.practice.revision,
+        // As it is kept now: an Undo comes from before the change it takes back.
+        revision: (client.getQueryData<HubData>(options.queryKey) ?? data)
+          .practice.revision,
         change,
       },
       change.op === "watch" ? change.result.id : id,

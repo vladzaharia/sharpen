@@ -15,7 +15,6 @@ export type Step = {
   name: string;
   /** A step without a place is not suggested to that place. */
   order: Partial<Record<Place, number>>;
-  group: string;
   stream: string;
   /** "never" is only ever suggested: nothing may say we saw it. */
   seen: "positions" | "stand-in" | "puck" | "never";

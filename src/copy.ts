@@ -489,6 +489,9 @@ export const DONE_TODAY = "Done today";
 export const STEP_DONE = "Done";
 export const STEP_NOT_DONE = "Not done";
 export const START_HERE = "Start here";
+export const FOCUS_STEP = "Focus on this";
+export const stepsDone = (n: number) =>
+  `${n} ${n === 1 ? "step" : "steps"} done`;
 export const marksSteps = (n: number) =>
   `Marks ${n} ${n === 1 ? "step" : "steps"} as done`;
 export const RANK_TWICE = "Use each rank once";

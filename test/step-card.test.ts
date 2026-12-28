@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { namedStep } from "../src/team/coaching/rivers";
-import {
-  stepCard,
-  stepDrills,
-  stepGroups,
-} from "../src/team/coaching/step-card";
+import { stepCard, stepDrills } from "../src/team/coaching/step-card";
 import { stepList } from "../src/team/coaching/steps";
 
 type Data = Parameters<typeof stepCard>[0];
@@ -77,14 +73,5 @@ describe("the step on the card", () => {
       expect(namedStep(step.id, !goalie), step.id).toBeUndefined();
     }
     expect(namedStep("", false)).toBeUndefined();
-  });
-  it("keeps the pick in the list when it is of another place", () => {
-    const ids = (chosen?: (typeof stepList.steps)[number]) =>
-      stepGroups("defense", chosen).flatMap((g) => g.steps.map((s) => s.id));
-    const other = stepList.steps.find(
-      (s) => s.order.defense === undefined && s.order.forward !== undefined,
-    );
-    expect(ids()).not.toContain(other?.id);
-    if (other) expect(ids(other)).toContain(other.id);
   });
 });

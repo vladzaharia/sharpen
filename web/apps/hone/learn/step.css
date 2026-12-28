@@ -142,14 +142,36 @@
   .hone-step__line svg {
     flex: none;
   }
-  .hone-step__list {
+  .hone-step__body {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: calc(var(--space) * 1.25);
     min-inline-size: 0;
   }
-  .hone-step__list {
+  /* Three places, whatever stands in them: nothing below moves. */
+  .hone-step__go[data-main] {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    grid-auto-rows: 1fr;
+  }
+  .hone-step__go[data-main] > :first-child {
+    grid-column: 1 / -1;
+  }
+  /* At the side of the river the controls are Hone+'s too. */
+  .hone-step[data-side] {
     --on: var(--hone);
+    --on-ink: var(--hone-ink);
+  }
+  .hone-step__target {
+    margin-block-start: 14px;
+  }
+  .hone-step__next {
+    display: grid;
+    inline-size: 100%;
+    line-height: 1.15;
+    text-align: start;
+  }
+  .hone-step__next small {
+    font-size: var(--t-small);
+    font-weight: 600;
   }
   @container (inline-size >= 36rem) {
     .hone-step__twin {
@@ -161,17 +183,6 @@
     }
     .hone-step__gym .hone-workouts__turntable {
       --room-top: 64;
-    }
-    .hone-step__go {
-      display: flex;
-      flex-wrap: wrap;
-    }
-    .hone-step__go > * {
-      flex: 1 1 auto;
-      inline-size: auto;
-    }
-    .hone-step__go > :first-child {
-      flex-grow: 3;
     }
     .hone-step__line {
       white-space: nowrap;

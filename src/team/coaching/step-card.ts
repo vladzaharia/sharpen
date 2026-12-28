@@ -66,7 +66,6 @@ export function stepCard(
     /** The setup the drill opens with, as its address has it. */
     detail: `${x.selectedCount}${x.selectedGoalie ? "g" : "s"}`,
     line: card.step === focus ? "Your pick" : place ? LINE[place] : "",
-    groups: stepGroups(at, card.step),
     suggested: next ?? stepsFor(at)[0],
   };
 }
@@ -75,16 +74,6 @@ export type StepCard = NonNullable<ReturnType<typeof stepCard>>;
 /** A drill of a step, with the fewest people it takes. */
 export const stepDrill = ({ i, people }: { i: number; people: number }) =>
   previewDrill(i, { count: people }) ?? previewDrill(i);
-
-/** The steps of a place under their groups, in the order they come. */
-export function stepGroups(place: Place, chosen?: Step) {
-  const steps = stepsFor(place);
-  if (chosen && !steps.some(({ id }) => id === chosen.id)) steps.push(chosen);
-  const groups = new Map<string, Step[]>();
-  for (const step of steps)
-    groups.set(step.group, [...(groups.get(step.group) ?? []), step]);
-  return [...groups].map(([name, steps]) => ({ name, steps }));
-}
 
 /** The drills of a step as they open, each one once. */
 export const stepDrills = (step: Step) =>

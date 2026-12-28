@@ -20,7 +20,6 @@ const step = (
 ): Step => ({
   id,
   name: id,
-  group: stream,
   stream,
   after,
   order: Object.fromEntries(places.map((place) => [place, at])),

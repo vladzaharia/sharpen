@@ -1,32 +1,35 @@
-import { Check, Dumbbell, Gauge, Timer } from "lucide-react";
-import type { ReactNode } from "react";
+import { Check, Dumbbell, Timer, Waypoints } from "lucide-react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import {
   Action,
   Actions,
   type BlockProps,
   Button,
+  ConfirmDialog,
   Foot,
   Group,
-  ListRow,
   Poster,
-  RowList,
 } from "../../../../packages/ui/src";
+import { move } from "../../../../packages/ui/src/motion";
 import {
   DONE_TODAY,
+  FOCUS_STEP,
+  marksSteps,
   NEXT_STEP,
-  PICK_STEP,
-  SUGGESTED_STEP,
+  START_HERE,
+  STEP_DONE,
+  STEP_NOT_DONE,
+  stepsDone,
 } from "../../../../src/copy";
 import { trainingPosition } from "../../../../src/team/coaching/practice-reads";
 import { stepKey } from "../../../../src/team/coaching/rating-types";
 import {
   type StepCard,
-  stepCard,
   stepDrills,
 } from "../../../../src/team/coaching/step-card";
 import { exercise } from "../../../../src/training/away/session";
+import type { Position } from "../../../../src/training/platform";
 import { useSignal } from "../../../offline/signal";
-import { Task } from "../../../shell/side";
 import { Still } from "../away/moving";
 import { DrillRow, DrillStill, plusPaint } from "../film";
 import { FilmStyles } from "../film/styles";
@@ -34,7 +37,9 @@ import type { HomeProps } from "../hub";
 import { PlusMark } from "../mark";
 import { Rated } from "../rated";
 import { broken } from "../replay/answer";
+import { nextUp, type Steps, stepsOf, useKept } from "../river/moves";
 import { setupCode } from "../training-choice";
+import { SKILL_PLAN } from "./frame";
 import css from "./step.css?url";
 
 type Props = Pick<HomeProps, "data" | "go" | "send" | "busy">;
@@ -79,15 +84,18 @@ export function StepTwin({
 
 /** The step in words: whose it is, its name, what to do and what to ask. */
 export function StepWords({
-  card: { step, line, drill },
+  card: { step, line: own, drill },
+  line = own,
   cap,
 }: {
   card: StepCard;
+  /** Instead of whose step it is. */
+  line?: ReactNode;
   cap: number;
 }) {
   return (
     <div className="hone-step__say" data-rated>
-      <p className="hone-step__why">{line}</p>
+      {line && <p className="hone-step__why">{line}</p>}
       <Poster lines={broken(step.name)} cap={cap} as="p" />
       <p className="hone-step__cue">{step.cue}</p>
       <Rated kind="step" subject={stepKey(step.id, drill.id)}>
@@ -97,37 +105,136 @@ export function StepWords({
   );
 }
 
-/** The drill is the main action until it is done and the exercise is not. */
+/** The one thing to do with a step: done where the player is, else to go
+ * there. Going past others marks those too, so it asks. */
+export function StepMain({
+  steps,
+  id,
+  busy,
+  finish,
+  leave,
+}: Pick<Props, "busy"> & {
+  steps: Steps;
+  id: string;
+  finish: (id: string) => void;
+  /** Comes first, where the step stands over the river. */
+  leave?: () => void;
+}) {
+  const online = useSignal().on;
+  const [asked, ask] = useState(false);
+  const state = steps.find(id)?.row.state;
+  const off = busy || !online;
+  if (!state) return null;
+  const act = (what: (id: string) => unknown) => () => {
+    leave?.();
+    void what(id);
+  };
+  if (state === "done")
+    return (
+      <Button size="big" disabled={off} onClick={() => steps.reopen(id)}>
+        {STEP_NOT_DONE}
+      </Button>
+    );
+  const here = id === steps.current;
+  const ahead = state === "ahead";
+  const word = here ? STEP_DONE : ahead ? START_HERE : FOCUS_STEP;
+  return (
+    <>
+      <Button
+        variant="primary"
+        size="big"
+        disabled={off}
+        onClick={ahead ? () => ask(true) : act(here ? finish : steps.pick)}
+      >
+        {here && <Check aria-hidden />}
+        {word}
+      </Button>
+      {asked && (
+        <ConfirmDialog
+          title={word}
+          confirm={word}
+          busy={busy}
+          onClose={() => ask(false)}
+          onConfirm={() => {
+            ask(false);
+            act(here ? finish : steps.start)();
+          }}
+        >
+          <p>{marksSteps(steps.before(id).length + (here ? 1 : 0))}</p>
+        </ConfirmDialog>
+      )}
+    </>
+  );
+}
+
+const PLACES = ["first", "second", "third"];
+
+/** What there is to do with a step: the main thing, its drill and its exercise.
+ * Once it is done, the steps to go on with stand in the same three places. */
 export function StepActs({
   card: { x, drill, detail, exercise: move },
+  steps,
+  kept,
+  onward,
+  main,
   go,
   busy,
-}: Pick<Props, "go" | "busy"> & { card: StepCard }) {
-  const after = drill.done && !move.done;
+}: Pick<Props, "go" | "busy"> & {
+  card: StepCard;
+  steps: Steps;
+  /** The step that was just done. */
+  kept?: string;
+  /** The next one is chosen: the one that is done may go. */
+  onward: () => void;
+  main?: ReactNode;
+}) {
+  const online = useSignal().on;
+  const next = kept ? nextUp(steps, kept) : [];
+  const empty = next.length ? PLACES.slice(next.length) : [];
   return (
-    <div className="hone-step__go">
-      <Button
-        variant={after ? undefined : "primary"}
-        size="big"
-        disabled={busy}
-        onClick={() => go(drill.i, detail)}
-      >
-        <Line sign={<Timer aria-hidden />} name={x.title} done={drill.done}>
-          {x.minutes} min
-        </Line>
-      </Button>
-      <Button
-        variant={after ? "primary" : undefined}
-        size="big"
-        disabled={busy}
-        onClick={() => go("away", move.id)}
-      >
-        <Line
-          sign={<Dumbbell aria-hidden />}
-          name={exercise(move.id)?.title}
-          done={move.done}
-        />
-      </Button>
+    <div className="hone-step__go" data-main={main ? "" : undefined}>
+      {next.length ? (
+        next.map(({ step, stream }, i) => (
+          <Button
+            key={step.id}
+            variant={i ? undefined : "primary"}
+            size="big"
+            disabled={busy || !online}
+            onClick={async () => (await steps.pick(step.id)) && onward()}
+          >
+            <span className="hone-step__next">
+              <span>{step.name}</span> <small>{stream.name}</small>
+            </span>
+          </Button>
+        ))
+      ) : (
+        <>
+          {main}
+          <Button
+            size="big"
+            disabled={busy}
+            onClick={() => go(drill.i, detail)}
+          >
+            <Line sign={<Timer aria-hidden />} name={x.title} done={drill.done}>
+              {x.minutes} min
+            </Line>
+          </Button>
+          <Button
+            size="big"
+            disabled={busy}
+            onClick={() => go("away", move.id)}
+          >
+            <Line
+              sign={<Dumbbell aria-hidden />}
+              name={exercise(move.id)?.title}
+              done={move.done}
+            />
+          </Button>
+        </>
+      )}
+      {empty.map((place) => (
+        <span key={place} />
+      ))}
     </div>
   );
 }
@@ -190,111 +297,112 @@ export function StepDrills({
   );
 }
 
-/** Every step under its group. A press picks it. */
-export function StepList({
-  data,
-  send,
-  busy,
-  card,
-  picked,
-}: Pick<Props, "data" | "send" | "busy"> & {
-  card: StepCard;
-  picked?: () => void;
+export const PlanAction = ({ go, busy }: Pick<Props, "go" | "busy">) => (
+  <Action
+    sign={<Waypoints />}
+    disabled={busy}
+    onClick={() => go("development")}
+  >
+    {SKILL_PLAN}
+  </Action>
+);
+
+/** The step the player is on, with everything to do about it. */
+export function StepHome({
+  role,
+  cap,
+  children,
+  ...props
+}: Props & {
+  role: Position;
+  cap: number;
+  /** More places to go, beside the skill plan. */
+  children?: ReactNode;
 }) {
-  const online = useSignal().on;
-  const position = trainingPosition(data, false);
-  const pick = async (skill: string) => {
-    if (await send({ op: "goal", position, skill })) picked?.();
-  };
-  const row = (id: string, name: string, meta: string | undefined) => {
-    const chosen = card.why ? id === card.step.id : !id;
+  const { go, busy } = props;
+  const steps = stepsOf(props, role);
+  const { kept, finish, leave } = useKept(steps);
+  const id = kept ?? steps.current;
+  const card = steps.card(id);
+  const body = useRef<HTMLDivElement>(null);
+  const was = useRef(id);
+  // The next one comes in from the side it lies on.
+  useLayoutEffect(() => {
+    if (was.current === id) return;
+    was.current = id;
+    if (body.current)
+      move(
+        body.current,
+        { translate: "0px", opacity: 1 },
+        { from: { translate: "48px 0px", opacity: 0 }, spring: "settle" },
+      );
+  }, [id]);
+  // Everything is done: no step stands here as if it came next.
+  if (!id)
     return (
-      <ListRow
-        key={id}
-        name={name}
-        meta={meta}
-        fact={chosen && <Check aria-hidden />}
-        open={
-          <button
-            type="button"
-            aria-current={chosen || undefined}
-            disabled={busy || !online}
-            onClick={() => void (chosen ? picked?.() : pick(id))}
-          />
-        }
-      />
+      <div className="hone-step">
+        <FilmStyles href={css} />
+        <div className="hone-step__say">
+          <Poster lines={[stepsDone(steps.total)]} cap={cap} as="p" />
+        </div>
+        <Foot>
+          <Actions>
+            <PlanAction go={go} busy={busy} />
+            {children}
+          </Actions>
+        </Foot>
+      </div>
     );
-  };
+  if (!card) return null;
   return (
-    <div className="hone-step__list">
-      <FilmStyles href={css} />
-      <RowList label={SUGGESTED_STEP} cells={{ fact: true }}>
-        {row("", SUGGESTED_STEP, card.suggested?.name)}
-      </RowList>
-      {card.groups.map(({ name, steps }) => (
-        <Group key={name} name={name}>
-          <RowList label={name} cells={{ fact: true }}>
-            {steps.map((step) => row(step.id, step.name, step.cue))}
-          </RowList>
-        </Group>
-      ))}
+    <div className="hone-step">
+      <div ref={body} className="hone-step__body">
+        <StepTwin card={card} go={go} />
+        <StepWords
+          card={card}
+          cap={cap}
+          line={
+            // It keeps its height, so that "Done" moves nothing.
+            kept ? STEP_DONE : card.line || "\u00a0"
+          }
+        />
+      </div>
+      <StepActs
+        card={card}
+        steps={steps}
+        kept={kept}
+        onward={leave}
+        go={go}
+        busy={busy}
+        main={<StepMain steps={steps} id={id} busy={busy} finish={finish} />}
+      />
+      <Foot>
+        <Actions>
+          <PlanAction go={go} busy={busy} />
+          {children}
+        </Actions>
+      </Foot>
     </div>
   );
 }
 
-/** The list at the side. It closes on a pick. */
-export function StepPicker({
-  onClose,
-  ...props
-}: Pick<Props, "data" | "send" | "busy"> & { onClose: () => void }) {
-  const card = stepCard(props.data, trainingPosition(props.data, false));
-  return (
-    card && (
-      <Task title={PICK_STEP} paint={plusPaint} onClose={onClose}>
-        <StepList {...props} card={card} picked={onClose} />
-      </Task>
-    )
-  );
-}
-
-export const PickAction = ({
-  busy,
-  onClick,
-}: {
-  busy: boolean;
-  onClick: () => void;
-}) => (
-  <Action sign={<Gauge />} disabled={busy} onClick={onClick}>
-    {PICK_STEP}
-  </Action>
-);
-
 /** The step on the home of training. */
 export function stepBlock(
   props: HomeProps,
-  pick: () => void,
 ): Omit<BlockProps, "id"> | undefined {
-  const card = stepCard(props.data, trainingPosition(props.data, false));
-  if (!card) return;
+  const role = trainingPosition(props.data, false);
+  const { current, find, total } = stepsOf(props, role);
   const line = {
     sign: <PlusMark label="Hone+" />,
     name: NEXT_STEP,
   };
   return {
     paint: plusPaint,
-    shut: { ...line, fact: card.step.name },
+    shut: {
+      ...line,
+      fact: find(current)?.row.step.name ?? stepsDone(total),
+    },
     opened: line,
-    children: (
-      <div className="hone-step" key={card.step.id}>
-        <StepTwin card={card} go={props.go} />
-        <StepWords card={card} cap={0.105} />
-        <StepActs card={card} go={props.go} busy={props.busy} />
-        <Foot>
-          <Actions>
-            <PickAction busy={props.busy} onClick={pick} />
-          </Actions>
-        </Foot>
-      </div>
-    ),
+    children: <StepHome {...props} role={role} cap={0.105} />,
   };
 }

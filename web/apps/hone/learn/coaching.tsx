@@ -56,15 +56,8 @@ import { broken } from "../replay/answer";
 import { useWide } from "../replay/use-wide";
 import { type Head, Rink } from "../review/band";
 import { coachingSetup } from "../training-choice";
-import { COACHING, DrillPlay, Frame } from "./frame";
-import {
-  PickAction,
-  StepActs,
-  StepDrills,
-  StepPicker,
-  StepTwin,
-  StepWords,
-} from "./step";
+import { COACHING, DrillPlay, Frame, SKILL_PLAN } from "./frame";
+import { StepDrills, StepHome } from "./step";
 import type { Props } from "./types";
 
 export type Selection = ReturnType<typeof sample> & {
@@ -183,7 +176,7 @@ export function Drills({
           <Row onPress={() => go("away", away.id)}>TrainAway, {away.title}</Row>
         )}
         {!staff && data.plus && (
-          <Row onPress={() => go("development")}>Skill plan</Row>
+          <Row onPress={() => go("development")}>{SKILL_PLAN}</Row>
         )}
       </div>
     </Group>
@@ -572,11 +565,8 @@ export function FirstDrill({
 }: Page & { props: Props; goalie: boolean }) {
   const { data, staff, go, busy, onBack } = props;
   const wide = useWide();
-  const [picking, setPicking] = useState(false);
-  const card = stepCard(
-    data,
-    goalie ? "goalie" : trainingPosition(data, staff),
-  );
+  const role = goalie ? "goalie" : trainingPosition(data, staff);
+  const card = stepCard(data, role);
   const onward = (
     <>
       <Action
@@ -613,9 +603,6 @@ export function FirstDrill({
   const drills = (
     <div className="hl-side">
       <StepDrills data={data} card={card} go={go} />
-      <div className="hf-rows">
-        <Row onPress={() => go("development")}>Skill plan</Row>
-      </div>
     </div>
   );
   return (
@@ -635,17 +622,9 @@ export function FirstDrill({
       }
     >
       {page.choices}
-      <div className="hone-step" key={card.step.id}>
-        <StepTwin card={card} go={go} />
-        <StepWords card={card} cap={wide ? 0.08 : 0.105} />
-        <StepActs card={card} go={go} busy={busy} />
-      </div>
-      <Foot>
-        <Actions>
-          <PickAction busy={busy} onClick={() => setPicking(true)} />
-          {onward}
-        </Actions>
-      </Foot>
+      <StepHome {...props} role={role} cap={wide ? 0.08 : 0.105}>
+        {onward}
+      </StepHome>
       {wide && (
         <Touches
           beside
@@ -656,7 +635,6 @@ export function FirstDrill({
           {drills}
         </Touches>
       )}
-      {picking && <StepPicker {...props} onClose={() => setPicking(false)} />}
     </Frame>
   );
 }

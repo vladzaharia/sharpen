@@ -9,7 +9,7 @@ import { desk } from "../places";
 import { PrivacyFoot } from "../privacy-ways";
 import { FILM_PLACE } from "./doors";
 
-export type Room = "film" | "drills" | "steps";
+export type Room = "film" | "drills";
 
 /** What stands open on the home whichever strip is: the Captain's two desks,
  * then the two rooms. */

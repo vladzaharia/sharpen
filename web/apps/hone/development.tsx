@@ -1,115 +1,212 @@
-import { ArrowRight } from "lucide-react";
-import { type RefObject, useState } from "react";
-import { Action, Actions, Foot } from "../../../packages/ui/src";
-import { paintProps } from "../../../packages/ui/src/paint";
-import { PICK_STEP } from "../../../src/copy";
+import { ArrowRight, ChevronLeft } from "lucide-react";
+import { type ReactNode, type RefObject, useState } from "react";
+import { Action, Actions, Foot, IconButton } from "../../../packages/ui/src";
 import { trainingPosition } from "../../../src/team/coaching/practice-reads";
-import { stepCard } from "../../../src/team/coaching/step-card";
 import { exercise } from "../../../src/training/away/session";
 import { goaliePace } from "../../../src/training/summary";
-import { Touches } from "../../shell/side";
+import { PageBack } from "../../shell/back";
+import { useRemembered } from "../../shell/memory";
+import { Place } from "../../shell/place";
+import { Task, Touches } from "../../shell/side";
 import { MovingStage } from "./away/moving";
 import { plusPaint } from "./film";
 import { FilmStyles } from "./film/styles";
 import type { HomeProps } from "./hub";
-import { Frame, SKILL_PLAN } from "./learn/frame";
+import { SKILL_PLAN } from "./learn/frame";
 import {
   StepActs,
   StepDrills,
-  StepList,
+  StepMain,
   StepTwin,
   StepWords,
 } from "./learn/step";
+import { iceStyle } from "./lesson/ice";
+import { PlusMark } from "./mark";
 import { useWide } from "./replay/use-wide";
+import { type Steps, stepsOf, useKept } from "./river/moves";
+import { River } from "./river/river";
 import workouts from "./workouts/workouts.css?url";
 
-/** The next step, and every step to pick from. */
+/** Every stream of the player, and one step of it at the side. */
 export function SkillPlan({
-  data,
-  staff,
-  go,
-  send,
-  busy,
   onBack,
   root,
+  ...props
 }: HomeProps & {
   onBack: () => void;
   root?: RefObject<HTMLDivElement | null>;
 }) {
+  const { data, go, busy } = props;
   const wide = useWide();
+  const role = trainingPosition(data, false);
+  const steps = stepsOf(props, role);
+  const { kept, finish, leave } = useKept(steps);
+  const [pressed, press] = useState<string>();
+  // Theirs stands open on arrival. Later nothing opens or closes by itself.
+  const [first] = useState(() => {
+    const here = steps.find(steps.current)?.stream.id;
+    return here ? [here] : [];
+  });
+  const [open, setOpen] = useRemembered(`hone.river.${role}`, first);
+  const shown = kept ?? pressed ?? (wide ? steps.current : undefined);
+  const at = steps.find(shown);
+  const close = () => press(undefined);
+  const main = shown && (
+    <StepMain
+      steps={steps}
+      id={shown}
+      busy={busy}
+      finish={finish}
+      leave={close}
+    />
+  );
+  const number = (data.next ?? data.last)?.unit.find((u) => u.self)?.number;
+  return (
+    <div ref={root} tabIndex={-1} className="hone-river-page" style={iceStyle}>
+      <Place
+        id="hone.development"
+        title={SKILL_PLAN}
+        paint="black"
+        low
+        wide
+        sign={<PlusMark label="Hone+" />}
+        fact={steps.total ? `${steps.total} done` : undefined}
+        way={
+          <>
+            <PageBack onBack={onBack} disabled={busy} />
+            <IconButton
+              label="Back"
+              variant="quiet"
+              disabled={busy}
+              onClick={onBack}
+            >
+              <ChevronLeft size={22} aria-hidden />
+            </IconButton>
+          </>
+        }
+      >
+        <River
+          streams={steps.streams}
+          current={steps.current}
+          number={number}
+          open={open}
+          onOpen={setOpen}
+          shown={wide ? shown : pressed}
+          wide={wide}
+          onStep={(id) => {
+            leave();
+            press(id);
+          }}
+        />
+        <Foot>
+          <Actions>
+            <Action
+              sign={<ArrowRight />}
+              disabled={busy}
+              onClick={() => go("onice", "skills")}
+            >
+              All skills
+            </Action>
+          </Actions>
+        </Foot>
+      </Place>
+      {at &&
+        (wide ? (
+          <Touches
+            beside
+            of={at.row.step.id}
+            title={at.stream.name}
+            paint={plusPaint}
+          >
+            <StepSide
+              {...props}
+              key={at.row.step.id}
+              steps={steps}
+              id={at.row.step.id}
+              kept={kept}
+              onward={() => {
+                leave();
+                close();
+              }}
+              main={main}
+            />
+          </Touches>
+        ) : (
+          pressed && (
+            <Task
+              title={at.stream.name}
+              paint={plusPaint}
+              onClose={close}
+              footer={main}
+            >
+              <StepSide {...props} steps={steps} id={pressed} onward={close} />
+            </Task>
+          )
+        ))}
+    </div>
+  );
+}
+
+/** One step: how it looks, what to do, and what trains it. */
+function StepSide({
+  steps,
+  id,
+  kept,
+  onward,
+  main,
+  data,
+  go,
+  busy,
+}: HomeProps & {
+  steps: Steps;
+  id: string;
+  kept?: string;
+  onward: () => void;
+  main?: ReactNode;
+}) {
   const [time, move] = useState(0);
   const [playing] = useState(
     () => !globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
   );
-  const card = staff
-    ? undefined
-    : stepCard(data, trainingPosition(data, staff));
+  const card = steps.card(id);
   if (!card) return null;
   const away = exercise(card.exercise.id);
-  const all = <StepList data={data} send={send} busy={busy} card={card} />;
   return (
-    <Frame
-      root={root}
-      head={SKILL_PLAN}
-      busy={busy}
-      onBack={onBack}
-      below={
-        !wide && (
-          <div {...paintProps("black")} className="hl-ground hl-side">
-            {all}
-          </div>
-        )
-      }
-    >
+    <div className="hone-step" data-side="">
       <FilmStyles href={workouts} />
-      <div className="hone-step" key={card.step.id}>
-        <StepTwin
-          card={card}
-          go={go}
-          figure={
-            away && (
-              <MovingStage
-                id={away.id}
-                label={away.title}
-                time={time}
-                playing={playing}
-                move={move}
-                press={() => go("away", away.id)}
-                opens
-              />
-            )
-          }
-        />
-        <StepWords card={card} cap={wide ? 0.09 : 0.105} />
-        <StepActs card={card} go={go} busy={busy} />
-      </div>
-      <p className="hf-meta">
+      <StepTwin
+        card={card}
+        go={go}
+        figure={
+          away && (
+            <MovingStage
+              id={away.id}
+              label={away.title}
+              time={time}
+              playing={playing}
+              move={move}
+              press={() => go("away", away.id)}
+              opens
+            />
+          )
+        }
+      />
+      <StepWords card={card} cap={0.105} line="" />
+      <StepActs
+        card={card}
+        steps={steps}
+        kept={kept}
+        onward={onward}
+        main={main}
+        go={go}
+        busy={busy}
+      />
+      <p className="hf-meta hone-step__target">
         {card.x.target}
         {card.x.selectedGoalie &&
           `, ${goaliePace(card.drill.i)?.toLowerCase()}`}
       </p>
       <StepDrills data={data} card={card} go={go} />
-      <Foot>
-        <Actions>
-          <Action
-            sign={<ArrowRight />}
-            disabled={busy}
-            onClick={() => go("onice", "skills")}
-          >
-            All skills
-          </Action>
-        </Actions>
-      </Foot>
-      {wide && (
-        <Touches
-          beside
-          of="hone.development"
-          title={PICK_STEP}
-          paint={plusPaint}
-        >
-          <div className="hl-side">{all}</div>
-        </Touches>
-      )}
-    </Frame>
+    </div>
   );
 }
