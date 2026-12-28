@@ -125,9 +125,13 @@
     padding-block-start: 5px;
     font: 850 var(--t-lead) / 1 var(--heading);
     font-stretch: 76%;
+    white-space: nowrap;
   }
-  .hone-log__runs button > small {
-    font: 650 0.875rem / 1.1 var(--body);
+  @container (max-width: 3.3rem) {
+    .hone-log__runs b {
+      font-size: 0.9375rem;
+      letter-spacing: -0.01em;
+    }
   }
   .hone-log__month > h2 {
     margin: 18px 0 2px;

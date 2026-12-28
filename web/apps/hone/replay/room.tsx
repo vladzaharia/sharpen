@@ -11,10 +11,14 @@ import {
   useRef,
   useState,
 } from "react";
+import { Button } from "../../../../packages/ui/src/buttons";
 import { Crest } from "../../../../packages/ui/src/crest";
 import { Group } from "../../../../packages/ui/src/group";
+import { LayerHome } from "../../../../packages/ui/src/layers";
 import { paintProps } from "../../../../packages/ui/src/paint";
 import { ListRow, RowList } from "../../../../packages/ui/src/rows";
+import { Empty } from "../../../../packages/ui/src/states";
+import { GAME_REPLAYS, SCRIMMAGES } from "../../../../src/copy";
 import type { Shape } from "../../../../src/team/coaching/clip-drawing";
 import {
   type ReplaySpot,
@@ -29,6 +33,7 @@ import { Task } from "../../../shell/side";
 import { useTop } from "../../../shell/stage";
 import { RowLead } from "../../gameday/team-event-row";
 import { clubZone } from "../club-zone";
+import { Bare } from "../empty/art";
 import momentsStyles from "../film/moments.css?url";
 import stillStyles from "../film/still.css?url";
 import { momentStills } from "../film/stills";
@@ -77,6 +82,7 @@ import { Keys, MiniBar, type Opened } from "./keys";
 import keysStyles from "./keys.css?url";
 import { Knobs } from "./knobs";
 import knobsStyles from "./knobs.css?url";
+import lowStyles from "./low.css?url";
 import { reelSaid, ShiftsKey, ShiftsOver } from "./my-shifts";
 import shiftsStyles from "./my-shifts.css?url";
 import { NameOf, rowOf, useMates, useNames } from "./names";
@@ -91,6 +97,7 @@ import { iceTime, shiftFilm } from "./reel";
 import { RestingKeys, RestingWays } from "./resting";
 import rinkStyles from "./rink.css?url";
 import roomStyles from "./room.css?url";
+import { rowJersey } from "./row-jersey";
 import { reportLabel } from "./scope";
 import { ShiftBar, ShiftRows } from "./shift-bar";
 import { FilmSides } from "./sides";
@@ -103,7 +110,7 @@ import { useGround, useTold } from "./told";
 import { lineOf } from "./trails";
 import { TrailsPanel } from "./trails-key";
 import type { Desk } from "./use-desk";
-import { useWide } from "./use-wide";
+import { useLow, useWide } from "./use-wide";
 import {
   firstWay,
   heldSwitch,
@@ -172,6 +179,7 @@ const sheets = [
   drawStyles,
   passingStyles,
   spaceStyles,
+  lowStyles,
 ];
 
 type View =
@@ -230,6 +238,10 @@ export function Frame({
   stopped?: boolean;
 }) {
   const [choosing, choose] = useState(false);
+  const low = useLow();
+  // A phone on its side: the head and the menu make room, all else stays in reach.
+  const beside =
+    low && !!heading && !desk?.wide && view !== "empty" && view !== "failed";
   const goals = desk?.session?.goals;
   const result = heading?.fact ?? (goals?.length ? outcome(goals) : undefined);
   const others = heading?.games.some((game) => game.id !== heading.game);
@@ -243,17 +255,31 @@ export function Frame({
       {result && <em>{result}</em>}
     </>
   );
+  // The shell's own arrow is away with its head.
+  const bare = beside || !!desk?.wide;
+  const up = heading && (
+    <button
+      type="button"
+      className="hone-room__name-up"
+      aria-label="Back to Hone+"
+      onClick={heading.back}
+    >
+      <ChevronLeft aria-hidden />
+    </button>
+  );
   return (
     <section
       {...paintProps("black")}
       className={
-        ice ? "hone-room hone-stand hone-rink-screen" : "hone-room hone-stand"
+        ice
+          ? "hone-room hone-low hone-stand hone-rink-screen"
+          : "hone-room hone-low hone-stand"
       }
       aria-label="Film"
       ref={room}
       data-view={view}
       data-clip={heading ? undefined : ""}
-      data-full={desk?.wide || undefined}
+      data-full={desk?.wide ? true : beside ? "beside" : undefined}
       data-ice={ice}
       data-playing={desk?.state.playing || undefined}
       data-off={desk ? undefined : ""}
@@ -282,18 +308,14 @@ export function Frame({
             ) : (
               <div className="hone-room__name-press">{name}</div>
             )}
-            <PageBack onBack={heading.back}>
-              <button
-                type="button"
-                className="hone-room__name-up"
-                aria-label="Back to Hone+"
-                onClick={heading.back}
-              >
-                <ChevronLeft aria-hidden />
-              </button>
-            </PageBack>
+            <PageBack onBack={heading.back}>{!bare && up}</PageBack>
+            {bare && up}
           </div>
-          {choosing && <Games heading={heading} close={() => choose(false)} />}
+          {choosing && (
+            <LayerHome value={desk?.wide ? desk.room.current : null}>
+              <Games heading={heading} close={() => choose(false)} />
+            </LayerHome>
+          )}
         </>
       )}
       {children}
@@ -403,6 +425,48 @@ export function NoFilm({
         )}
       </div>
     </Frame>
+  );
+}
+
+/** A film that is no longer there: the fact, and the way to its list. */
+export function GoneFilm({
+  heading,
+  session,
+}: {
+  heading?: Heading;
+  /** It was of one of the team's own sessions, which have a list of their own. */
+  session?: boolean;
+}) {
+  const other = heading?.games.find((game) => game.id !== heading.game);
+  const gone = "Film not found";
+  // Inside another page the film's own field says it, small.
+  if (!heading)
+    return (
+      <NoFilm view="failed">
+        <p role="alert">{gone}</p>
+      </NoFilm>
+    );
+  const { select, back } = heading;
+  const [on, go] =
+    session && select
+      ? [SCRIMMAGES, () => select("")]
+      : other && select
+        ? [GAME_REPLAYS, () => select(other.id)]
+        : ["Back to Hone+", back];
+  return (
+    <NoFilm view="empty" heading={heading}>
+      <Bare of="clips" />
+      <Empty
+        poster
+        action={
+          <Button variant="primary" size="big" wide onClick={go}>
+            {on}
+          </Button>
+        }
+      >
+        {gone}
+      </Empty>
+    </NoFilm>
   );
 }
 
@@ -972,6 +1036,34 @@ export function Room({
       ? filmClock(played ? Math.round(iceTime(mine)) : desk.report.seconds)
       : undefined;
   const mapped = (way === "line" || way === "heat") && desk.showPlayer;
+  // The line and the map are about whom the row has lit, until one is picked in them.
+  const lit = who && (who.mine ? "me" : (sweater ?? who.key));
+  const ourSide = ours[0]?.[0] ?? ice.list.find((one) => one.mine)?.side;
+  const wears = mapped
+    ? rowJersey(
+        desk.chartCatalog.keys(),
+        who && !who.mine
+          ? {
+              number: who.number,
+              ours: ourSide && theirSide ? theirSide === ourSide : undefined,
+            }
+          : { number: myNumber, ours: true },
+        desk.viewer,
+      )
+    : undefined;
+  const [taken, take] = useState<{ lit?: string }>();
+  const wear = useEffectEvent((key: number, whose?: string) => {
+    if (taken && taken.lit === whose) return;
+    take({ lit: whose });
+    // What was left open stays, while nobody is followed.
+    if (key !== desk.shirt && (whose || taken || desk.shirt === undefined))
+      // Nobody was pressed in the picture, so there is no place in it to keep.
+      desk.pickJersey(key, undefined as never);
+  });
+  useEffect(() => {
+    if (wears !== undefined) wear(wears, lit);
+  }, [wears, lit]);
+  const unworn = !!lit && taken?.lit !== lit;
   const ways = heading && (
     <Ways
       key="ways"
@@ -1034,14 +1126,23 @@ export function Room({
               !state.ended
             }
             findPuck={desk.findPuck}
-            shirt={desk.shirt}
+            shirt={unworn ? undefined : desk.shirt}
             viewer={desk.viewer}
-            hint={desk.skater?.number ?? desk.report?.number}
-            choose={desk.chooseMapJersey}
+            hint={
+              (who && !who.mine ? who.number : myNumber) ??
+              desk.skater?.number ??
+              desk.report?.number
+            }
+            choose={(key) => {
+              take({ lit });
+              desk.chooseMapJersey(key);
+            }}
             catalog={desk.chartCatalog}
             loading={desk.loadingJerseys}
             missed={
-              desk.shirt !== undefined ? desk.retryPositions : desk.retryJerseys
+              desk.shirt !== undefined && !unworn
+                ? desk.retryPositions
+                : desk.retryJerseys
             }
             mode={way}
             side={film.sides?.[desk.id]}

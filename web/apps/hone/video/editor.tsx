@@ -4,7 +4,6 @@ import {
   Clock,
   Film,
   Hash,
-  History as HistoryIcon,
   Pencil,
   RotateCw,
   Shirt,
@@ -555,11 +554,6 @@ export function Editor({
                 </Action>
               )}
               {acts}
-              {under && (
-                <Action sign={<HistoryIcon />} onClick={() => show(under.id)}>
-                  Analysis history
-                </Action>
-              )}
             </Actions>
           </div>
         </Field>

@@ -206,7 +206,8 @@
     --tall: var(--reel, clamp(200px, 26dvh, 380px));
     --w: min(118cqw, (var(--tall) - 100cqw * var(--tan) * 0.8) * 1.667);
     block-size: var(--tall);
-    background: var(--hone-ice, var(--sheet));
+    /* Past the boards: one colour to the cut, as the small pictures have it. */
+    background: var(--ground);
   }
   .hone-reel--drill .hone-rink {
     position: absolute;
@@ -214,6 +215,7 @@
     inset-inline-start: 50%;
     inline-size: var(--w);
     border-radius: 0;
+    background: none;
     overflow: visible;
     translate: -50% -50%;
   }

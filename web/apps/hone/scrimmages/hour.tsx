@@ -132,7 +132,16 @@ export function Hour({
   const lane = lanes.length === 1 ? lanes[0] : undefined;
   const goal = goalAt(goals, seconds);
   const shift = lane && shiftAt(lane.shifts, seconds);
-  const tab = width < 560 ? 33 : 42;
+  // A score keeps its whole width with large text, as far as the hour has room.
+  const tab = width
+    ? Math.min(
+        (width < 560 ? 33 : 42) *
+          (Number.parseFloat(
+            getComputedStyle(document.documentElement).fontSize,
+          ) / 16 || 1),
+        width / Math.max(1, goals.length),
+      )
+    : 33;
   const tabs = width
     ? spread(
         goals.map((g) => (g.at / length) * width),

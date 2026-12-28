@@ -68,7 +68,7 @@ export function Band({
         dress={paint === "steel"}
         shut={{
           sign: <PlusMark label="Hone+" tag />,
-          name: head.title,
+          name: typeof name === "string" ? name : head.title,
           fact,
         }}
         opened={{

@@ -766,7 +766,7 @@ async function freeze(page, group, name, at, color) {
 async function scoutReplay(page, traffic, capture) {
   const start = traffic.replays.length;
   await openDoor(page, "Scouting");
-  await button(page, "Northshore Opponents").click();
+  await button(page, "Opponents").click();
   await button(page, "Northshore vs Ice Owls").click();
   const watch = button(page, "Game film, 2:44, Inside pressure");
   await watch.waitFor();
