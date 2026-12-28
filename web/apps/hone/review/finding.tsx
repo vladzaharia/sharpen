@@ -20,7 +20,7 @@ import { paintProps } from "../../../../packages/ui/src/paint";
 import { Slab } from "../../../../packages/ui/src/slab";
 import { Sweater } from "../../../../packages/ui/src/sweater";
 import { ALL_DATES, REVIEWS } from "../../../../src/copy";
-import { comparisonGames, unitOf } from "../../../../src/team/coaching/reads";
+import { comparisonGames } from "../../../../src/team/coaching/reads";
 import type { ReplayPlay } from "../../../../src/team/coaching/replay-plays";
 import {
   type Finding,
@@ -517,7 +517,7 @@ function Room({
         : response
       : shown
         ? `${shown.vs}, ${observationTime(shown.moment.decision)}`
-        : unitOf(key, finding.seen);
+        : topic.name;
 
   const same = {
     film,
