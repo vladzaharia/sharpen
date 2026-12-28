@@ -20,7 +20,7 @@ from typing import Literal, NamedTuple
 import numpy as np
 from numpy.typing import NDArray
 
-from .form import MAX_STOPS, RATE, Clock, Head, PathRow, Period, RinkForm, Stop
+from .form import LONGEST_PERIOD, MAX_STOPS, RATE, Clock, Head, PathRow, Period, RinkForm, Stop
 from .judge import GameRecord
 
 Floats = NDArray[np.float64]
@@ -333,7 +333,9 @@ def _clock(ice: Ice) -> Clock:
             if start < drop.end <= end
         ]
         last = (end - 1) * EVERY
-        left = _voted(ice, found, since, end)
+        # Not for more than one period: ends may have changed there and back while unseen.
+        long = (end - since) * EVERY > LONGEST_PERIOD
+        left = None if long else _voted(ice, found, since, end)
         periods.append({"from": start * EVERY, "to": last, "left": left})
     # No game has more than the form holds, so more are noise.
     return {"periods": periods, "stops": stops if len(stops) <= MAX_STOPS else []}

@@ -13,7 +13,7 @@ import numpy as np
 
 from vision.detection import Player
 from vision.media import Image, Source
-from vision.sweater import Color, classify, measure, neutral_frame, side_colors, trunks
+from vision.sweater import Color, classify, measure, name_of, neutral_frame, side_colors, trunks
 from vision.tracking import Sample, _session_colors
 from vision.windows import Proposal
 
@@ -145,7 +145,7 @@ class SideColors(unittest.TestCase):
         grids = [fabric(h, gain=g) for h in hexes for g in (0.82, 0.9, 1.0) for _ in range(per)]
         codes = classify(grids)
         worn: dict[int, list] = {}
-        for i, (code, trunk) in enumerate(zip(codes, trunks(grids, codes), strict=True)):
+        for i, (code, trunk) in enumerate(zip(codes, trunks(grids), strict=True)):
             worn.setdefault(i % per + 1 + per * (i // (3 * per)), []).append((code, trunk))
         return [codes[0], codes[3 * per]], worn
 
@@ -169,6 +169,27 @@ class SideColors(unittest.TestCase):
             self.assertNotEqual(found["a"], found["b"], hexes)
             for value in found.values():
                 self.assertRegex(value, "^#[0-9a-f]{6}$")
+
+    def test_a_look_without_a_name_keeps_its_cloth_and_colors_no_side(self) -> None:
+        grids = [fabric(h, gain=g) for h in ("353a44", "74c3e9") for g in (0.82, 0.9, 1.0) * 5]
+        codes, cloth = classify(grids), trunks(grids)
+        self.assertEqual(set(codes), {Color.UNKNOWN, Color.LIGHT_BLUE})
+        dark, blue = (np.median(some, axis=0) for some in (cloth[:15], cloth[15:]))
+        self.assertLess(dark.max(), 0.1)
+        self.assertGreater(blue[2], 0.4)
+        code, rows = Color.LIGHT_BLUE, self.rows(5)
+        ice = self.ice(range(1, 6))
+        named = {i: [(code, cloth[15 + i])] for i in range(1, 6)}
+        both = {i: [*some, *((0, trunk) for trunk in cloth[:15])] for i, some in named.items()}
+        self.assertEqual(
+            side_colors({"a": code}, rows, ice, both), side_colors({"a": code}, rows, ice, named)
+        )
+
+    def test_a_middle_color_has_the_name_its_looks_have(self) -> None:
+        for shade in ("151718", "797e84", "74c3e9", "61428d", "1f4d33"):
+            grids = [fabric(shade, gain=g) for g in (0.82, 0.9, 1.0) * 5]
+            middle = np.median([t for t in trunks(grids) if t], axis=0)
+            self.assertEqual(name_of(middle), classify(grids)[0], shade)
 
     def test_needs_a_moment_with_five_skaters_of_the_side(self) -> None:
         codes, worn = self.read(("74c3e9", "61428d"))

@@ -256,6 +256,8 @@ class PuckMinute(TypedDict):
 
 RATE = 10
 MINUTE = 60 * RATE
+# One period lasts no longer. A longer one holds breaks that were not found.
+LONGEST_PERIOD = 30 * MINUTE
 HEAD_BYTES = 16 * 1024
 MAX_PARTS = 16
 MAX_OF = 16  # Versions a make names.

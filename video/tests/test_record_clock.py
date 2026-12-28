@@ -325,6 +325,19 @@ class PeriodTests(unittest.TestCase):
                 look[90] = (x, MIDDLE)
             self.assertEqual(len(drawing.clock()["periods"]), 1)
 
+    def test_a_period_too_long_to_be_one_is_given_no_direction(self) -> None:
+        # The middle of a whole game is unknown: the ends may have changed there and back.
+        def faceoffs() -> Drawing:
+            return Drawing().play(100).wait(3, 1).play(100).wait(3, 7).play(100).wait(3, 0)
+
+        for seconds, left in ((900, "a"), (2000, None)):
+            drawing = faceoffs()
+            drawing.looks += [
+                {100 + i: at for i, at in look.items()} for look in Drawing().play(seconds).looks
+            ]
+            drawing.looks += faceoffs().looks
+            self.assertEqual([p["left"] for p in drawing.clock()["periods"]], [left])
+
 
 class EndsTests(unittest.TestCase):
     """Which side defends the left end, from how they lined up."""
