@@ -73,7 +73,13 @@ type Page =
   /** A session, or once it is logged its minutes and which drills. */
   | (Skate & { finished?: number; done?: number[] });
 
-export type PracticeView = { page: Page; top?: number; focus?: string };
+export type PracticeView = {
+  page: Page;
+  top?: number;
+  focus?: string;
+  /** Whose training it showed, for the way back. */
+  goalie?: boolean;
+};
 
 function destination(page: Page, goalie: boolean, detail?: string): Visit {
   if (typeof page === "object") {
@@ -254,6 +260,7 @@ function Workspace(props: Props) {
   // A direct lesson opens before the tabs. Keep its resolved setup through
   // completion, without changing the library when browsing from a tab.
   const [goalie, setGoalie] = useState(() => {
+    if (view.goalie !== undefined) return view.goalie;
     if (props.skills?.role) return props.skills.role === "goalie";
     if (typeof page === "string") return !!props.goalie;
     if ("preset" in page) return session?.setup.goalie ?? !!props.goalie;
@@ -295,8 +302,8 @@ function Workspace(props: Props) {
       next === "library" && page === "plan" ? plan.setup.goalie : goalie;
     pages?.open(
       destination(to, net, props.detail),
-      { practice: { page: next, top: 0 } },
-      { practice: { page, ...saveOrigin(root.current) } },
+      { practice: { page: next, top: 0, goalie: net } },
+      { practice: { page, ...saveOrigin(root.current), goalie } },
       mode,
     );
   }
@@ -556,6 +563,14 @@ function Workspace(props: Props) {
         changeFilters(allDrills);
         filterSessions({});
         filterSkills({});
+        // The address keeps the choice, so the way back leads to it.
+        if (props.plus)
+          pages?.open(
+            destination(page, on),
+            { practice: { page, goalie: on } },
+            { practice: view },
+            "replace",
+          );
       },
       editor,
       actions,

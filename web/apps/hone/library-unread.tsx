@@ -142,7 +142,7 @@ function headOf(
 }
 
 /** The lists of a page of training, so that another one can be chosen while one did not come. */
-function listsOf(page: Visit["page"], staff: boolean) {
+function listsOf(page: Visit["page"], staff: boolean, plus: boolean) {
   if (page === "away")
     return [
       { value: "workouts", label: "Workouts" },
@@ -150,7 +150,11 @@ function listsOf(page: Visit["page"], staff: boolean) {
       { value: "exercises", label: "Exercises" },
       { value: "log", label: LOG },
     ];
-  if (page === "onice" || page === "goalies")
+  if (
+    page === "onice" ||
+    page === "goalies" ||
+    (plus && (page === "library" || page === "log"))
+  )
     return [
       { value: "sessions", label: "Sessions" },
       { value: "skills", label: "Skills" },
@@ -187,12 +191,14 @@ export function TrainingUnread({
   useTop(top);
   const lists =
     choose && !(visit.page === "goalies" && visit.detail === "findings")
-      ? listsOf(visit.page, staff)
+      ? listsOf(visit.page, staff, product === HONE_PLUS)
       : undefined;
   const first = lists?.[0]?.value;
-  const chosen = lists?.some(({ value }) => value === visit.detail)
-    ? visit.detail
-    : first;
+  // The drills and the log have addresses of their own.
+  const at = [visit.detail, visit.page].find((it) =>
+    lists?.some(({ value }) => value === it),
+  );
+  const chosen = at ?? first;
   const tabs: ReactNode = lists && (
     <Slab
       label={head.name}

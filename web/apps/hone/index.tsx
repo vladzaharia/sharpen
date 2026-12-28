@@ -263,7 +263,9 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
             ? trainingName(query.data.plus ? "plus" : "basic")
             : (name ?? TRAINING)
         }
-        choose={(next) => go(page, next)}
+        choose={(next) =>
+          go(page === "library" || page === "log" ? "onice" : page, next)
+        }
       />
     );
   if (!query.isFetchedAfterMount || !data || !read) return waiting;

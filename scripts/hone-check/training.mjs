@@ -124,7 +124,7 @@ export async function practice(t, traffic) {
   await radio(page, "Sessions").click();
   await heading(page, "34 sessions");
   const [header, catalog] = await Promise.all([
-    page.locator(".hone-head").boundingBox(),
+    page.locator(".hone-library__top").boundingBox(),
     page.locator(".hone-library").boundingBox(),
   ]);
   assert.ok(header && catalog);
@@ -229,7 +229,8 @@ export async function practiceDraft(t, traffic) {
   await mine.click();
   assert.equal(await setup(), "42");
   await close();
-  await button(page, "Back").click();
+  // The plan is a sheet over the page with Hone+, closed like any other.
+  await button(page, "Close").click();
   await mine.waitFor();
   await sessions();
   await page.evaluate(() => history.back());
@@ -255,6 +256,9 @@ export async function draftKeepsTeam(t) {
   await minutes.fill("42");
   await button(page, "Close").click();
   await minutes.waitFor({ state: "detached" });
+  // With Hone+ the plan is a sheet of its own, and its draft outlives it.
+  await button(page, "Close").click();
+  await page.getByRole("dialog").waitFor({ state: "detached" });
   const before = page.url();
   const account = await openAccount(page);
   const team = account.getByRole("group", { name: "Team", exact: true });

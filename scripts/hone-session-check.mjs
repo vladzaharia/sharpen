@@ -26,6 +26,16 @@ const goalie = /** @type {const} */ ({
   drills: ["Post to angle", "Shuffle and set", "Across and set"],
 });
 
+/** What a plan says of itself: a page's title, or a line of its sheet with Hone+.
+ * @param {import("playwright").Page} page @param {RegExp} name */
+const said = (page, name) =>
+  page
+    .getByRole("heading", { name })
+    .or(page.getByText(name))
+    .filter({ visible: true })
+    .first()
+    .waitFor();
+
 /** @param {Harness} t @param {Traffic} traffic @param {Scenario} options */
 export async function checkSessions({ page }, traffic, { staff, tier }) {
   /** @param {string | RegExp} name */
@@ -76,7 +86,7 @@ export async function checkSessions({ page }, traffic, { staff, tier }) {
   if (tier === "plus") {
     // The session that leads the library stands over the list, not in it.
     await button("See drills").waitFor();
-    const row = button(new RegExp(`^${pick} `));
+    const row = button(new RegExp(`^${pick}(?: |$)`));
     await ((await row.count()) ? row : button("See drills")).click();
   } else await button(pick).click();
   await heading(pick);
@@ -110,7 +120,7 @@ export async function checkSessions({ page }, traffic, { staff, tier }) {
   await heading(`${count} sessions`, 2);
   // A filter lists every session; a page of its own leads with the first.
   assert.equal(await rows("Sessions").count(), count - (staff ? 1 : 0));
-  const row = button(new RegExp(`^${title} `));
+  const row = button(new RegExp(`^${title}(?: |$)`));
   if (await row.count()) await row.click();
   else await button("See drills").click();
   await heading(title);
@@ -167,7 +177,7 @@ export function checkSharing(capture) {
     const plan = new URL(page.url());
     plan.searchParams.set("section", "plan");
     await page.goto(plan.href);
-    await title(/^No drills ?yet$/);
+    await said(page, /^No drills ?yet$/);
     // Beside the plan where there is a pane, a sheet over it where not.
     await page.waitForFunction(() =>
       [...document.querySelectorAll("button")].some((b) =>
@@ -185,7 +195,7 @@ export function checkSharing(capture) {
     assert.equal(await slots[1].isDisabled(), true);
     await slots[0].selectOption({ index: 1 });
     await button("Build a plan").click();
-    await title(/^\d+( of ?30)? min$/);
+    await said(page, /^\d+( of ?30)? min$/);
 
     const drills = page
       .getByRole("list", { name: "Session plan", exact: true })
@@ -224,19 +234,18 @@ export function checkSharing(capture) {
     await share.getByRole("button", { name: "Close", exact: true }).click();
 
     await button("Shared plans").click();
-    await title(/^Shared ?plans$/);
+    await said(page, /^Shared ?plans$/);
     await button("Copy to plan").click();
     const replace = dialog("Replace your plan?");
     const copied = page.waitForRequest(
       (r) => r.method() === "POST" && r.postDataJSON().change?.op === "copy",
     );
     await replace.getByRole("button", { name: "Copy to plan" }).click();
-    await title(/^\d+( of ?30)? min$/);
+    await said(page, /^\d+( of ?30)? min$/);
 
     await button("Shared plans").click();
     // The plan beside the shared one has a start of its own.
-    await page
-      .getByRole("article")
+    await (staff ? page.getByRole("article") : task("Shared plans"))
       .getByRole("button", { name: run, exact: true })
       .click();
     await title(/^Drill 1 of/);
@@ -328,7 +337,7 @@ export function checkKeyboard(capture) {
     const plan = new URL(page.url());
     plan.searchParams.set("section", "plan");
     await page.goto(plan.href);
-    await title(/^No drills ?yet$/);
+    await said(page, /^No drills ?yet$/);
     await page.waitForFunction(() =>
       [...document.querySelectorAll("button")].some((b) =>
         /^Build a plan$/.test(b.textContent ?? ""),
@@ -356,7 +365,7 @@ export function checkKeyboard(capture) {
     await page.keyboard.type((name ?? "").slice(0, 3));
     assert.notEqual(await first.inputValue(), "");
     await press(button("Build a plan"));
-    await title(/^\d+( of ?30)? min$/);
+    await said(page, /^\d+( of ?30)? min$/);
 
     const drills = page
       .getByRole("list", { name: "Session plan", exact: true })
@@ -443,7 +452,7 @@ export function checkKeyboard(capture) {
         .first()
         .waitFor();
       await capture(t, "stride-keyboard-log");
-    } else await title(/^\d+( of ?30)? min$/);
+    } else await said(page, /^\d+( of ?30)? min$/);
     assert.deepEqual(
       traffic.writes.map((w) => w.action === "practice" && w.change.op),
       staff ? ["build", "edit"] : ["build", "edit", "complete"],
