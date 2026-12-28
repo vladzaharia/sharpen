@@ -85,8 +85,8 @@
   }
   .ui-band__sign > svg {
     display: block;
-    inline-size: 26px;
-    block-size: 26px;
+    inline-size: calc(26 * var(--icon));
+    block-size: calc(26 * var(--icon));
   }
   /* A low band is the line alone: the sign, the name, the fact, the action. */
   .ui-band--low > .ui-band__field {
@@ -108,8 +108,8 @@
     flex-basis: 100%;
   }
   .ui-band--low .ui-band__sign > svg {
-    inline-size: calc(24px + var(--lip, 1) * 2px);
-    block-size: calc(24px + var(--lip, 1) * 2px);
+    inline-size: calc((24 + var(--lip, 1) * 2) * var(--icon));
+    block-size: calc((24 + var(--lip, 1) * 2) * var(--icon));
   }
   .ui-band--low .ui-band__name {
     font-stretch: calc(78% - var(--lip, 1) * 8%);

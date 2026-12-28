@@ -289,6 +289,7 @@
     .shell-door__actions[popover] {
       position: static;
       display: flex;
+      overflow: visible;
       min-inline-size: 0;
       padding: 0;
       border: 0;

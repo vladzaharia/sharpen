@@ -103,7 +103,7 @@
   .er__field, .er__foot { grid-area: 2 / 1; }
   .er__title { width: 46cqi; padding: calc(44cqi * var(--tan) + 8px) 0 0 var(--pad); }
   .er__title > span { display: block; }
-  .er__foot { align-self: end; justify-self: start; grid-template-columns: auto; gap: 8px; margin: 0 0 calc(var(--ice) + 34px); padding: 0 0 0 calc(var(--pad) + env(safe-area-inset-left)); background: none; color: var(--ink); pointer-events: none; }
+  .er__foot { align-self: end; box-sizing: border-box; justify-self: start; grid-template-columns: auto; gap: 8px; max-inline-size: max(56cqi, min(100%, 22rem)); margin: 0 0 calc(var(--ice) + 34px); padding: 0 var(--pad) 0 calc(var(--pad) + env(safe-area-inset-left)); background: none; color: var(--ink); pointer-events: none; }
   .er__line { font-size: clamp(1rem, 1.7cqi, 1.375rem); }
   .er__btn { justify-self: start; min-width: 180px; min-height: clamp(48px, 11cqh, 60px); pointer-events: auto; background: var(--ink); color: var(--field); font-size: 1.25rem; }
   .er__btn[aria-disabled="true"] { background: color-mix(in srgb, var(--ink) 22%, var(--field)); color: color-mix(in srgb, var(--ink) 74%, var(--field)); }
