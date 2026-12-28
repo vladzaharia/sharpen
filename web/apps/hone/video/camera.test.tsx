@@ -57,12 +57,14 @@ function camera(
   fresh = true,
   sessionId?: string,
   session?: GoalieOptions["session"],
+  held?: GoalieOptions["held"],
 ) {
   const options: GoalieOptions = {
     teamId: "club",
     upload: true,
     games,
     session,
+    held,
     clips: [],
     ...(!staff && { self: "one" }),
   };
@@ -141,6 +143,24 @@ describe("Goalie camera game links", () => {
     expect(camera(latest.id, [latest], false, true, id, session)).not.toContain(
       "Upload and analyze",
     );
+  });
+  it("says where a held clip stands", () => {
+    const held = (state: "waiting" | "no") => [
+      { id: state, gameId: picked.id, offset: 0, seconds: 221, state },
+    ];
+    const show = (state: "waiting" | "no") =>
+      camera(
+        picked.id,
+        [picked],
+        false,
+        true,
+        undefined,
+        undefined,
+        held(state),
+      );
+    expect(show("waiting")).toContain("Waiting for a Captain");
+    expect(show("no")).toContain("Not confirmed");
+    expect(show("no")).not.toContain("Waiting for a Captain");
   });
   it("limits the film shortcut to the goalie camera's event types and lengths", () => {
     expect(cameraGame({ ...latest, kind: "playoff" })).toBe(true);

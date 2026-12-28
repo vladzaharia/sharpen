@@ -18,7 +18,7 @@ import {
 } from "../src/credits/ledger";
 import type { Env } from "../src/env";
 import { InputError } from "../src/errors";
-import { admit } from "../src/team/coaching/admission";
+import { admit, answerGoalie } from "../src/team/coaching/admission";
 import {
   type BudgetQuote,
   getBudget,
@@ -32,8 +32,16 @@ import {
   verificationPacket,
 } from "../src/team/coaching/budget-pricing";
 import { evidence } from "../src/team/coaching/evidence";
+import { forgetFilm } from "../src/team/coaching/forget";
+import {
+  cameraDates,
+  goalieAsks,
+  HELD_FOR,
+  playerCameraGame,
+} from "../src/team/coaching/goalie-camera";
 import { iceCatalog, iceChange } from "../src/team/coaching/ice-service";
 import { lifecycle, type Update, videoJobs } from "../src/team/coaching/jobs";
+import { drainReplayCleanup } from "../src/team/coaching/replay-cleanup";
 import { gameReplays } from "../src/team/coaching/replays";
 import { uploadPath } from "../src/team/coaching/resources";
 import { envelope } from "../src/team/coaching/runner";
@@ -56,8 +64,11 @@ import type {
 import {
   eventAction,
   mediaOperation,
+  videoOperation,
 } from "../src/team/coaching/video-service";
 import { type CoachingActor, honeView } from "../src/team/coaching/view";
+import { runGameMerged } from "../src/team/league/game-merged";
+import { DEFAULT_CHOICES, linkAccount, unlinkAccount } from "../src/team/merge";
 import { teamModule } from "../src/team/module";
 import { guildId, userId, workshop } from "./helpers";
 import { iceNow, icePolicy, iceSchedule } from "./hone-ice-fixture";
@@ -1639,22 +1650,268 @@ describe("Behind-net reviews", () => {
       );
     }));
 
-  it("sends a goalie who only set the position themselves to a Captain", () =>
+  // A goalie by their own answer alone, with nothing else saying so.
+  const claimed = (sql: SqlStorage) => {
+    sql.exec("UPDATE games SET kind='practice'");
+    sql.exec("DELETE FROM rosters");
+    sql.exec(
+      "INSERT INTO player_kinds VALUES ('t-a','t','goalie','self','me',1)",
+    );
+  };
+  const net = {
+    ...camera,
+    color: 4,
+    colors: undefined,
+    expectedSide: "home" as const,
+  };
+  const column = (sql: SqlStorage) =>
+    sql.exec<{ held: string }>("SELECT held FROM hone_uploads").one().held;
+  const jobs = (sql: SqlStorage) =>
+    sql.exec("SELECT * FROM hone_jobs").toArray().length;
+
+  it("holds a self-said goalie's clip with no job, budget or credits until a yes, and orders it once", () =>
     run(async (storage) => {
       const { sql } = storage;
-      const { submit } = setup(storage);
-      sql.exec("UPDATE games SET kind='practice'");
-      sql.exec("DELETE FROM rosters");
-      sql.exec(
-        "INSERT INTO player_kinds VALUES ('t-a','t','goalie','self','me',1)",
+      const { submit, staged, mock, dispatch, service, schedule } =
+        setup(storage);
+      claimed(sql);
+      expect(await submit(goalie)).toMatchObject({ upload: true });
+      // The team has nothing left, which holds nothing up here.
+      reserveCredits(
+        sql,
+        {
+          teamId,
+          userId: null,
+          feature: "game",
+          reference: "other-game",
+          amount: 300,
+        },
+        now,
       );
-      await expect(submit(goalie)).rejects.toThrow(
-        /^Ask a Captain to upload your clip\.$/,
-      );
-      sql.exec("UPDATE player_kinds SET source='ca'");
+      const id = await staged(goalie, net);
+      await submit(goalie, finish(id));
+      await submit(goalie, finish(id));
+      expect(column(sql)).toBe("waiting");
+      expect(jobs(sql)).toBe(0);
+      expect(sql.exec("SELECT * FROM hone_budget_jobs").toArray()).toEqual([]);
+      expect(dispatch).not.toHaveBeenCalled();
+      expect(
+        (mock.createMultipartUpload.mock.calls as unknown[][])[0]?.[0],
+      ).toMatch(/^held\//);
       expect(await submit(goalie)).toMatchObject({
-        games: [{ kind: "practice" }],
+        held: [{ id, state: "waiting" }],
       });
+      expect(await submit(user)).not.toHaveProperty("held");
+      const ask = (who: CoachingActor, yes: unknown, team = who.teamId) =>
+        videoOperation(
+          {
+            core: { storage, env: service },
+            ctx: { storage, waitUntil: vi.fn() },
+            env: service,
+            access: () => ({ ...who, teamId: team }),
+            schedule,
+          } as unknown as Parameters<typeof videoOperation>[0],
+          { action: "goalie", id, yes },
+        );
+      await expect(ask(goalie, true)).rejects.toThrow(InputError);
+      await expect(ask(user, false)).rejects.toThrow(InputError);
+      await expect(ask(actor, true, "u")).rejects.toThrow(InputError);
+      // Short of credits, it stays held.
+      await expect(ask(actor, true)).rejects.toThrow(InputError);
+      expect(column(sql)).toBe("waiting");
+      expect(jobs(sql)).toBe(0);
+      settleCredits(sql, teamId, "other-game", false, now);
+      const captain = {
+        ...actor,
+        userId: "captain",
+        now: now + SOURCE_AGE * 3,
+      };
+      await Promise.all([ask(captain, true), ask(captain, true)]);
+      await ask({ ...captain, userId: "alternate" }, true);
+      await expect(ask(captain, false)).rejects.toThrow(
+        /^This clip was already answered\.$/,
+      );
+      expect(column(sql)).toBe("yes");
+      expect(jobs(sql)).toBe(1);
+      expect(dispatch).toHaveBeenCalledTimes(1);
+      expect(creditBalance(sql, { teamId, userId: null }, now).reserved).toBe(
+        1,
+      );
+      const [job] = sql
+        .exec<{ request: string }>("SELECT request FROM hone_jobs")
+        .toArray();
+      expect(JSON.parse(job?.request ?? "").feeds[0]).toMatchObject({
+        held: true,
+      });
+      expect(sql.exec("SELECT source FROM player_kinds").one()).toStrictEqual({
+        source: "self",
+      });
+    }));
+
+  it("keeps a held clip with a merged player, gives it back on unlink, and takes a yes after it", () =>
+    run(async (storage) => {
+      const { sql } = storage;
+      const { submit, staged, service } = setup(storage);
+      claimed(sql);
+      const id = await staged(goalie, net);
+      await submit(goalie, finish(id));
+      sql.exec(
+        "INSERT INTO people(id,team_id,name) VALUES ('kept','t','Kept')",
+      );
+      sql.exec(
+        "INSERT INTO profiles(discord_id,person_id) VALUES (?,'t-a')",
+        goalie.userId,
+      );
+      const named = () =>
+        sql
+          .exec<{ person: string }>(
+            "SELECT json_extract(goalie_camera,'$.personId') person FROM hone_uploads WHERE id=?",
+            id,
+          )
+          .one().person;
+      const link = () =>
+        linkAccount(
+          sql,
+          goalie.userId,
+          "kept",
+          DEFAULT_CHOICES,
+          "captain",
+          now,
+        );
+      link();
+      expect(named()).toBe("kept");
+      expect(goalieAsks(sql, actor)).toHaveLength(1);
+      unlinkAccount(sql, goalie.userId, "captain", now);
+      expect(named()).toBe("t-a");
+      link();
+      answerGoalie(storage, actor, service, id, true);
+      expect(column(sql)).toBe("yes");
+      expect(jobs(sql)).toBe(1);
+    }));
+
+  it("asks about the game, follows it into a merged one and drops it when it is gone", () =>
+    run(async (storage) => {
+      const { sql } = storage;
+      const { submit, staged } = setup(storage);
+      claimed(sql);
+      const id = await staged(goalie, net);
+      await submit(goalie, finish(id));
+      seedGame(sql, "t", "kept-game", 1, {});
+      sql.exec(
+        "UPDATE games SET starts_at=?,ends_at=?,opponent='Bears' WHERE id='kept-game'",
+        now - 7200,
+        now - 3600,
+      );
+      runGameMerged(sql, "game", "kept-game", now);
+      sql.exec("DELETE FROM games WHERE id='game'");
+      expect(goalieAsks(sql, actor)).toMatchObject([
+        { game: "vs Bears", startsAt: now - 7200 },
+      ]);
+      sql.exec("UPDATE games SET archived_at=? WHERE id='kept-game'", now);
+      expect(goalieAsks(sql, actor)).toEqual([]);
+    }));
+
+  it("deletes a refused clip and lets an unanswered one run out after 7 days", () =>
+    run(async (storage) => {
+      const { sql } = storage;
+      const { submit, staged, mock, service } = setup(storage);
+      claimed(sql);
+      const id = await staged(goalie, net);
+      await submit(goalie, finish(id));
+      const later = { ...goalie, now: now + HELD_FOR + 1 };
+      expect(await submit(later)).toMatchObject({
+        held: [{ state: "no" }],
+      });
+      expect(goalieAsks(sql, actor)).toHaveLength(1);
+      expect(goalieAsks(sql, { ...actor, now: later.now })).toEqual([]);
+      expect(goalieAsks(sql, goalie)).toEqual([]);
+      expect(() =>
+        answerGoalie(storage, { ...actor, now: later.now }, service, id, true),
+      ).toThrow(InputError);
+      expect(answerGoalie(storage, actor, service, id, false)).toEqual({
+        discard: uploadPath(guildId, teamId, id, true),
+      });
+      expect(answerGoalie(storage, actor, service, id, false)).toEqual({});
+      expect(await submit(goalie)).toMatchObject({ held: [{ state: "no" }] });
+      expect(mock.createMultipartUpload).toHaveBeenCalledTimes(1);
+      expect(jobs(sql)).toBe(0);
+    }));
+
+  it("offers the upload to a goalie by their own word, and to no skater", () =>
+    run(async (storage) => {
+      const { sql } = storage;
+      const { service } = setup(storage);
+      claimed(sql);
+      expect(playerCameraGame(sql, goalie, "game")?.id).toBe("game");
+      expect(cameraDates(sql, goalie, service).map((g) => g.id)).toEqual([
+        "game",
+      ]);
+      expect(playerCameraGame(sql, user, "game")).toBeUndefined();
+      expect(cameraDates(sql, user, service)).toEqual([]);
+    }));
+
+  it("counts an unfinished held upload against the quota for 12 hours only", () =>
+    run(async (storage) => {
+      const { sql } = storage;
+      const { submit, staged } = setup(storage);
+      claimed(sql);
+      const id = await staged(goalie, net);
+      sql.exec("UPDATE hone_uploads SET bytes=?", SOURCE_LIMIT * 3);
+      const after = { ...actor, now: now + SOURCE_AGE + 1 };
+      const next = () => submit(after, { ...start(), camera: net });
+      sql.exec("UPDATE hone_uploads SET completed=?", now);
+      await expect(next()).rejects.toThrow(InputError);
+      sql.exec("UPDATE hone_uploads SET completed=NULL WHERE id=?", id);
+      expect(await next()).toMatchObject({ chunk: PART_SIZE });
+    }));
+
+  it("keeps a held clip at its real time when the game's start is corrected", () =>
+    run(async (storage) => {
+      const { sql } = storage;
+      const { submit, staged, service } = setup(storage);
+      claimed(sql);
+      const id = await staged(goalie, net);
+      await submit(goalie, finish(id));
+      sql.exec("UPDATE games SET starts_at=starts_at+100");
+      expect(() => answerGoalie(storage, actor, service, id, true)).toThrow(
+        /^This session changed/,
+      );
+      sql.exec("UPDATE games SET starts_at=starts_at-103");
+      answerGoalie(storage, actor, service, id, true);
+      const { request } = sql
+        .exec<{ request: string }>("SELECT request FROM hone_jobs")
+        .one();
+      expect(JSON.parse(request).feeds[0]).toMatchObject({ offset: 10 });
+    }));
+
+  it("removes the file of a held clip when its goalie is forgotten", () =>
+    run(async (storage) => {
+      const { sql } = storage;
+      const { submit, staged } = setup(storage);
+      claimed(sql);
+      const id = await staged(goalie, net);
+      await submit(goalie, finish(id));
+      forgetFilm(sql, "t-a", now);
+      const gone = vi.fn(async () => {});
+      const bucket = {
+        list: async () => ({ objects: [], truncated: false }),
+        delete: gone,
+      } as unknown as R2Bucket;
+      await drainReplayCleanup(storage, bucket, guildId);
+      expect(gone).toHaveBeenCalledWith([
+        uploadPath(guildId, teamId, id, true),
+      ]);
+      expect(column(sql)).toBe("no");
+    }));
+
+  it("never holds a Captain's own upload", () =>
+    run(async (storage) => {
+      const { sql } = storage;
+      const { submit, staged, dispatch } = setup(storage);
+      claimed(sql);
+      await submit(actor, finish(await staged(actor, net)));
+      expect(column(sql)).toBe(null);
+      expect(dispatch).toHaveBeenCalledTimes(1);
     }));
 
   it("keeps one player to a daily share of team credits", () =>

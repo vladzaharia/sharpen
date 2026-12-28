@@ -3,6 +3,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronLeft, RotateCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
+  Badge,
   Button,
   Checkbox,
   Empty,
@@ -517,6 +518,9 @@ export function Camera({
             c.gameId === fixtureOf({ game: game.id, sessionId: session?.id }),
         )
       : [];
+    const held = game
+      ? (options.held ?? []).filter((c) => c.gameId === game.id)
+      : [];
     const visible =
       options.upload && (!staff || data.practice.roster.length > 0);
     const empty = !game
@@ -559,7 +563,8 @@ export function Camera({
                 }}
               />
             ) : (
-              !clips.length && (
+              !clips.length &&
+              !held.length && (
                 <>
                   <Empty>{empty}</Empty>
                   <Button onClick={() => go("goalies")}>Goalie drills</Button>
@@ -569,13 +574,28 @@ export function Camera({
           </div>
         </section>
         <section className="hv-stack hv-history">
-          {game && clips.length > 0 && (
+          {game && (clips.length > 0 || held.length > 0) && (
             <>
               <h2>Goalie reviews</h2>
               <RowList
                 label="Goalie reviews"
                 cells={{ action: true, badge: true }}
               >
+                {held.map((c) => (
+                  <ListRow
+                    key={c.id}
+                    item={c.id}
+                    name={gameTitle(game)}
+                    meta={`${when(game.startsAt + Math.max(0, c.offset))}, ${clock(c.seconds)}`}
+                    badge={
+                      <Badge>
+                        {c.state === "waiting"
+                          ? "Waiting for a Captain"
+                          : "Not confirmed"}
+                      </Badge>
+                    }
+                  />
+                ))}
                 {clips.map((c) => {
                   const source = game;
                   const player =

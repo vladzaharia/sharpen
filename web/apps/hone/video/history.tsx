@@ -1,11 +1,16 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import {
+  Button,
   ConfirmDialog,
   Empty,
+  Failure,
   ListRow,
   RowList,
+  toast,
 } from "../../../../packages/ui/src";
+import { buttonClass } from "../../../../packages/ui/src/buttons";
+import { dayLabel } from "../../../../src/core/game-clock";
 import {
   printKey,
   printLabel,
@@ -13,13 +18,18 @@ import {
 import type { VideoJob } from "../../../../src/team/coaching/video-api";
 import { post } from "../../../client";
 import { RowMenu, RowMenuItem } from "../../../row-menu";
+import { Task } from "../../../shell/side";
 import { when } from "../../../ui";
 import { scopedSearch } from "../../../workspace";
 import { rallyReview } from "../card";
 import { clock } from "../data";
+import { plusPaint } from "../film";
 import { type Desk, failure, path } from "./api";
 import { Relay } from "./relay";
 import { levels, outcome } from "./status";
+
+const minutes = (seconds: number) =>
+  `${Math.max(1, Math.ceil(seconds / 60))} min`;
 
 export const inProgress = (job: Pick<VideoJob, "state">) =>
   job.state === "running" || job.state === "reserved";
@@ -41,6 +51,8 @@ function Summary({ job }: { job: VideoJob }) {
     </>
   );
 }
+
+const day = (at: number) => dayLabel(at, Date.now() / 1000);
 
 /** Where an analysis is read, once it can be. */
 export function placeOfJob(job: VideoJob, data: Desk["data"]) {
@@ -79,6 +91,9 @@ export function History({ desk }: { desk: Desk }) {
   const [error, fail] = useState<Error>();
   const sending = useRef(false);
   const corrections = data.corrections ?? [];
+  const asks = desk.options.asks ?? [];
+  const [asked, ask] = useState<(typeof asks)[number]>();
+  const gone = !!asked && !asks.some((a) => a.id === asked.id);
   function open(job: VideoJob) {
     const place = placeOfJob(job, data);
     if (!place) return;
@@ -113,6 +128,34 @@ export function History({ desk }: { desk: Desk }) {
       sending.current = false;
     }
   }
+  async function answer(yes: boolean) {
+    if (busy || sending.current || !asked) return;
+    sending.current = true;
+    lock(true);
+    fail(undefined);
+    try {
+      const reply = await post<{ ok: true }>(path, guild, data.csrf, {
+        team: data.team,
+        action: "goalie",
+        id: asked.id,
+        yes,
+      });
+      if (reply.ok !== true) throw new Error();
+      toast(
+        yes ? "Clip is being analyzed" : `${asked.name} will see you said no`,
+        "success",
+      );
+      ask(undefined);
+      refresh();
+    } catch (e) {
+      fail(failure(e));
+      // Somebody else may have answered: the row and the question follow.
+      refresh();
+    } finally {
+      lock(false);
+      sending.current = false;
+    }
+  }
   function more(
     row: string,
     {
@@ -138,6 +181,33 @@ export function History({ desk }: { desk: Desk }) {
   }
   return (
     <>
+      {gone && error && <Failure error={error} />}
+      {!!asks.length && (
+        <section className="hv-stack">
+          <h2>To answer</h2>
+          <RowList label="To answer" cells={{ action: true }}>
+            {asks.map((a) => (
+              <ListRow
+                key={a.id}
+                item={a.id}
+                name={`${a.name}, in goal`}
+                meta={`${a.game}, ${day(a.startsAt)}, ${minutes(a.seconds)}`}
+                action={
+                  <Button
+                    disabled={busy}
+                    onClick={() => {
+                      fail(undefined);
+                      ask(a);
+                    }}
+                  >
+                    Answer
+                  </Button>
+                }
+              />
+            ))}
+          </RowList>
+        </section>
+      )}
       {!!corrections.length && (
         <section className="hv-stack">
           <h2>Reported mismatches</h2>
@@ -191,6 +261,59 @@ export function History({ desk }: { desk: Desk }) {
           <Empty>No reviews yet</Empty>
         )}
       </section>
+      {asked && !gone && (
+        <Task
+          paint={plusPaint}
+          title={`Was ${asked.name} in goal?`}
+          busy={busy}
+          unshared
+          onClose={() => ask(undefined)}
+          footer={
+            <>
+              {error && <Failure error={error} />}
+              <Button disabled={busy} onClick={() => void answer(false)}>
+                No
+              </Button>
+              {asked.left < asked.credits ? (
+                <Link
+                  to="/apps/gameday"
+                  search={{
+                    ...search,
+                    guild,
+                    team: data.team,
+                    side: `credits/${data.team}`,
+                  }}
+                  className={buttonClass({ variant: "primary" })}
+                >
+                  Credits
+                </Link>
+              ) : (
+                <Button
+                  variant="primary"
+                  disabled={busy}
+                  onClick={() => void answer(true)}
+                >
+                  Yes, analyze
+                </Button>
+              )}
+            </>
+          }
+        >
+          <p>
+            {asked.game.startsWith("vs ")
+              ? `${asked.team} ${asked.game}`
+              : asked.game}
+            , {day(asked.startsAt)}
+          </p>
+          <p>
+            {minutes(asked.seconds)},{" "}
+            {asked.credits === 1
+              ? "1 team credit"
+              : `${asked.credits} team credits`}
+            {asked.left < asked.credits && `, ${asked.left || "none"} left`}
+          </p>
+        </Task>
+      )}
       {selected && (
         <ConfirmDialog
           title={

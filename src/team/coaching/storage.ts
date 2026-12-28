@@ -372,6 +372,12 @@ onGameMerged(
     // The survivor keeps one reviewed film set but adopts the absorbed
     // game's date and kind immediately after these handlers run.
     disputeFilmConflicts(sql, to, from);
+    // A goalie clip that waits for a Captain keeps its game.
+    sql.exec(
+      "UPDATE hone_uploads SET goalie_camera=json_set(goalie_camera,'$.gameId',?2) WHERE held IN ('waiting','no') AND goalie_camera->>'$.gameId'=?1",
+      from,
+      to,
+    );
   },
   {
     tables: ["hone_jobs", "hone_film_auto", "hone_sheet_news"],

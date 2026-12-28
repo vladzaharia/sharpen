@@ -10,6 +10,7 @@ import {
   Options,
   RowList,
 } from "../../../../packages/ui/src";
+import { refusalWords } from "../../../../packages/ui/src/states";
 import type {
   KitChange,
   StudyKits,
@@ -204,6 +205,7 @@ function ColorDialog({
   });
   const [expired, expire] = useState(false);
   const [status, setStatus] = useState<"saving" | "retry" | "failed">();
+  const [why, setWhy] = useState<unknown>();
   const locked = useRef(false);
   const cancel = useRef<HTMLButtonElement>(null);
   const consent = useRef<HTMLInputElement>(null);
@@ -234,7 +236,8 @@ function ColorDialog({
         choose({ ...selection, confirmed: false });
         setStatus("retry");
       }
-    } catch {
+    } catch (error) {
+      setWhy(error);
       setStatus("failed");
       choose({ ...selection, confirmed: false });
     } finally {
@@ -344,7 +347,7 @@ function ColorDialog({
             />
           )}
           {status === "failed" && (
-            <Notice tone="error">Couldn’t save colors. Try again.</Notice>
+            <Notice tone="error">{refusalWords(why)}</Notice>
           )}
         </Form>
       )}
