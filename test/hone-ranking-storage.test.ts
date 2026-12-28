@@ -351,9 +351,7 @@ describe("Workshop draft evidence", () => {
         costs: [],
         caution: "Removing one game changes the comparison",
       });
-      expect(review && draftSummary(review)).toBe(
-        "2 lines, 2 pairs, 1 goalie",
-      );
+      expect(review && draftSummary(review)).toBe("2 lines, 2 pairs, 1 goalie");
       expect(review?.lines?.map((l) => l.scoring ?? 0)).toEqual([
         3, 3, 0, 0, 0,
       ]);
