@@ -871,7 +871,9 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
     await t.context.clearCookies({ name: viewer.name });
     const beforeSeek = traffic.replays.length;
     await seek(t.page, 86);
-    await t.page.getByText("Replay unavailable", { exact: true }).waitFor();
+    await t.page
+      .getByRole("heading", { name: "Couldn’t load the replay" })
+      .waitFor();
     assert.equal(await t.page.locator(".hone-replay-surface").count(), 0);
     const denied = traffic.replays.slice(beforeSeek);
     assert.ok(denied.some((r) => r.kind === "denied" && r.id === gameId));
