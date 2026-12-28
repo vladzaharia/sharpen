@@ -1606,6 +1606,35 @@ describe("league alerts", () => {
     });
   });
 
+  it("raises no alert when a past game's sheet fails for good", async () => {
+    await inServer(async (ctx) => {
+      settle(ctx);
+      ctx.link();
+      const sent = await ctx.run(NOW);
+      ctx.answer(sent[1] as Sent, rosterHtml, NOW);
+      ctx.answer(
+        sent[0] as Sent,
+        exportOf([{ ref: "880004", date: "Dec 28, 2029", score: [3, 1] }]),
+        NOW,
+      );
+      ctx.sql.exec("UPDATE league_seasons SET started_at = 1");
+      let now = NOW + MINUTE;
+      let asked = (await ctx.run(now)).find((one) =>
+        one.jobId.startsWith("sheet-backfill:"),
+      ) as Sent;
+      const id = asked.jobId;
+      for (let i = 0; i < 5; i++) {
+        ctx.answer(asked, "", now, 503);
+        const row = ctx.job(id) as Job;
+        if (row.state === "failed") break;
+        now = row.due_at * 1000;
+        asked = (await ctx.run(now)).find((one) => one.jobId === id) as Sent;
+      }
+      expect(ctx.job(id)?.state).toBe("failed");
+      expect(alerts(ctx)).toEqual([]);
+    });
+  });
+
   it("creates no alert while Teams is off", async () => {
     await inServer(async (ctx) => {
       settle(ctx);
