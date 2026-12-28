@@ -26,7 +26,7 @@ export default function PeriodTools() {
     <>
       <div className="actions" ref={setDock}>
         <p role="status">
-          Period {period} · {goals} {goals === 1 ? "goal" : "goals"}
+          Period {period}, {goals} {goals === 1 ? "goal" : "goals"}
         </p>
       </div>
       <Portal container={dock}>{tools}</Portal>

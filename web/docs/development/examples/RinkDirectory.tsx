@@ -14,14 +14,14 @@ const rinks = [
     id: "north",
     practice: "Skills clinic",
     name: "North rink",
-    door: "First floor · Door A",
+    door: "First floor, Door A",
     room: "Room 3",
   },
   {
     id: "south",
     practice: "Open skate",
     name: "South rink",
-    door: "Mezzanine · Door C",
+    door: "Mezzanine, Door C",
     room: "Room 5",
   },
 ];
@@ -61,7 +61,7 @@ export default function RinkDirectory() {
       </div>
       {rinks.map(({ id: rink, practice, room }) => (
         <p key={room} id={`${id}-${rink}`} tabIndex={-1}>
-          {room} · {practice}
+          {room}, {practice}
         </p>
       ))}
       <ActionLink href={`#${id}`}>Back to rinks</ActionLink>

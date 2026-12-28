@@ -392,7 +392,7 @@ describe("Team resources from private Discord scrimmages", () => {
       expect(review.text).toContain(play.cue);
       expect(review.text).toContain("Team film, 1–0");
       expect(review.text).not.toMatch(/No (clear )?observations|Other date/);
-      expect(review.text.includes("During your reported shift 1")).toBe(!staff);
+      expect(review.text.includes("during your reported shift 1")).toBe(!staff);
       link(review, "Team, 0:31", staff, {
         section: "scrimmages",
         game: date,

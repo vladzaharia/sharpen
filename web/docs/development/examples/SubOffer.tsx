@@ -34,8 +34,8 @@ export default function SubOffer() {
         <h3>Can you sub?</h3>
         <span>
           {result === "taken" || result === "saved"
-            ? "Ice Owls · Thursday"
-            : "Turn ended · Spot still open"}
+            ? "Ice Owls, Thursday"
+            : "Turn ended, spot still open"}
         </span>
       </div>
       <div className="actions">

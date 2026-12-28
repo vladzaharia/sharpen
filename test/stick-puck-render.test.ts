@@ -603,11 +603,11 @@ describe("drop-in lines", () => {
     const picked = arenaOptions(week, 0)[0]?.description;
     for (const entry of [said(week), picked]) {
       expect(entry).toContain("Women, girls and nonbinary players");
-      expect(entry).not.toContain("Female only");
+      expect(entry?.toLowerCase()).not.toContain("female only");
     }
-    for (const gear of ["Full gear", "Bring your own pucks"]) {
+    for (const gear of ["full gear", "bring your own pucks"]) {
       expect(picked).toContain(gear);
-      expect(said(week)).not.toContain(gear);
+      expect(said(week).toLowerCase()).not.toContain(gear);
     }
   });
 

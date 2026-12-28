@@ -242,7 +242,7 @@ describe("optional sweater for a linked jersey", () => {
   it("clears only the selected sweater and can switch between two colors", () => {
     const h = view([4, 9], 9);
     const opened = target(h);
-    expect(render(h)).toContain('aria-label="Sweater, Blue for #12"');
+    expect(render(h)).toContain('aria-label="Sweater, blue for #12"');
     const review = (sweater: string) =>
       jerseyReview(opened, opened, { ...choice, sweater });
     expect(review("9").body).toBeUndefined();

@@ -181,7 +181,7 @@ export async function checkGrants(page, origin, guild, path) {
   const url = `${origin}/api/platform/servers/${guild}/credits`;
   const player = {
     name: "Hollander",
-    number: "19",
+    number: "24",
     userId: account,
     balance: balance(true),
   };

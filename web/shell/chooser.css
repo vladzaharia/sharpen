@@ -133,6 +133,13 @@
     background: none;
     border-radius: var(--radius);
   }
+  /* A name without its switch holds the switch's room, so it does not wrap anew
+     when the other servers arrive. */
+  .choice-heading > .server-current {
+    min-block-size: var(--control-height);
+    padding: var(--space-xs) calc(var(--space-sm) + var(--control-gap) + 16px)
+      var(--space-xs) var(--space-sm);
+  }
   .theme-trigger.button {
     flex: none;
     padding-inline: var(--space-sm);
