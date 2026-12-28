@@ -1013,7 +1013,13 @@ describe("a night that is cut off", () => {
 
   it.each([
     ...["again_long", "again_scouting", "again_broken", "again_flat"],
-    ...["again_shape", "invalid_job", "invalid_options", "no_record"],
+    ...[
+      "again_shape",
+      "again_anew",
+      "invalid_job",
+      "invalid_options",
+      "no_record",
+    ],
   ])("rests for good after %s", async (error) => {
     const h = await night();
     h.mini.ends = { state: "failed", error };

@@ -24,7 +24,7 @@ MARKER = "MARKER_rink7_sweater_42"
 LINES = (
     r"record_no_rink (flat|pictures|paint)",
     r"replay_no_lens span",
-    r"again_refused (long|flat|scouting|missing|broken|shape|disk)",
+    r"again_refused (long|flat|scouting|missing|broken|shape|anew|disk)",
     r"again_no_bodies",
     r"again_skipped \d+ (decode_failed|invalid_map|invalid_video)",
     r"record_no_clock",
