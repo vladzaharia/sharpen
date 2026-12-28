@@ -66,7 +66,13 @@ export type Learned = {
   exceptions: (
     | { what: "failed"; part: Part; bar: Bar }
     /** A network that went live was taken back. */
-    | { what: "back"; part: Part; bar: Bar }
+    | {
+        what: "back";
+        part: Part;
+        bar: Bar | "seen" | "tooFast" | "twoPlaces" | "outside" | "hidden";
+      }
+    /** So many films are too long to be read. */
+    | { what: "long"; films: number }
     /** Nothing to do until there are this many games more. The older form names no part and means the exam. */
     | {
         what: "games";
@@ -342,8 +348,9 @@ export class MachineNotes {
     let failed = this.#failed();
     let tell = false;
     for (const { part, net } of nets) {
+      // The head's "failed" for the judge may be another step of the puck, so only a refusal counts against it.
       const no =
-        said?.[part] === "failed" ||
+        (part === "numbers" && said?.[part] === "failed") ||
         refused.some((name) => name.split(".")[0] === part);
       if (!no && said?.[part] !== net.sha256) continue;
       const before = failed.find(

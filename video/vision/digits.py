@@ -119,7 +119,7 @@ class Reader:
             model = Path(__file__).with_name("digits.onnx").read_bytes()
             if not model or sha256(model).hexdigest() != digest:
                 raise ValueError("Invalid jersey model")
-            self._net = chip.net(digest, partial(_opened, model))
+            self._net = chip.net("ink", digest, partial(_opened, model))
             # The importer defers input and output shape checks until the first forward.
             self._forward(np.zeros((1, 56, 64), np.uint8))
         except (OSError, cv.error):

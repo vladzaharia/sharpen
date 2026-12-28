@@ -247,7 +247,7 @@ if __name__ == "__main__":
             redirect_stderr(out),
         ):
             for _ in range(2):
-                chip.net("ab" * 32, lambda: detection)
+                chip.net("bodies", "ab" * 32, lambda: detection)
             times.end()
         word, line = out.getvalue().splitlines()
         self.assertEqual(word, "network_off_chip other")

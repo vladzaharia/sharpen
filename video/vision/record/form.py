@@ -112,6 +112,9 @@ class Head(TypedDict):
     prior: NotRequired[dict[str, Made]]
     puck: NotRequired[PuckFigure]  # only with a puck part
     versions: NotRequired[Versions]
+    # Each network the store may change: the hash of the one that ran, "failed", or
+    # "nothing" where nothing asked it. No key at all: an old record.
+    nets: NotRequired[dict[str, str]]
 
 
 PathMinute = TypedDict(
@@ -518,12 +521,24 @@ def _versions(v: object) -> bool:
     return _fields(v, *Versions.__annotations__) and all(_int(n, 0, 1_000_000) for n in v.values())
 
 
+def _nets(v: object) -> bool:
+    return (
+        type(v) is dict
+        and v.keys() <= {"numbers", "puck-judge"}
+        and all(
+            type(n) is str and re.fullmatch("[0-9a-f]{64}|failed|nothing", n) is not None
+            for n in v.values()
+        )
+    )
+
+
 def check_head(raw: object) -> Head:
     """The head as given, or a ValueError. A part of a later version is left alone."""
     known = ("v", "seconds", "rate", "looks", "rink", "cam", "sides", "parts")
+    optional = ("prior", "kits", "puck", "versions", "nets")
     if (
         type(raw) is not dict
-        or not _fields(raw, *known, *(k for k in ("prior", "kits", "puck", "versions") if k in raw))
+        or not _fields(raw, *known, *(k for k in optional if k in raw))
         or not all(_int(raw[k], n, n) for k, n in (("v", 1), ("rate", RATE), ("looks", 5)))
         or not _number(raw["seconds"], 0.001, MAX_MINUTES * 60)
         or not _rink(raw["rink"])
@@ -533,6 +548,7 @@ def check_head(raw: object) -> Head:
         or ("kits" in raw and not _kits(raw["kits"], raw["sides"]))
         or ("puck" in raw and not _figure(raw["puck"], raw["parts"]))
         or ("versions" in raw and not _versions(raw["versions"]))
+        or ("nets" in raw and not _nets(raw["nets"]))
         or not _parts(raw["parts"], raw["seconds"])
         or ("prior" in raw and not _parts(raw["prior"], raw["seconds"]))
         or len(json.dumps(raw, separators=(",", ":"))) > HEAD_BYTES

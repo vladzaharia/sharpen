@@ -66,6 +66,19 @@ describe("the form of a record", () => {
     expect(sentHead(head)).not.toHaveProperty("versions");
   });
 
+  it("reads which networks ran, and keeps that from the page", () => {
+    const read = (nets: unknown) =>
+      readHead(
+        new TextEncoder().encode(JSON.stringify({ ...head, nets })).buffer,
+      );
+    const nets = { numbers: "ab".repeat(32), "puck-judge": "failed" };
+    expect(read(nets).nets).toEqual(nets);
+    expect(read({ numbers: "nothing" }).nets).toEqual({ numbers: "nothing" });
+    expect(sentHead(read(nets))).not.toHaveProperty("nets");
+    for (const bad of [{ puck: "failed" }, { numbers: "lost" }, []])
+      expect(() => read(bad)).toThrow();
+  });
+
   it("looks at the size before the content", async () => {
     for (const name of ["places", "plays"] as const)
       await expect(

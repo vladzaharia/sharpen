@@ -116,6 +116,16 @@ describe("the list of networks a job takes", () => {
     ]);
   });
 
+  it("counts no failed puck part against the judge", async () => {
+    await asks(answer(judge));
+    for (const job of ["1", "2", "3"])
+      await coordinator().netsRan(job, {
+        nets: [judge],
+        said: { "puck-judge": "failed" },
+      });
+    expect(await coordinator().netsNow()).toEqual([judge]);
+  });
+
   it("starts the count anew when the network ran", async () => {
     await asks(answer(judge));
     const ran = (job: string, refused: string[]) =>

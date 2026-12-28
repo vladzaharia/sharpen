@@ -28,6 +28,8 @@ const patience = 30_000;
 // To a place of our own each file has its own time: its size at 40 Mbit/s, and a start.
 const perMs = 5_000;
 const start = 5_000;
+// The film program tries a form it does not know before it answers: 45 s at most.
+const checkWait = 60_000;
 export type Handover = {
   until: number;
   spent: number;
@@ -169,7 +171,10 @@ export async function handWeights(
   state.tried.push(sent(next));
   await save();
   const time = own
-    ? Math.min(left, start + Math.ceil(next.bytes / perMs))
+    ? Math.min(
+        left,
+        start + Math.ceil(next.bytes / perMs) + (isForm(next) ? checkWait : 0),
+      )
     : left;
   let came: Awaited<ReturnType<typeof send>> = "lost";
   try {

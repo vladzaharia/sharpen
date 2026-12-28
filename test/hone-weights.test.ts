@@ -206,9 +206,11 @@ describe("handing model files to the container", () => {
     expect(container_.put.map((p) => p.path)).toEqual(["/weights/one"]);
 
     const calls: { path: string; file: string; put: Put }[] = [];
+    const of: (string | null)[] = [];
     const place = async (path: string, init: Ask) => {
       const file = new Headers(init.headers).get("X-Hone-File") ?? "";
       calls.push({ path, file, put: init.body as Put });
+      of.push(new Headers(init.headers).get("X-Hone-Of"));
       return new Response(null, { status: 204 });
     };
     const home = run();
@@ -223,6 +225,8 @@ describe("handing model files to the container", () => {
       ["/weights/one", "numbers.onnx"],
       ["/weights/shape", "shape.coreml"],
     ]);
+    // A form says which network it is of.
+    expect(of).toEqual([null, "one"]);
     const put = calls[1]?.put;
     expect([put?.length, put?.sha]).toEqual([4, "shape"]);
     // Every opening reads the store again.

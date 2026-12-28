@@ -420,9 +420,16 @@ export async function deliverAgain(core: Core) {
     if (now < night.from || !quiet(sql, seconds)) return;
     // Once a delivery: the list a new order takes, and what the films are held against.
     if (!nets) {
-      nets = await env.HONE_COORDINATOR.getByName("installation").netsNow();
-      settled = lastSettled(storage.kv.get<Settled>("again-nets"), nets);
-      storage.kv.put("again-nets", settled);
+      const before = storage.kv.get<Settled>("again-nets");
+      try {
+        nets = await env.HONE_COORDINATOR.getByName("installation").netsNow();
+        settled = lastSettled(before, nets);
+        storage.kv.put("again-nets", settled);
+      } catch {
+        // No list: the released networks, and what was held against stays.
+        nets = [];
+        settled = before ?? {};
+      }
     }
     const versions = numbersNow(settled);
     const next = waiting(sql, versions, seconds);
