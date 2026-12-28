@@ -17,13 +17,7 @@ import { BodyMap } from "../away/moving";
 import { SortMenu } from "../find";
 import { useWide } from "../replay/use-wide";
 import { FiltersTask, sortsOf, used } from "./filters";
-import {
-  type Filters,
-  lineOf,
-  MUSCLES,
-  PRESSED,
-  short,
-} from "./model";
+import { type Filters, lineOf, MUSCLES, PRESSED, short } from "./model";
 import { Pic, Place } from "./parts";
 import { type Browse, Seek, Yours } from "./workouts";
 
