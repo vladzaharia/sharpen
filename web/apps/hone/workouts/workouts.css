@@ -190,6 +190,13 @@
   .hone-workouts__line--nobody {
     --stage: 230px;
   }
+  @media (min-width: 48em) {
+    .hone-workouts__line--nobody ~ .ui-foot > .button {
+      inline-size: auto;
+      justify-self: start;
+      padding-inline: 32px;
+    }
+  }
   .hone-workouts__line--nobody > svg {
     opacity: 0.24;
     filter: grayscale(1);
