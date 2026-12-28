@@ -124,6 +124,12 @@ const ROWS: Spec[] = [
     unique: ["team_id", "kind", "game", "key"],
     newest: "at",
   },
+  {
+    table: "hone_sweaters",
+    column: "person_id",
+    key: ["game_id"],
+    newest: "at",
+  },
   { table: "clip_sends", column: "person_id", key: ["team_id", "clip_id"] },
   {
     table: "clip_sends",

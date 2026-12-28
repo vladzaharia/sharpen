@@ -1,0 +1,236 @@
+import { InputError } from "../../errors";
+import { numberOf } from "../../people/facts";
+import { onGameMerged } from "../league/game-merged";
+import { slotKind } from "../lineup-slots";
+import { publishedSpot } from "../roster";
+import { lineupSettings } from "../smartmatch/method";
+import { teamShirts } from "./ice-roster";
+import type { Sweater, SweaterAsk } from "./sweater-types";
+
+type Sql = Pick<SqlStorage, "exec">;
+
+/** What a player said before a scrimmage about the sweater they will wear. The last word stays. */
+export function initSweaterAsks(sql: Sql) {
+  sql.exec(`CREATE TABLE IF NOT EXISTS hone_sweaters (
+    team_id TEXT NOT NULL,
+    game_id TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+    person_id TEXT NOT NULL,
+    answer TEXT NOT NULL CHECK(answer IN ('worn','goal','skip')),
+    number INTEGER CHECK(number BETWEEN 0 AND 99),
+    color INTEGER,
+    at INTEGER NOT NULL,
+    PRIMARY KEY(game_id, person_id),
+    CHECK((answer='worn') = (number IS NOT NULL AND color IS NOT NULL)))`);
+}
+
+type Game = {
+  team_id: string;
+  starts_at: number;
+  jersey: string | null;
+};
+
+/** A scrimmage that is still on. */
+const scrimmage = (sql: Sql, game: string) =>
+  sql
+    .exec<Game>(
+      `SELECT team_id,starts_at,jersey FROM games WHERE id=? AND kind='scrimmage'
+        AND status IN ('scheduled','final') AND archived_at IS NULL`,
+      game,
+    )
+    .toArray()[0];
+
+const isIn = (sql: Sql, game: string, person: string) =>
+  sql
+    .exec(
+      "SELECT 1 FROM availability WHERE game_id=? AND person_id=? AND status='in'",
+      game,
+      person,
+    )
+    .toArray().length > 0;
+
+/** Somebody who is left out of film is asked nothing. */
+const leftOut = (sql: Sql, person: string) =>
+  sql.exec("SELECT 1 FROM lineup_excluded WHERE person_id=?", person).toArray()
+    .length > 0;
+
+type Row = {
+  answer: Sweater["answer"];
+  number: number | null;
+  color: number | null;
+};
+
+const sweater = ({ answer, number, color }: Row): Sweater =>
+  answer === "worn"
+    ? { answer, number: number as number, color: color as number }
+    : { answer };
+
+/**
+ * The sweater of the first button: the last one worn at a scrimmage of this team, by their own word, a read of film or
+ * a confirmed chart. Else the number they are known by, in tonight's color where the game says one.
+ */
+function offered(
+  sql: Sql,
+  game: Game,
+  person: string,
+  colors: number[],
+): SweaterAsk["offer"] {
+  const worn = sql
+    .exec<{ number: number; color: number }>(
+      `SELECT number,color FROM (
+        SELECT s.number,s.color,g.starts_at at FROM hone_sweaters s JOIN games g ON g.id=s.game_id
+          WHERE s.team_id=?1 AND s.person_id=?2 AND s.answer='worn'
+        UNION ALL
+        SELECT n.number,n.color,j.starts_at FROM hone_numbers n JOIN hone_jobs j ON j.id=n.job
+          WHERE j.team_id=?1 AND j.kind='scrimmage' AND n.person_id=?2 AND n.disputed=0 AND n.goalie=0
+        UNION ALL
+        SELECT l.number,c.color,unixepoch(l.local_date) FROM hone_scrimmage_links l
+          JOIN hone_scrimmage_colors c USING(team_id,local_date,number)
+          WHERE l.team_id=?1 AND l.person_id=?2
+      ) WHERE at<?3 ORDER BY at DESC`,
+      game.team_id,
+      person,
+      game.starts_at,
+    )
+    .toArray()
+    // A color the team does not wear now could not be saved.
+    .find((row) => colors.includes(row.color));
+  if (worn) return { number: worn.number, color: worn.color };
+  const number = numberOf(sql, person, game.team_id);
+  const [tonight] = colors;
+  if (
+    (game.jersey === "dark" || game.jersey === "light") &&
+    tonight !== undefined &&
+    /^\d{1,2}$/.test(number)
+  )
+    return { number: Number(number), color: tonight };
+}
+
+/**
+ * What the ticket asks of a player before a scrimmage, and what they said. Undefined: nothing is asked and nothing is
+ * shown. Asked only of somebody who is In, for a team whose scrimmages get film.
+ */
+export function sweaterAsk(
+  sql: Sql,
+  game: string,
+  person: string,
+  now: number,
+): SweaterAsk | undefined {
+  const row = scrimmage(sql, game);
+  if (
+    !row ||
+    now >= row.starts_at ||
+    !isIn(sql, game, person) ||
+    leftOut(sql, person)
+  )
+    return;
+  const [stored] = sql
+    .exec<Row>(
+      "SELECT answer,number,color FROM hone_sweaters WHERE game_id=? AND person_id=?",
+      game,
+      person,
+    )
+    .toArray();
+  const colors = teamShirts(sql, row.team_id, row.jersey);
+  if (!stored) {
+    // The same settings that order a scrimmage's film (`admitGame`).
+    const { honePlusEnabled, filmAuto } = lineupSettings(sql, row.team_id);
+    const spot = publishedSpot(sql, game, person);
+    if (
+      !honePlusEnabled ||
+      !filmAuto ||
+      !colors.length ||
+      (spot && slotKind(spot.slot) === "goal")
+    )
+      return;
+  }
+  const offer = offered(sql, row, person, colors);
+  return {
+    ...(stored && { said: sweater(stored) }),
+    ...(offer && { offer }),
+    colors,
+  };
+}
+
+/** Saves what a player says. Checked again here, because a button can be pressed long after it was drawn. */
+export function saySweater(
+  sql: Sql,
+  game: string,
+  person: string,
+  said: Sweater,
+  now: number,
+): void {
+  const row = scrimmage(sql, game);
+  if (row && now >= row.starts_at)
+    throw new InputError("The game has started.");
+  if (!row || !isIn(sql, game, person))
+    throw new InputError("You aren't In for this game.");
+  let number: number | null = null;
+  let color: number | null = null;
+  if (said.answer === "worn") {
+    ({ number, color } = said);
+    if (!Number.isInteger(number) || number < 0 || number > 99)
+      throw new InputError("Pick a number from 0 to 99.");
+    if (!teamShirts(sql, row.team_id, row.jersey).includes(color))
+      throw new InputError("Pick one of your team's colors.");
+  }
+  if (leftOut(sql, person)) return;
+  sql.exec(
+    `INSERT INTO hone_sweaters(team_id,game_id,person_id,answer,number,color,at) VALUES(?,?,?,?,?,?,?)
+      ON CONFLICT(game_id,person_id) DO UPDATE SET
+      answer=excluded.answer,number=excluded.number,color=excluded.color,at=excluded.at`,
+    row.team_id,
+    game,
+    person,
+    said.answer,
+    number,
+    color,
+    now,
+  );
+}
+
+/**
+ * The words of an evening. None when the team has no scrimmage or two on that date, because a word could then be of the
+ * other one. Somebody who has since said Out wore nothing.
+ */
+export function sweatersOf(
+  sql: Sql,
+  team: string,
+  localDate: string,
+): { person_id: string; said: Sweater }[] {
+  const games = sql
+    .exec<{ id: string }>(
+      `SELECT id FROM games WHERE team_id=? AND local_date=? AND kind='scrimmage'
+        AND status IN ('scheduled','final') AND archived_at IS NULL LIMIT 2`,
+      team,
+      localDate,
+    )
+    .toArray();
+  const [only] = games;
+  if (!only || games.length > 1) return [];
+  return sql
+    .exec<Row & { person_id: string }>(
+      `SELECT person_id,answer,number,color FROM hone_sweaters s WHERE game_id=? AND team_id=?
+        AND NOT EXISTS (SELECT 1 FROM availability a
+          WHERE a.game_id=s.game_id AND a.person_id=s.person_id AND a.status='out')
+        ORDER BY person_id`,
+      only.id,
+      team,
+    )
+    .toArray()
+    .map((row) => ({ person_id: row.person_id, said: sweater(row) }));
+}
+
+onGameMerged(
+  "sweaters",
+  (sql, from, to) => {
+    // One person has one word for a game: the surviving game's stays.
+    sql.exec(
+      `DELETE FROM hone_sweaters WHERE game_id=?1 AND person_id IN
+        (SELECT person_id FROM hone_sweaters WHERE game_id=?2)`,
+      from,
+      to,
+    );
+    sql.exec("UPDATE hone_sweaters SET game_id=?2 WHERE game_id=?1", from, to);
+  },
+  { tables: ["hone_sweaters"] },
+);

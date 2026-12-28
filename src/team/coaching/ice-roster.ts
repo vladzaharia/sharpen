@@ -1,4 +1,5 @@
 import { parseColor } from "../../../packages/ui/src/color-value";
+import { contrast } from "../../../packages/ui/src/palette";
 import { storedJerseys } from "../../core/jerseys";
 import { shirtColors, validColor } from "./replay-print";
 
@@ -59,6 +60,33 @@ function primaries(sql: Sql) {
     if (codes.length) clubs.set(id, new Set(codes));
   }
   return clubs;
+}
+
+/**
+ * The team's two sweater colors as film tells them apart, tonight's first where the game says dark or light. Empty when
+ * the team has no colors film knows.
+ */
+export function teamShirts(
+  sql: Sql,
+  teamId: string,
+  jersey: string | null,
+): number[] {
+  const [row] = sql
+    .exec<{ jerseys: string | null }>(
+      "SELECT jerseys FROM teams WHERE id=?",
+      teamId,
+    )
+    .toArray();
+  const colors = storedJerseys(row?.jerseys)?.jerseyColors;
+  if (!colors) return [];
+  const pairs = [colors.home, colors.away].map(({ primary }) => ({
+    code: shirtColors.indexOf(shade(primary)),
+    // Grows with how light the sweater is.
+    light: contrast(primary, "#000000"),
+  }));
+  if (jersey === "light") pairs.sort((a, b) => b.light - a.light);
+  if (jersey === "dark") pairs.sort((a, b) => a.light - b.light);
+  return [...new Set(pairs.map((p) => p.code).filter(validColor))];
 }
 
 // Keep every current number as a competing claim, even without a linked

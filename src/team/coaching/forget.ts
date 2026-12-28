@@ -51,6 +51,7 @@ const OWN: [table: string, where: string][] = [
   ["review_told", `person_id ${THEIRS}`],
   ["hone_taps", `person_id ${THEIRS}`],
   ["hone_ratings", `person_id ${THEIRS}`],
+  ["hone_sweaters", `person_id ${THEIRS}`],
   ["hone_practice", `owner ${ACCOUNTS}`],
   ["hone_focus", `owner ${ACCOUNTS}`],
   ["hone_skates", `owner ${ACCOUNTS}`],

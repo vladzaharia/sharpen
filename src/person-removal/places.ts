@@ -662,6 +662,11 @@ export const PLACES: Record<string, Place> = {
     theirs: "person_id",
     plain: "team_id film path first answer at",
   },
+  hone_sweaters: {
+    kind: "film",
+    theirs: "person_id",
+    plain: "team_id game_id answer number color at",
+  },
   hone_ratings: {
     kind: "film",
     theirs: "person_id",
