@@ -1,0 +1,622 @@
+import { env, runInDurableObject } from "cloudflare:test";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import type { Core } from "../src/core/module";
+import type { Env } from "../src/env";
+import {
+  type Anchor,
+  anchorsOf,
+  filmSecond,
+  type TiedGoal,
+  tieGoals,
+} from "../src/team/coaching/record/anchors";
+import {
+  type Head,
+  headKey,
+  MINUTE,
+  recordKey,
+} from "../src/team/coaching/record/form";
+import { deliverGoals, goalsWake } from "../src/team/coaching/record/goals";
+import {
+  type Film,
+  type Moments,
+  momentsOf,
+  type Stop,
+} from "../src/team/coaching/record/moments";
+import { keyOf } from "../src/team/coaching/resources";
+import { teamModule } from "../src/team/module";
+import { head } from "./fixtures/record/readings";
+import { guildId, userId, workshop } from "./helpers";
+import { admitted } from "./hone-admitted-fixture";
+import { outbound } from "./setup";
+import { seedTeam } from "./smartmatch-golden";
+import { useTeamModule } from "./team-stub";
+
+// ---- A made-up game --------------------------------------------------------------
+
+/** Seconds of play, and line-ups at a dot. Everybody else stands by the boards. */
+type Script = {
+  play: [from: number, to: number][];
+  waits: [from: number, to: number, dot: number][];
+  /** The puck lies by the right net. */
+  puck: [from: number, to: number][];
+  end: number;
+};
+const center = 4;
+/**
+ * Openers at 1:15, 21:15 and 41:15. Goals at 8:20, 8:55, 30:00 and 50:00 of the film; a stop at center without one at
+ * 13:20; another dot in period 3 at 45:00; a second line-up in the first break.
+ */
+const game: Script = {
+  play: [
+    ...([75, 500, 523, 535, 558, 800, 823, 1155] as const),
+    ...([1275, 1800, 1823, 2355] as const),
+    ...([2475, 2700, 2730, 3000, 3023, 3608] as const),
+  ].reduce<[number, number][]>((all, at, i) => {
+    const last = all.at(-1);
+    if (i % 2 && last) last[1] = at;
+    else all.push([at, at]);
+    return all;
+  }, []),
+  waits: [
+    ...([60, 1260, 2460] as const).map(
+      (at) => [at, at + 15, center] as [number, number, number],
+    ),
+    ...([515, 550, 815, 1815, 3015] as const).map(
+      (at) => [at, at + 8, center] as [number, number, number],
+    ),
+    [1240, 1246, center],
+    [2720, 2730, 2],
+  ],
+  puck: [500, 535, 800, 1800, 3000].map((at) => [at - 5, at]),
+  end: 3608,
+};
+const seconds = 3700;
+const goals: Pick<Anchor, "period" | "left">[] = [
+  { period: 1, left: 655 },
+  { period: 1, left: 620 },
+  { period: 2, left: 555 },
+  { period: 3, left: 585 },
+];
+const anchors = goals.map(
+  (g): Anchor => ({ ...g, side: "ours", strength: "" }),
+);
+
+const on = (list: [number, number, ...number[]][], t: number) =>
+  list.find(([from, to]) => t >= from && t < to);
+/** Where one of ten skaters is, in feet. */
+function place(script: Script, i: number, t: number): [number, number] {
+  const dot = on(script.waits, t)?.[2];
+  if (dot !== undefined && (i === 4 || i === 5)) {
+    const [x, y] = head.rink.dots[dot] as [number, number];
+    return [x + (i === 4 ? -2 : 2), y];
+  }
+  const spot = 30 + 15 * i;
+  if (!on(script.play, t)) return [spot, 4];
+  return [spot + Math.abs(((t * 15 + i * 7) % 60) - 30) - 15, 4];
+}
+const net = [186, 42.5] as const;
+
+/** From the second `from` on, as if the camera had begun there. */
+function film(script: Script, from = 0): Film {
+  const looks = (seconds - from) * 5;
+  const puck = {
+    x: new Float32Array(looks * 2).fill(Number.NaN),
+    y: new Float32Array(looks * 2).fill(Number.NaN),
+  };
+  puck.x.forEach((_, m) => {
+    if (on(script.puck, from + m / 10)) [puck.x[m], puck.y[m]] = net;
+  });
+  return {
+    ...{ looks, puck, rink: head.rink, end: (script.end - from) * 10 },
+    ways: Array.from({ length: 10 }, (_, i) => {
+      const xy = Array.from({ length: looks }, (_, l) =>
+        place(script, i, from + l / 5),
+      );
+      return {
+        side: i % 2 ? "b" : "a",
+        first: 0,
+        x: Float32Array.from(xy, ([x]) => x),
+        y: Float32Array.from(xy, ([, y]) => y),
+      };
+    }),
+  };
+}
+const found = (from = 0) => {
+  const moments = momentsOf(film(game, from));
+  if (!moments) throw new Error("No openers");
+  return moments;
+};
+/** Within a second and a half. */
+const near = (moment: number | null | undefined, second: number) =>
+  expect(Math.abs((moment ?? Number.NaN) / 10 - second)).toBeLessThan(1.5);
+
+describe("the stops a film shows", () => {
+  it("finds the openers, the stops at center and the play before each", () => {
+    const { starts, end, stops } = found();
+    near(starts[0], 75);
+    near(starts[1], 1275);
+    near(starts[2], 2475);
+    expect(end).toBe(36_080);
+    expect(stops.map((s) => [s.kind, s.period])).toEqual([
+      ["start", 1],
+      ["center", 1],
+      ["again", 1],
+      ["center", 1],
+      ["break", 1],
+      ["start", 2],
+      ["center", 2],
+      ["start", 3],
+      ["dot", 3],
+      ["center", 3],
+    ]);
+    const scored = stops.filter((s) => ["center", "again"].includes(s.kind));
+    for (const [i, at] of [500, 535, 800, 1800, 3000].entries()) {
+      near(scored[i]?.whistle, at);
+      expect(scored[i]).toMatchObject({ end: "R", by: "puck" });
+    }
+  });
+  it("finds the same in a film that begins just before the first faceoff", () => {
+    const { starts, stops } = found(58);
+    near(starts[0], 17);
+    near(stops[1]?.whistle, 442);
+  });
+  it("says nothing without three openers", () => {
+    expect(momentsOf(film(game, 100))).toBeUndefined();
+    expect(momentsOf({ ...film(game), looks: 0, ways: [] })).toBeUndefined();
+  });
+});
+
+describe("the sheet's time on the film", () => {
+  const stop = (
+    kind: Stop["kind"],
+    period: number,
+    whistle: number,
+    drop: number,
+  ): Stop => ({
+    ...{ kind, period, end: "R", by: "puck" },
+    ...{ whistle: whistle * 10, drop: drop * 10 },
+  });
+  const made: Moments = {
+    starts: [4000, 16_000, 28_000],
+    end: 39_500,
+    stops: [
+      stop("center", 1, 700, 720),
+      stop("center", 1, 730, 750),
+      stop("dot", 1, 1455, 1475),
+      stop("dot", 3, 3000, 3030),
+      stop("center", 3, 3100, 3140),
+    ],
+  };
+  const at = (period: Anchor["period"], left: number) =>
+    filmSecond(made, { period, left });
+  it("runs on through stops in periods 1 and 2", () => {
+    expect(at(1, 1080)).toBe(400);
+    expect(at(1, 600)).toBe(880);
+    expect(at(2, 7 * 60 + 41)).toBe(2219);
+  });
+  it("stops with play in their last 30 seconds", () => {
+    expect(at(1, 30)).toBe(1450);
+    expect(at(1, 10)).toBe(1490);
+  });
+  it("stops with play in period 3", () => {
+    expect(at(3, 1080 - 150)).toBe(2950);
+    expect(at(3, 1080 - 210)).toBe(3040);
+    expect(at(3, 1080 - 280)).toBe(3150);
+  });
+  it("lets the clock run through as much of the stops as the film's end says", () => {
+    // 35 of 70 dead seconds are all there is room for.
+    expect(
+      filmSecond({ ...made, end: 39_150 }, { period: 3, left: 1080 - 230 }),
+    ).toBeCloseTo(3045);
+  });
+
+  const only = (tied: TiedGoal[]) =>
+    tied.map((g) => g.whistle && g.whistle / 10);
+  const goal = (second: number): Anchor => ({
+    ...{ period: 1, side: "ours", strength: "" },
+    left: 1080 - (second - 400),
+  });
+  it("ties two goals half a minute apart in order", () => {
+    expect(only(tieGoals(made, [goal(698), goal(733)]))).toEqual([700, 730]);
+  });
+  it("leaves a stop without a goal and a goal without a stop alone", () => {
+    const tied = tieGoals(made, [goal(500), goal(733)]);
+    expect(only(tied)).toEqual([null, 730]);
+    expect(tied[0]).toMatchObject({ at: 5000, drop: null, sure: 0 });
+  });
+  it("is less sure farther off, and where another order fits nearly as well", () => {
+    const sure = (...at: number[]) =>
+      tieGoals(made, at.map(goal)).map((g) => g.sure);
+    const [close] = sure(700) as [number];
+    const [far] = sure(684) as [number];
+    const [between] = sure(714) as [number];
+    expect(close).toBeGreaterThan(90);
+    expect(far).toBeLessThan(close);
+    expect(between).toBeLessThan(far);
+  });
+  it("ties nothing on a clock of longer periods", () => {
+    expect(tieGoals(made, [{ ...goal(700), left: 1200 }])).toEqual([]);
+  });
+});
+
+it("ties the made-up game's goals to their stops", () => {
+  const tied = tieGoals(found(), anchors);
+  for (const [i, at] of [500, 535, 1800, 3000].entries()) {
+    near(tied[i]?.whistle, at);
+    expect(tied[i]?.sure).toBeGreaterThan(80);
+  }
+});
+
+// ---- In the Workshop -------------------------------------------------------------
+
+const real = env as Env;
+const now = Date.UTC(2030, 0, 15, 20);
+const policy = {
+  HONE_PROCESSING: "on",
+  HONE_OPENAI_API_KEY: "test-only-openai",
+};
+let restore = () => {};
+beforeAll(() => {
+  restore = useTeamModule(teamModule);
+});
+afterAll(() => restore());
+let log: ReturnType<typeof vi.spyOn>;
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now });
+  log = vi.spyOn(console, "log").mockImplementation(() => {});
+  await workshop().bootstrap(guildId);
+  await db((sql) => {
+    seedTeam(sql, "t");
+    sql.exec(
+      "INSERT INTO team_hone(team_id,enabled,plus_enabled,plus_granted) VALUES ('t',1,1,1)",
+    );
+  });
+});
+afterEach(() => {
+  expect(outbound).not.toHaveBeenCalled();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+const db = <T>(fn: (sql: SqlStorage, ctx: DurableObjectState) => T) =>
+  runInDurableObject(workshop(), (_, ctx) => fn(ctx.storage.sql, ctx));
+
+const pack = (value: unknown) =>
+  new Response(
+    new Blob([JSON.stringify(value)])
+      .stream()
+      .pipeThrough(new CompressionStream("gzip")),
+  ).arrayBuffer();
+const steps = (values: number[]) =>
+  values.map(
+    (v, i) => Math.round(v * 10) - Math.round((values[i - 1] ?? 0) * 10),
+  );
+const folder = (made = "") =>
+  `replays/${keyOf(guildId, "t")}/game-one/${made && `${made}/`}`;
+/** The made-up game as a record in the store. */
+async function record(made?: string) {
+  const files = Math.ceil(seconds / 60);
+  const { places, movement, paths, clock, puck } = head.parts;
+  const stored = {
+    ...head,
+    seconds,
+    parts: {
+      places: { ...places, files },
+      movement: { ...movement, files },
+      ...{ paths, clock },
+      puck: { ...puck, files },
+    },
+  } as Head;
+  const put = async (
+    part: "places" | "paths" | "clock" | "puck",
+    n: number,
+    value: unknown,
+  ) => {
+    const { make, files } = stored.parts[part] as {
+      make: string;
+      files: number;
+    };
+    await real.HONE_FILM.put(
+      recordKey(folder(made), part, make, n, files),
+      await pack(value),
+    );
+  };
+  const all = Array.from({ length: MINUTE }, (_, m) => m);
+  await Promise.all(
+    Array.from({ length: files }, async (_, n) => {
+      const rows = Array.from({ length: 10 }, (_, i) => {
+        const xy = all.map((m) => place(game, i, n * 60 + m / 10));
+        return {
+          ...{ id: i + 1, from: 0, how: "s".repeat(MINUTE) },
+          x: steps(xy.map(([x]) => x)),
+          y: steps(xy.map(([, y]) => y)),
+          off: all.map(() => 5),
+        };
+      });
+      await put("places", n, rows);
+      const seen = all.filter((m) => on(game.puck, n * 60 + m / 10));
+      const run = {
+        ...{ from: seen[0], how: "s".repeat(seen.length) },
+        x: steps(seen.map(() => net[0])),
+        y: steps(seen.map(() => net[1])),
+        ...{ sure: seen.map(() => 90), speed: seen.map(() => null) },
+        free: seen.map(() => 0),
+      };
+      // In one minute of the game two goals fall.
+      const gap = seen.findIndex(
+        (m, i) => i && m - (seen[i - 1] as number) > 1,
+      );
+      const part = (a: number, b?: number) => ({
+        from: seen[a],
+        how: run.how.slice(a, b),
+        x: steps(seen.slice(a, b).map(() => net[0])),
+        y: steps(seen.slice(a, b).map(() => net[1])),
+        sure: run.sure.slice(a, b),
+        speed: run.speed.slice(a, b),
+        free: run.free.slice(a, b),
+      });
+      await put("puck", n, {
+        runs: !seen.length ? [] : gap > 0 ? [part(0, gap), part(gap)] : [run],
+        ...{ who: [], bends: [] },
+      });
+    }),
+  );
+  const last = files * MINUTE - 1;
+  await put(
+    "paths",
+    0,
+    Array.from({ length: 10 }, (_, i) => [
+      ...[i + 1, "skater", 90, i % 2 ? "b" : "a", 90, 0, last],
+    ]),
+  );
+  await put("clock", 0, {
+    periods: [{ from: 750, to: game.end * 10, left: null }],
+    stops: [],
+  });
+  await real.HONE_FILM.put(headKey(folder(made)), JSON.stringify(stored));
+}
+async function played() {
+  const { request } = await admitted("game");
+  await db((sql) => {
+    for (const id of ["one", "other"])
+      sql.exec(
+        `INSERT INTO games(id,team_id,kind,starts_at,ends_at,time_zone,local_date,local_time,opponent,source,status,created_at,updated_at)
+          VALUES (?1,'t','game',1893974400,1893978000,'America/Los_Angeles','2030-01-13','12:00','Wolves','manual','final',0,0)`,
+        id,
+      );
+    sql.exec(
+      `INSERT INTO hone_jobs(id,team_id,game_id,fixture,level,kind,owner,state,created,updated,starts_at,ends_at,
+        home_ref,away_ref,home_name,away_name,our_side,request,quote,active,coverage)
+        VALUES ('one','t','one','one','own','game',?1,'complete',0,0,1893974400,1893978000,'t',json_array('name','wolves'),
+          'Ours','Wolves','home',?2,'{}',1,?3)`,
+      ...[userId, request],
+      JSON.stringify({
+        complete: true,
+        replay: { parts: 3, mapped: true, record: true },
+      }),
+    );
+    putFilm(sql);
+  });
+}
+const putFilm = (sql: SqlStorage) =>
+  sql.exec(
+    "INSERT INTO hone_path_films(team_id,film,job,parts) VALUES ('t','game-one','one','{}')",
+  );
+const clockOf = (left: number) =>
+  `${Math.floor(left / 60)}:${`${left % 60}`.padStart(2, "0")}`;
+/** The sheet as it is stored: with who scored. */
+const sheet = (
+  sql: SqlStorage,
+  list: { period: number | string; left: number; ref?: string }[] = goals,
+  id = "one",
+) => {
+  sql.exec("DELETE FROM game_goals WHERE game_ref=?", id);
+  for (const [i, { period, left, ref = "t" }] of list.entries())
+    sql.exec(
+      `INSERT INTO game_goals(provider,league_ref,game_ref,seq,league_team_ref,period,clock,scorer_ref,strength,source)
+        VALUES ('team','t',?,?,?,?,?,'Bobby Shoresy 69','PP','upload')`,
+      ...[id, i + 1, ref, `${period}`, clockOf(left)],
+    );
+};
+const row = () =>
+  db((sql) => {
+    const [one] = sql
+      .exec<{
+        made: string | null;
+        moments: string | null;
+        tied: string | null;
+        tries: number;
+        next_at: number | null;
+      }>("SELECT made,moments,tied,tries,next_at FROM hone_goal_moments")
+      .toArray();
+    return (
+      one && {
+        ...one,
+        moments: one.moments && (JSON.parse(one.moments) as Moments),
+        tied: one.tied && (JSON.parse(one.tied) as TiedGoal[]),
+      }
+    );
+  });
+const wake = () => db((sql) => goalsWake(sql)[0]);
+/** The alarm, and how many files it read. */
+async function tick(over: Partial<Env> = {}) {
+  let reads = 0;
+  await runInDurableObject(workshop(), (_, { storage }) =>
+    deliverGoals({
+      storage,
+      env: {
+        ...real,
+        ...policy,
+        HONE_FILM: {
+          get: (key: string) => {
+            reads++;
+            return real.HONE_FILM.get(key);
+          },
+        },
+        ...over,
+      },
+      league: { guildId },
+    } as unknown as Core),
+  );
+  return reads;
+}
+const logged = () =>
+  log.mock.calls
+    .map(([line]: unknown[]) => JSON.parse(String(line)))
+    .filter((l: { event: string }) => l.event === "film_goals_tied");
+
+describe("in the Workshop", () => {
+  it("reads a film once, and ties its goals when the sheet comes, is corrected and goes", async () => {
+    await record();
+    await played();
+    expect(await wake()).toBe(now);
+    expect(await tick()).toBeGreaterThan(100);
+    expect(await row()).toMatchObject({ tied: null, tries: 0, next_at: null });
+    expect(await wake()).toBeUndefined();
+    expect(logged()).toEqual([]);
+
+    await db((sql) => sheet(sql));
+    expect(await wake()).toBe(now);
+    expect(await tick()).toBe(0);
+    const first = (await row())?.tied as TiedGoal[];
+    for (const [i, at] of [500, 535, 1800, 3000].entries())
+      near(first[i]?.whistle, at);
+    expect(logged()).toEqual([
+      {
+        event: "film_goals_tied",
+        ...{ goals: 4, tied: 4, stopsLeft: 1, sure: expect.any(Number) },
+      },
+    ]);
+    // Again is the same, and nothing is due.
+    await db((sql) => sql.exec("UPDATE hone_goal_moments SET next_at=0"));
+    await tick();
+    expect((await row())?.tied).toEqual(first);
+    expect(await tick()).toBe(0);
+    expect(await wake()).toBeUndefined();
+
+    await db((sql) =>
+      sheet(sql, [
+        { period: 1, left: 655, ref: "opponent" },
+        { period: "OT", left: 100 },
+      ]),
+    );
+    expect((await row())?.tied).toBeNull();
+    expect(await tick()).toBe(0);
+    expect((await row())?.tied).toEqual([
+      { ...first[0], side: "theirs", sure: expect.any(Number) },
+    ]);
+    await db((sql) => sql.exec("DELETE FROM game_goals"));
+    await tick();
+    expect(await row()).toMatchObject({ tied: null, next_at: null });
+  });
+
+  it("takes no name and no number off the sheet", async () => {
+    await played();
+    await db((sql) => {
+      sheet(sql, [...goals, { period: "OT", left: 0 }]);
+      const taken = anchorsOf(sql, "one");
+      expect(taken).toEqual(
+        goals.map((g) => ({ ...g, side: "ours", strength: "PP" })),
+      );
+      expect(JSON.stringify(taken)).not.toMatch(/Shoresy|69/);
+    });
+  });
+
+  it("ties anew when the film has another record, or belongs to another game", async () => {
+    await record();
+    await played();
+    await db((sql) => {
+      sheet(sql);
+      sheet(sql, [{ period: 2, left: 555 }], "other");
+    });
+    await tick();
+    expect((await row())?.tied).toHaveLength(4);
+    await db((sql) =>
+      sql.exec("UPDATE hone_jobs SET game_id='other' WHERE id='one'"),
+    );
+    expect(await tick()).toBe(0);
+    expect((await row())?.tied).toHaveLength(1);
+
+    const made = "0123456789ab";
+    await record(made);
+    await db((sql) => sql.exec("UPDATE hone_path_films SET made=?", made));
+    expect(await tick()).toBeGreaterThan(100);
+    expect(await row()).toMatchObject({ made, next_at: null });
+    // The film's row written again takes this one along.
+    await db((sql) => {
+      sql.exec("DELETE FROM hone_path_films");
+      putFilm(sql);
+    });
+    expect(await row()).toBeUndefined();
+    expect(await wake()).toBe(now);
+  });
+
+  it("rests after three tries at a record that cannot be read, and ties nothing", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    await played();
+    for (const _ of [1, 2, 3]) {
+      await tick();
+      vi.setSystemTime(Date.now() + 600_000);
+    }
+    expect(error).toHaveBeenCalledTimes(3);
+    await db((sql) => sheet(sql));
+    expect(await wake()).toBeUndefined();
+    expect(await row()).toMatchObject({ moments: null, tied: null, tries: 3 });
+  });
+
+  it("does nothing for a team without Hone+ until the next day", async () => {
+    await played();
+    await db((sql) => sql.exec("UPDATE team_hone SET plus_enabled=0"));
+    expect(await tick()).toBe(0);
+    expect(await wake()).toBe(now + 86_400_000);
+  });
+
+  it("drops what it read when the film went meanwhile", async () => {
+    await record();
+    await played();
+    let gone = false;
+    await tick({
+      HONE_FILM: {
+        get: async (key: string) => {
+          if (!gone) await db((sql) => sql.exec("DELETE FROM hone_path_films"));
+          gone = true;
+          return real.HONE_FILM.get(key);
+        },
+      } as unknown as R2Bucket,
+    });
+    expect(gone).toBe(true);
+    expect(await row()).toBeUndefined();
+  });
+
+  it("leaves a scrimmage with goals set by hand alone", async () => {
+    const report = JSON.stringify({
+      ...{ date: "2030-01-13", recording: "scrim", skaters: [] },
+      goals: [{ at: 700, forTeam: "white" }],
+    });
+    await db((sql) => {
+      sql.exec(
+        "INSERT INTO hone_scrimmages(team_id,local_date,report) VALUES('t','2030-01-13',?)",
+        report,
+      );
+      sql.exec(
+        "INSERT INTO hone_path_films(team_id,film,recording,parts) VALUES ('t','scrimmage-one','scrim','{}')",
+      );
+    });
+    expect(await wake()).toBeUndefined();
+    expect(await tick()).toBe(0);
+    expect(await row()).toBeUndefined();
+    await db((sql) =>
+      expect(sql.exec("SELECT report FROM hone_scrimmages").one().report).toBe(
+        report,
+      ),
+    );
+  });
+});

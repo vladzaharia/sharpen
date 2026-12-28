@@ -12,6 +12,7 @@ import { initRatings } from "./coaching/rating-store";
 import { initRatingsSent } from "./coaching/ratings-send";
 import { initAgain } from "./coaching/record/again";
 import { awaitOldBodies, initBodies } from "./coaching/record/bodies";
+import { initGoals } from "./coaching/record/goals";
 import { initMaking } from "./coaching/record/making";
 import {
   initNumberFixes,
@@ -2723,5 +2724,10 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     // A clip that is sent can carry a drawing.
     name: "team-0124-clip-drawings",
     run: initClipDrawings,
+  },
+  {
+    // The stops of a game's film that can be goals, and the score sheet's goals tied to them.
+    name: "team-0126-goal-moments",
+    run: initGoals,
   },
 ];
