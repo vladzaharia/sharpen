@@ -300,11 +300,15 @@
     --block: var(--ice);
     --focus: var(--on-ice);
   }
-  .shell-header[data-view="corner"] .shell-header__side--right {
+  .shell-header:is([data-view="corner"], [data-view="field"])
+    .shell-header__side--right {
     margin: -4px calc(var(--end) * -1) 0 0;
     padding: 8px var(--end) 8px 26px;
-    background: var(--ground);
+    background: var(--block);
     clip-path: polygon(0 0, 100% 0, 100% 100%, calc(12px * var(--lip)) 100%);
+    transition:
+      color 160ms,
+      background-color 160ms;
   }
   .shell-header[data-view="search"] .shell-header__side.shell-header__side {
     --ink: var(--on-accent);
@@ -340,7 +344,7 @@
     color: var(--ground);
   }
   @media (prefers-reduced-motion: reduce) {
-    .shell-header__side {
+    .shell-header__side.shell-header__side.shell-header__side {
       transition: none;
     }
   }

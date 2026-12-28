@@ -179,6 +179,7 @@ export function Shell({
   useStripRoom(root, strip.shown && !side);
   const wing = useWing(aside, three);
   const scrolled = useScrolled(main, three);
+  const under = useFieldUnder(main, three && !!top);
   const picture = usePicture(aside, wing === "beside");
   useTurn(main, three);
 
@@ -272,6 +273,21 @@ export function Shell({
     />
   );
 
+  // What lies under the header's right end, when that is not the field as it stands.
+  const headView =
+    open && side
+      ? calm
+        ? "ground"
+        : "search"
+      : !three || calm
+        ? undefined
+        : wing === "none"
+          ? scrolled
+            ? under
+              ? "field"
+              : "corner"
+            : undefined
+          : (picture ?? "ground");
   return (
     <FrameContext value={frame}>
       <PaneContext value={frame}>
@@ -323,19 +339,7 @@ export function Shell({
                 onGo={go}
                 calm={calm}
                 aside={side}
-                view={
-                  open && side
-                    ? calm
-                      ? "ground"
-                      : "search"
-                    : !three || calm
-                      ? undefined
-                      : wing === "none"
-                        ? scrolled
-                          ? "corner"
-                          : undefined
-                        : (picture ?? "ground")
-                }
+                view={headView}
               />
               {!side && stripAt("head")}
               <div
@@ -358,6 +362,8 @@ export function Shell({
                 ref={main}
                 className="shell-shell__main"
                 data-scrolled={scrolled || undefined}
+                // Under the colored field the sign's own slab hides what scrolls there.
+                data-under={headView === "field" || undefined}
                 // The page scrolls by itself from 1100 px, and the arrow keys have to reach it.
                 tabIndex={three ? 0 : -1}
                 data-scroll-restoration-id="main"
@@ -586,6 +592,45 @@ function useScrolled(main: RefObject<HTMLElement | null>, three: boolean) {
     return () => page.removeEventListener("scroll", look);
   }, [main, three]);
   return scrolled;
+}
+
+/** Whether the page's colored field still lies under the header's right end. The
+ * observer looks at a strip at the top of the page, so nothing runs on each scroll. */
+function useFieldUnder(main: RefObject<HTMLElement | null>, on: boolean) {
+  const [under, setUnder] = useState(false);
+  useLayoutEffect(() => {
+    const page = main.current;
+    if (!page || !on) return setUnder(false);
+    let field: Element | null = null;
+    let seen: IntersectionObserver | undefined;
+    const watch = (again?: boolean) => {
+      const next = page.querySelector("[data-paint]:not(button, a)");
+      if (next === field && !again) return;
+      field = next;
+      seen?.disconnect();
+      if (!field) return setUnder(false);
+      seen = new IntersectionObserver(
+        ([entry]) => setUnder(!!entry?.isIntersecting),
+        {
+          root: page,
+          // Down to the middle of the slab behind the account sign.
+          rootMargin: `0px 0px -${Math.max(0, page.clientHeight - 30)}px`,
+        },
+      );
+      seen.observe(field);
+    };
+    watch();
+    const changed = new MutationObserver(() => watch());
+    changed.observe(page, { childList: true, subtree: true });
+    const resized = new ResizeObserver(() => watch(true));
+    resized.observe(page);
+    return () => {
+      seen?.disconnect();
+      changed.disconnect();
+      resized.disconnect();
+    };
+  }, [main, on]);
+  return under;
 }
 
 /** What lies under the header's right end in the third pane: the ice of a line or a

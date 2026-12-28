@@ -328,7 +328,7 @@
     .shell-shell:not([data-wing="beside"], [data-wing="over"]):not(
         :has(> .shell-shell__views > *)
       )
-      > .shell-shell__main[data-scrolled] {
+      > .shell-shell__main[data-scrolled]:not([data-under]) {
       --under: calc(76px + var(--safe-own) + var(--head) - var(--head-own));
       scroll-padding-block-start: var(--under);
       clip-path: polygon(
