@@ -604,7 +604,10 @@
   }
   .hone-scrim__zones {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 0.62fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(min-content, 0.62fr) minmax(
+        0,
+        1fr
+      );
     min-block-size: 104px;
     margin: 0;
     overflow: hidden;
