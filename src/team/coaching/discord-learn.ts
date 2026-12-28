@@ -334,7 +334,7 @@ function reports(c: Training, action: string) {
         row(recordingFocus(c, card)),
       );
     } else rows.push(...drillLinks(c, [], recap.drill));
-  } else lines.push("No clear observations");
+  } else lines.push("No observations");
   for (let i = 0; i < dates.length; i += 24) {
     const part = dates.slice(i, i + 24);
     rows.push(
