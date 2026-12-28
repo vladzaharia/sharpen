@@ -4,6 +4,7 @@ import {
   EVERY_STEP_DONE,
   marksSteps,
   PICK_STEP,
+  POSITION_CHANGED,
   STEP_DONE,
   STEPS,
   SUGGESTED_STEP,
@@ -65,7 +66,11 @@ const standing = (c: Training, role: Role, id = c.practice.goals?.[role]) => ({
 function skillPlan(
   c: Training,
   role: Role,
-  { empty, stream }: { empty?: boolean; stream?: string } = {},
+  {
+    empty,
+    stream,
+    note = "",
+  }: { empty?: boolean; stream?: string; note?: string } = {},
 ) {
   check(!c.staff && c.data.hone && c.data.plus);
   const kept = c.kept?.subject;
@@ -129,7 +134,7 @@ function skillPlan(
   if (!card)
     return panel(c, {
       title: STEPS,
-      lines: [EVERY_STEP_DONE],
+      lines: [note, EVERY_STEP_DONE],
       body: [...list, reviews],
       back,
     });
@@ -146,6 +151,7 @@ function skillPlan(
   return panel(c, {
     title: step.name,
     lines: [
+      note,
       empty
         ? role === "goalie"
           ? "No goalie footage reviewed"
@@ -536,6 +542,10 @@ export function learnAction(c: Training, action: string) {
       );
       const skill = value === SUGGESTED ? "" : value;
       const { at, done } = standing(c, position, skill);
+      // A list sent before the lineup moved them offers steps they lack now.
+      const named = namedStep(skill, position === "goalie");
+      if (named && named.order[at] === undefined)
+        return skillPlan(c, position, { note: POSITION_CHANGED });
       if (done[skill] === undefined && isAhead(skill, at, done))
         return startHere(c, position, skill);
       c.change({ op: "goal", position, skill, place: at }, c.stamp(position));
