@@ -376,7 +376,6 @@
   }
   .hone-workouts__deck-row {
     display: flex;
-    flex-wrap: wrap;
     align-items: stretch;
     min-block-size: 52px;
     padding: 0 var(--pad-r) 0 var(--pad);
@@ -1202,6 +1201,9 @@
     display: none;
   }
   @container hone-workouts (max-width: 17rem) {
+    .hone-workouts__deck-row {
+      flex-wrap: wrap;
+    }
     .hone-workouts__place .ui-band__line,
     .hone-workouts__place .ui-climb__words {
       flex-wrap: wrap;

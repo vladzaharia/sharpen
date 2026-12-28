@@ -4,15 +4,18 @@ import { ruleKey } from "../../src/mobile/model";
 import { RULE_TOPICS } from "../../src/team/rules/seed/types";
 import { Button } from "../ui";
 import { useCurrentPage } from "../use-current-page";
-import { usePageQuery } from "../use-page-search";
+import { useHeldQuery, usePageQuery } from "../use-page-search";
 
 /** Search results carry only a digest. Reopen the matching entry in a fresh,
  * authorized copy of the currently enabled books. */
-export function useRuleLink() {
+export function useRuleLink(
+  /** Where the typed words stay. The same at every render. */
+  useWords: typeof usePageQuery = usePageQuery,
+) {
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
   const isCurrent = useCurrentPage();
-  const query = usePageQuery();
+  const query = useWords();
   const target =
     search.rule && /^[a-f0-9]{32}$/.test(search.rule) ? search.rule : undefined;
   const text = target ? "" : query.text;
@@ -32,7 +35,10 @@ export function useRuleLink() {
         ...search,
         rule: undefined,
         set: (next.set ?? set) || undefined,
-        q: (next.text ?? text) || undefined,
+        q:
+          useWords === usePageQuery
+            ? (next.text ?? text) || undefined
+            : undefined,
         topic: (next.topic ?? (signals ? "signals" : topic)) || undefined,
       },
       // Preserve the private caller for the in-app return link.
@@ -51,6 +57,9 @@ export function useRuleLink() {
     clear: () => select({ text: "", topic: "" }),
   };
 }
+
+/** The reader's book: whole questions are typed there, so the words stay on the page. */
+export const useBookLink = () => useRuleLink(useHeldQuery);
 
 export function useLinkedEntries<T extends Parameters<typeof ruleKey>[0]>(
   entries: T[] | undefined,

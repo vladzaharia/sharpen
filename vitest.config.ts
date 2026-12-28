@@ -20,6 +20,8 @@ export default defineConfig(({ mode }) => ({
   plugins: [
     cloudflareTest({
       config: "./cloudflare.config.ts",
+      // A test never reaches the account: Workers AI is faked where one needs it.
+      remoteBindings: false,
       miniflare: {
         serviceBindings: {
           // The private film store is another Worker. Tests that need it bring their own.
@@ -34,7 +36,8 @@ export default defineConfig(({ mode }) => ({
               );
             if (
               path === "/assets/stride-tags.pdf" ||
-              /^\/assets\/sharpen-ui-[a-f0-9]{8}\.(tgz|zip)$/.test(path)
+              /^\/assets\/sharpen-ui-[a-f0-9]{8}\.(tgz|zip)$/.test(path) ||
+              /^\/assets\/rule-vectors-[a-f0-9]{8}\.json$/.test(path)
             )
               return new Response(
                 new Uint8Array(await readFile(`public${path}`)),

@@ -80,6 +80,7 @@ export default defineConfig({
     triggers: [triggers.scheduled({ schedule: "7 * * * *" })],
     env: {
       ASSETS: bindings.assets(),
+      AI: bindings.ai(),
       HONE_FILM: bindings.r2({ name: "sharpen-hone-film" }),
       // Hone+'s trained models. No public address: only the runner reads them.
       HONE_WEIGHTS: bindings.r2({ name: "sharpen-hone-weights" }),

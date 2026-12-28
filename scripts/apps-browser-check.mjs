@@ -1447,9 +1447,10 @@ async function checkChooser(size, viewport) {
   await page.goto(rules);
   const query = page.getByRole("searchbox", { name: "Find a rule" });
   await query.fill("a");
-  // The whole book is read once and searched here; the address follows the words.
-  const task = `${rules}&q=a`;
-  await page.waitForURL(task);
+  // The whole book is read once and searched here; the words stay on the page.
+  await page.waitForTimeout(400);
+  const task = rules;
+  assert.equal(page.url(), task);
   await page.evaluate(() => document.fonts.ready);
   // The window scrolls the page, and from 1100 px the page's own column does.
   const scrolled = (to) =>
