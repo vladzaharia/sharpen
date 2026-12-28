@@ -566,6 +566,9 @@
       min-block-size: 64px;
       font-size: min(0.9375rem, 15px);
     }
+    .hone-drill-page__film[data-rink-idle] .hone-drill-page__step {
+      display: none;
+    }
   }
   /* On paper the controls go, the ice takes the width of the sheet and
      everything said is in black. */
