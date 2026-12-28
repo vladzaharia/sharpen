@@ -9,7 +9,7 @@ import {
 } from "../../../src/mobile/planner";
 import { Task } from "../../shell/side";
 import { Button, Checkbox, Fieldset, Notice, Switch } from "../../ui";
-import { clock, dateLabel } from "./timeline";
+import { BlockTimes, dateLabel } from "./timeline";
 
 const kindNames: Record<PersonalKind, string> = {
   game: "Games",
@@ -164,7 +164,7 @@ function Blocks({
   );
   if (!blocks.length)
     return (
-      <p className="device-trip-settings__none">No upcoming busy blocks.</p>
+      <p className="device-trip-settings__none">No upcoming busy blocks</p>
     );
   return (
     <>
@@ -173,13 +173,7 @@ function Blocks({
           <div key={p.id}>
             <dt>{dateLabel(p)}</dt>
             <dd>
-              <time dateTime={new Date(p.start).toISOString()}>
-                {clock(p, p.start)}
-              </time>
-              {" to "}
-              <time dateTime={new Date(p.end).toISOString()}>
-                {clock(p, p.end)}
-              </time>
+              <BlockTimes block={p} />
             </dd>
           </div>
         ))}

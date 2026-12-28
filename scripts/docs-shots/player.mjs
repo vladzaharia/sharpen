@@ -203,7 +203,11 @@ export async function run(browser, kinds) {
         await row(page, "What goes in").click();
         await enable("Block travel and changing as busy");
         await modal.locator('dl[aria-label="Busy blocks"]').waitFor();
+        // As tall as the whole sheet, so that no row ends under Save.
+        const view = page.viewportSize();
+        await page.setViewportSize({ width: view.width, height: 1200 });
         await shot("device-choices", sheet);
+        await page.setViewportSize(view);
         await button(modal, "Save choices").click();
         await modal.waitFor({ state: "detached" });
         await enable("Check my private calendar");

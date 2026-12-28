@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   Link,
-  Navigate,
   useLocation,
   useNavigate,
   useRouter,
@@ -20,9 +19,6 @@ import { useEffect, useRef, useState } from "react";
 import { Action, Button, Pending } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { passes, WALK_IN } from "../../../src/copy";
-import { clock } from "../../../src/core/game-clock";
-import { workEndsAt } from "../../../src/session-state";
-import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import {
   ApiError,
   appHref,
@@ -34,6 +30,7 @@ import {
   workspaceKey,
 } from "../../client";
 import { canRetainWork, useEventRoster } from "../../event-reservations";
+import { Moved } from "../../moved";
 import { grindPaths, routePaths } from "../../routes";
 import { nextRinkDay, useSessionClock } from "../../session-clock";
 import type { WorkTarget } from "../../sharpening";
@@ -130,10 +127,9 @@ export function Scanner() {
   });
   if (!code && pathname === routePaths.scan && search.walkin === "1")
     return (
-      <Navigate
+      <Moved
         to={grindPaths.walkIn}
         search={scopedSearch(search, guild, { event: search.event })}
-        replace
       />
     );
   const known =
@@ -549,13 +545,12 @@ function WorkSurface({
     const wanted = search.scan ?? (search.side === "find" ? "find" : undefined);
     if (!directCode && !unavailable && !walkIn && wanted)
       return (
-        <Navigate
+        <Moved
           to={grindPaths.walkIn}
           search={scopedSearch(search, guild, {
             scan: wanted,
             side: undefined,
           })}
-          replace
         />
       );
     if (!directCode)

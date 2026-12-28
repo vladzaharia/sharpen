@@ -42,6 +42,11 @@ const ROLES = [
   { id: "100000000000000502", name: "Captains" },
   { id: "100000000000000503", name: "Sharpeners" },
 ];
+/** Each team's own role, so that the two rows of Teams read apart. */
+const TEAM_ROLES = [
+  { id: "100000000000000504", name: "Ice Owls" },
+  { id: "100000000000000505", name: "Barn Owls" },
+];
 const MODULES = [
   { id: "team", name: "Teams" },
   { id: "sharpening", name: "Sharpening" },
@@ -320,18 +325,18 @@ export async function run(kinds) {
             {
               ...team,
               id: "5c4533ae-612f-4a56-9e89-249a55dac16d",
-              role_ids: [ROLES[1].id],
+              role_ids: [TEAM_ROLES[0].id],
             },
             {
               ...team,
               id: "5c4533ae-612f-4a56-9e89-249a55dac16c",
               name: "Barn Owls",
-              role_ids: [ROLES[1].id],
+              role_ids: [TEAM_ROLES[1].id],
               logo_emoji_id: null,
               logo_emoji_name: null,
             },
           ],
-          roles: ROLES,
+          roles: [...ROLES, ...TEAM_ROLES],
           records: {},
           honePlus: {},
           games: {},
