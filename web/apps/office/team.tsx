@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   Link,
-  Navigate,
   useLocation,
   useNavigate,
   useRouter,
@@ -38,6 +37,7 @@ import {
   openOutside,
   type Teams,
 } from "../../client";
+import { Moved } from "../../moved";
 import { RosterStyles, useRosterDenial } from "../../office-roster";
 import { personalLink, useOwnProfilePath } from "../../own-profile";
 import { accessRefused } from "../../query-client";
@@ -306,8 +306,7 @@ function Team({
   // The old address of a team's suspensions leads to their page.
   if (part === "discipline")
     return (
-      <Navigate
-        replace
+      <Moved
         to="/suspensions"
         search={scopedSearch(search, guild, {
           part: undefined,
