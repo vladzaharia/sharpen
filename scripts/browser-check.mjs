@@ -1023,7 +1023,7 @@ try {
     const dates = (name) =>
       page
         .getByRole("radiogroup", { name: "Session dates" })
-        .getByText(name, { exact: true })
+        .getByRole("radio", { name, exact: true })
         .click();
     await dates("Past");
     const closed = sessionRows.filter({ hasText: "Tuesday game" });
