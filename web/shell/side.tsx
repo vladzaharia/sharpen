@@ -354,11 +354,9 @@ export function Touches({
         at.in("pane") &&
         under &&
         createPortal(
-          <HeldScope>
-            <section aria-label={title}>
-              <div className="shell-side__slot" ref={at.pane} />
-            </section>
-          </HeldScope>,
+          <section aria-label={title}>
+            <div className="shell-side__slot" ref={at.pane} />
+          </section>,
           under,
         )}
       {pane &&
@@ -450,7 +448,9 @@ export type TaskProps = {
 export function Task(props: TaskProps) {
   return (
     <Suspense fallback={null}>
-      <TaskFrame {...props} />
+      <HeldScope>
+        <TaskFrame {...props} />
+      </HeldScope>
     </Suspense>
   );
 }
