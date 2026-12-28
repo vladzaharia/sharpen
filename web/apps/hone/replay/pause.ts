@@ -259,7 +259,7 @@ export function mark({ at: [x, y], who }: Stander, on: boolean, fine: Fine) {
 
 /** How long the way back is, and how strong each second of it, the newest first. */
 export const BACK = 3;
-const STRONG = [0.95, 0.6, 0.3];
+const STRONG = [1, 0.7, 0.42];
 
 /** The way everybody came: fading backwards, broken where nothing is known, in
  * dashes where they were not seen. All of it waits for a minute on its way. */
@@ -333,8 +333,9 @@ export function ways(
         return STRONG.flatMap((alpha, i) =>
           drawn(
             between(line, Math.max(first, at - i - 1), Math.min(end, at - i)),
-            { feet: 0.5, pixels: 1.8 },
-            { feet: 0.14, pixels: 1 },
+            { feet: 0.5, pixels: 2 },
+            // A white sweater's way has only its edge to be seen by on the ice.
+            { feet: 0.2, pixels: 1.7 },
             alpha,
           ),
         ).reverse();
@@ -385,6 +386,10 @@ export function seat(
         [0, 1],
         [-1, 0],
         [1, 0],
+        [-1, -1],
+        [1, -1],
+        [-1, 1],
+        [1, 1],
         [0, -2],
         [0, 2],
       ] as const) {
@@ -400,7 +405,7 @@ export function seat(
         const cost =
           Math.abs(n / Math.max(1, spots.length - 1) - 0.5) +
           (Math.abs(dx) + Math.abs(dy)) * 0.35 +
-          taken.filter((one) => !clear(box, [one], [])).length * 1.5 +
+          taken.filter((one) => !clear(box, [one], [])).length * 3 +
           lines.filter((o, j) => j !== i && !clear(box, [], [o.line])).length *
             0.6;
         if (cost < best) {
@@ -429,6 +434,8 @@ export type Pause = {
   all: Stander[];
   /** Who is pressed. */
   one?: Stander;
+  /** Where the puck is on the ice: no number stands on it. */
+  puck?: XY;
   lines: Distance[];
   /** Presses somebody; the same one again puts it away. */
   press(id: number): void;

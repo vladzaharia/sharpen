@@ -69,6 +69,13 @@
   .hone-world__line[data-line="puck-edge"] {
     fill: var(--film-ink);
   }
+  /* Who can be pressed while the film stands still, and who is. */
+  .hone-world__can circle {
+    fill: none;
+    stroke: var(--film-ink);
+    stroke-width: 4px;
+    vector-effect: non-scaling-stroke;
+  }
   .hone-world__me circle {
     fill: none;
     stroke: var(--film-ice);
@@ -142,13 +149,6 @@
   .hone-world__lead circle {
     fill: var(--black);
   }
-  /* Who can be pressed while the film stands still, and who is. */
-  .hone-world__can circle {
-    fill: none;
-    stroke: var(--film-ink);
-    stroke-width: 4px;
-    vector-effect: non-scaling-stroke;
-  }
   .hone-world__can circle + circle {
     stroke: var(--film-ice);
     stroke-width: 1.5px;
@@ -157,12 +157,12 @@
     stroke: var(--film-ice);
     stroke-width: 4.5px;
   }
+  .hone-world__can[data-on] circle {
+    stroke-width: 7px;
+  }
   .hone-world__can[data-mine] circle + circle {
     stroke: var(--hone);
     stroke-width: 2.4px;
-  }
-  .hone-world__can[data-on] circle {
-    stroke-width: 7px;
   }
   .hone-world__can[data-on] circle + circle {
     stroke-width: 4px;

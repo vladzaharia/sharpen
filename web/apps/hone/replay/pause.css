@@ -56,7 +56,7 @@
     width: 17px;
     height: 15px;
     fill: none;
-    stroke: var(--rink-red);
+    stroke: var(--film-red);
     stroke-width: 1.4;
   }
   .hone-plate[data-to="me"] > span {

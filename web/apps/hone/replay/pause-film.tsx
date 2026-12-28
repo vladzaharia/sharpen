@@ -183,7 +183,12 @@ export function useOnFilm(pause: Pause | undefined, awake: boolean): Film {
             const { x, y, width, height } = element.getBoundingClientRect();
             return { x: x - stage.x, y: y - stage.y, w: width, h: height };
           });
-          const seats = seat(lines, size, safe, [...bodies, ...controls]);
+          const puck = pause.puck && place(pause.puck);
+          const seats = seat(lines, size, safe, [
+            ...bodies,
+            ...controls,
+            ...(puck ? [{ x: puck.x - 14, y: puck.y - 14, w: 28, h: 28 }] : []),
+          ]);
           keep.set({
             bodies,
             plates: lines.map(({ to, feet }, i) => ({

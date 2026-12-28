@@ -35,7 +35,7 @@ import { Beside } from "./beside";
 import { kitsOf, useRecord } from "./load";
 import { usePassing } from "./passing";
 import { type Cuts, placeAt } from "./place";
-import { filmPuck, onFilm } from "./puck";
+import { filmPuck, onFilm, puckAt } from "./puck";
 import { nextSeen } from "./seen";
 import type { RinkControls, Space as SpaceView } from "./space";
 import type { Moved } from "./view";
@@ -390,10 +390,11 @@ export function usePictures({
   if (back && !stands) turnBack(false);
   const pause = useMemo<Pause | undefined>(
     () =>
-      head && layers && all.length
+      head && record && layers && all.length
         ? {
             all,
             one,
+            puck: puckAt(record, now, true)?.at,
             lines: one ? distances(all, one, head.rink.goals) : [],
             press(id) {
               const next = all.find((o) => o.id === id);
@@ -404,7 +405,7 @@ export function usePictures({
             ways: (fine, trim) => ways(layers, all, now, fine, trim, cuts),
           }
         : undefined,
-    [head, layers, all, one, back, now, cuts],
+    [head, layers, record, all, one, back, now, cuts],
   );
   useEffect(() => {
     if (shown !== "space") show(false);

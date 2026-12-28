@@ -310,6 +310,28 @@ describe("the numbers in the picture", () => {
     ).toBe(true);
   });
 
+  it("leave a short line for a free place, rather than cover a sweater", () => {
+    const bodies = [
+      { x: 100, y: 60, w: 44, h: 44 },
+      { x: 128, y: 112, w: 44, h: 44 },
+    ];
+    const [spot] = seat(
+      [line(128, 100, 144, 118)],
+      stage,
+      { x: 0, y: 0 },
+      bodies,
+    );
+    expect(spot).toBeDefined();
+    for (const body of bodies)
+      expect(
+        spot &&
+          (spot.x + spot.w <= body.x ||
+            spot.x >= body.x + body.w ||
+            spot.y + spot.h <= body.y ||
+            spot.y >= body.y + body.h),
+      ).toBe(true);
+  });
+
   it("are left out where no part of the line shows", () => {
     expect(seat([line(500, 10, 700, 90)], stage, { x: 0, y: 0 }, [])).toEqual([
       undefined,
