@@ -725,13 +725,14 @@
     color: var(--hone);
   }
   .hone-workout__did {
+    container: hone-did / inline-size;
     margin: 8px 0 0;
     padding: 0;
     list-style: none;
   }
   .hone-workout__did li {
     display: grid;
-    grid-template-columns: min(116px, 24cqi) minmax(0, 1fr) auto;
+    grid-template-columns: min(116px, 27cqi) minmax(0, 1fr) auto;
     align-items: center;
     gap: 6px 12px;
     padding-block: 14px;
@@ -842,6 +843,8 @@
     .hone-workout__small {
       grid-template-columns: minmax(0, 1fr);
     }
+  }
+  @container hone-did (max-width: 17rem) {
     .hone-workout__did li {
       grid-template-columns: 72px minmax(0, 1fr);
     }
