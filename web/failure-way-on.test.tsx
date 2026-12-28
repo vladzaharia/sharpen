@@ -63,6 +63,7 @@ describe("a page of which nothing could be read", () => {
     expect(short).toContain("Way on");
     expect(short).not.toContain("Try again");
     expect(told(short)).toContain("Hone+ is off for this team");
+    expect(told(short)).not.toContain("Couldn’t load");
     const long = "Ask a manager of this server to let you see these games.";
     expect(told(page(403, long))).toContain("Couldn’t load your season");
     expect(told(page(403, long))).toContain(long.slice(0, -1));

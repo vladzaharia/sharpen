@@ -1,4 +1,5 @@
 import {
+  type CSSProperties,
   Fragment,
   type ReactNode,
   useContext,
@@ -129,6 +130,8 @@ export function Scene({
       data-scene={scene}
       data-n={n}
       data-m={m}
+      // No script fits the words over a still drawing: they say their own length.
+      style={drawing ? ({ "--n": n, "--m": m } as CSSProperties) : undefined}
       data-form={card ? "card" : undefined}
       role={under ? "alert" : undefined}
       data-frame={framed || undefined}
