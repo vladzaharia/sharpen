@@ -4,6 +4,7 @@ import type {
   RatingCount,
   RatingRow,
 } from "../../src/team/coaching/rating-row";
+import type { Head } from "../../src/team/coaching/record/form";
 import type {
   Handed,
   SavedGame,
@@ -344,10 +345,22 @@ export async function sendPart(
   }
 }
 
+/** Whether a record's head names the colors of both teams. */
+function hasSides(head: string): boolean {
+  try {
+    const { sides } = JSON.parse(head) as Pick<Head, "sides">;
+    return typeof sides.a === "number" && typeof sides.b === "number";
+  } catch {
+    return false;
+  }
+}
+
 /** The index of the films kept for teaching and testing, and of every file made from them. */
 export class HoneLab extends DurableObject<Env> {
   private readonly sql: SqlStorage;
   private readonly rounds: Rounds;
+  /** By the head's file, which never changes: whether it names both sides. */
+  private readonly sided = new Map<string, boolean>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -1791,6 +1804,9 @@ export class HoneLab extends DurableObject<Env> {
         read: row.read_at !== null,
         rests: row.read_at === null && row.tries >= TRIES,
         made: row.made,
+        sided: files.some(
+          ({ film_id, id }) => film_id === row.film && this.sided.get(id),
+        ),
         ...(home &&
           away && {
             dressed: {
@@ -1801,6 +1817,27 @@ export class HoneLab extends DurableObject<Env> {
         files: files.filter(({ film_id }) => film_id === row.film),
       };
     });
+  }
+
+  /**
+   * Looks into the heads of the exam and choosing games: whether the record tells the two teams apart. The head as it was
+   * kept says it, never a second reading with a candidate. Nothing is awaited after the last one, so a plan knows all.
+   */
+  private async lookForSides() {
+    const next = () =>
+      this.shelf()
+        .filter(({ read, numbers }) => read && numbers !== "teach")
+        .flatMap(({ film, files }) =>
+          files
+            .filter(({ kind, name }) => kind === "kept" && name === "head.json")
+            .map(({ id }) => ({ id, key: `${film}/${id}` })),
+        )
+        .find(({ id }) => !this.sided.has(id));
+    for (let head = next(); head; head = next()) {
+      const kept = await this.env.FILMS.get(head.key);
+      const text = (await kept?.text()) ?? "";
+      this.sided.set(head.id, hasSides(text));
+    }
   }
 
   /** The machine asks: which film program it should have, and the object of the try that is its own. */
@@ -1831,6 +1868,7 @@ export class HoneLab extends DurableObject<Env> {
       night.until,
     );
     await this.clear();
+    await this.lookForSides();
     const runner = this.env.LAB_RUNNERS.newUniqueId().toString();
     const idle = this.ctx.storage.transactionSync(() =>
       this.plan(night, now, runner),

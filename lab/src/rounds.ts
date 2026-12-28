@@ -61,6 +61,8 @@ export type Film = Record<Part, Side> & {
   rests: boolean;
   /** The version of the record its reading was made with. */
   made: string | null;
+  /** Whether its record tells its two teams apart. Known only while a try is planned. */
+  sided: boolean;
   dressed?: { home: number[]; away: number[] };
   files: Stored[];
 };
@@ -93,6 +95,8 @@ type RoundRow = {
   package: string;
   teach: string;
   choose: string;
+  /** The games of its exam, set aside as it began. Numbers alone. */
+  aside: string | null;
   taught_on: string | null;
   onnx: string | null;
   onnx_bytes: number | null;
@@ -244,6 +248,7 @@ export class Rounds {
         package TEXT NOT NULL,
         teach TEXT NOT NULL,
         choose TEXT NOT NULL,
+        aside TEXT CHECK (aside IS NULL OR part = 'numbers'),
         taught_on TEXT,
         onnx TEXT,
         onnx_bytes INTEGER,
@@ -487,13 +492,20 @@ export class Rounds {
       };
     });
   }
-  private stock(part: Part, films: Film[]) {
+  /**
+   * The exam games that can be read. A number reader shows nothing on a game whose teams were not told apart: a round is
+   * begun only with games that have both sides, and keeps those it began with.
+   */
+  private stock(part: Part, films: Film[], round?: RoundRow) {
+    const isAside = ({ game, sided }: Film) =>
+      round ? listOf(round.aside).includes(game) : sided;
     const taught = listOf(this.base(part)?.taught ?? null);
     return films
       .filter(
         (film) =>
           film[part] === "exam" &&
           isYardstick(part, film) &&
+          (part === "puck" || isAside(film)) &&
           !taught.includes(film.game),
       )
       .map(({ game, played }) => ({ game, played }))
@@ -505,8 +517,8 @@ export class Rounds {
   private used(part: Part) {
     return this.rows(part).flatMap(({ exam }) => (exam ? [listOf(exam)] : []));
   }
-  private nextSet(part: Part, films: Film[]) {
-    const stock = this.stock(part, films).map(({ game }) => game);
+  private nextSet(part: Part, films: Film[], round?: RoundRow) {
+    const stock = this.stock(part, films, round).map(({ game }) => game);
     return nextSet(this.used(part), stock);
   }
   private examined(part: Part, night: string) {
@@ -573,14 +585,19 @@ export class Rounds {
         : row.wait === "exam"
           ? listOf(row.exam)
           : [];
-    const games = [row.teach, row.choose, row.exam].flatMap(listOf);
-    // A film that expired is gone from a round that was made with it.
-    if (!games.every(of)) {
+    const games = [row.teach, row.choose, row.aside, row.exam].flatMap(listOf);
+    const lostSides = (game: string) => {
+      const film = of(game);
+      return part === "numbers" && !!film?.read && !film.sided;
+    };
+    // A film that expired is gone from a round that was made with it. An exam game that was read anew and has lost its
+    // sides can show nothing: the exam is not held, and stays spent.
+    if (!games.every(of) || listOf(row.exam).some(lostSides)) {
       this.finish(row, "closed");
       return null;
     }
     if (row.wait === "night")
-      return this.examined(part, night.day) || !this.nextSet(part, films)
+      return this.examined(part, night.day) || !this.nextSet(part, films, row)
         ? null
         : "turn";
     for (const film of wanted.flatMap((game) => of(game) ?? [])) {
@@ -617,6 +634,7 @@ export class Rounds {
         (film) =>
           film[part] === "choose" &&
           isYardstick(part, film) &&
+          (part === "puck" || film.sided) &&
           !taught.includes(film.game),
       )
       .sort(byDay)
@@ -635,6 +653,8 @@ export class Rounds {
         return true;
       });
     if (!choose.length || teach.filter(isNew).length < rules.new) return null;
+    const aside = part === "numbers" ? this.nextSet(part, films) : null;
+    if (part === "numbers" && !aside) return null;
     // A round that stopped or found nothing is not tried again with the same.
     const last = rows.findLast(({ state }) => state !== "closed");
     if (last?.program === LAB_TEACH.program && last.base === base.onnx) {
@@ -647,7 +667,7 @@ export class Rounds {
         return null;
     }
     const numbers = (list: Film[]) => list.map(({ game }) => game).sort();
-    return { base, teach: numbers(teach), choose: numbers(choose) };
+    return { base, teach: numbers(teach), choose: numbers(choose), aside };
   }
 
   private begun(
@@ -656,15 +676,21 @@ export class Rounds {
       base,
       teach,
       choose,
-    }: { base: NetRow; teach: string[]; choose: string[] },
+      aside,
+    }: {
+      base: NetRow;
+      teach: string[];
+      choose: string[];
+      aside: string[] | null;
+    },
     now: number,
     pack: string,
   ): string {
     const n = (this.rows(part).at(-1)?.n ?? 0) + 1;
     const name = `${part}-${n}`;
     this.sql.exec(
-      `INSERT INTO rounds (name, part, n, state, began, base, base_net, program, judge, package, teach, choose)
-       VALUES (?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO rounds (name, part, n, state, began, base, base_net, program, judge, package, teach, choose, aside)
+       VALUES (?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       name,
       part,
       n,
@@ -676,6 +702,7 @@ export class Rounds {
       pack,
       JSON.stringify(teach),
       JSON.stringify(choose),
+      aside && JSON.stringify(aside),
     );
     return name;
   }
@@ -832,7 +859,7 @@ export class Rounds {
           },
         }),
       history: this.history(part),
-      stock: this.stock(part, shelf),
+      stock: this.stock(part, shelf, row),
       lessons,
       ...(state && {
         state: give(
@@ -1130,7 +1157,7 @@ export class Rounds {
           candidate &&
           (part === "puck" || isLaid(candidate)) &&
           !this.examined(part, turn.night) &&
-          same(games, this.nextSet(part, this.shelf()) ?? []);
+          same(games, this.nextSet(part, this.shelf(), row) ?? []);
         if (!fits) return this.trouble(row, "wants");
         // Written before a game of the exam is handed out. From here on it is spent.
         this.set(row.name, {
@@ -1253,9 +1280,10 @@ export class Rounds {
         case "passed":
           return [{ what: "review", part }];
         case "open": {
-          if (last.wait !== "night" || this.nextSet(part, films)) return [];
+          if (last.wait !== "night" || this.nextSet(part, films, last))
+            return [];
           const used = this.used(part).flat();
-          const free = this.stock(part, films).filter(
+          const free = this.stock(part, films, last).filter(
             ({ game }) => !used.includes(game),
           );
           return [{ what: "games", needed: rules.set - free.length }];

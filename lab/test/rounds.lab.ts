@@ -44,11 +44,14 @@ const BARS = {
   "the open exam": true,
 };
 
+const SIDES = { a: 11, b: 14 };
+const ALIKE = { a: null, b: null };
 /** The film program, with everything a round needs of a game. */
 class Reader extends Program {
-  constructor() {
+  constructor(sides: object = SIDES) {
     super();
-    for (const name of ["head.json", "crops.jsonl", "numbers.json"])
+    this.files["head.json"] = bytesOf(JSON.stringify({ sides }));
+    for (const name of ["crops.jsonl", "numbers.json"])
       this.files[name] = bytesOf(`${name} of a drawn game`);
     for (const name of ["record.tar", "solver.json", "periods.json"])
       this.files[name] = bytesOf(`${name} of a drawn game`);
@@ -95,7 +98,7 @@ const door = (path: string, init?: RequestInit) => at(path, init, TAUGHT);
 
 const films: Record<string, string> = {};
 /** A saved game that was read, with the numbers that dressed. */
-async function read(game: string, day: string) {
+async function read(game: string, day: string, sides = SIDES as object) {
   const film = await saved(Number(game), day);
   films[game] = film;
   const team = { skaters: [7, 9], goalies: [1] };
@@ -111,7 +114,7 @@ async function read(game: string, day: string) {
     NOW,
     record.made,
   );
-  const { files } = new Reader();
+  const { files } = new Reader(sides);
   await Promise.all(
     Object.entries(files).map(async ([name, bytes]) => {
       const id = crypto.randomUUID();
@@ -128,6 +131,11 @@ async function read(game: string, day: string) {
     }),
   );
 }
+/** A game that has this side in a part by its number alone. */
+const gameOf = (side: string, part: "numbers" | "puck" = "numbers") =>
+  [...Array(100).keys()]
+    .map((n) => String(410_000 + n))
+    .find((one) => sidesOf(one, "2026-12-08")?.[part] === side) as string;
 const begins = (more: object = {}) =>
   call("nets", {
     part: "numbers",
@@ -140,9 +148,9 @@ const begins = (more: object = {}) =>
   });
 /** Nobody has entered the network of the puck in these tests. */
 const NO_PUCK = { what: "failed", part: "puck", bar: null };
-async function ready() {
+async function ready(sides: Record<string, object> = {}) {
   for (const [n, game] of [...TEACH, CHOOSE, ...EXAM].entries())
-    await read(game, `2026-12-0${n + 1}`);
+    await read(game, `2026-12-0${n + 1}`, sides[game]);
   for (const key of [LIVE, `nets/${NET}`, `sets/numbers/${OPEN}`])
     await env.HONE_WEIGHTS.put(key, "x");
   expect((await begins()).status).toBe(200);
@@ -163,8 +171,8 @@ async function turn(
   return program.turn as TeachOrder;
 }
 /** A second reading, with the candidate. */
-async function second() {
-  const courier = await taken(new Reader());
+async function second(sides: object = SIDES) {
+  const courier = await taken(new Reader(sides));
   expect(courier.handed).not.toHaveProperty("kind");
   await courier.begin();
   await courier.program.finish();
@@ -216,7 +224,7 @@ describe("whose turn an exam is", () => {
 });
 
 describe("a round of teaching", () => {
-  beforeEach(ready);
+  beforeEach(() => ready());
 
   // Every step of a round one after the other, so it may take long.
   it("goes from the first turn to a candidate that waits for its review", async () => {
@@ -424,10 +432,8 @@ describe("a round of teaching", () => {
   );
 
   it("reads again only the choosing games that the program found worth it", async () => {
-    const number = [...Array(100).keys()]
-      .map((n) => String(410_000 + n))
-      .find((one) => sidesOf(one, "2026-12-08")?.numbers === "choose");
-    await read(number as string, "2026-12-08");
+    const number = gameOf("choose");
+    await read(number, "2026-12-08");
     const first = await turn(
       {
         ...(await wants("wants reading", [CHOOSE])),
@@ -501,7 +507,11 @@ describe("a round of teaching", () => {
       `UPDATE films SET state = 'expired' WHERE id = ?`,
       films[EXAM[0] as string],
     );
-    // Another begins in its place.
+    // Another begins in its place, once there are two exam games that were never opened.
+    await idle();
+    expect(await rows("rounds")).toHaveLength(1);
+    await read("401398", "2026-12-08");
+    await read("401835", "2026-12-09");
     expect((await turn({ state: "nothing" })).round).toBe("numbers-2");
     expect(await round()).toMatchObject({ state: "closed" });
   });
@@ -623,8 +633,113 @@ describe("a round of teaching", () => {
   it("does not open a set again that was used three times by hand", async () => {
     const nights = ["2026-12-25", "2026-12-26", "2026-12-27"];
     await begins({ used: nights.map((night) => ({ games: EXAM, night })) });
-    await turn(await wants("wants exam", EXAM), laid);
-    expect(await round(3)).toMatchObject({ exam: null, word: "wants" });
+    await idle();
+    expect(await rows("rounds")).toHaveLength(3);
+  });
+});
+
+describe("the two sides of a record", () => {
+  const [oldest, newest] = EXAM as [string, string];
+  const later = gameOf("exam");
+  /** A round that has written down its exam. */
+  const examined = async () =>
+    turn(await wants("wants exam", EXAM), { ...laid, "state-1": "state one" });
+
+  it("are asked of a game before it is set aside or chosen", async () => {
+    const [choose, day] = [gameOf("choose"), "2026-12-08"];
+    await ready({ [oldest]: ALIKE });
+    await read(later, day);
+    await read(choose, day, ALIKE);
+    const { games, stock } = await turn({ state: "goes on" });
+    expect(stock.map(({ game }) => game)).toEqual([newest, later]);
+    expect(games.map(({ game }) => game)).toEqual([...TEACH, CHOOSE]);
+  });
+
+  it("put off a round while too few games have them", async () => {
+    await ready({ [oldest]: { a: 11, b: null } });
+    await idle();
+    expect(await rows("rounds")).toEqual([]);
+    await read(later, "2026-12-08");
+    expect((await turn({ state: "goes on" })).round).toBe("numbers-1");
+  });
+
+  it("put off a round while no choosing game has them", async () => {
+    await ready({ [CHOOSE]: ALIKE });
+    await idle();
+    expect(await rows("rounds")).toEqual([]);
+  });
+
+  it("are not looked at again while a round goes on, and no game is swapped", async () => {
+    await ready();
+    await turn({ state: "goes on" }, { "state-1": "state one" });
+    // An older one, which would come first if the round chose now.
+    await read(later, "2026-11-30");
+    const { stock } = await examined();
+    expect(stock.map(({ game }) => game)).toEqual(EXAM);
+    expect(await round()).toMatchObject({ exam: JSON.stringify(EXAM) });
+  });
+
+  it("are not swapped for another game's when a film set aside expires", async () => {
+    await ready();
+    await read(later, "2026-12-08");
+    await turn({ state: "goes on" }, { "state-1": "state one" });
+    await sql(
+      `UPDATE films SET state = 'expired' WHERE id = ?`,
+      films[oldest] ?? "",
+    );
+    expect((await turn({ state: "nothing" })).round).toBe("numbers-2");
+    expect(await round()).toMatchObject({ state: "closed", exam: null });
+  });
+
+  it("are never taken from what the candidate made", async () => {
+    await ready();
+    await examined();
+    await second(ALIKE);
+    await second(ALIKE);
+    const { exam } = await turn({ state: "failed", bars: BARS });
+    expect(exam?.games.map(({ game }) => game)).toEqual(EXAM);
+  });
+
+  it("end the exam without a pass when a later reading loses them", async () => {
+    await ready();
+    await examined();
+    await sql(
+      `UPDATE readings SET made = 'an older version' WHERE film_id = ?`,
+      films[oldest] ?? "",
+    );
+    // It is read anew, by the program as it is, and not with the candidate.
+    const courier = await taken(new Reader(ALIKE));
+    await courier.begin();
+    expect(courier.program.order).not.toMatchObject({ keep: ["record"] });
+    await courier.program.finish();
+    await courier.until(
+      async () =>
+        !(await rows("readings")).some(({ runner }) => runner !== null),
+    );
+    await idle();
+    // Nothing went online or waits for a review, and the set stays spent.
+    expect(await round()).toMatchObject({
+      state: "closed",
+      exam: JSON.stringify(EXAM),
+    });
+    expect(await rows("rounds")).toHaveLength(1);
+    expect((await door("taught")).status).toBe(204);
+  });
+
+  it("are nothing to the judge of the puck", async () => {
+    await ready(
+      Object.fromEntries(
+        [...TEACH, CHOOSE, ...EXAM].map((one) => [one, ALIKE]),
+      ),
+    );
+    await read("398917", "2026-12-08", ALIKE);
+    const onnx = manifest["puck-judge"].live;
+    for (const key of [onnx, `sets/puck/${OPEN}`])
+      await env.HONE_WEIGHTS.put(key, "x");
+    expect((await begins({ part: "puck", onnx })).status).toBe(200);
+    const { part, stock } = await turn({ state: "goes on" });
+    expect(part).toBe("puck");
+    expect(stock.map(({ game }) => game)).toEqual(EXAM);
   });
 });
 
