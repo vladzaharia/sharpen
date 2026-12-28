@@ -237,6 +237,7 @@
   /* With enlarged text the buttons set the height: nothing stands around them. */
   @container tour-card (width < 15.5rem) {
     .tour-card:not([data-across]) .tour-card__head:is([data-level] *) {
+      min-block-size: 0;
       padding-block-start: 0;
     }
     .tour-card__close:is([data-level] *) {
@@ -244,6 +245,11 @@
     }
     .tour-card:not([data-across]) .tour-card__foot:is([data-level] *) {
       padding-block: 2px 4px;
+    }
+    .tour-card:not([data-across]) .tour-card__foot > .button:is([data-level] *) {
+      min-block-size: 44px;
+      padding-block: 0;
+      line-height: 1.2;
     }
   }
   .tour-card[data-across] {

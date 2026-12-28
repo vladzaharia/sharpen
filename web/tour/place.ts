@@ -210,10 +210,16 @@ export const LEAST = 128;
 /** How much of a target stays in sight above a card that needs its room. */
 const SEEN = 56;
 
-/** How much further up a target must go for the card under it to hold its title and buttons. */
-export const pastOf = (placed: Placement, anchor: Box, height: number) =>
+/** How much further up a target must go for the card under it to hold its title, one line
+ * of its words and its buttons. */
+export const pastOf = (
+  placed: Placement,
+  anchor: Box,
+  height: number,
+  least = 0,
+) =>
   placed.maxHeight !== undefined &&
-  placed.maxHeight < LEAST &&
+  placed.maxHeight < Math.max(LEAST, least) &&
   placed.top >= anchor.top + anchor.height
     ? Math.max(
         0,

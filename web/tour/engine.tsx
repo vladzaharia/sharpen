@@ -880,7 +880,19 @@ export default function TourEngine({
         measure();
         return;
       }
-      const past = raised ? 0 : pastOf(placed, next.spot, next.height);
+      // The height at which one line of the words shows.
+      const say = card.current?.querySelector<HTMLElement>(".tour-card__say");
+      const least =
+        say &&
+        Math.ceil(
+          next.height -
+            Math.max(
+              0,
+              say.offsetHeight -
+                Number.parseFloat(getComputedStyle(say).lineHeight),
+            ),
+        );
+      const past = raised ? 0 : pastOf(placed, next.spot, next.height, least);
       if (past) {
         raised = true;
         if (raise(anchor, past)) {
@@ -888,12 +900,7 @@ export default function TourEngine({
           return;
         }
       }
-      const say = card.current?.querySelector<HTMLElement>(".tour-card__say");
-      if (say) {
-        const line = Number.parseFloat(getComputedStyle(say).lineHeight);
-        const rest = Math.max(0, say.offsetHeight - line);
-        placed = withLine(placed, Math.ceil(next.height - rest), next.spot);
-      }
+      if (least) placed = withLine(placed, least, next.spot);
       const flat = across && placed.width >= ACROSS_MIN;
       if (placed.maxHeight) tight = frame.width;
       const level = !flat && tight === frame.width;
