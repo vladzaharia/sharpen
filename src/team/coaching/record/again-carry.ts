@@ -39,8 +39,13 @@ const step = 4;
  * for half of the longer shift, so nobody else can have as good a claim to it, and no short piece names a long shift.
  */
 const enough = 8;
-/** Tenths of a second on either side of one moment in which its person is looked for. */
+/**
+ * One moment, for which nothing is named or answered: tenths of a second on either side in which its person is looked
+ * for, how many looks they need there at the least, and how much later than the old reading a new one may see them.
+ */
 const about = 40;
+const looks = 4;
+const late = 10;
 
 /** Why something waits, or a film keeps its old record. For the log: it names nobody. */
 export type Refusal =
@@ -238,32 +243,62 @@ function place(was: Stood, now: Reading, old?: From) {
   return { shift, hits };
 }
 
-/** What finds the person on this path at one moment in another reading: where they stood alone around it. */
-export const tellMoment = (old: Reading, path: number, at: number) => ({
-  ...{ at, here: seen(old, path, at) },
-  was: stood(old, [[path, Math.max(0, at - about), at + about]]).filter(
-    (one) => one[3],
-  ),
-});
+/**
+ * What finds the person on this path at one moment in another reading: where they are from then on, and where they
+ * stood alone around it. Only their own shift is looked at, since the same path may be nobody's before it. Where a
+ * crowd stands, as at a door, it is the nearest looks along the shift.
+ */
+export function tellMoment(old: Reading, path: number, at: number) {
+  // A shift may begin before its first part, unseen as yet.
+  const shift =
+    shiftAt(old, path, at) ??
+    shiftsOn(old, path).find((s) => s.on === at && s.parts[0]?.[0] === path);
+  const part = shift?.parts.find((p) => p[0] === path && at <= p[2]);
+  const start = Math.max(at, part?.[1] ?? at);
+  const last = Math.min(start + late, part?.[2] ?? Number.POSITIVE_INFINITY);
+  const here: [m: number, spot: Place][] = [];
+  for (let m = start; m <= last; m++) {
+    const spot = seen(old, path, m);
+    if (spot) here.push([m, spot]);
+  }
+  const away = (m: number) => Math.abs(m - start);
+  const parts = shift?.parts ?? [
+    [path, Math.max(0, start - about), start + about] as const,
+  ];
+  const was: Stood["at"][number][] = [];
+  for (const [p, m] of [...moments(parts)].sort(
+    (a, b) => away(a[1]) - away(b[1]),
+  )) {
+    if (away(m) > about && was.length >= looks) break;
+    was.push(...stood(old, [[p, m, m]]).filter((one) => one[3]));
+  }
+  return { here, was };
+}
 
-/** The one path that is theirs at that moment. Nothing: none for certain, or more than one. */
+/**
+ * The one path that is theirs, and the first tenth from that moment on at which both readings see them on it. Nothing:
+ * none for certain, or more than one.
+ */
 export function placeMoment(
-  { at, here, was }: ReturnType<typeof tellMoment>,
+  { here, was }: ReturnType<typeof tellMoment>,
   now: Reading,
 ) {
+  // The shift itself, not its number, which may be a path's as well.
   const whose = (path: number, m: number) => shiftAt(now, path, m) ?? path;
   const hits = was.flatMap(([m, x, y]) => {
     const one = find(now, m, { x, y });
     return typeof one === "number" ? whose(one, m) : [];
   });
   const [who, ...others] = new Set(hits);
-  if (hits.length < Math.max(enough, was.length / 2) || others.length) return;
-  const [path, ...more] = now.all(at).flatMap(([one]) => {
-    const there = whose(one, at) === who && seen(now, one, at);
-    return here && there && feet(here, there) <= near ? one : [];
-  });
-  if (path && !more.length)
-    return { path, shift: shiftAt(now, path, at)?.id ?? null };
+  if (hits.length < Math.max(looks, was.length / 2) || others.length) return;
+  for (const [at, spot] of here) {
+    const [path, ...more] = now.all(at).flatMap(([one]) => {
+      const there = whose(one, at) === who && seen(now, one, at);
+      return there && feet(spot, there) <= near ? one : [];
+    });
+    if (path !== undefined && !more.length)
+      return { at, path, shift: shiftAt(now, path, at)?.id ?? null };
+  }
 }
 
 type Told<T> = T & { stood: Stood };

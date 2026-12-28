@@ -471,7 +471,7 @@ describe("one moment of somebody", () => {
   const others = [bea2, cat3] as Path[];
 
   it("is on the path that is theirs then, whatever its id", () => {
-    expect(at(made(three([3, 1, 2])))).toEqual({ path: 3, shift: 1 });
+    expect(at(made(three([3, 1, 2])))).toEqual({ at: 200, path: 3, shift: 1 });
     // The first half of the same shift is another path.
     const cut = [
       { id: 1, way: ann, last: 180 },
@@ -483,13 +483,19 @@ describe("one moment of somebody", () => {
     ) as [number, number, number][];
     const [first, second, ...rest] = parts;
     const joined = [[first, second], ...rest.map((part) => [part])];
-    expect(at(made(cut, joined as never))).toEqual({ path: 4, shift: 1 });
+    expect(at(made(cut, joined as never))).toEqual({
+      at: 200,
+      path: 4,
+      shift: 1,
+    });
   });
 
   it("is not of somebody who only skates by", () => {
     const by: Walk = (m) => [40, m - 180];
     const passing = { id: 4, way: by, first: 191, last: 209 };
-    expect(at(made([...three(), passing]))).toEqual({ path: 1, shift: 1 });
+    expect(at(made([...three(), passing]))).toEqual({
+      ...{ at: 200, path: 1, shift: 1 },
+    });
   });
 
   it("is nobody's where nobody stands, or two do, or the paths swap people around then", () => {
@@ -504,25 +510,87 @@ describe("one moment of somebody", () => {
     expect(at(made(swapped))).toBeUndefined();
   });
 
-  it("is nobody's where they were seen only in passing, or between two paths", () => {
+  it("is nobody's where they were seen only in passing", () => {
     const short = { id: 1, way: ann, first: 185, last: 215 };
     expect(at(made([short, ...others]))).toBeUndefined();
-    const [one] = three() as [Path];
-    // Nobody's before, or between two paths at the moment itself.
+    // Nobody's before.
     expect(at(old, made(others))).toBeUndefined();
-    const gap = [
-      { ...one, last: 199 },
-      { ...one, id: 6, first: 201 },
-    ];
-    const joined = [
+  });
+
+  type Parts = [path: number, first: number, last: number][];
+  /** Ann in these shifts, on paths of these stretches; Bea and Cat as ever. */
+  const cut = (stretches: Parts, shifts: Parts[], ...more: Path[]) =>
+    made(
       [
-        [1, 0, 199],
-        [6, 201, end],
+        ...stretches.map(([id, first, last]) => ({
+          id,
+          way: ann,
+          first,
+          last,
+        })),
+        ...others,
+        ...more,
       ],
-      [[2, 0, end]],
-      [[3, 0, end]],
+      [...shifts, [[2, 0, end]], [[3, 0, end]]],
+    );
+
+  it("is theirs where a shift begins on a path that was there before", () => {
+    // Nobody's until then, or another shift's.
+    const from = cut([[1, 0, end]], [[[1, 200, end]]]);
+    expect(at(from, from)).toEqual({ at: 200, path: 1, shift: 1 });
+    const next = cut([[1, 0, end]], [[[1, 0, 199]], [[1, 200, end]]]);
+    expect(at(next, next)).toEqual({ at: 200, path: 1, shift: 2 });
+    expect(at(from, next)).toEqual({ at: 200, path: 1, shift: 1 });
+    expect(at(next, from)).toEqual({ at: 200, path: 1, shift: 2 });
+  });
+
+  it("is on a path that begins within a second, at the first tenth both saw", () => {
+    const from = cut([[1, 200, end]], [[[1, 200, end]]]);
+    const later = (first: number) =>
+      at(cut([[6, first, end]], [[[6, first, end]]]), from);
+    expect(later(201)).toEqual({ at: 201, path: 6, shift: 1 });
+    expect(later(210)).toEqual({ at: 210, path: 6, shift: 1 });
+    expect(later(211)).toBeUndefined();
+    // Between two paths of one shift.
+    const parts: Parts = [
+      [1, 0, 199],
+      [6, 201, end],
     ];
-    expect(at(made([...gap, ...others], joined as never))).toBeUndefined();
+    expect(at(cut(parts, [parts]))).toEqual({ at: 201, path: 6, shift: 1 });
+  });
+
+  it("is told where its shift is first seen, when it began unseen", () => {
+    const from = cut([[1, 280, end]], [[[1, 280, end]]]);
+    Object.assign(from.shifts[0] as object, { on: 200 });
+    expect(at(from, from)).toEqual({ at: 280, path: 1, shift: 1 });
+  });
+
+  it("is found by the nearest looks of its shift where a crowd stands at the door", () => {
+    const door = { id: 4, way: lane(22), first: 100, last: 400 };
+    const whole = cut([[1, 200, end]], [[[1, 200, end]]], door);
+    expect(at(whole, whole)).toEqual({ at: 200, path: 1, shift: 1 });
+    // Its first path ends in the crowd, and it goes on on another.
+    const parts: Parts = [
+      [1, 200, 210],
+      [6, 214, end],
+    ];
+    const on = cut(parts, [parts], door);
+    expect(at(on, on)).toEqual({ at: 200, path: 1, shift: 1 });
+    // Never seen alone.
+    const always = cut([[1, 200, end]], [[[1, 200, end]]], {
+      ...{ ...door, last: end },
+    });
+    expect(at(always, always)).toBeUndefined();
+  });
+
+  it("does not take a path for the shift of the same number", () => {
+    const parts: Parts = [
+      [5, 0, 199],
+      [6, 200, end],
+    ];
+    const both = cut(parts, [[[6, 200, end]]]);
+    Object.assign(both.shifts[0] as object, { id: 5 });
+    expect(at(both)).toBeUndefined();
   });
 
   it("needs the places of the old reading only while it is told", () => {
@@ -530,7 +598,7 @@ describe("one moment of somebody", () => {
     const light = withoutPlaces(old);
     expect(light.all(200)).toEqual([]);
     expect(light).toMatchObject({ minutes: old.minutes, shifts: old.shifts });
-    expect(placeMoment(told, old)).toEqual({ path: 1, shift: 1 });
+    expect(placeMoment(told, old)).toEqual({ at: 200, path: 1, shift: 1 });
   });
 });
 
