@@ -440,7 +440,6 @@ function growUpwards(footer: HTMLElement) {
   // Scrolling waits for the next frame: inside the observer it would be a
   // change of layout in the pass that reports one.
   const follow = () => {
-    frame = 0;
     if (!body) return;
     body.scrollTop += lost;
     lost = 0;
@@ -452,7 +451,10 @@ function growUpwards(footer: HTMLElement) {
     const left = body?.clientHeight ?? 0;
     if (refused() && left < room) {
       lost += room - left;
-      frame ||= requestAnimationFrame(follow);
+      frame ||= requestAnimationFrame(() => {
+        frame = 0;
+        follow();
+      });
     }
     room = left;
     if (!refused()) height = layer.offsetHeight;
@@ -461,6 +463,16 @@ function growUpwards(footer: HTMLElement) {
     layer.style.top = "";
     const viewport = layer.parentElement;
     if (!refused() || !viewport) return;
+    // Where the whole panel scrolls, the refusal can start out below its edge. Two
+    // frames: the layer is measured in the first.
+    frame ||= requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        if (layer.hasAttribute("data-unpinned"))
+          footer.scrollIntoView({ block: "nearest", behavior: "instant" });
+        else follow();
+        frame = 0;
+      });
+    });
     if (getComputedStyle(viewport).alignItems !== "center") return;
     const half = (layer.offsetHeight - height) / 2;
     layer.style.top = `${-Math.min(half, layer.offsetTop)}px`;
