@@ -106,7 +106,8 @@ function reading(v) {
 /** A copy of the store's candidate that holds only checked values. */
 export function candidate(v) {
   need(object(v) && Object.hasOwn(PARTS, v.part), "the part");
-  for (const name of ["base", "sha256", "judge"]) need(hash(v[name]), name);
+  for (const name of ["base", "live", "sha256", "judge"])
+    need(hash(v[name]), name);
   need(v.package === "" || hash(v.package), "package");
   need(count(v.bytes, MOST), "bytes");
   need(count(v.games, 1000), "games");
@@ -131,6 +132,7 @@ export function candidate(v) {
   return {
     part: v.part,
     base: v.base,
+    live: v.live,
     sha256: v.sha256,
     bytes: v.bytes,
     judge: v.judge,
@@ -261,7 +263,8 @@ export async function ask({
     if (Object.hasOwn(part.versions, waits.sha256))
       return close("It was taken before: nothing to do.");
   }
-  const stale = part.live !== waits.base;
+  // Not `base`: after a game was taken out, a round starts from an older network.
+  const stale = part.live !== waits.live;
   if (!others.length && told(mine, waits.sha256, stale ? "stale" : "ready"))
     return say("Already told.");
   output(env, {
@@ -306,13 +309,14 @@ export async function lay(
   const put = () => store(env, fetcher, path, { method: "PUT", body: data });
   let response = await put();
   if (response.status === 422) response = await put(); // Damaged on the way.
-  if (response.status === 404 || response.status === 409) {
+  const later = {
+    404: "It no longer waits.",
+    409: "Another form lies there: the next run tells.",
+    503: "The store could not keep the form: the next run tries again.",
+  }[response.status];
+  if (later) {
     output(env, { gone: "true" });
-    return say(
-      response.status === 404
-        ? "It no longer waits."
-        : "Another form lies there: the next run tells.",
-    );
+    return say(later);
   }
   if (response.status !== 200) throw unexpected(response);
   output(env, { form: JSON.stringify(form) });
@@ -325,15 +329,18 @@ const grouped = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, "_");
 export function change(root, found, form) {
   const weights = manifest(root);
   const part = weights[found.part];
-  if (part.live !== found.base)
-    throw new Said("Taught from a network that is no longer live.");
+  if (part.live !== found.live)
+    throw new Said("The live network is no longer the one this waits against.");
+  if (!Object.hasOwn(part.versions, found.base))
+    throw new Said("weights.json no longer lists what this was taught from.");
   const version = {
     ...part.versions[found.base],
     bytes: found.bytes,
     ...(form && { chip: { sha256: form.sha256, bytes: form.bytes } }),
   };
   if (version.chip && !form) throw new Said("The chip's form is missing.");
-  part.previous = part.live;
+  // The way back: what it was taught from, which saw no game that was taken out.
+  part.previous = found.base;
   part.live = found.sha256;
   part.versions[found.sha256] = version;
   const files = {
@@ -348,7 +355,10 @@ export function change(root, found, form) {
         "m",
       ),
     );
-    if (!old) throw new Said("vision/chip.py lists no form of the live file.");
+    if (!old)
+      throw new Said(
+        "vision/chip.py lists no form of what this was taught from.",
+      );
     entry = `    "${found.sha256}": _Form(\n        "${form.sha256}",\n        ${grouped(form.bytes)},\n${old[1]}`;
     const at = old.index + old[0].length;
     files["video/vision/chip.py"] = chip.slice(0, at) + entry + chip.slice(at);
@@ -433,7 +443,7 @@ export function issue(found, form, state, root = ROOT, number = "<number>") {
     );
   if (state === "stale")
     sections.push(
-      "The live network is no longer the one this was taught from. Close this as not planned.",
+      "The live network is no longer the one this waits against. Close this as not planned.",
     );
   if (state === "ready") {
     const lines = change(root, found, found.part === "numbers" && stored);
@@ -499,7 +509,7 @@ export function tell({
   // Closed as not planned since ask looked: the next run tells the store.
   if (mine?.stateReason === "NOT_PLANNED" && mine.state !== "OPEN") return;
   const form = env.FORM ? made(JSON.parse(env.FORM)) : null;
-  const stale = manifest(root)[found.part].live !== found.base;
+  const stale = manifest(root)[found.part].live !== found.live;
   const missing = found.part === "numbers" && !form && !found.form;
   const state = stale ? "stale" : missing ? "noform" : "ready";
   const edit = (number, text) =>

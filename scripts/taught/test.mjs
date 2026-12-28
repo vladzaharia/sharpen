@@ -1,5 +1,6 @@
 // The taught-network job with made-up answers of the store and of gh. No network.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   cpSync,
@@ -48,6 +49,7 @@ const answer = (change = {}) => {
   return {
     part: "numbers",
     base: weights.numbers.live,
+    live: weights.numbers.live,
     sha256: sha(network),
     bytes: network.length,
     judge: "a".repeat(64),
@@ -173,6 +175,7 @@ test("a hostile answer is refused by its shape", () => {
     { part: "__proto__" },
     { sha256: "$(id)" },
     { base: `${"a".repeat(64)}\n` },
+    { live: null },
     { package: "`x`" },
     { bytes: 30_000_001 },
     { bytes: "12" },
@@ -267,9 +270,12 @@ test("what no longer waits has its issue closed", async () => {
 test("a failed form is tried again, a stale network gets none", async () => {
   const again = await asking(store(json(answer())), [told("noform")]);
   assert.equal(again.out.form, "true");
-  const stale = await asking(store(json(answer({ base: "b".repeat(64) }))));
+  const stale = await asking(store(json(answer({ live: "b".repeat(64) }))));
   assert.equal(stale.out.form, "false");
   assert.equal(stale.out.go, "true");
+  // Taught from an older network after a game was taken out: not stale.
+  const older = await asking(store(json(answer({ base: "b".repeat(64) }))));
+  assert.equal(older.out.form, "true");
 });
 
 test("the network is kept only if it is the one named", async () => {
@@ -313,8 +319,14 @@ test("the form is laid, again once if it was damaged", async () => {
   const laid = await run(422, 200);
   assert.equal(laid.asked.length, 2);
   assert.deepEqual(JSON.parse(laid.out.form), compared);
-  for (const code of [404, 409])
-    assert.deepEqual((await run(code)).out, { gone: "true" });
+  for (const code of [404, 409, 503]) {
+    const quietly = await run(code);
+    assert.deepEqual(
+      [quietly.asked.length, quietly.out],
+      [1, { gone: "true" }],
+    );
+  }
+  assert.equal((await run(422, 503)).out.gone, "true");
   await assert.rejects(run(400), /answered 400/);
   const linked = fresh();
   symlinkSync(
@@ -374,6 +386,18 @@ test("a closed issue is opened again, unless it refuses", () => {
   );
 });
 
+const judged = Object.fromEntries(
+  [
+    "seen in play +5",
+    "seen by the record's figure +5",
+    "wrong fast not higher",
+    "two places not higher",
+    "wrong outside not higher",
+    "wrong hidden not higher",
+    "drawn games, right",
+    "drawn games, wrong",
+  ].map((name) => [name, true]),
+);
 // A copy of what apply and record-versions.mjs read.
 const copy = () => {
   const root = fresh();
@@ -422,31 +446,71 @@ test("apply makes the change the issue names", () => {
   );
   const raises = JSON.parse(read(root, "video/record-versions.json"));
   assert.match(raises.places.at(-1).gain, /answered 100 to 130/);
-  assert.throws(() => apply(viewed(body), { root }), /no longer live/);
+  assert.throws(() => apply(viewed(body), { root }), /no longer the one/);
 });
 
 test("apply changes only the list for a part without a chip form", () => {
   const root = copy();
-  const bars = Object.fromEntries(
-    [
-      "seen in play +5",
-      "seen by the record's figure +5",
-      "wrong fast not higher",
-      "two places not higher",
-      "wrong outside not higher",
-      "wrong hidden not higher",
-      "drawn games, right",
-      "drawn games, wrong",
-    ].map((name) => [name, true]),
-  );
   const found = candidate(
-    answer({ part: "puck-judge", base: weights["puck-judge"].live, bars }),
+    answer({
+      part: "puck-judge",
+      base: weights["puck-judge"].live,
+      live: weights["puck-judge"].live,
+      bars: judged,
+    }),
   );
   const before = read(root, "video/vision/chip.py");
   apply(viewed(issue(found, null, "ready", root, 7)), { root, say: quiet });
   assert.equal(read(root, "video/vision/chip.py"), before);
   const changed = JSON.parse(read(root, "video/weights.json"))["puck-judge"];
   assert.equal(changed.live, found.sha256);
+});
+
+test("apply goes back to what was taught from, not to what is online", () => {
+  const root = copy();
+  const all = JSON.parse(read(root, "video/weights.json"));
+  const part = all["puck-judge"];
+  const older = "e".repeat(64);
+  part.versions[older] = { ...part.versions[part.live], file: "older.onnx" };
+  writeFileSync(
+    join(root, "video/weights.json"),
+    `${JSON.stringify(all, null, 2)}\n`,
+  );
+  const found = candidate(
+    answer({ part: "puck-judge", base: older, live: part.live, bars: judged }),
+  );
+  apply(viewed(issue(found, null, "ready", root, 7)), { root, say: quiet });
+  const changed = JSON.parse(read(root, "video/weights.json"))["puck-judge"];
+  assert.equal(changed.previous, older);
+  assert.equal(changed.versions[found.sha256].file, "older.onnx");
+});
+
+test("the conversion's box refuses the network and writes outside its folder", {
+  skip: process.platform !== "darwin" && "the box is macOS's",
+}, () => {
+  const [box, out] = [fresh(), join(fresh(), "outside")];
+  const python = execFileSync("python3", [
+    "-c",
+    "import sys; print(sys.executable)",
+  ]);
+  const tried = [
+    join(repo, "scripts/taught/probe.py"),
+    box,
+    out,
+    join(repo, "scripts/taught.mjs"),
+  ];
+  const said = execFileSync("sh", [
+    join(repo, "scripts/taught/boxed.sh"),
+    box,
+    String(python).trim(),
+    ...tried,
+  ]);
+  assert.equal(String(said).trim(), "The box holds.");
+  // Without the box the same program finds both open.
+  assert.throws(
+    () => execFileSync(String(python).trim(), tried, { stdio: "pipe" }),
+    /let through/,
+  );
 });
 
 test("apply reads only the job's own open issue", () => {

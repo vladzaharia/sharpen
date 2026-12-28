@@ -2,6 +2,8 @@ name: Taught network
 # Brings a passed, newly taught network to one reviewed line: it asks the learning store,
 # makes the chip's form, and tells in one issue. It writes no branch and opens no request.
 # The repository is public: part name, hashes, sizes and scores only, no artifact, no cache.
+# The store's key is the secret of the environment `taught`, which is to be limited to main.
+# Without it the run ends quietly.
 on:
   schedule:
     - cron: "0 16 * * *"
@@ -15,6 +17,7 @@ jobs:
     if: github.repository == 'vladzaharia/sharpen' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    environment: taught
     permissions:
       contents: read
       issues: read
@@ -41,7 +44,9 @@ jobs:
   form:
     needs: ask
     if: needs.ask.outputs.form == 'true'
+    # GitHub's hosted Xcode 27 runner: a fresh machine for every run, thrown away after it.
     runs-on: xcode-27
+    environment: taught
     timeout-minutes: 20
     permissions:
       contents: read
@@ -72,17 +77,19 @@ jobs:
         env:
           HONE_TAUGHT_KEY: ${{ secrets.HONE_TAUGHT_KEY }}
         run: node scripts/taught.mjs fetch "$RUNNER_TEMP/network.onnx"
-      # The network is read here: this step holds no key and no token, and is boxed in (convert.sb):
-      # no network, writes in this folder only. So the steps after it run what they ran before.
+      # The network is read here: this step holds no key and no token, and is boxed in (boxed.sh):
+      # no network, writes in $RUNNER_TEMP/form only, and made.json as its output. So the steps after
+      # it run what they ran before, and read those two as data.
       - name: Make the form and compare
         if: steps.fetch.outputs.gone != 'true'
         timeout-minutes: 10
         run: |
           mkdir "$RUNNER_TEMP/form"
-          folder=$(cd "$RUNNER_TEMP/form" && pwd -P)
-          if ! env -i PATH=/usr/bin:/bin HOME="$folder" TMPDIR="$folder" DEVELOPER_DIR="$DEVELOPER_DIR" PYTHONDONTWRITEBYTECODE=1 \
-            /usr/bin/sandbox-exec -D FOLDER="$folder" -f scripts/taught/convert.sb \
-            "$RUNNER_TEMP/tools/bin/python" scripts/taught/form.py "$RUNNER_TEMP/network.onnx" "$folder" > "$RUNNER_TEMP/made.json"; then
+          # The box is tried first, on this machine, by the program that is about to run in it.
+          sh scripts/taught/boxed.sh "$RUNNER_TEMP/form" "$RUNNER_TEMP/tools/bin/python" scripts/taught/probe.py \
+            "$RUNNER_TEMP/form" "$RUNNER_TEMP/made.json" scripts/taught.mjs "$RUNNER_TEMP/tools/pyvenv.cfg" "$GITHUB_ENV"
+          if ! sh scripts/taught/boxed.sh "$RUNNER_TEMP/form" "$RUNNER_TEMP/tools/bin/python" scripts/taught/form.py \
+            "$RUNNER_TEMP/network.onnx" "$RUNNER_TEMP/form" > "$RUNNER_TEMP/made.json"; then
             cat "$RUNNER_TEMP/made.json"
             exit 1
           fi
