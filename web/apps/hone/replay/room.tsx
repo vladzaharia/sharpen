@@ -11,11 +11,14 @@ import {
   useRef,
   useState,
 } from "react";
+import { Button } from "../../../../packages/ui/src/buttons";
 import { Crest } from "../../../../packages/ui/src/crest";
 import { Group } from "../../../../packages/ui/src/group";
 import { LayerHome } from "../../../../packages/ui/src/layers";
 import { paintProps } from "../../../../packages/ui/src/paint";
 import { ListRow, RowList } from "../../../../packages/ui/src/rows";
+import { Empty } from "../../../../packages/ui/src/states";
+import { GAME_REPLAYS, SCRIMMAGES } from "../../../../src/copy";
 import type { Shape } from "../../../../src/team/coaching/clip-drawing";
 import {
   type ReplaySpot,
@@ -30,6 +33,7 @@ import { Task } from "../../../shell/side";
 import { useTop } from "../../../shell/stage";
 import { RowLead } from "../../gameday/team-event-row";
 import { clubZone } from "../club-zone";
+import { Bare } from "../empty/art";
 import momentsStyles from "../film/moments.css?url";
 import stillStyles from "../film/still.css?url";
 import { momentStills } from "../film/stills";
@@ -418,6 +422,48 @@ export function NoFilm({
         )}
       </div>
     </Frame>
+  );
+}
+
+/** A film that is no longer there: the fact, and the way to its list. */
+export function GoneFilm({
+  heading,
+  session,
+}: {
+  heading?: Heading;
+  /** It was of one of the team's own sessions, which have a list of their own. */
+  session?: boolean;
+}) {
+  const other = heading?.games.find((game) => game.id !== heading.game);
+  const gone = "Film not found";
+  // Inside another page the film's own field says it, small.
+  if (!heading)
+    return (
+      <NoFilm view="failed">
+        <p role="alert">{gone}</p>
+      </NoFilm>
+    );
+  const { select, back } = heading;
+  const [on, go] =
+    session && select
+      ? [SCRIMMAGES, () => select("")]
+      : other && select
+        ? [GAME_REPLAYS, () => select(other.id)]
+        : ["Back to Hone+", back];
+  return (
+    <NoFilm view="empty" heading={heading}>
+      <Bare of="clips" />
+      <Empty
+        poster
+        action={
+          <Button variant="primary" size="big" wide onClick={go}>
+            {on}
+          </Button>
+        }
+      >
+        {gone}
+      </Empty>
+    </NoFilm>
   );
 }
 
