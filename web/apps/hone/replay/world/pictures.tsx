@@ -12,6 +12,15 @@ import { replayClock } from "../clock";
 import type { Camera } from "../lens";
 import type { Chosen } from "../on-ice";
 import {
+  distances,
+  type Held,
+  heldIn,
+  holdOn,
+  type Pause,
+  standers,
+  ways,
+} from "../pause";
+import {
   keepTrails,
   lineOf,
   pathOf,
@@ -26,7 +35,7 @@ import { Beside } from "./beside";
 import { kitsOf, useRecord } from "./load";
 import { usePassing } from "./passing";
 import { type Cuts, placeAt } from "./place";
-import { filmPuck, onFilm } from "./puck";
+import { filmPuck, onFilm, puckAt } from "./puck";
 import { nextSeen } from "./seen";
 import type { RinkControls, Space as SpaceView } from "./space";
 import type { Moved } from "./view";
@@ -338,23 +347,76 @@ export function usePictures({
     : who
       ? layers?.pathAt(who.key, now)
       : undefined;
-  const { last, found, chosen, choose, move, moved, panel, draft, clear } =
-    usePassing({
-      head,
-      record,
-      now,
-      playing,
-      review,
-      active: shown !== "film",
-      seek,
-      look,
-      figures,
-      ours,
-      mine,
-      cuts,
-      roster: who?.key,
-      follow,
-    });
+  // While the film stands still somebody can be pressed, and the last seconds
+  // drawn. He stays the chosen one in every picture until it runs again.
+  const [pressed, press] = useState<Held>();
+  const [back, turnBack] = useState(false);
+  const still = !playing && !plain && !review;
+  const all = useMemo(
+    () =>
+      still && record && layers
+        ? standers({ record, look, layers, now, ours, mine, cuts })
+        : [],
+    [still, record, layers, look, now, ours, mine, cuts],
+  );
+  const one = heldIn(all, pressed, head);
+  // Gone from the ice, or from the record as it is read now.
+  if (pressed && !one) press(undefined);
+  const {
+    last,
+    found,
+    chosen,
+    choose,
+    drop,
+    move,
+    moved,
+    panel,
+    draft,
+    clear,
+  } = usePassing({
+    head,
+    record,
+    now,
+    playing,
+    review,
+    active: shown !== "film",
+    seek,
+    look,
+    figures,
+    ours,
+    mine,
+    cuts,
+    roster: who?.key,
+    follow,
+    pressed: one?.id,
+    release: () => press(undefined),
+  });
+  // Not beside a pass or a player who was moved, as played or not.
+  const stands = still && !passingOpen && !draft && shown !== "space";
+  if (back && !stands) turnBack(false);
+  const acts = useRef({ choose, drop });
+  acts.current = { choose, drop };
+  const pause = useMemo<Pause | undefined>(
+    () =>
+      stands && head && record && layers && all.length
+        ? {
+            all,
+            one,
+            puck: puckAt(record, now, true)?.at,
+            lines: one ? distances(all, one, head.rink.goals) : [],
+            press(id) {
+              const next = all.find((o) => o.id === id);
+              if (!next || next === one) return acts.current.choose();
+              acts.current.drop();
+              press(holdOn(next, head));
+            },
+            away: () => acts.current.choose(),
+            back: { on: back, turn: () => turnBack((was) => !was) },
+            ways: (fine, trim) => ways(layers, all, now, fine, trim, cuts),
+          }
+        : undefined,
+    [stands, head, layers, record, all, one, back, now, cuts],
+  );
   useEffect(() => {
     if (shown !== "space") show(false);
   }, [shown]);
@@ -467,7 +529,7 @@ export function usePictures({
   };
   let over = null;
   if (seen && shown === "above")
-    over = <Above {...seen} lens={film} slot={slot} />;
+    over = <Above {...seen} lens={film} slot={slot} pause={pause} />;
   else if (seen && shown === "space" && Space)
     over = (
       <Space
@@ -519,6 +581,8 @@ export function usePictures({
     passing: panel,
     three: wanted === "space" && three && !!id && !!record && known && !gap,
     kits,
+    /** What a press and the last seconds show while the film stands still. */
+    pause,
     /** The lines on the ice, the same until one of them changes. */
     lines: drawn,
     /** What the key and its panel turn on and off. */
