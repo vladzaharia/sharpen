@@ -451,11 +451,6 @@
       background: var(--block);
       color: var(--ink);
     }
-    /* What scrolls goes below the pane's top row, and the row keeps the side's
-       paint: the pane's own cut would leave it black under the bell. */
-    .shell-side__rest[data-scrolled]:has(.hone-finding__wing) {
-      clip-path: none;
-    }
     .hone-finding__wing::before {
       content: "";
       position: sticky;
