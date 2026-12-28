@@ -1,6 +1,5 @@
 import {
   Activity,
-  ArrowRight,
   Dumbbell,
   Layers,
   Play,
@@ -27,6 +26,7 @@ import { previewDrill } from "../../../../src/training/practice";
 import { goaliePace } from "../../../../src/training/summary";
 import { plural, stamp } from "../../../team/format";
 import type { Screen } from "../data";
+import { StartWords } from "../drill-band";
 import { DrillPreview } from "../lesson/preview";
 import { replayClock } from "../replay/clock";
 import { type Also, AlsoRows } from "../review/frame";
@@ -162,6 +162,7 @@ export function Practice({
   staff,
   selection,
   go,
+  start: run,
   busy,
   main,
 }: {
@@ -170,6 +171,8 @@ export function Practice({
   main: boolean;
   selection: Selection;
   go: (page: Screen, detail?: string) => void;
+  /** Runs the drill at once. */
+  start: (i: number, detail: string) => void;
   busy: boolean;
 }) {
   const {
@@ -246,11 +249,7 @@ export function Practice({
             <div>
               <h2>{drill.title}</h2>
               <p>
-                {[
-                  `${drill.minutes} min`,
-                  drill.players,
-                  ice.net && goaliePace(ice.i)?.toLowerCase(),
-                ]
+                {[drill.players, ice.net && goaliePace(ice.i)?.toLowerCase()]
                   .filter(Boolean)
                   .join(", ")}
               </p>
@@ -262,9 +261,9 @@ export function Practice({
             <Button
               variant={main ? "primary" : "secondary"}
               disabled={busy}
-              onClick={() => go(ice.i, ice.detail)}
+              onClick={() => run(ice.i, ice.detail)}
             >
-              Start {drill.title} <ArrowRight size={18} aria-hidden />
+              <StartWords minutes={drill.minutes} />
             </Button>
           </div>
         </section>

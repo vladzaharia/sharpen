@@ -89,8 +89,8 @@ export function prepBlock({ data, staff, go }: HomeProps): Built | undefined {
   if (!next) return;
   const line = {
     sign: <ClipboardList />,
-    name: `${dayLabel(next.startsAt, data.now)}, ${next.title}`,
-    fact: staff ? "Opponent brief" : "Game prep",
+    name: staff ? "Opponent brief" : "Game prep",
+    fact: `${dayLabel(next.startsAt, data.now)}, ${next.title}`,
   };
   return {
     paint: "snow",

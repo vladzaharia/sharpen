@@ -395,7 +395,7 @@ export async function checkOfficeHone({
       );
     assert.deepEqual(rows, [
       ["Game analysis2 games", "30"],
-      ["Scrimmage", "8"],
+      ["Scrimmage2 games", "8"],
       ["Film", "120 min"],
       ["Comes from", "Uploads and LiveBarn"],
     ]);

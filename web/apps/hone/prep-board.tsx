@@ -530,7 +530,7 @@ function Links({
             })
           }
         >
-          {film}
+          Game film
         </Action>
       )}
       <Action

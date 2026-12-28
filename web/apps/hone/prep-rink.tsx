@@ -133,7 +133,7 @@ export function Nothing({
   const paint: Paint = "steel";
   useTop(paint);
   return (
-    <div className="hone-prep__board">
+    <div className="hone-prep__board hone-prep__board--nothing">
       <Block
         id="nothing"
         paint={paint}

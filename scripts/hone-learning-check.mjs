@@ -266,7 +266,7 @@ export function checkTeaching(capture) {
       await confirm.getByRole("button", { name: "Cancel" }).click();
       assert.deepEqual(traffic.writes, []);
       await report.click();
-      await confirm.getByRole("button", { name: "Hide observations" }).click();
+      await confirm.getByRole("button", { name: "Hide plays" }).click();
       await report.waitFor({ state: "detached" });
       assert.equal(await scrim.jersey(), "");
       assert.deepEqual(

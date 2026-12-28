@@ -4,6 +4,8 @@ import robots from "../public/robots.txt?raw";
 import sitemap from "../public/sitemap.xml?raw";
 import { publicUrl } from "../src/hosts";
 import { CANONICAL_ORIGIN } from "../src/origin";
+import samples from "../web/docs/discord-examples.json";
+import plusSamples from "../web/docs/discord-examples-plus.json";
 import docs from "../web/generated/docs.json";
 
 const origin = "https://sharpen.example";
@@ -108,5 +110,21 @@ describe("the unlisted Hone+ guide", () => {
       await (await get("/docs/robots.txt")).text(),
     ];
     for (const list of lists) expect(list).not.toMatch(named);
+  });
+
+  it("keeps its Discord samples to its own pages", () => {
+    const names = Object.keys(plusSamples);
+    for (const name of names) expect(samples).not.toHaveProperty(name);
+    expect(JSON.stringify(samples)).not.toMatch(named);
+    for (const [path, html] of Object.entries(pages))
+      if (!unlisted.includes(path))
+        for (const name of names)
+          expect(html, path).not.toContain(`data-message="${name}"`);
+    // Every sample is shown, and none carries a picture or an address.
+    for (const name of names)
+      expect(pages["/docs/hone+/discord"]).toContain(`data-message="${name}"`);
+    expect(JSON.stringify(plusSamples)).not.toMatch(
+      /https?:|\.(?:jpe?g|webp|mp4)/,
+    );
   });
 });

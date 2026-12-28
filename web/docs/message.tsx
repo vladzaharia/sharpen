@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { dayOfDate } from "../../src/core/game-clock";
 import { hollowLabel } from "../../src/hollows";
 import samples from "./discord-examples.json" with { type: "json" };
+import plusSamples from "./discord-examples-plus.json" with { type: "json" };
 
 type Message = {
   sent: string;
@@ -12,7 +13,9 @@ type Message = {
   lines: string[];
   rows: { label: string; style: number; disabled?: boolean }[][];
 };
-const messages: Record<string, Message> = samples;
+const listed: Record<string, Message> = samples;
+// Only the unlisted Hone+ pages may show these.
+const unlisted: Record<string, Message> = { ...samples, ...plusSamples };
 
 // The Guide displays only the small markdown subset used by our builders.
 // React escapes player names and labels before the shared emoji pass.
@@ -180,7 +183,8 @@ const sentTimes = (html: string) =>
     },
   );
 
-export function messageExamples(html: string) {
+export function messageExamples(html: string, plus = false) {
+  const messages = plus ? unlisted : listed;
   return sentTimes(html).replace(
     /\{\{post:([A-Za-z]+):([a-z-]+)\}\}/g,
     (_match, name: string, destination: string) => {

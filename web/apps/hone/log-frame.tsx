@@ -9,6 +9,7 @@ import {
 import {
   gameDateTime,
   monthAndYear,
+  monthDay,
   monthOf,
   today,
   weekdayOf,
@@ -152,8 +153,7 @@ export function LogRuns({ runs }: { runs: Run[] }) {
                 </span>
               ))}
             </span>
-            <b>{gameDateTime(run.at).day}</b>
-            <small>{monthOf(gameDateTime(run.at))}</small>
+            <b>{monthDay(run.at, Date.now() / 1000)}</b>
           </button>
         </li>
       ))}

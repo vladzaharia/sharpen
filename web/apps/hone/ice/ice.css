@@ -554,6 +554,35 @@
     );
   }
 
+  /* The head's name opens the other sessions. */
+  .hone-ice__name {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-block-size: var(--control-height);
+    margin-block: -8px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-stretch: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  .hone-ice__name svg {
+    flex: none;
+    inline-size: 0.8em;
+    block-size: 0.8em;
+    stroke-width: 3;
+  }
+  /* With nothing to show, the buttons follow the words. */
+  .hone-ice__poster[data-state="none"] .hone-ice__foot {
+    position: static;
+    margin-block-start: 0;
+    border: 0;
+  }
+
   .hone-ice__body,
   .hone-ice__sessions {
     --list-inset: 0;
