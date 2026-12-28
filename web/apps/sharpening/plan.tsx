@@ -957,6 +957,7 @@ function Rhythm({
       )}
       <Slab
         label="Repeat"
+        className="grind-plan__repeat"
         options={FREQUENCIES}
         value={form.frequency}
         onChange={(frequency) =>
