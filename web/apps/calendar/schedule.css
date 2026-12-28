@@ -1,5 +1,6 @@
 @layer screens {
   .calendar-schedule {
+    --calendar-edge: var(--pad);
     position: relative;
     container-type: inline-size;
     display: flex;
@@ -242,6 +243,7 @@
       grid-auto-columns: minmax(min-content, 1fr);
     }
     .calendar-schedule__head-tools > .ui-slab .ui-slab__words {
+      padding-inline: 12px;
       white-space: normal;
     }
   }
