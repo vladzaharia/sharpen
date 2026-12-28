@@ -388,7 +388,10 @@ describe("a reading", () => {
     expect(await rows("log")).toMatchObject([
       { action: "open", reason: "train", film_id: film },
     ]);
-    expect((await courier.begin()).status).toBe(410);
+    const over = await courier.begin();
+    expect(over.status).toBe(410);
+    // The machine knows by this that its work arrived.
+    expect(over.headers.get("X-Delivered")).toBe("1");
   });
 
   it("begins with what teaches, the oldest first, and one at a time", async () => {
@@ -499,7 +502,9 @@ describe("a reading", () => {
     await courier.over();
     expect(told).toEqual([]);
     expect(await rows("readings")).toMatchObject([{ tries: 0, cuts: 1 }]);
-    expect((await courier.begin()).status).toBe(410);
+    const cut = await courier.begin();
+    expect(cut.status).toBe(410);
+    expect(cut.headers.has("X-Delivered")).toBe(false);
     await taken();
   });
 

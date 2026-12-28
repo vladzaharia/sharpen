@@ -377,7 +377,8 @@ export class LabRunner extends DurableObject<Env> implements LeaseRunner {
     await this.leases.settle();
     await this.keeping;
     await this.env.HONE_LAB.getByName("lab").over(this.ctx.id.toString(), end);
-    this.leases.end(end.end === "done" ? "done" : "stopped");
+    const done = end.end === "done";
+    this.leases.end(done ? "done" : "stopped", done);
     await this.leases.settle();
     this.save({ ...work, stage: "gone" });
     await this.ctx.storage.setAlarm(Date.now() + keptFor);
