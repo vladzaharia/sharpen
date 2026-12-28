@@ -2,8 +2,9 @@ import { CalendarX, Ticket } from "lucide-react";
 import { Choice, ListRow, RowList } from "../../../packages/ui/src";
 import type { TeamEvent } from "./api";
 import { useNeedsSignal } from "./next/signal";
+import { rinkClock } from "./next/words";
 import { TIMED } from "./rows";
-import { ANSWER_WORDS, clock, useEventAnswerer } from "./shared";
+import { ANSWER_WORDS, useEventAnswerer } from "./shared";
 
 /** A team event of the same night, and the answer to it. */
 export function AfterEvent({
@@ -28,7 +29,7 @@ export function AfterEvent({
           name={event.title}
           meta={event.place || undefined}
           badge={event.cancelled ? "Cancelled" : undefined}
-          fact={clock(event.startsAt, zone)}
+          fact={rinkClock(event.startsAt, zone)}
         />
       </RowList>
       {event.canAnswer && !event.cancelled && event.endsAt > now && (

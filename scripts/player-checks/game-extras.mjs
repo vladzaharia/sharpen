@@ -517,7 +517,7 @@ export default async function check({ browser, origin, output }) {
     );
     await onNext.sheet.getByText("1 more", { exact: true }).waitFor();
     await onNext.sheet.getByText("Team breakfast").first().waitFor();
-    assert.match(await onNext.sheet.textContent(), /11:35\s*PM/);
+    assert.match(await onNext.sheet.textContent(), /2:35\s*AM/);
     await noLeaks(onNext.sheet);
     await shot("home");
     await drinks(onNext.sheet, "Out").click();
@@ -587,7 +587,7 @@ export default async function check({ browser, origin, output }) {
     await note.waitFor({ state: "hidden" });
     assert.equal(state.actions.at(-1).expectedStartsAt, start);
     await openDetails();
-    assert.match(await sheet.textContent(), /11:35\s*PM/);
+    assert.match(await sheet.textContent(), /11:35\s*PM\sPT/);
     await pressed("In");
     await news.close();
     await shot("moved");
