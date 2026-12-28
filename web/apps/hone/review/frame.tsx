@@ -241,9 +241,10 @@ function Clips({
     all.some(({ clip }) => clip.matched) &&
     all.some(({ clip }) => !clip.matched);
   const side = both ? shown : "all";
-  const list = all.filter(
-    ({ clip }) => side === "all" || clip.matched === (side === "made"),
-  );
+  const list = all
+    .filter(({ clip }) => side === "all" || clip.matched === (side === "made"))
+    // As the switch reads: the plays to improve come first.
+    .sort((a, b) => Number(a.clip.matched) - Number(b.clip.matched));
   return (
     <section className="hone-frame__clips">
       <header>

@@ -121,6 +121,9 @@ export function moments(
             stamp: c.at,
             name: topics[key].name,
             detail: `${scope}, ${teaching(key, c.matched)}`,
+            ...(["Improve", "Repeat"].includes(teaching(key, c.matched)) && {
+              made: c.matched,
+            }),
           });
         }
       }

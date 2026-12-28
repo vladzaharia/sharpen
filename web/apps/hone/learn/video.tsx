@@ -107,6 +107,12 @@ type Cut = {
   moment?: Moment;
 };
 
+/** The word of a play that is judged, to stand beside its sign. */
+function judged({ key, c }: Pick<Cut, "key" | "c">) {
+  const word = teaching(key, c.matched);
+  return word === "Repeat" || word === "Improve" ? word : undefined;
+}
+
 /** Done as it should be, not done, or only something to look at. */
 function Mark({ cut: { key, c } }: { cut: Pick<Cut, "key" | "c"> }) {
   const word = teaching(key, c.matched);
@@ -785,6 +791,13 @@ export function Video(
                 {cuts.map((cut) => {
                   const { film: told } = words(cut);
                   const topic = topics[cut.key].name;
+                  const note = [
+                    judged(cut),
+                    told,
+                    cut.c.angle === "goalie" && "goalie view",
+                  ]
+                    .filter(Boolean)
+                    .join(", ");
                   return (
                     <ListRow
                       key={cut.id}
@@ -797,9 +810,7 @@ export function Video(
                         </strong>
                       }
                       name={topic}
-                      meta={
-                        cut.c.angle === "goalie" ? `${told}, goalie view` : told
-                      }
+                      meta={note}
                       action={
                         <span className="hone-clips__ok">
                           <Mark cut={cut} />
@@ -874,7 +885,9 @@ export function Video(
           <p className="hone-clips__said">
             <strong>
               <Mark cut={shown} />
-              {topics[shown.key].name}
+              {[judged(shown), topics[shown.key].name]
+                .filter(Boolean)
+                .join(", ")}
             </strong>
             {cuts.length > 1 && (
               <span>
