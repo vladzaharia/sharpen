@@ -625,6 +625,36 @@ describe("/rules by meaning", () => {
     });
   });
 
+  it("counts a failed call in the server's 500, so a failing service is not asked without end", async () => {
+    await setup();
+    let calls = 0;
+    await give({
+      calls: [],
+      run: () => {
+        calls++;
+        return Promise.reject(new Error("no service"));
+      },
+    });
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.kv.put(
+        "rule-searches",
+        Array(498).fill({ at: Date.now() }),
+      ),
+    );
+    const failed = { failed: "Couldn’t search the rules" };
+    expect(await workshop().askRules(admin, "zzzzqx")).toEqual(failed);
+    expect(await workshop().askRules(admin, "qqzzxj")).toEqual(failed);
+    const sent = calls;
+    expect(sent).toBeGreaterThan(0);
+    expect(await workshop().askRules(admin, "zzzzqx")).toMatchObject({
+      limited: expect.any(String),
+    });
+    expect(await workshop().handle(command("zzzzqx"))).toMatchObject({
+      type: 4,
+    });
+    expect(calls).toBe(sent);
+  });
+
   it("keeps an answer that arrives while Discord holds, and asks it once", async () => {
     await setup();
     expectLogs("discord_delivery_retry");
