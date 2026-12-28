@@ -69,10 +69,13 @@ type Page = { root?: Parameters<typeof Frame>[0]["root"]; choices?: ReactNode };
 export function StartDrill({
   i,
   detail,
+  named,
   props: { go, busy },
 }: {
   i: number;
   detail: string;
+  /** The drill's name stands large above, so the button does not say it. */
+  named?: boolean;
   props: Pick<Props, "go" | "busy">;
 }) {
   const x = drillOf(i, detail);
@@ -88,7 +91,7 @@ export function StartDrill({
       <span className="hl-two">
         <span>
           <Timer aria-hidden />
-          Start {x.title}
+          {named ? "Start drill" : `Start ${x.title}`}
         </span>
         <b>{x.minutes} min</b>
       </span>
@@ -371,12 +374,12 @@ function Habit({
       )}
       <div className="hl-ask">
         <span className="hf-meta">{caption}</span>
-        <Poster lines={broken(x.pair.show.title)} cap={wide ? 0.05 : 0.09} />
+        <Poster lines={broken(x.title)} cap={wide ? 0.05 : 0.09} />
         <p>{cue}</p>
       </div>
       <Foot>
         <div className="hl-stand">
-          <StartDrill i={i} detail={detail} props={props} />
+          <StartDrill i={i} detail={detail} props={props} named />
           <Actions>
             <Action
               sign={<ListTodo />}
