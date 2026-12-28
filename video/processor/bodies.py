@@ -17,7 +17,7 @@ from pathlib import Path
 from threading import Thread
 from typing import TYPE_CHECKING
 
-from vision import chip
+from vision import chip, detection
 from vision.media import VisionError
 from vision.record.bodies.make import Bodies, Piece
 from vision.record.form import PARTS, Head, check_parts, unpack
@@ -126,6 +126,7 @@ class BodiesJob:
             else:
                 code = "failed"
             status, said = {"state": "failed", "code": code}, f"bodies_failed {code}"
+        detection.ended()
         with self.server.lock:
             self._wanted = self._map = None
             self._arrived = False

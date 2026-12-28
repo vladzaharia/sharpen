@@ -18,6 +18,7 @@ from time import monotonic
 
 from livebarn import Quote
 from reviewer.contract import Record
+from vision import detection
 from vision.media import MAX_BYTES, VisionError
 from vision.record.form import MAX_MINUTES
 
@@ -293,6 +294,7 @@ class Server(ThreadingHTTPServer):
                 **execute(self.root, job, self, self.asks, self.halves),
                 "protocol": 3,
             }
+            detection.ended()
             with self.lock:
                 self.status = result
                 self.asks.close()
