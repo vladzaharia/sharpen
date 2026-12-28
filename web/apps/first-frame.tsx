@@ -7,7 +7,6 @@ import {
   Search,
 } from "lucide-react";
 import { HONE_PLUS, TRAINING } from "../../src/copy";
-import { recalledTraining } from "../shell/recalled";
 import { Sign } from "../shell/sign";
 import { Pending, sideHere } from "../ui";
 import { Cloth } from "./home/cloth";
@@ -22,7 +21,6 @@ export function FirstFrame({
   name: string;
   sweater?: boolean;
 }) {
-  const plus = recalledTraining() === "plus";
   return (
     <main aria-label={name}>
       <div className="first-frame" data-beside={sideHere() ? "" : undefined}>
@@ -70,15 +68,24 @@ export function FirstFrame({
             <span>Calendar</span>
           </span>
           <span className="shell-bar__place" data-for="gameday" />
-          {/* `frame.css` shows Training only where that is what was here last. */}
+          {/* `frame.css` shows the one that was here last, or that the address tells. */}
           <span
-            className={`shell-bar__place${plus ? "" : " first-frame__training"}`}
+            className="shell-bar__place first-frame__training"
             data-for="player gameday"
           >
             <span className="shell-bar__sign">
-              {plus ? <HoneMark plus size={24} /> : <Sign of="training" />}
+              <Sign of="training" />
             </span>
-            <span>{plus ? HONE_PLUS : TRAINING}</span>
+            <span>{TRAINING}</span>
+          </span>
+          <span
+            className="shell-bar__place first-frame__plus"
+            data-for="player gameday"
+          >
+            <span className="shell-bar__sign">
+              <HoneMark plus size={24} />
+            </span>
+            <span>{HONE_PLUS}</span>
           </span>
           <span className="shell-bar__place">
             <span className="shell-bar__sign">

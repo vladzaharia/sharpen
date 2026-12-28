@@ -87,7 +87,11 @@ function Games({
         value={game}
         options={[
           ...(overall ? [{ value: "", label: ALL_DATES }] : []),
-          ...shown.map((d) => ({ value: d.id, label: day(d.at) })),
+          // The month and its number stay together where a date takes two lines.
+          ...shown.map((d) => ({
+            value: d.id,
+            label: day(d.at).replace(/ (?=\d+$)/, "\u00a0"),
+          })),
         ]}
         onChange={(id) => choose(id || undefined)}
       />
@@ -351,6 +355,7 @@ export type Act = { label: string; sign?: LucideIcon; go: () => void };
 
 export function ReviewFrame({
   head = MINE,
+  name,
   selected,
   pick,
   main,
@@ -373,6 +378,8 @@ export function ReviewFrame({
   lead,
 }: {
   head?: Head;
+  /** Who the page is about, in the head alone. */
+  name?: string;
   /** The skill that is shown, where the address of the page holds it. */
   selected?: Metric | null;
   pick?: (key: Metric) => void;
@@ -432,7 +439,12 @@ export function ReviewFrame({
   );
   return (
     <div className="hone-frame" style={iceStyle}>
-      <Band head={head} paint={focus || main ? "plus" : "steel"} fact={fact}>
+      <Band
+        head={head}
+        name={name}
+        paint={focus || main ? "plus" : "steel"}
+        fact={fact}
+      >
         {positions}
         {picker && <div className="hone-frame__picker">{picker}</div>}
         <Games

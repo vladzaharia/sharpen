@@ -29,14 +29,14 @@ import { ApiError, endpoint, post, request } from "../../client";
 import { useSignal } from "../../offline/signal";
 
 import { clock } from "../../team/format";
-import { Failure, Pending } from "../../ui";
-
+import { Failure } from "../../ui";
 import { usePhone } from "../device/context";
 import { scrollerOf } from "../scroller";
 import { setClubZone } from "./club-zone";
 import { type HubData, honeQuery, type Screen } from "./data";
 import { type FilmTrouble, troubleOf } from "./film/playhead";
 import { Hub } from "./hub";
+import { startNow } from "./hub/drill";
 import { draftExample, learningVisit } from "./learning";
 import { TrainingUnread } from "./library-unread";
 import { filmLink, viewPosition } from "./links";
@@ -49,6 +49,7 @@ import { readReplayFile } from "./replay/media";
 import { FilmSides } from "./replay/sides";
 import type { FilmExample, ReviewProps } from "./review/model";
 import { ClipGone, FindingsWaiting, findingsAt } from "./review/waiting";
+import { HoneWaiting } from "./waiting";
 import { WatchTraining } from "./watch";
 
 const Focus = lazy(async () => ({
@@ -236,13 +237,13 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
   const waiting = findings ? (
     <FindingsWaiting head={findings} onBack={back} />
   ) : (
-    <Pending page />
+    <HoneWaiting back={page === "hub" ? undefined : back} />
   );
   // The addendum is a read of its own: it does not wait for the team’s page.
   if (page === "privacy")
     return (
       <div className="hone-root">
-        <Suspense fallback={<Pending page />}>
+        <Suspense fallback={<HoneWaiting back={back} />}>
           <Privacy
             guild={guild}
             staff={staff}
@@ -399,8 +400,8 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
         onBack={back}
         resume={resume}
         openVisit={(target, fromReview) => navigate({ ...target, fromReview })}
-        practice={(page, detail, fromReview) =>
-          navigate({ page, detail, fromReview })
+        practice={(page, detail, fromReview, run) =>
+          navigate({ page, detail, fromReview, run })
         }
         dispute={write}
         tell={write}
@@ -431,6 +432,7 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
           jump={jump}
           go={go}
           choose={(choose, recording) => navigate({ choose, recording })}
+          start={(i, detail) => startNow({ visit: navigate, go }, i, detail)}
           onBack={back}
         />
       );

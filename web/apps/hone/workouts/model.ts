@@ -1,3 +1,4 @@
+import { midLine } from "../../../../src/copy";
 import { dayLabel } from "../../../../src/core/game-clock";
 import {
   type Exercise,
@@ -77,7 +78,8 @@ export function ofSheet(id: string, sheet: Workout): Work {
     sheet,
     minutes: plannedMinutes(sheet),
     rating: peakRating(moves.map(exerciseRating)),
-    gear: [...kit].join(", ") || "No equipment",
+    gear:
+      [...kit].map((w, i) => (i ? midLine(w) : w)).join(", ") || "No equipment",
   };
 }
 export const ofRoutine = (item: SavedWorkout): Work => ({

@@ -186,7 +186,7 @@ function session(
     s.reviewed !== undefined && counted(s.reviewed, "clip"),
     s.reviewedSeconds !== undefined &&
       `${filmClock(s.reviewedSeconds)} reviewed`,
-    s.observations !== undefined && counted(s.observations, "observation"),
+    s.observations !== undefined && counted(s.observations, "play"),
   ]
     .filter(Boolean)
     .join(", ");
@@ -194,7 +194,7 @@ function session(
   if (mine && !(selected && anchor === mine))
     lines.push(`**Your jersey**: ${jersey(mine)}`);
   if (mine && s.personal !== undefined)
-    lines.push(`**Personal coaching**: ${counted(s.personal, "observation")}`);
+    lines.push(`**Personal coaching**: ${counted(s.personal, "play")}`);
   const highlights = iceHighlights(s);
   for (const { name, total, example } of highlights.slice(0, 3)) {
     lines.push(

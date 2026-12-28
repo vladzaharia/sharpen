@@ -5,7 +5,7 @@ import type { Level } from "../../src/shell/level";
 import { trainingName } from "../../src/shell/level";
 import type { Bar as Places } from "../../src/shell/places";
 import { HoneMark } from "../apps/hone/mark";
-import { recalledTraining } from "./recalled";
+import { waitingLevel } from "./here";
 import { PlaceSign } from "./sign";
 import type { Tally } from "./stage";
 
@@ -76,7 +76,7 @@ export function Bar({
     "everything",
   ];
   const index = at ? all.indexOf(at) : -1;
-  const drawn = level ?? recalledTraining();
+  const drawn = level ?? waitingLevel();
   return (
     <nav
       className="shell-bar"

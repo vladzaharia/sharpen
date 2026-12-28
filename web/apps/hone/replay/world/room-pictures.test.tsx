@@ -46,7 +46,10 @@ vi.mock("./pictures", () => ({
     beside: () => null,
   }),
 }));
-vi.mock("../use-wide", () => ({ useWide: () => seen.aside }));
+vi.mock("../use-wide", () => ({
+  useWide: () => seen.aside,
+  useLow: () => false,
+}));
 vi.mock("../surface.css?url", () => ({ default: "/surface.css" }));
 vi.mock("../../../../offline/signal", async (original) => ({
   ...(await original<typeof import("../../../../offline/signal")>()),

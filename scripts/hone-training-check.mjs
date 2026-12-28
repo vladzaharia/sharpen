@@ -532,9 +532,13 @@ export function checkCoaching(capture) {
     await heading("What to practice");
     await capture(t, `${id}-coaching`);
     await button(/^Start /).click();
-    await heading(staff ? "Low outlet" : "Staggered entry");
-    assert.equal(await radio(staff ? "Trio" : "Pair").isChecked(), true);
-    await back("What to practice");
+    await button("Pause").waitFor();
+    await page.goBack();
+    await page
+      .getByRole("dialog", { name: "End session?" })
+      .getByRole("button", { name: /^(End session|Leave without logging)$/ })
+      .click();
+    await heading("What to practice");
     await back(home);
     await openDoor(page, "Reviewed clips");
     await heading("Reviewed clips");
@@ -744,20 +748,15 @@ export function checkNet(capture) {
     await page
       .locator(".hone-coach", { hasText: "Reset after the save" })
       .waitFor();
+    // The drill runs at once, and leads back to where it was started.
     await button(/^Start /).click();
-    await heading("Reset after the save");
-    await page.getByText(/full goalie gear$/).waitFor();
+    await button("Pause").waitFor();
+    await button("End session").click();
     await page
-      .getByRole("listitem")
-      .filter({ hasText: /^Low shots/ })
-      .waitFor();
-    assert.equal(
-      await page.locator('.hone-rink [data-jersey="focus"] text').textContent(),
-      staff ? "G" : "24",
-    );
-    await capture(t, `${id}-save`);
-    await landscape(t, 1);
-    await back("What to practice");
+      .getByRole("dialog", { name: "End session?" })
+      .getByRole("button", { name: /^(End session|Leave without logging)$/ })
+      .click();
+    await heading("What to practice");
     assert.equal(await habit.isChecked(), true);
     await back("Reviews");
     await back(staff ? "Goalie training" : "Goalie training");
@@ -774,6 +773,12 @@ export function checkNet(capture) {
       .getByRole("listitem")
       .filter({ hasText: /^Slow feeds/ })
       .waitFor();
+    assert.equal(
+      await page.locator('.hone-rink [data-jersey="focus"] text').textContent(),
+      staff ? "G" : "24",
+    );
+    await capture(t, `${id}-save`);
+    await landscape(t, 1);
     await back(staff ? "Goalie training" : "Goalie training");
     await radio("Skills").click();
     await heading("42 skills");

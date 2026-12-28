@@ -5,9 +5,12 @@
     container-type: inline-size;
     background: var(--sheet);
     color: var(--on);
-    margin-block: 22px calc(var(--unit-end, 0px) * -1);
+    margin-block: 6px calc(var(--unit-end, 0px) * -1);
     margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
-    padding-block: 18px 22px;
+    /* The yellow above ends on the page's slant. */
+    --rise: calc((100cqi + var(--pad) + var(--pad-r)) * var(--tan));
+    padding-block: calc(var(--rise) + 8px) 22px;
+    clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
   }
   .hone-prep-mine__unit > :first-child {
     margin-inline: var(--pad);

@@ -59,6 +59,8 @@ type Props = {
   save: (body: FocusChange) => Promise<boolean>;
   jump: (e: LearningJump, study?: string) => void;
   go: (page: Screen, detail?: string) => void;
+  /** Runs a drill at once. */
+  start: (i: number, detail: string) => void;
   choose: (id: string, recording?: string) => void;
   onBack: () => void;
 };
@@ -83,6 +85,7 @@ function Workspace({
   save,
   jump,
   go,
+  start,
   choose,
   onBack,
 }: Props) {
@@ -179,6 +182,7 @@ function Workspace({
         busy={blocked}
         main={!sets}
         go={go}
+        start={start}
       />
       <Counts card={card} />
       <section className="hf-others">
