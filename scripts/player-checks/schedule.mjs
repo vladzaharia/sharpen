@@ -547,7 +547,7 @@ async function replies(browser, origin, output) {
   await body.getByText(/^\d+ skaters, \d+ goalies?$/).waitFor();
   assert.ok(await button(body, "Skater").isDisabled());
   await assertTouchLink(body.getByRole("link", { name: /Rink site/ }));
-  const rinkGuide = body.getByRole("button", { name: /Rink guide/ });
+  const rinkGuide = body.getByRole("button", { name: /rink guide/ });
   await assertTouchLink(rinkGuide);
   await rinkGuide.click();
   await page.locator(".rinks-guide .rinks-plan__view").waitFor();
@@ -710,7 +710,8 @@ async function publicIce(browser, origin, output) {
       .filter({ has: page.getByText(rooms, { exact: true }) })
       .getByText("Posted by the rink", { exact: true })
       .waitFor();
-  const rinkLink = (body, place) => button(body, `${place}, rink guide`);
+  // The hidden words stand out of the line, so the name has a space before their comma.
+  const rinkLink = (body, place) => button(body, `${place} , rink guide`);
   // The floor plan and the way there are in the rink guide, a step away.
   const pinned = async (link, id) => {
     await link.click();

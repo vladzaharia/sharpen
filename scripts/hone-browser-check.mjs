@@ -548,7 +548,7 @@ async function practice(t, traffic) {
   await radio(page, "Pair").click();
   await heading(page, "Staggered entry");
   const sweaters = page.locator(".hone-rink [data-jersey] text");
-  assert.deepEqual((await sweaters.allTextContents()).sort(), ["19", "B"]);
+  assert.deepEqual((await sweaters.allTextContents()).sort(), ["24", "B"]);
   await page
     .locator(".hone-rink")
     .getByText("Blue line", { exact: true })
@@ -602,12 +602,12 @@ async function practice(t, traffic) {
   assert.deepEqual(change.drills, [0]);
   await button(page, "Start drill").click();
   const focus = page.locator('.hone-rink [data-jersey="focus"] text');
-  assert.equal(await focus.textContent(), "19");
+  assert.equal(await focus.textContent(), "24");
   const mate = page.locator('.hone-rink [data-jersey="teammate"] text');
   assert.equal(await mate.textContent(), "B");
   await button(page, "Switch roles").click();
   // The reader keeps the color and takes the other's place.
-  assert.equal(await focus.textContent(), "19");
+  assert.equal(await focus.textContent(), "24");
   assert.equal(await mate.textContent(), "A");
   await t.context.clock.fastForward("01:00");
   await button(page, "Done").click();
@@ -709,7 +709,7 @@ async function clips(t, traffic) {
     );
   });
   const stamps = page.getByRole("group", { name: "Jersey frames" });
-  const secondView = button(stamps, "Show #19 at 0:37.4");
+  const secondView = button(stamps, "Show #24 at 0:37.4");
   await secondView.click();
   await stamps.locator('[aria-current="step"]').waitFor();
   assert.equal(await secondView.getAttribute("aria-current"), "step");
@@ -934,7 +934,7 @@ async function finalReview(t, traffic) {
   const seen = through.getByRole("radio", { name: "Seen 50", exact: true });
   await seen.waitFor();
   const jersey = page.getByRole("button", {
-    name: "Pick a jersey, now #19, blue",
+    name: "Pick a jersey, now #24, blue",
     exact: true,
   });
   await jersey.waitFor();
