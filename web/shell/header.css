@@ -310,6 +310,10 @@
       color 160ms,
       background-color 160ms;
   }
+  /* What is read on the field may stop under the slab: it takes no more than the sign. */
+  .shell-header[data-view="field"] .shell-header__side--right {
+    padding-block-end: 0;
+  }
   .shell-header[data-view="search"] .shell-header__side.shell-header__side {
     --ink: var(--on-accent);
     --block: var(--accent);

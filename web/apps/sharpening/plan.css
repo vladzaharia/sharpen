@@ -417,7 +417,8 @@
   @container plan (width > 960px) {
     /* The account button stands over this corner, also of the days scrolled
        under it. */
-    .grind-plan__cal {
+    .grind-plan__cal,
+    .grind-plan__face .grind-sessions__rack {
       padding-inline-end: 52px;
     }
     .grind-plan__form {
