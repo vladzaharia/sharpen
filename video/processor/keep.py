@@ -22,7 +22,7 @@ from typing import Any, Self
 import cv2 as cv
 import numpy as np
 from reviewer.contract import Record
-from vision import numbers, replay_tracker
+from vision import fixed, numbers, replay_tracker
 from vision.record import build
 
 from .contract import require
@@ -41,6 +41,10 @@ def solver(path: Path) -> Record:
         "looks": [(at, spots) for at, spots in held["looks"]],
         "reads": {int(i): [tuple(read) for read in some] for i, some in held["reads"].items()},
     }
+
+
+def _up(size: int, block: int) -> int:
+    return -(-size // block) * block
 
 
 def _lists(looks: list[Any]) -> np.ndarray:
@@ -181,6 +185,16 @@ class Keep:
             keep._name(segment)
             return real_close(segment, *args, **more)
 
+        without = fixed.without
+
+        def less(points, *more):
+            left = without(points, *more)
+            # What is taken off as a thing of the rink is never named: its cut goes too.
+            for point in set(map(id, points)) - set(map(id, left)):
+                keep._waiting.pop(point, None)
+            return left
+
+        self._wrap(fixed, "without", less)
         self._wrap(numbers.Pace, "look", look)
         self._wrap(replay_tracker.Segment, "_close", close)
 
@@ -223,7 +237,19 @@ class Keep:
                 kept = fewer
         tars: list[str] = []
         index: list[str] = []
-        tar, held = None, 0
+        tar = None
+
+        def roll() -> tarfile.TarFile:
+            if tar:
+                done(tar)
+            tars.append(f"numbers-{len(tars)}.tar")
+            # USTAR and a bare header: a member takes its 512 bytes and its own, rounded up.
+            return tarfile.open(self.out / tars[-1], "w", format=tarfile.USTAR_FORMAT)
+
+        def done(full: tarfile.TarFile) -> None:
+            full.close()
+            require((self.out / tars[-1]).stat().st_size <= MOST, "too_large")
+
         try:
             ordered = sorted(kept, key=lambda row: (row[0], row[1]))
             for k, (key, at, box, size, why, said, file, length) in enumerate(ordered):
@@ -237,14 +263,14 @@ class Keep:
                     else:
                         answer = said[-1]
                 name = f"t{segment}-{path}/{round(at * 10):06d}-{k}.jpg"
-                if tar is None or held + length > TAR:
-                    if tar:
-                        tar.close()
-                    tars.append(f"numbers-{len(tars)}.tar")
-                    # Closed by the next one, or below.
-                    tar, held = tarfile.open(self.out / tars[-1], "w"), 0  # noqa: SIM115
-                tar.add(file, name)
-                held += length
+                member = tarfile.TarInfo(name)
+                member.size = length
+                # With the end blocks, and the whole rounded up to a record as `close` does.
+                grown = (tar.offset if tar else 0) + 512 + _up(length, 512) + 1024
+                if tar is None or (tar.offset and _up(grown, tarfile.RECORDSIZE) > TAR):
+                    tar = roll()
+                with file.open("rb") as picture:
+                    tar.addfile(member, picture)
                 row = {
                     "tracklet": f"t{segment}-{path}",
                     "path": name,
@@ -256,11 +282,15 @@ class Keep:
                     "why": why,
                 }
                 index.append(json.dumps(row, default=lambda v: v.item()) + "\n")
+            # The part is proven by its tar, also by one with nothing in it.
+            done(tar or roll())
         finally:
             if tar:
                 tar.close()
-        (self.out / "crops.jsonl").write_text("".join(index))
         shutil.rmtree(self._room)
+        if not index:
+            return tars
+        (self.out / "crops.jsonl").write_text("".join(index))
         return [*tars, "crops.jsonl"]
 
     def write(self, made: Record, record: Path) -> list[Record]:
@@ -280,6 +310,16 @@ class Keep:
             names.append("record.tar")
         if "numbers" in self.parts:
             names += self._crops()
+        if "puck" in self.parts and not (out / "puck.npz").exists():
+            # No puck was looked for: the part still has its file.
+            np.savez_compressed(
+                out / "puck.npz",
+                looked=np.zeros((2, 0), bool),
+                own=_lists([]),
+                two=_lists([]),
+                size=[0.0, 0.0],
+                men=np.zeros((0, 6)),
+            )
         names += [n for n in ("solver.json", "puck.npz", "periods.json") if (out / n).exists()]
         files = []
         for name in names:

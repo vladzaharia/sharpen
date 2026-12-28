@@ -24,7 +24,7 @@ from processor.keep import Keep, solver
 from processor.media import Usage
 from reviewer.contract import Record
 from test_numbers import BOX, PICTURE, chance, net
-from vision import numbers, replay_tracker
+from vision import fixed, numbers, replay_tracker
 from vision.record import build
 
 FILM = bytes(range(256)) * 40
@@ -161,16 +161,62 @@ class KeepTests(unittest.TestCase):
         self.assertIn("record.tar", files)
         self.assertFalse((self.work / "crops").exists())
 
-    def test_cuts_are_spread_over_tars(self) -> None:
+    def cuts(self, count: int, length: int) -> Keep:
         keep = Keep(["numbers"], self.work, self.out)
         self.out.mkdir()
         (self.work / "crops").mkdir()
-        for k in range(3):
-            file = self.work / "crops" / f"{k}.jpg"
-            file.write_bytes(b"j" * 10)
-            keep._rows.append(((0, k), float(k), (1, 2), (1, 2), "hidden", None, file, 10))
-        with patch.object(keeping, "TAR", 20):
-            self.assertEqual(keep._crops(), ["numbers-0.tar", "numbers-1.tar", "crops.jsonl"])
+        file = self.work / "crops" / "cut.jpg"
+        file.write_bytes(b"j" * length)
+        for k in range(count):
+            keep._rows.append(((0, 1), float(k), (1, 2), (1, 2), "hidden", None, file, length))
+        return keep
+
+    def test_a_tar_is_counted_as_it_lies_on_the_disk(self) -> None:
+        # A member of 4000 bytes takes 4608, and two with the end fill one record of 10240.
+        keep = self.cuts(5, 4000)
+        with patch.object(keeping, "TAR", 10240), patch.object(keeping, "MOST", 10240):
+            names = keep._crops()
+        self.assertEqual(names, ["numbers-0.tar", "numbers-1.tar", "numbers-2.tar", "crops.jsonl"])
+        sizes = [(self.out / name).stat().st_size for name in names[:-1]]
+        self.assertEqual(sizes, [10240, 10240, 10240])
+
+    def test_a_games_worth_of_small_cuts_fits_its_tars(self) -> None:
+        # A hundredth of a game's 130,000 cuts and of the limits: what is around each cut,
+        # and not only its own bytes, fills the tars.
+        keep = self.cuts(1300, 1500)
+        with patch.object(keeping, "TAR", 2_000_000), patch.object(keeping, "MOST", 2_560_000):
+            names = keep._crops()[:-1]
+        self.assertGreater(len(names), 1)
+        held = 0
+        for name in names:
+            self.assertLessEqual((self.out / name).stat().st_size, 2_000_000)
+            with tarfile.open(self.out / name) as tar:
+                held += len(tar.getnames())
+        self.assertEqual(held, 1300)
+
+    def test_no_cuts_is_an_empty_tar_and_no_list(self) -> None:
+        with Keep(["numbers"], self.work, self.out) as keep:
+            pass
+        files = self.write(keep)
+        self.assertIn("numbers-0.tar", files)
+        self.assertNotIn("crops.jsonl", files)
+
+    def test_no_puck_looked_for_still_has_its_file(self) -> None:
+        with Keep(["puck"], self.work, self.out) as keep:
+            pass
+        self.assertIn("puck.npz", self.write(keep))
+        puck = np.load(self.out / "puck.npz", allow_pickle=False)
+        self.assertEqual((puck["own"].shape, puck["men"].shape), ((0, 4), (0, 6)))
+
+    def test_the_cut_of_a_thing_of_the_rink_is_let_go(self) -> None:
+        stays, goes = Mock(), Mock()
+        without = Mock(return_value=[stays])
+        with patch.object(fixed, "without", without):
+            with Keep(["numbers"], self.work, self.out) as keep:
+                keep._waiting = {id(stays): (), id(goes): ()}
+                self.assertEqual(fixed.without([stays, goes], [], 100), [stays])
+                self.assertEqual(list(keep._waiting), [id(stays)])
+            self.assertIs(fixed.without, without)
 
     def test_what_the_puck_search_is_handed(self) -> None:
         look = SimpleNamespace(

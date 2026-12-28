@@ -26,7 +26,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from places import courier, house, job, locks, machine, package, relay, report, settings
-from places.link import Link, Refused, exchange
+from places.link import Link, Refused, exchange, store
 
 FIXTURES = Path(__file__).parents[2] / "test/fixtures/places"
 VALUES = json.loads((FIXTURES / "values.json").read_text())
@@ -914,6 +914,7 @@ class Spare(Leased):
                 self.word_of_the_app, self.on_calls = said, on_calls
                 self.store.seen.clear()
                 self.courier.ask()
+                self.courier.told()
                 ends = [seen for seen in self.store.seen if seen[1].endswith("/end")]
                 self.assertEqual([json.loads(seen[3])["why"] for seen in ends], ["busy"])
                 self.assertLessEqual(self.clock - asked[0], 2 * 60)
@@ -922,6 +923,176 @@ class Spare(Leased):
                 else:
                     self.assertLessEqual(self.clock - asked[0], settings.SPARE_SILENCE + 30)
                 self.assert_clean()
+
+    def store_ends(self) -> list[str]:
+        self.courier.told()
+        return [json.loads(seen[3])["why"] for seen in self.store.seen if seen[1].endswith("/end")]
+
+    def questions(self) -> int:
+        return sum(seen[1] == "/work" for seen in self.store.seen)
+
+    def test_the_apps_word_during_a_store_job_lets_no_test_of_ours_in(self) -> None:
+        self.courier.app_stop = self.home / "app" / "word"
+        said = {**self.named, "X-Word": "all"}
+        self.word_of_the_app = lambda: (204, said, b"")
+        ours = locks.hold(self.courier.locks, locks.RUN)  # A test of ours is running.
+        held: list[bool] = []
+        read = threading.Event()
+        tend = self.courier.tend
+
+        def tended(*asked) -> None:
+            tend(*asked)
+            read.set()  # The app's answer has been acted on.
+
+        self.courier.tend = tended
+
+        def waiting(seconds: float) -> None:
+            if not held:
+                self.assertTrue(read.wait(10))
+                held.append(self.courier.game is not None)
+                os.close(ours)  # It saw `game` held, and ended.
+            self.sleep(seconds)
+
+        self.courier.link.sleep = waiting
+        self.courier.ask()
+        self.assertEqual(held, [True])
+        self.assertIsNone(self.courier.game)  # The job let it go at its end.
+
+    def taken_back(self, during_calls) -> float:
+        """A job of the store, then `during_calls`, then a job of the app. The seconds it took."""
+        lost: list[float] = []
+        answered: list[float] = []
+
+        def route(seen):
+            if "calls?have=" in seen[1]:
+                lost.append(self.clock)
+                self.clock += settings.SPARE_ASK
+                return during_calls(seen)
+            return self.route_store(seen)
+
+        def word():
+            if not lost:
+                return None
+            answered.append(self.clock)
+            return reply_of("work-job")
+
+        self.store.route, self.word_of_the_app = route, word
+        self.courier.ask()
+        return self.clock - answered[0]
+
+    def assert_free_again(self) -> None:
+        self.assertIsNone(self.courier.game)
+        self.word_of_the_app = lambda: None
+        self.named = {"X-Package": VALUES["package"]}
+        self.courier.ask()
+        self.assertEqual(self.states()[-1], "free")
+
+    def test_a_store_out_of_reach_does_not_keep_the_place(self) -> None:
+        test = self
+
+        class Dead(HTTPConnection):
+            def connect(self) -> None:
+                test.clock += settings.CONNECT_WAIT  # What the limit lets it take.
+                time.sleep(settings.TICK * 4)
+                raise OSError("unreachable")
+
+        def gone(_):
+            self.courier.store.connect = lambda: Dead("127.0.0.1", 1)
+            return 204, {}, b""
+
+        self.assertLessEqual(self.taken_back(gone), 30)
+        self.assert_free_again()
+
+    def test_a_silent_store_does_not_keep_the_place(self) -> None:
+        release = threading.Event()
+        self.addCleanup(release.set)
+        self.store.server.handle_error = lambda *_: None  # It answers a line that was cut.
+
+        def silent(_):
+            route = self.store.route
+
+            def nothing(seen):
+                release.wait(30)
+                return route(seen)
+
+            self.store.route = nothing
+            release.wait(30)
+            return 204, {}, b""
+
+        self.assertLessEqual(self.taken_back(silent), 30)
+        # The app hears `free` while the store still has not been told of the end.
+        self.assert_free_again()
+        self.assertTrue(self.courier.telling.is_alive())
+        self.clock += settings.END_WAIT
+        self.courier.told()
+        self.assertFalse(self.courier.telling.is_alive())
+
+    def test_a_failure_of_this_machine_is_not_asked_into_at_once(self) -> None:
+
+        def broken(*_) -> None:
+            raise OSError("start")
+
+        self.walls.start = broken
+        self.courier.ask()
+        self.assertEqual(self.store_ends(), ["program"])
+        self.clock += settings.STORE_WAIT - 1
+        self.courier.ask()
+        self.assertEqual(self.questions(), 1)
+        self.clock += 1
+        self.courier.ask()
+        self.assertEqual(self.questions(), 2)
+
+    def test_a_piece_the_program_has_no_room_for_is_not_the_films_failure(self) -> None:
+        body = reply_of("call-body")[2]
+        given = {
+            "id": "0123456789abcdef",
+            "method": "PUT",
+            "path": "/give/0",
+            "type": "application/octet-stream",
+            "length": len(body),
+            "sha": hashlib.sha256(body).hexdigest(),
+        }
+        for status, why in ((507, "busy"), (409, "stopped"), (413, "stopped")):
+            with self.subTest(status):
+
+                def program(seen, status=status):
+                    answer = running(seen)
+                    return (status, answer[1], b"") if seen[1].startswith("/give/") else answer
+
+                self.walls.answer, self.calls = program, [[given]]
+                self.courier.store_after = 0.0
+                self.store.seen.clear()
+                self.courier.ask()
+                self.assertEqual(self.store_ends(), [why])
+                self.assertEqual(self.answered(), [])
+
+    def test_the_store_has_ten_seconds_to_answer(self) -> None:
+        with mock.patch.object(self.courier.store, "once", return_value=None) as once:
+            self.courier.ask()
+        over = once.call_args.kwargs["over"]
+        self.clock += settings.STORE_ASK - 1
+        self.assertFalse(over())
+        self.clock += 1
+        self.assertTrue(over())
+
+    def test_reaching_the_store_has_a_limit_of_its_own(self) -> None:
+        unreached = mock.patch("socket.create_connection", side_effect=OSError)
+        with unreached as made, self.assertRaises(OSError):
+            store().connect()
+        self.assertEqual(made.call_args.args[1], settings.CONNECT_WAIT)
+
+    def test_a_second_key_that_is_no_key_is_left_alone(self) -> None:
+        key = self.home / "store-key"
+        self.assertEqual(courier.second_key(key), "")
+        self.assertEqual(self.said.getvalue(), "")
+        for data, mode in ((b"no key", 0o600), (b"\xff\xfe", 0o600), (b"s" * 43, 0o644)):
+            key.write_bytes(data)
+            key.chmod(mode)
+            self.assertEqual(courier.second_key(key), "")
+        self.assertIn("store_key_unusable", self.said.getvalue())
+        key.write_text(VALUES["key"])
+        key.chmod(0o600)
+        self.assertEqual(courier.second_key(key), VALUES["key"])
 
 
 def until(what) -> bool:

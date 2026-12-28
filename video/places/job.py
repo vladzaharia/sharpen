@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import socket
@@ -240,9 +241,20 @@ class Job:
             limit=limit,
             sink=sink,
             over=over or self.over,
+            sleep=self.nap,
         )
         self.heard = self.courier.now()
         return reply
+
+    def nap(self, seconds: float) -> None:
+        """A wait between two tries. A job of the store wakes from it when it is to end."""
+        if not self.spare:
+            self.link.sleep(seconds)
+            return
+        for _ in range(math.ceil(seconds / settings.TICK)):
+            if self.over():
+                return
+            self.link.sleep(settings.TICK)
 
     def refused(self, status: int) -> None:
         """An answer that leaves nothing to go on with. 404 and 410: the lease is not ours."""
@@ -390,7 +402,12 @@ class Job:
                 )
             else:
                 log("call_refused")
-            if not dropped():
+            if call.path.startswith("/give/") and said.status in (409, 413, 507):
+                # No room here, or a piece we should not have sent: the store is told that
+                # the job was cut, and not that the film failed.
+                log("give_refused", said.status)
+                self.stop("busy" if said.status == 507 else "stopped")
+            elif not dropped():
                 self.upload(call.id, said, answer, dropped)
         except Gone:
             pass
@@ -442,7 +459,7 @@ class Job:
             log("body_wrong")
             if (dropped or self.over)():
                 return None
-            self.link.sleep(wait_for(tries))
+            self.nap(wait_for(tries))
             tries += 1
         if not kept:
             return path

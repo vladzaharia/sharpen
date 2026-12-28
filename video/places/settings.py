@@ -39,6 +39,8 @@ SPARE_ASK = 15
 SPARE_SILENCE = 90
 STORE_WAIT = 300  # After a question the store had nothing for.
 STORE_TIMEOUT = 40  # Silence. The store holds a question for calls for up to 25.
+CONNECT_WAIT = 5  # For reaching the store at all.
+STORE_ASK = 10  # For the whole of asking the store for work.
 END_WAIT = 10  # For telling the store that its job ended: the app waits behind it.
 
 MAX_JSON = 64 * 1024

@@ -73,6 +73,7 @@ class Courier:
         self.last: dict[str, object] | None = None  # The last job, for the report.
         self.app_heard = 0.0  # When the app last said something, in a job of the store.
         self.store_after = 0.0  # Not before this is the store asked again.
+        self.telling: threading.Thread | None = None  # Telling the store a job ended.
 
     def want(self) -> bool:
         """Holds `game`. False when that cannot be done: then this machine is busy."""
@@ -98,6 +99,11 @@ class Courier:
                 return True
             self.link.sleep(settings.TEST_STEP)
         return not locks.held(self.locks, locks.RUN)
+
+    def told(self) -> None:
+        """Waits for the store to have been told of the last end. It gives up by itself."""
+        if self.telling:
+            self.telling.join(settings.END_WAIT + settings.CONNECT_WAIT)
 
     def cleanup(self) -> bool:
         """Ends the film's processes and deletes what a job wrote. Until both held, not free."""
@@ -173,6 +179,16 @@ class Courier:
         )
 
     def heed(self, said: str | None) -> None:
+        """Keeps the app's stop word, and lets `game` go or takes it."""
+        if said is None or not self.app_stop:
+            return
+        self.keep_word(said)
+        if self.word() == "all":
+            self.release()
+        else:
+            self.want()
+
+    def keep_word(self, said: str | None) -> None:
         """Writes the app's stop word beside its file and renames it. An unknown one is `none`."""
         if said is None or not self.app_stop:
             return
@@ -186,10 +202,6 @@ class Courier:
                 beside.replace(self.app_stop)
             except OSError:
                 log("stop_word_failed")
-        if self.word() == "all":
-            self.release()
-        else:
-            self.want()
 
     def ask(self) -> float:
         """Asks for work once and does it. The seconds until the next ask."""
@@ -247,7 +259,16 @@ class Courier:
         assert self.store
         body = packed({"protocol": 3, "state": "free", "package": package})
         self.store_after = self.now() + settings.STORE_WAIT
-        reply = self.store.once("POST", "/work", sent_json(self.store_key, body), body)
+        # An end still on its way goes first: the store would hold the lease otherwise.
+        self.told()
+        limit = self.now() + settings.STORE_ASK
+        reply = self.store.once(
+            "POST",
+            "/work",
+            sent_json(self.store_key, body),
+            body,
+            over=lambda: self.now() >= limit,
+        )
         if not reply or reply.status != 200:
             if reply and reply.status != 204:
                 log("store_refused", reply.status)
@@ -265,7 +286,8 @@ class Courier:
             return
         named = {name.lower(): value for name, value in reply.headers.items()}
         if reply.status in (200, 204, 426):
-            self.heed(named.get("x-word"))
+            # Only kept: `game` is the job's while it runs, and the job lets it go.
+            self.keep_word(named.get("x-word"))
         if (
             reply.status != 204
             or not self.night_left(named)
@@ -348,7 +370,15 @@ class Courier:
             job.unwatch()  # Before the cleaning: it pauses and ends.
             self.cleanup()
             self.release()
-            job.tell_end()
+            if spare:
+                # A failure of this machine is not asked into again at once.
+                if job.why in ("program", "walls"):
+                    self.store_after = self.now() + settings.STORE_WAIT
+                # Told aside: the app hears `free` without waiting for the store.
+                self.telling = threading.Thread(target=job.tell_end, name="end", daemon=True)
+                self.telling.start()
+            else:
+                job.tell_end()
             if tender:
                 tender.join(timeout=1)
             film, took, _, others = job.numbers()
@@ -408,6 +438,15 @@ def read_key(path: Path) -> str:
     return key
 
 
+def second_key(path: Path) -> str:
+    """The store's key, or nothing: games never depend on the store."""
+    try:
+        return read_key(path) if path.exists() else ""
+    except (SystemExit, OSError, UnicodeDecodeError):
+        log("store_key_unusable")
+        return ""
+
+
 def trim(descriptor: int = 2) -> None:
     """Empties a long log file in place: launchd holds it open, and would write on in a moved one."""
     with suppress(OSError):
@@ -444,7 +483,7 @@ def main() -> None:
         key=read_key(settings.KEY_FILE),
         key_file=settings.KEY_FILE,
         store=Link(time.sleep, store, host=settings.STORE_HOST),
-        store_key=read_key(settings.STORE_KEY_FILE) if settings.STORE_KEY_FILE.exists() else "",
+        store_key=second_key(settings.STORE_KEY_FILE),
         shared=settings.SHARED,
         stops=settings.STOP_FILES,
         app_stop=settings.APP_STOP,
@@ -465,6 +504,7 @@ def main() -> None:
         log("stopped")
     finally:
         courier.cleanup()
+        courier.told()
 
 
 if __name__ == "__main__":
