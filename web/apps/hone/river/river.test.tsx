@@ -1,8 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { contrast } from "../../../../packages/ui/src/palette";
-import tokens from "../../../../packages/ui/src/tokens.css?raw";
+import shared from "../../../../packages/ui/src/tokens.css?raw";
 import { stepList } from "../../../../src/team/coaching/steps";
+import plus from "../film/plus.css?raw";
 import { StepMain } from "../learn/step";
 import { nextUp, stepsOf } from "./moves";
 import { River } from "./river";
@@ -202,13 +203,18 @@ describe("Done", () => {
 });
 
 describe("the names on the ice", () => {
-  const ice = /--rink-floor:\s*(#[\da-f]{6})/i.exec(tokens)?.[1] as string;
+  const tokens = shared + plus;
+  const token = (name: string) =>
+    new RegExp(`${name}:\\s*(#[\\da-f]{6})`).exec(tokens)?.[1] as string;
+  const ice = token("--rink-floor");
   const rule = (name: string) =>
     css.slice(css.lastIndexOf(`${name} {`)).split("}")[0] ?? "";
   const color = (name: string, key = "color") =>
-    new RegExp(`(?:^|\\s)${key}:\\s*(#[\\da-f]{6})`).exec(
-      rule(name),
-    )?.[1] as string;
+    token(
+      new RegExp(`(?:^|\\s)${key}:\\s*var\\((--[\\w-]+)`).exec(
+        rule(name),
+      )?.[1] as string,
+    );
   const step = (state: string) => `.hone-river__step[data-state="${state}"]`;
   const shown = '.hone-river__step[data-shown]:not([data-state="here"])';
   it.each([

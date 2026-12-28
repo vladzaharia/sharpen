@@ -83,17 +83,17 @@ export function useRuns(
     const line = root.querySelector<SVGPathElement>(
       `[data-way="${CSS.escape(`${before.focus}>${focus}`)}"]`,
     );
-    const how = { ms: RUN + 120, delay: own.length ? BEAT / 2 : 0 };
+    const pace = { ms: RUN + 120, delay: own.length ? BEAT / 2 : 0 };
     if (me)
       move(me, line ? along(line, at) : { translate: "0px" }, {
         from: { translate: `${was.x - at.x}px ${was.y - at.y}px` },
-        ...how,
+        ...pace,
       });
     if (slab)
       move(
         slab,
         { translate: "0px" },
-        { from: { translate: `0px ${was.y - at.y}px` }, ...how },
+        { from: { translate: `0px ${was.y - at.y}px` }, ...pace },
       );
   });
 }

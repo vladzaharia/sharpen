@@ -63,7 +63,7 @@ export function SkillPlan({
   );
   const number = (data.next ?? data.last)?.unit.find((u) => u.self)?.number;
   return (
-    <div ref={root} tabIndex={-1} className="hone-river-page" style={iceStyle}>
+    <div ref={root} tabIndex={-1} className="hone-river__page" style={iceStyle}>
       <Place
         id="hone.development"
         title={SKILL_PLAN}

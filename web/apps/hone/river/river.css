@@ -1,5 +1,5 @@
 @layer screens {
-  .hone-river-page {
+  .hone-river__page {
     outline: none;
   }
   .hone-river {
@@ -141,15 +141,15 @@
   /* An open stream is ice, in the light and in the dark. */
   .hone-river > ul > li[data-open] {
     background: var(--rink-floor);
-    color: #0b1013;
-    --focus: #0b1013;
-    --dim: #44545e;
+    color: var(--film-ice);
+    --focus: var(--film-ice);
+    --dim: var(--day-dim);
   }
   .hone-river__ice {
     isolation: isolate;
-    --line: #0b1013;
-    --mine: #00707c;
-    --scratch: #7b8d97;
+    --line: var(--film-ice);
+    --mine: var(--day-mine);
+    --scratch: var(--day-line);
     --track: 7;
     --mark: 4;
     position: relative;
@@ -170,7 +170,7 @@
     position: absolute;
     inset-inline: calc(var(--names) - 18px) 0;
     translate: 0;
-    background: #12e8ca;
+    background: var(--day-here);
     clip-path: polygon(9px 0, 100% 0, 100% 100%, 0 100%);
     pointer-events: none;
   }
@@ -190,19 +190,17 @@
     line-height: 1.08;
     text-wrap: balance;
     overflow-wrap: anywhere;
-    transition:
-      color 200ms var(--ease) var(--run),
-      font-weight 200ms var(--ease) var(--run);
+    transition: color 200ms var(--ease) var(--run);
   }
   .hone-river__step[data-state="done"] {
-    color: #005c66;
+    color: var(--day-mine);
     font-weight: 700;
   }
   .hone-river__step[data-state="open"] {
     font-weight: 850;
   }
   .hone-river__step[data-state="ahead"] {
-    color: #4d5f69;
+    color: var(--day-dim);
     font-weight: 450;
   }
   .hone-river__step[data-state="here"] {
@@ -211,20 +209,20 @@
     font-weight: 900;
   }
   .hone-river__step[data-shown]:not([data-state="here"]) {
-    background: #cfdfe7;
+    background: var(--rink-glass);
   }
   .hone-river__from {
     min-block-size: 44px;
-    color: #44545e;
+    color: var(--day-dim);
     font-size: var(--t-small);
     font-weight: 600;
   }
   @media (hover: hover) {
     .hone-river__step:not([data-state="here"]):hover,
     .hone-river__from:hover {
-      background: #dae6ec;
+      background: var(--rink-ice);
     }
-    li:not([data-open]) > h2 > .hone-river__head:hover {
+    .hone-river li:not([data-open]) > h2 > .hone-river__head:hover {
       background: var(--raised);
     }
   }
@@ -233,12 +231,12 @@
     .hone-river__head {
       padding-block: 14px;
     }
-    li:not([data-open]) > h2 > .hone-river__head {
+    .hone-river li:not([data-open]) > h2 > .hone-river__head {
       grid-template-columns: auto minmax(0, 1fr) auto;
       align-content: center;
       min-block-size: 84px;
     }
-    li[data-open] > h2 > .hone-river__head {
+    .hone-river li[data-open] > h2 > .hone-river__head {
       grid-template-columns: auto minmax(0, 1fr);
     }
     .hone-river__name {
