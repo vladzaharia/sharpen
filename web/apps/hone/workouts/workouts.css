@@ -377,6 +377,7 @@
   }
   .hone-workouts__deck-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: stretch;
     min-block-size: 52px;
     padding: 0 var(--pad-r) 0 var(--pad);
