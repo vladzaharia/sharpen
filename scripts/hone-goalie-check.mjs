@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { closeAccount, openAccount } from "./account-controls.mjs";
 import { assertTouchLink } from "./browser-media.mjs";
 import { origin } from "./gameday-harness.mjs";
+import { teamKits } from "./hone-browser-fixture.mjs";
 import { openDoor, openGoalie, setGoalie, visitHone } from "./hone-menu.mjs";
 import {
   angleIs,
@@ -391,5 +392,114 @@ export function checkGoalie(capture) {
     const revoked = await seconds(page);
     assert.ok(revoked >= 33.25 && revoked < 37, `${revoked}`);
     assert.deepEqual(t.errors, []);
+  };
+}
+
+/** A goalie's clip held for a yes: the Captain's row and question, and the goalie's own rows.
+ * @param {(t:Harness,name:string)=>Promise<void>} capture */
+export function checkHeld(capture) {
+  /** @param {Harness} t @param {Traffic} traffic @param {Scenario} options */
+  return async function heldClip(t, _traffic, { staff }) {
+    const { page } = t;
+    /** @param {string} name */
+    const button = (name) => page.getByRole("button", { name, exact: true });
+    const ask = {
+      id: "held",
+      name: "Gaffney",
+      number: 31,
+      seconds: 221,
+      credits: 1,
+    };
+    const game = {
+      id: "held-game",
+      kind: "game",
+      startsAt: 1_795_000_000,
+      endsAt: 1_795_004_200,
+      rink: "Olympic",
+      opponent: "Bears",
+      side: "home",
+    };
+    const meters = { downloads: 0, downloadMinutes: 0, footageMinutes: 0 };
+    let asks = [ask, { ...ask, id: "short", name: "Tinordi", short: true }];
+    /** @type {unknown[]} */
+    const answers = [];
+    await page.route(/\/api\/gameday\/hone\/video(\?|$)/, (route) => {
+      if (route.request().method() === "POST") {
+        const body = route.request().postDataJSON();
+        answers.push(body);
+        asks = asks.filter((a) => a.id !== body.id);
+        return route.fulfill({ json: { ok: true } });
+      }
+      return route.fulfill({
+        json: {
+          teamId: new URL(route.request().url()).searchParams.get("team"),
+          games: [],
+          upload: true,
+          colors: teamKits,
+          month: "2026-12",
+          enabled: true,
+          livebarn: false,
+          teams: [],
+          jobs: [],
+          used: meters,
+          asks,
+        },
+      });
+    });
+    await page.route(/\/api\/player\/hone\/goalie\?/, (route) =>
+      route.fulfill({
+        json: {
+          teamId: new URL(route.request().url()).searchParams.get("team"),
+          upload: true,
+          self: "self",
+          colors: teamKits,
+          games: [game],
+          clips: [],
+          held: [
+            {
+              id: "a",
+              gameId: game.id,
+              offset: 0,
+              seconds: 221,
+              state: "waiting",
+            },
+            { id: "b", gameId: game.id, offset: 600, seconds: 95, state: "no" },
+          ],
+        },
+      }),
+    );
+    if (staff) {
+      await openDoor(page, "Manage film");
+      const row = page.getByText("Gaffney, in goal", { exact: true });
+      await page.locator(".hv-fixtures").waitFor();
+      if (!(await row.isVisible()))
+        await page.getByRole("button", { name: /Analysis history/ }).click();
+      await row.waitFor();
+      await capture(t, "held-asks");
+      await button("Answer").first().click();
+      await page.getByRole("dialog").waitFor();
+      await capture(t, "held-question");
+      await button("Yes, analyze").click();
+      await page.getByText("Clip is being analyzed").waitFor();
+      await capture(t, "held-yes");
+      await button("Answer").click();
+      await page.getByRole("link", { name: "Credits", exact: true }).waitFor();
+      await capture(t, "held-short");
+      await button("No").click();
+      await page.getByText("Tinordi will see you said no").waitFor();
+      assert.deepEqual(
+        answers.map((a) => /** @type {{yes:boolean}} */ (a).yes),
+        [true, false],
+      );
+    } else {
+      const url = new URL(page.url());
+      url.searchParams.set("section", "camera");
+      url.searchParams.set("game", game.id);
+      url.searchParams.delete("detail");
+      await page.goto(url.href);
+      await page.getByText("Waiting for a Captain").waitFor();
+      await page.getByText("Not confirmed").waitFor();
+      await capture(t, "held-mine");
+    }
   };
 }

@@ -183,7 +183,7 @@ export function History({ desk }: { desk: Desk }) {
                 key={a.id}
                 item={a.id}
                 name={`${a.name}, in goal`}
-                meta={`${a.number}, ${minutes(a.seconds)}`}
+                meta={minutes(a.seconds)}
                 action={
                   <Button
                     disabled={busy}

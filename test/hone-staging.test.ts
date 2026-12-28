@@ -1686,7 +1686,9 @@ describe("Behind-net reviews", () => {
       expect(jobs(sql)).toBe(0);
       expect(sql.exec("SELECT * FROM hone_budget_jobs").toArray()).toEqual([]);
       expect(dispatch).not.toHaveBeenCalled();
-      expect(mock.createMultipartUpload.mock.calls[0]?.[0]).toMatch(/^held\//);
+      expect(
+        (mock.createMultipartUpload.mock.calls as unknown[][])[0]?.[0],
+      ).toMatch(/^held\//);
       expect(await submit(goalie)).toMatchObject({
         held: [{ id, state: "waiting" }],
       });
