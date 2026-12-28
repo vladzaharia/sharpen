@@ -1,4 +1,3 @@
-import { CircleAlert } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { Button, Field, Refusal } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";

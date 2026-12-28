@@ -1,4 +1,4 @@
-import { Link, useLocation, useSearch } from "@tanstack/react-router";
+import { Link, useSearch } from "@tanstack/react-router";
 import { History, ListTodo, RotateCw, UserPlus, Users } from "lucide-react";
 import {
   createContext,
@@ -29,12 +29,7 @@ import { Next } from "../../../shell/next";
 import { Scene } from "../../../shell/scene";
 import { Task } from "../../../shell/side";
 import { plural } from "../../../team/format";
-import {
-  ExternalLink,
-  scopedSearch,
-  signInUrl,
-  useWorkspace,
-} from "../../../workspace";
+import { ExternalLink, scopedSearch, useWorkspace } from "../../../workspace";
 import { AddGameSheet } from "../game-actions";
 import { useDay } from "./context";
 import { type Door, DoorArt } from "./door-art";
@@ -250,7 +245,6 @@ export function FailedGate({
   /** What was asked for. Without it: a game's page, a known team, or the list of teams. */
   what?: string;
 }) {
-  const { pathname, searchStr } = useLocation();
   const team = useContext(GateSign);
   const page = useContext(GateName);
   const refused = error instanceof ApiError ? error : undefined;
