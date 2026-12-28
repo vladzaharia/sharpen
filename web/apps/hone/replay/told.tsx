@@ -84,17 +84,13 @@ export function useTold({
   const told = useMemo(() => toldOn(of), [of]);
   const { seconds, playing } = desk.state;
   // The one the film stopped at by itself, and when.
-  const [stop, setStop] = useState<{
-    clip: string;
-    since: number;
-    /** It stopped with the drawing on a rink of its own, and keeps it. */
-    flat: boolean;
-  }>();
+  const [stop, setStop] = useState<{ clip: string; since: number }>();
   const was = useRef<number>(undefined);
   const ran = useRef(new Set<string>());
   const turned = useRef(false);
 
-  /** Nothing on screen says where the ice is. */
+  /** Nothing on screen says where the ice is, so the drawing has a rink of its
+   * own: until another picture is chosen or the film knows its ice. */
   const lost =
     pictures.shown === "film"
       ? !filmed || !pictures.lines
@@ -103,13 +99,8 @@ export function useTold({
     ran.current.add(cue.clip);
     was.current = at;
     desk.go(at, true);
-    const rises = lost && pictures.shown === "film" && pictures.rises;
-    setStop({
-      clip: cue.clip,
-      since: performance.now(),
-      flat: lost && !rises,
-    });
-    if (rises) {
+    setStop({ clip: cue.clip, since: performance.now() });
+    if (lost && pictures.shown === "film" && pictures.rises) {
       turned.current = true;
       pictures.pick("above");
     }
@@ -149,7 +140,6 @@ export function useTold({
         );
   const own = !!here && stop?.clip === here.cue.clip;
   const shapes = here?.cue.drawing?.shapes;
-  const flat = (own && stop?.flat) || lost;
 
   const goOn = useEffectEvent(() => {
     setStop(undefined);
@@ -200,7 +190,7 @@ export function useTold({
     shapes,
     marks: told.flatMap(({ at }) => at ?? []),
     over:
-      here && shapes && flat ? (
+      here && shapes && lost ? (
         <div className="hone-draw__flat">
           {pictures.small(shapes, true)}
           <p

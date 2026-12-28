@@ -375,6 +375,7 @@ export function History({ finding, clip, report, jump }: HistoryProps) {
   useEffect(() => {
     const all = section.current;
     if (!active || !all) return;
+    let left = { top: 0, height: 0 };
     const show = () => {
       const button = refs.current.get(active);
       const pane = scrollerOf(button);
@@ -386,6 +387,7 @@ export function History({ finding, clip, report, jump }: HistoryProps) {
         bounds.bottom - top < Math.min(490, bounds.height)
       )
         pane.scrollTop += top - bounds.top - 8;
+      left = { top: pane.scrollTop, height: pane.scrollHeight };
     };
     show();
     // The page still grows and shrinks while the film comes: the clip a link
@@ -398,6 +400,19 @@ export function History({ finding, clip, report, jump }: HistoryProps) {
     rest.signal.addEventListener("abort", () => grown.disconnect());
     for (const moved of ["wheel", "touchstart", "pointerdown", "keydown"])
       addEventListener(moved, stop, { capture: true, signal: rest.signal });
+    // A screen reader scrolls with none of these. A page of another height moved
+    // by itself.
+    const scrolled = ({ target }: Event) => {
+      const pane = scrollerOf(all);
+      if (!pane || (target !== pane && target !== document)) return;
+      const { scrollTop: top, scrollHeight: height } = pane;
+      if (height === left.height && Math.abs(top - left.top) > 1) stop();
+      left.height = height;
+    };
+    addEventListener("scroll", scrolled, {
+      capture: true,
+      signal: rest.signal,
+    });
     return stop;
   }, [active, opened]);
 
