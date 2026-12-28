@@ -12,7 +12,7 @@ export function FixtureVenue({
     <span className="hv-meta hv-venue">
       {game.rink && (
         <RinkPlace rink={game.rink} surface={surface}>
-          {surface ? [game.rink, surface].join(" · ") : undefined}
+          {surface ? [game.rink, surface].join(", ") : undefined}
         </RinkPlace>
       )}
       <span>{Math.ceil((game.endsAt - game.startsAt) / 60)} min</span>

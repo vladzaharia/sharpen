@@ -688,7 +688,7 @@ const review = (sql: Sql, slots: RosterSlot[]) => {
     vacated.map((s) => s.by),
   );
   return vacated.map(
-    (s) => `${names.get(s.by) ?? "Player"} is out · ${slotWords(s.slot)}`,
+    (s) => `${names.get(s.by) ?? "Player"} is out, ${slotWords(s.slot)}`,
   );
 };
 

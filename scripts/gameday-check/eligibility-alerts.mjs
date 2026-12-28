@@ -10,7 +10,7 @@ const eligibility = {
   belowStart: { count: 5, minimum: 6, source: "USAH 201(a)" },
 };
 const reviews = [
-  { id: "w1", personId: "p3", name: "Max Hill", minimum: 2, openEnded: false },
+  { id: "w1", personId: "p3", name: "Reilly", minimum: 2, openEnded: false },
 ];
 
 /** The needs are with Who's in: in the side pane, or behind "Details", on roll call "List", where there is no pane. */
@@ -38,7 +38,7 @@ export async function run(h, size) {
     await panel.getByText("Suspended player in the lineup").waitFor();
     await panel.getByText("Below the league minimum").waitFor();
     await panel.getByText("Suspension likely").waitFor();
-    await panel.getByText("In 5 · need 6 · USAH 201(a)").waitFor();
+    await panel.getByText("In 5, need 6, USAH 201(a)").waitFor();
     await noOverflow(t, "eligibility home");
     await shot(t, "elig-alerts-home");
     // Add suspension asks what Discord asks.

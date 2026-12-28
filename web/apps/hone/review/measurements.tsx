@@ -79,7 +79,7 @@ export function Measured({
       </div>
       <div className="hr-spread">
         <span className="hr-meta">
-          On-ice goals · {review.goalsFor} for · {review.goalsAgainst} against
+          On-ice goals: {review.goalsFor} for, {review.goalsAgainst} against
         </span>
         {!net && !!review.estimatedEdges && (
           <span className="hr-meta">
@@ -107,7 +107,7 @@ export function IceDetails({ review, facts }: { review: Recap; facts: Facts }) {
       key={p.number}
       label={`#${p.number}`}
       value={p.percent}
-      valueText={`${p.time} · ${share(p.percent)}`}
+      valueText={`${p.time}, ${share(p.percent)}`}
     />
   ));
   return (

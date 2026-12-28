@@ -71,7 +71,7 @@ export function useLeagueSync(data: LeagueRead | undefined) {
           started++;
         } catch (error) {
           if (denied(error)) return;
-          refusal ||= `${team.name} · ${message(error)}`;
+          refusal ||= `${team.name}, ${message(error)}`;
         }
       }
       if (started)

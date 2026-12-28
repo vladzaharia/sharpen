@@ -48,7 +48,7 @@ export async function run(h, size) {
   async function device(by, personId, home) {
     const dismissed = new Map();
     const setup = (s) => {
-      const red = { id: "t2", name: "Red Team", logo: null };
+      const red = { id: "t2", name: "Barn Owls", logo: null };
       s.teams.push(red);
       s.games = [
         {
@@ -76,7 +76,7 @@ export async function run(h, size) {
     await page.clock.install({ time: h.now * 1000 });
     if (!home && multipleServers) {
       const servers = [
-        { guildId: h.guildId, name: "Ice Owls", icon: null },
+        { guildId: h.guildId, name: "Owls Hockey", icon: null },
         { guildId: "100000000000000003", name: "Cedar Club", icon: null },
       ];
       await page.route(`${h.origin}/api/apps`, (route) =>
@@ -157,7 +157,7 @@ export async function run(h, size) {
     );
     return t;
   }
-  const captain = await device("Sam Ortiz", "p2", true);
+  const captain = await device("Dolo", "p2", true);
   const { page } = captain;
   const notice = gameNotice(page);
   // Home's list is beside the page, or behind Details below the desktop width.
@@ -194,7 +194,7 @@ export async function run(h, size) {
   await button(page, "Announce").click();
   const add = composer(page);
   const field = add.getByRole("textbox", { name: "Message" });
-  await add.getByText("Visible to Blue Team members").waitFor();
+  await add.getByText("Visible to Ice Owls members").waitFor();
   assert.equal(await field.inputValue(), "");
   assert.equal(
     await field.evaluate((node) => node === document.activeElement),
@@ -229,12 +229,12 @@ export async function run(h, size) {
   assert.equal(await notice.region.isVisible(), false);
   await h.shot(captain, "announcement-home");
   // A team switch must hide private text without acknowledging it.
-  wroteLast("Kim Lee");
-  await pickTeam(page, /Red Team/, "Blue Team");
+  wroteLast("Hollander");
+  await pickTeam(page, /Barn Owls/, "Ice Owls");
   await page.waitForURL(/team=t2/);
-  await page.getByText("vs Hawks").first().waitFor();
+  await page.getByText("vs Fog Hawks").first().waitFor();
   assert.equal(await page.getByText(first, { exact: true }).count(), 0);
-  await pickTeam(page, /Blue Team/, "Red Team");
+  await pickTeam(page, /Ice Owls/, "Barn Owls");
   await notice.shows(first);
   assert.deepEqual(acknowledgements, []);
   const savedNotice = page.waitForResponse("**/api/announcements/dismiss*");
@@ -251,11 +251,11 @@ export async function run(h, size) {
     },
   ]);
   captain.dismissed.set(original.id, original.version);
-  wroteLast("Sam Ortiz");
+  wroteLast("Dolo");
   await pane();
   await listed(page, first).waitFor();
   await away();
-  const alternate = await device("Kim Lee", "p1", false);
+  const alternate = await device("Hollander", "p1", false);
   const other = alternate.page;
   const account = await openAccount(other);
   await (multipleServers
@@ -274,7 +274,7 @@ export async function run(h, size) {
   const otherNotice = gameNotice(other);
   await otherNotice.shows(first);
   await theirPane(other);
-  await section.getByText("Sam Ortiz").waitFor();
+  await section.getByText("Dolo").waitFor();
   assert.ok(!(await section.textContent()).includes(game.note));
   const old = await edit(other, first);
   // The notice is a line of the page: it lies over no part of the composer.
@@ -290,7 +290,7 @@ export async function run(h, size) {
     );
   const draft = "Use the west entrance. Locker room 4.";
   const altText = old.getByRole("textbox", { name: "Message" });
-  await old.getByText("Visible to Blue Team members").waitFor();
+  await old.getByText("Visible to Ice Owls members").waitFor();
   await altText.fill(draft);
   await pane();
   await listed(page, first).click();
@@ -302,7 +302,7 @@ export async function run(h, size) {
   await away();
   assert.equal(await notice.region.isVisible(), false);
   await button(old, "Save").click();
-  await old.getByText("Sam Ortiz changed this").waitFor();
+  await old.getByText("Dolo changed this").waitFor();
   await old.getByText(newer, { exact: true }).waitFor();
   assert.equal(await altText.inputValue(), draft);
   await h.shot(alternate, "announcement-conflict");
@@ -313,7 +313,7 @@ export async function run(h, size) {
   await old.waitFor({ state: "hidden" });
   assert.equal(posts.at(-1).expectedVersion, 2);
   await theirPane(other);
-  await section.getByText("Kim Lee").waitFor();
+  await section.getByText("Hollander").waitFor();
   await menu(other, draft).waitFor();
   assert.equal(await otherNotice.region.isVisible(), false);
 
@@ -356,7 +356,7 @@ export async function run(h, size) {
   await button(remove, "Remove announcement").click();
   await remove.waitFor({ state: "hidden" });
   await theirAway(other);
-  wroteLast("Sam Ortiz");
+  wroteLast("Dolo");
   await alternate.advance(11000);
   await otherNotice.shows(draft);
   // The alternate dismissed this version on another device. A same-revision
@@ -369,7 +369,7 @@ export async function run(h, size) {
   ]);
   assert.equal((await poll.json()).unchanged, true);
   await otherNotice.region.waitFor({ state: "hidden" });
-  wroteLast("Kim Lee");
+  wroteLast("Hollander");
   await theirPane(other);
   await menu(other, draft).waitFor();
   await theirAway(other);
@@ -426,7 +426,7 @@ export async function run(h, size) {
   const newerOne = (text) => {
     const [note] = game.announcements;
     game.announcements = [
-      { ...note, by: "Sam Ortiz", text, version: note.version + 1 },
+      { ...note, by: "Dolo", text, version: note.version + 1 },
     ];
     changed();
   };
@@ -440,7 +440,7 @@ export async function run(h, size) {
   newerOne("Use the north door.");
   await alternate.context.setOffline(false);
   const held = composer(other);
-  await held.getByText("Sam Ortiz changed this").waitFor();
+  await held.getByText("Dolo changed this").waitFor();
   assert.equal(await held.getByRole("textbox").inputValue(), hers);
   await button(held, "Keep mine").click();
   await button(held, "Remove").click();
@@ -469,7 +469,7 @@ export async function run(h, size) {
   await alternate.advance(11000);
   await asked.getByText(asSaid("This announcement changed.")).waitFor();
   await button(asked, "Close").click();
-  await last.getByText("Sam Ortiz changed this").waitFor({ timeout: 5000 });
+  await last.getByText("Dolo changed this").waitFor({ timeout: 5000 });
   assert.equal(await last.getByRole("textbox").inputValue(), "Half a thought");
   await last.getByRole("button", { name: "Close" }).click();
   await last.waitFor({ state: "hidden" });
@@ -480,7 +480,7 @@ export async function run(h, size) {
   await button(more, "Announce").click();
   await more.waitFor({ state: "hidden" });
   await theirAway(other);
-  // Kim's own words are no news to Kim; Sam's change is.
+  // Hollander's own words are no news to Hollander; Dolo's change is.
   await otherNotice.shows("Use the south door.");
   await theirPane(other);
   await button(other, "Announce").click();
@@ -520,7 +520,7 @@ export async function run(h, size) {
   await captain.context.close();
   // Two unread: the line says Read, and reading shows every one of them.
   const note = (id, text) => ({
-    ...{ id, text, gameId: game.id, audience: "team", by: "Sam Ortiz" },
+    ...{ id, text, gameId: game.id, audience: "team", by: "Dolo" },
     ...{ createdAt: h.now, updatedAt: h.now, version: 1 },
   });
   const reader = await h.open(size, (s) => {

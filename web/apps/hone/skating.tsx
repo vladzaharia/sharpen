@@ -53,7 +53,7 @@ function SkateLine({ route }: SkatingExample) {
       viewBox="-6 -6 212 97"
       className="hone-skate-line"
       role="img"
-      aria-label={`#${route.number} · ${skatingCues[route.move].label} · ${replayClock(route.at)} to ${replayClock(route.end)}`}
+      aria-label={`#${route.number}, ${skatingCues[route.move].label}, ${replayClock(route.at)} to ${replayClock(route.end)}`}
     >
       <Ice width={200} />
       <g fill="none" strokeLinejoin="round" strokeLinecap="round">
@@ -92,7 +92,7 @@ export function SkateFilm({
       <SkateLine {...example} />
       <div className="hone-skate-caption">
         <span>
-          {dated ? skatingCues[route.move].label : clubDay(session.startsAt)} ·
+          {dated ? skatingCues[route.move].label : clubDay(session.startsAt)},
           Shift {route.shift}
         </span>
         {visit && (

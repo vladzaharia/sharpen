@@ -39,5 +39,5 @@ export function zoneChoiceName(id: string) {
   })
     .formatToParts(0)
     .find((item) => item.type === "timeZoneName")?.value;
-  return part ? `${city} · ${part}` : city;
+  return part ? `${city}, ${part}` : city;
 }

@@ -46,7 +46,7 @@ export function lineupAlertWords(
       sign: "lineup",
       number: null,
       title: "Lineup needs a look",
-      note: `In ${coming} · need ${game.team?.minDressed ?? 0}`,
+      note: `In ${coming}, need ${game.team?.minDressed ?? 0}`,
     };
   }
   return {

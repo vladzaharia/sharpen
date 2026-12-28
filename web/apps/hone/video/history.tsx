@@ -143,7 +143,7 @@ export function History({ desk }: { desk: Desk }) {
           <h2>Reported mismatches</h2>
           <RowList label="Reported mismatches" cells={{ last: true }}>
             {corrections.map((c) => {
-              const name = `${c.player} · ${printLabel(printKey(c.number, c.color))}`;
+              const name = `${c.player}, ${printLabel(printKey(c.number, c.color))}`;
               return (
                 <ListRow
                   key={JSON.stringify([c.job, c.id])}
@@ -154,7 +154,7 @@ export function History({ desk }: { desk: Desk }) {
                     id: c.job,
                     title: [jobs.find((j) => j.id === c.job)?.title, when(c.at)]
                       .filter(Boolean)
-                      .join(" · "),
+                      .join(", "),
                   })}
                 />
               );
@@ -179,7 +179,7 @@ export function History({ desk }: { desk: Desk }) {
                   j.state === "complete" || j.replayOnly
                     ? more(j.title, {
                         id: j.id,
-                        title: `${j.title} · ${when(j.startsAt)}`,
+                        title: `${j.title}, ${when(j.startsAt)}`,
                         replayOnly: j.replayOnly,
                       })
                     : undefined

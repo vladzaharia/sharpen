@@ -41,7 +41,7 @@ describe("Unlink after a merge", () => {
         ROLE,
       );
       sql.exec("INSERT INTO people (id, name) VALUES ('pa', 'Jane D')");
-      sql.exec("INSERT INTO people (id, name) VALUES ('px', 'Jane Doe')");
+      sql.exec("INSERT INTO people (id, name) VALUES ('px', 'Banks')");
       sql.exec(
         "INSERT INTO profiles (discord_id, person_id, roles) VALUES (?, 'pa', ?)",
         ACCOUNT,

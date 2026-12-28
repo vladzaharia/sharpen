@@ -34,7 +34,7 @@ describe("the score on the wrap-up", () => {
   it("marks a score nobody has confirmed", () => {
     expect(
       fact({ result: { goalsFor: 1, goalsAgainst: 1, unofficial: true } }),
-    ).toBe("Tied 1–1 · Unofficial");
+    ).toBe("Tied 1–1, Unofficial");
   });
   it("says when no score has arrived", () => {
     expect(fact({ status: "scheduled" })).toBe("Awaiting result");

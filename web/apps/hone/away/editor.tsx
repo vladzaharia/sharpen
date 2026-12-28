@@ -411,7 +411,7 @@ export function Editor(props: Props) {
             }}
           >
             <p>
-              {movementFor(line.id).title} · {plural(line.sets.length, "set")}
+              {movementFor(line.id).title}, {plural(line.sets.length, "set")}
             </p>
           </ConfirmDialog>
         ))}
@@ -441,7 +441,7 @@ export function Editor(props: Props) {
           }}
         >
           <p>
-            {sheet.name} · {plural(checked, "completed set")}
+            {sheet.name}, {plural(checked, "completed set")}
           </p>
         </ConfirmDialog>
       )}

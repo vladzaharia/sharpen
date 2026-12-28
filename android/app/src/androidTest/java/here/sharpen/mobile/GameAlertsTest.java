@@ -193,7 +193,7 @@ public class GameAlertsTest {
         for (Notification.Action action : ongoing.actions) assertTrue(action.isAuthenticationRequired());
         if (captain) {
             assertEquals("", alerts.followedTrip());
-            assertTrue(ongoing.extras.getCharSequence(Notification.EXTRA_TITLE).toString().contains("As of "));
+            assertTrue(ongoing.extras.getCharSequence(Notification.EXTRA_TITLE).toString().contains("as of "));
             save(current.put("roll", counts(11, true)), NOW + 1, null);
             Notification next = notification(GameNotifications.FOLLOW);
             String text = next.extras.getCharSequence(Notification.EXTRA_TEXT).toString();

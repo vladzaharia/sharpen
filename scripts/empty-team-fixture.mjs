@@ -208,14 +208,14 @@ export async function emptyRally(page, origin, { ahead = false, only } = {}) {
         {
           id: "gameday",
           servers: [
-            { guildId, name: "Ice Owls", icon: serverIcon, context: "" },
+            { guildId, name: "Owls Hockey", icon: serverIcon, context: "" },
           ],
         },
       ],
     },
     "/api/servers": { servers: [] },
     "/api/profile-servers": {
-      servers: [{ id: guildId, name: "Ice Owls", icon: serverIcon }],
+      servers: [{ id: guildId, name: "Owls Hockey", icon: serverIcon }],
     },
     "/api/profile": {
       ...base,
@@ -223,7 +223,7 @@ export async function emptyRally(page, origin, { ahead = false, only } = {}) {
       settings: false,
       enabledModules: ["team", "sharpening", "stick-puck"],
       timeZone: zone,
-      server: { id: guildId, name: "Ice Owls", icon: serverIcon },
+      server: { id: guildId, name: "Owls Hockey", icon: serverIcon },
       profile: {
         discord_id: viewer.discordId,
         name: "Hollander",

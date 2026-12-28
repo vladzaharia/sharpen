@@ -250,7 +250,7 @@ describe("a queued team change", () => {
         guild: "g",
         team: "t",
         personId: "p2",
-        name: "Sam Ortiz",
+        name: "Dolo",
         onRemoved: () => {},
       }),
     ).run();

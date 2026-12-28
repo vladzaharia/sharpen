@@ -154,7 +154,7 @@ export const repairs = {
       dispatchEvent(new CustomEvent("parts:title", { detail: "Later name" })),
     );
     await page.getByRole("heading", { level: 1, name: "Later name" }).waitFor();
-    assert.match(await page.title(), /^Later name · /);
+    assert.match(await page.title(), /^Later name, /);
   },
   async "the current place in the directory goes to its top"(page) {
     await page.setViewportSize({ width: 1440, height: 700 });
@@ -259,7 +259,7 @@ export async function check({ page }) {
   await page.keyboard.press("Enter");
   await page.getByRole("heading", { level: 1, name }).waitFor();
   assert.equal(await focused(), name);
-  assert.match(await page.title(), new RegExp(`^${name} · `));
+  assert.match(await page.title(), new RegExp(`^${name}, `));
   assert((await wide()) <= 0, "wider than the window");
   await page.goBack();
   await page.getByRole("heading", { level: 1, name }).waitFor({

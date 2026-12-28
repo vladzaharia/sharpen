@@ -80,7 +80,7 @@ function mine(now, kind) {
     stats: [
       {
         teamId: "t1",
-        teamName: "Blue Team",
+        teamName: "Ice Owls",
         line: { ...line(), pim: 8 },
         reliability,
       },
@@ -96,7 +96,7 @@ function mine(now, kind) {
     ],
     lastGames: [
       last(now, { rink: "Sno-King Renton Large" }),
-      last(now - 5 * DAY, { gameId: "g2", opponent: "Hawks", points: 0 }),
+      last(now - 5 * DAY, { gameId: "g2", opponent: "Fog Hawks", points: 0 }),
       last(now - 9 * DAY, { gameId: "g3", opponent: "Bears", points: 1 }),
     ],
     dutyOptIns: [],
@@ -110,7 +110,7 @@ function mine(now, kind) {
           {
             id: "s1",
             version: 0,
-            teamName: "Blue Team",
+            teamName: "Ice Owls",
             left: 2,
             appealDeadline:
               kind === "late" ? "2020-01-10" : isoDay(now + 4 * DAY),
@@ -120,7 +120,7 @@ function mine(now, kind) {
         ],
         next: {
           gameId: "g-next",
-          teamName: "Blue Team",
+          teamName: "Ice Owls",
           opponent: "Wolves",
           startsAt: now + 2 * DAY,
         },
@@ -166,7 +166,7 @@ function theirs(now, kind) {
     return {
       ...base,
       personId: "p9",
-      name: "Sam Ortiz",
+      name: "Dolo",
       numeral: "",
       kind: null,
       positions: [],
@@ -180,7 +180,7 @@ function theirs(now, kind) {
   return {
     ...base,
     personId: "p9",
-    name: goalie ? "Dee Moss" : "Sam Ortiz",
+    name: goalie ? "Dee Moss" : "Dolo",
     numeral: goalie ? "31" : "17",
     kind: goalie ? "goalie" : "skater",
     positions: goalie ? [] : ["W"],
@@ -188,7 +188,7 @@ function theirs(now, kind) {
     stats: [
       {
         teamId: "t1",
-        teamName: "Blue Team",
+        teamName: "Ice Owls",
         line: goalie
           ? line({
               games: 10,
@@ -384,12 +384,12 @@ export default async function ({ browser, origin, output }) {
         const strip = page.getByText("Suspended 2 games");
         if (page.viewportSize().width < 1100) await strip.waitFor();
         else assert.equal(await strip.count(), 0);
-        await ruling.getByText("Blue Team").waitFor();
+        await ruling.getByText("Ice Owls").waitFor();
         await ruling
           .getByText(`Appeal by ${dayLabel(isoDay(PINNED_NOW + 4 * DAY))}`)
           .waitFor();
         await group(page, "Next game you sit out")
-          .getByText("Blue Team vs Wolves")
+          .getByText("Ice Owls vs Wolves")
           .waitFor();
         const kept = group(page, "Record");
         await kept.getByText("3-penalty games, 12 months").waitFor();
@@ -464,7 +464,7 @@ export default async function ({ browser, origin, output }) {
       });
       await page
         .getByRole("heading", {
-          name: kind === "goalie" ? "Dee Moss Goalie" : /^Sam Ortiz/,
+          name: kind === "goalie" ? "Dee Moss Goalie" : /^Dolo/,
           level: 2,
         })
         .waitFor();
@@ -662,7 +662,7 @@ async function removedTeam(browser, origin, output) {
     await dialog.getByRole("button", { name: "Register" }).click();
     assert.equal(state.actions.length, 0);
     await team.click();
-    await page.getByRole("option", { name: "Blue Team" }).click();
+    await page.getByRole("option", { name: "Ice Owls" }).click();
     await dialog
       .getByText("Choose a team again.")
       .waitFor({ state: "detached" });
@@ -719,11 +719,11 @@ async function registerRoundTrip(browser, origin, output) {
       await number.press("0");
       assert.equal(await name.inputValue(), "K");
       assert.equal(await number.inputValue(), "0");
-      await name.fill("Kim Lee");
+      await name.fill("Hollander");
     }
     await number.fill("7");
     await dialog.getByRole("combobox", { name: "Team" }).click();
-    await page.getByRole("option", { name: "Blue Team" }).click();
+    await page.getByRole("option", { name: "Ice Owls" }).click();
     await page.screenshot({
       path: `${output}/profile-register-form-${width}.png`,
       fullPage: true,
@@ -750,7 +750,7 @@ async function registerRoundTrip(browser, origin, output) {
       () => !document.querySelector(".stride-register__form"),
     );
     const sent = state.actions.filter((a) => a.action === "register").at(-1);
-    assert.equal(sent.name, "Kim Lee");
+    assert.equal(sent.name, "Hollander");
     assert.equal(sent.number, "7");
     assert.equal(sent.teamId, "t1");
     assert.equal(sent.hollow, null);
@@ -774,7 +774,7 @@ async function registerRoundTrip(browser, origin, output) {
     assert.equal(await task.getByRole("combobox", { name: "Team" }).count(), 0);
     assert.equal(
       await task.getByLabel("Name", { exact: true }).inputValue(),
-      "Kim Lee",
+      "Hollander",
     );
     await page.screenshot({
       path: `${output}/profile-register-edit-${width}.png`,
@@ -906,7 +906,7 @@ const suggestion = (target, name, numeral, o = {}) => ({
 
 // League claims and access: That's me, Not me, Request Discord role and the empty state, each as one write.
 async function claimsChecks(browser, origin, output) {
-  const first = suggestion("khl:1:900001", "Jane Doe", "17");
+  const first = suggestion("khl:1:900001", "Banks", "9");
   const second = suggestion("khl:1:900002", "Jane Doh", "4");
   for (const width of widths) {
     const { page, context, state } = await open(
@@ -962,7 +962,7 @@ async function claimsChecks(browser, origin, output) {
 
     // Not me: one write naming the target; the row leaves and the other stays.
     await rows
-      .filter({ hasText: "Jane Doe" })
+      .filter({ hasText: "Banks" })
       .getByRole("button", { name: "Not me" })
       .click();
     await page.waitForFunction(
@@ -1034,7 +1034,7 @@ async function claimsChecks(browser, origin, output) {
           accessAsks: [
             {
               teamId: "t1",
-              teamName: "Blue Team",
+              teamName: "Ice Owls",
               logo: null,
               asked: state.actions.some((a) => a.action === "access-ask"),
             },
@@ -1054,7 +1054,7 @@ async function claimsChecks(browser, origin, output) {
     });
     const team = group(page, "Teams")
       .getByRole("listitem")
-      .filter({ hasText: "Blue Team" });
+      .filter({ hasText: "Ice Owls" });
     assert.equal(await team.count(), 1);
     const before = await team.boundingBox();
     await ask.click();
@@ -1140,7 +1140,7 @@ async function changedRoster(browser, origin, output) {
     assert.equal(await editor.getByRole("combobox").count(), 0);
     const worn = editor.locator(".stride-register__teams b");
     await worn.getByText("00", { exact: true }).waitFor();
-    await editor.getByLabel("Name", { exact: true }).fill("Kim Moreno");
+    await editor.getByLabel("Name", { exact: true }).fill("Germaine");
     await editor
       .getByRole("textbox", { name: /(?<!Phone )number$/ })
       .fill("00");
@@ -1159,7 +1159,7 @@ async function changedRoster(browser, origin, output) {
     await save.waitFor();
     assert.equal(
       await editor.getByLabel("Name", { exact: true }).inputValue(),
-      "Kim Moreno",
+      "Germaine",
     );
     assert.equal(
       await editor
@@ -1172,7 +1172,7 @@ async function changedRoster(browser, origin, output) {
     await editor.waitFor({ state: "hidden" });
     assert.equal(calls.length, 2);
     assert.deepEqual(calls[1].expectedMemberships, shown(after));
-    assert.equal(calls[1].name, "Kim Moreno");
+    assert.equal(calls[1].name, "Germaine");
     assert.equal(calls[1].number, "00");
   } finally {
     await context.close();
@@ -1252,7 +1252,7 @@ async function profileScopes(browser, origin) {
     mineView.stats.pop();
     mineView.nextGame = game("next", state.now, {
       teamId: "t1",
-      teamName: "Blue Team",
+      teamName: "Ice Owls",
       reconfirm: true,
     });
     await page.route(`${origin}/api/player/me*`, (route) =>
@@ -1284,14 +1284,12 @@ async function profileScopes(browser, origin) {
       route.fulfill({ json: { ...mineView, ...publicView } }),
     );
     await page.goto(playerUrl(origin, "/players/p9"));
-    await page
-      .getByRole("heading", { name: "Sam Ortiz Wing", level: 2 })
-      .waitFor();
+    await page.getByRole("heading", { name: "Dolo Wing", level: 2 }).waitFor();
     await group(page, "Next game together").waitFor();
     for (const name of ["Record", "Teams", "More", "Suspended"])
       assert.equal(await group(page, name).count(), 0, name);
-    await page.getByRole("button", { name: "Block Sam Ortiz" }).click();
-    const block = page.getByRole("dialog", { name: "Block Sam Ortiz?" });
+    await page.getByRole("button", { name: "Block Dolo" }).click();
+    const block = page.getByRole("dialog", { name: "Block Dolo?" });
     await block.waitFor();
     await page.keyboard.press("Escape");
     await block.waitFor({ state: "hidden" });

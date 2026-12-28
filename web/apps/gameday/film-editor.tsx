@@ -129,7 +129,7 @@ function FilmJerseys({ jerseyColors, expectedSide }: JerseyHint) {
             <HockeySweater jersey={jerseyColors[side]} />
             <figcaption>
               {side === "home" ? "Home" : "Away"}
-              {expectedSide === side && <strong> · Scheduled</strong>}
+              {expectedSide === side && <strong>, scheduled</strong>}
             </figcaption>
           </figure>
         ))}
@@ -386,8 +386,8 @@ export function FilmEditor({
           </div>
           {r.url ? (
             <p>
-              {filmClock(r.seconds)} on ice · {plural(r.shifts, "shift")} ·{" "}
-              {r.goalsFor} for · {r.goalsAgainst} against
+              {filmClock(r.seconds)} on ice, {plural(r.shifts, "shift")},{" "}
+              {r.goalsFor} for, {r.goalsAgainst} against
             </p>
           ) : (
             <div className="gd-film-numbers">{fields.slice(1).map(number)}</div>
@@ -480,7 +480,7 @@ export function FilmEditor({
                     Number.isFinite(r.shifts) && plural(r.shifts, "shift"),
                   ]
                     .filter(Boolean)
-                    .join(" · ")}
+                    .join(", ")}
                   fact={Number.isFinite(r.seconds) && filmClock(r.seconds)}
                   open={
                     <button

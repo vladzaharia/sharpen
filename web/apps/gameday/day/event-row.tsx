@@ -23,10 +23,12 @@ export function EventNotes({ events }: { events: TeamEvents }) {
     <>
       {check && (
         <Notice tone="warning">
-          {reviewReason(check.event.game)} · Check the event time
+          {reviewReason(check.event.game)}, check the event time
         </Notice>
       )}
-      {events.pendingLink && <Notice>Event link · {EVENT_TO_SEND}</Notice>}
+      {events.pendingLink && (
+        <Notice>Event link, {EVENT_TO_SEND.toLowerCase()}</Notice>
+      )}
       {events.denied && events.failure}
       {events.layers}
     </>

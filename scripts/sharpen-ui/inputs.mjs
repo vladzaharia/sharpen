@@ -289,7 +289,7 @@ async function checkIceTime(page) {
   await note.fill("Light jerseys\nDark jerseys\nPucks\nTape\nWater");
   assert((await note.evaluate((el) => el.clientHeight)) > height);
   await save.click();
-  await form.getByText("Scrimmage at 19:00 · 75 min · 2 skaters").waitFor();
+  await form.getByText("Scrimmage at 19:00, 75 min, 2 skaters").waitFor();
   await count.fill("");
   await save.click();
   assert.equal(await error.textContent(), "Required.");

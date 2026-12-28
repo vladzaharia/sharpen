@@ -252,7 +252,7 @@ describe("same game in Discord and Rally", () => {
     expect(player).toContain("1.3s");
     expect(player).toContain(topics.scout4.action);
     expect(player.split(topics.scout3.action)).toHaveLength(2);
-    expect(player).toContain(`**${topics.scout3.name}** · 1 of 3`);
+    expect(player).toContain(`**${topics.scout3.name}**, 1 of 3`);
     const staff = message(d, true);
     expect(staff).toContain(topics.press2.action);
     expect(staff).not.toContain(topics.press2.observed);

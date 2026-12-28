@@ -81,7 +81,7 @@ function Units({
       <header>
         <h3>{pairs ? "Defense" : "Forwards"}</h3>
         <span aria-hidden="true">
-          {pairs ? "Left · Right" : "Left wing · Center · Right wing"}
+          {pairs ? "Left, right" : "Left wing, center, right wing"}
         </span>
       </header>
       {/* biome-ignore lint/a11y/noRedundantRoles: Safari drops lists with hidden markers. */}

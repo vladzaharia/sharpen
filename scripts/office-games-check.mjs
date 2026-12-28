@@ -242,21 +242,18 @@ const parts = {
 
     await page.goto(at("/games/g-old"));
     const old = pane(page, "Fog Hawks");
-    await old.getByText("MVP Jane Doe", { exact: true }).waitFor();
+    await old.getByText("MVP Banks", { exact: true }).waitFor();
     assert.equal(await old.getByText("Unofficial").count(), 0);
     assert.equal(await exact(old, "button", "Edit result").count(), 0);
     await titled(page, "Fog Hawks vs Ice Owls · Front Office");
     await screenshot("game-result");
     await old.getByRole("button", { name: /^Goals/ }).click();
     const first = page.getByRole("list", { name: "1st period", exact: true });
-    await first.getByText("Jane Doe", { exact: true }).waitFor();
-    assert.match(
-      await first.innerText(),
-      /5:12\s+9?\s*Jane Doe\s+from Sam Roe/,
-    );
+    await first.getByText("Banks", { exact: true }).waitFor();
+    assert.match(await first.innerText(), /5:12\s+9?\s*Banks\s+from Lane/);
     await page
       .getByRole("list", { name: "Overtime", exact: true })
-      .getByText("Sam Roe", { exact: true })
+      .getByText("Lane", { exact: true })
       .waitFor();
 
     await page.goto(at("/games/g-next"));
@@ -284,7 +281,7 @@ const parts = {
     const off = pane(page, "Wolves");
     await off.getByText("Cancelled", { exact: true }).waitFor();
     assert.equal(await off.getByText("Cancelled", { exact: true }).count(), 1);
-    assert.equal(await off.getByText("MVP Jane Doe").count(), 0);
+    assert.equal(await off.getByText("MVP Banks").count(), 0);
     assert.equal(await off.getByRole("button", { name: /^Goals/ }).count(), 0);
   },
 
@@ -308,7 +305,7 @@ const parts = {
         "No reply",
       ],
     );
-    for (const name of ["Rae Park", "Jo Kim", "Dee Wolfe", "Sid Park"])
+    for (const name of ["Averman", "Moreau", "Braden", "Tyler"])
       await who.getByText(name).waitFor();
     assert.equal(await who.getByText("Suspended", { exact: true }).count(), 1);
     await screenshot("game-whos-in");
@@ -331,7 +328,7 @@ const parts = {
     await line("Line 1").check();
     await rink
       .locator('[data-place="C"]')
-      .getByText("Lee", { exact: true })
+      .getByText("Hollander", { exact: true })
       .waitFor();
     // Back leaves the step, not one line choice; forward returns to the line.
     await page.goBack();
@@ -339,7 +336,7 @@ const parts = {
     await page.goForward();
     await rink
       .locator('[data-place="C"]')
-      .getByText("Lee", { exact: true })
+      .getByText("Hollander", { exact: true })
       .waitFor();
 
     await page.goto(at("/games/g-held"));

@@ -34,7 +34,7 @@ function match() {
     id: "first",
     gameId: game.id,
     audience: "team",
-    by: "Sam Ortiz",
+    by: "Dolo",
     text: "Use the west entrance.",
     createdAt: now - 600,
     updatedAt: now - 60,
@@ -167,7 +167,7 @@ async function practiceEnd({ browser, origin, output }) {
     const over = page.getByText("Practice is over", { exact: true });
     // What the reader was looking at is still open after the end.
     const lineup = page.getByRole("region", { name: "Lineup", exact: true });
-    const teammate = lineup.getByRole("link", { name: /^Ann Wu ?Center$/ });
+    const teammate = lineup.getByRole("link", { name: /^Lane ?Center$/ });
     await page
       .getByRole("button", { name: /^Opponent Watch/ })
       .waitFor({ state: "detached" });
@@ -264,7 +264,7 @@ async function phoneNotices({ browser, origin, output }) {
     game.mine.late = true;
     game.mine.runningLate = { at: now, minutes: 15 };
     notice.text =
-      "Use the west entrance. The lobby doors are locked. The rink office moved us to room 4. Get your jersey from Sam before warmup. Leave bags in our room and take skates to the bench. The first line is on the ice at 9:10. If you need a ride back, meet Kim at the west gate.";
+      "Use the west entrance. The lobby doors are locked. The rink office moved us to room 4. Get your jersey from Dolo before warmup. Leave bags in our room and take skates to the bench. The first line is on the ice at 9:10. If you need a ride back, meet Hollander at the west gate.";
     data.hero.announcements.push({ ...notice, id: "blank", text: "  " });
     // Each surface can receive its first announcement after the header.
     for (const path of ["", "/games/g1"])
@@ -511,10 +511,7 @@ export default async function check({ browser, origin, output }) {
     // Next: the announcement of the game and what comes after it.
     await onNext.dot.click();
     await onNext.shows(notice.text);
-    assert.match(
-      await onNext.said.textContent(),
-      /Sam Ortiz, \d{1,2}:59\s[AP]M/,
-    );
+    assert.match(await onNext.said.textContent(), /Dolo, \d{1,2}:59\s[AP]M/);
     await onNext.sheet.getByText("1 more", { exact: true }).waitFor();
     await onNext.sheet.getByText("Team breakfast").first().waitFor();
     assert.match(await onNext.sheet.textContent(), /2:35\s*AM/);
@@ -618,7 +615,7 @@ export default async function check({ browser, origin, output }) {
       .waitFor({ state: "detached" });
     assert.doesNotMatch(await lineup.textContent(), /late|Open goal/i);
     // Back to the block of the night, where Details is.
-    await page.getByRole("button", { name: /vs Ice Hogs/ }).click();
+    await page.getByRole("button", { name: /vs Northshore/ }).click();
     await openDetails();
     await page.clock.fastForward(8000);
     await settle(page);

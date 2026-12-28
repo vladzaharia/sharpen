@@ -55,7 +55,7 @@ export function sample(at = now) {
     id: "game-g1",
     team: row.teamName,
     kind: "game",
-    title: "Blue Team vs Ice Hogs",
+    title: "Ice Owls vs Northshore",
     place: row.place,
     start: row.startsAt * 1000,
     end: row.endsAt * 1000,
@@ -324,7 +324,7 @@ async function trip(t, platform) {
   await snap(t, "summary");
   await pane(page, async () => {
     await button(page, "Add to calendar").waitFor();
-    await list(page).getByText("Duty · Pucks", { exact: true }).waitFor();
+    await list(page).getByText("Duty: Pucks", { exact: true }).waitFor();
     await list(page)
       .getByRole("listitem")
       .filter({ has: button(page, "Arrive") })
@@ -377,7 +377,7 @@ async function trip(t, platform) {
   }
   await chooseTrip(page, /Purple Team practice/);
   await time(page, "Leave", "6:00 PM");
-  await chooseTrip(page, /Ice Hogs/);
+  await chooseTrip(page, /Northshore/);
   await settingsPage(page);
   await page.evaluate(() => {
     window.deniedFeature = "reminders";
@@ -479,7 +479,7 @@ async function trip(t, platform) {
     { id: base.id, leave: base.start - 80 * 60000 },
   );
   await button(page, "Drive time").click();
-  await button(task(page, "Drive time"), /^Use usual drive · 30 min/).click();
+  await button(task(page, "Drive time"), /^Use usual drive, 30 min/).click();
   await task(page, "Drive time").waitFor({ state: "detached" });
   await time(page, "Leave", "6:00 PM");
   // Location is explicitly requested and optional. Failure leaves manual entry usable.
@@ -505,7 +505,7 @@ async function trip(t, platform) {
   assert.equal(await apply.count(), 0);
   await page.keyboard.press("Escape");
   await task(page, "Drive time").waitFor({ state: "detached" });
-  await chooseTrip(page, /Ice Hogs/);
+  await chooseTrip(page, /Northshore/);
   assert.equal(await syncedLeave(), base.start - 75 * 60000);
   await page.evaluate(() => {
     delete window.driveError;
@@ -566,7 +566,7 @@ async function calendars(t) {
   await button(page, "Choose calendars").waitFor();
   await page
     .getByRole("status")
-    .filter({ hasText: /Calendar conflict.*Ice Hogs/ })
+    .filter({ hasText: /Calendar conflict.*Northshore/ })
     .waitFor();
   const conflict = await command(page, "conflicts");
   assert.equal(conflict.enabled, true);
@@ -762,7 +762,7 @@ async function bagAndRink(t) {
     agenda.scope,
   );
   assert.deepEqual(Object.keys(JSON.parse(saved)), [
-    digest(base.id, base.start, "Jersey · dark"),
+    digest(base.id, base.start, "Jersey, dark"),
   ]);
   const puck = item("Pucks");
   await puck.click();
@@ -920,8 +920,8 @@ async function privateReplies(t) {
   await page.goto(url(""));
   await command(page, "sync");
   await page.getByRole("main").getByText("In", { exact: true }).first().click();
-  await busy.getByText(/Thu, Dec 10 · 6:15 PM – 9:20 PM/).waitFor();
-  assert.ok((await busy.textContent()).includes("Ice Hogs"));
+  await busy.getByText(/Thu, Dec 10, 6:15 PM – 9:20 PM/).waitFor();
+  assert.ok((await busy.textContent()).includes("Northshore"));
   await snap(t, "home-conflict");
   await button(busy, "Cancel").click();
   assert.deepEqual(state.actions, []);
@@ -947,7 +947,7 @@ async function privateReplies(t) {
   assert.ok(!saved.plans.some((p) => p.id === base.id));
   await page
     .getByRole("region", { name: "Days" })
-    .getByRole("button", { name: /Ice Hogs/ })
+    .getByRole("button", { name: /Northshore/ })
     .click();
   await page
     .getByRole("group", { name: /^Your answer/ })

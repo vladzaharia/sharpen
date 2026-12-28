@@ -125,7 +125,7 @@ export function checkPlan(capture) {
     await button("Start workout").click();
     await heading("My workout");
     await setDone(page, 1, "Standing calf raise");
-    await button("Undo set 1 · Standing calf raise").waitFor();
+    await button("Undo set 1, Standing calf raise").waitFor();
     await capture(t, "away-custom");
     await inMore(page, "Discard workout");
     await page
@@ -286,7 +286,7 @@ export function checkDraft(capture) {
     await sheet.getByText(/shared ice in multiple sessions/).waitFor();
     assert.doesNotMatch(
       (await sheet.textContent()) ?? "",
-      /Kim Lee|Max Hill|rating|Swap players/,
+      /Hollander|Reilly|rating|Swap players/,
     );
     await capture(t, "rally-lines");
     await sheet.getByRole("link", { name: "Open lineup" }).click();
@@ -294,13 +294,13 @@ export function checkDraft(capture) {
     await button("Lineup setup").click();
     await page.getByRole("button", { name: /^Why these lines/ }).click();
     assert.equal(new URL(page.url()).searchParams.get("tab"), "lineup");
-    await sheet.getByText("Kim Lee", { exact: true }).waitFor();
+    await sheet.getByText("Hollander", { exact: true }).waitFor();
     await sheet.getByText("Less experience together").waitFor();
     await sheet.getByText("Scouting only").waitFor();
     await capture(t, "rally-compare");
     await button("Swap players").click();
     const confirm = page.getByRole("dialog", {
-      name: "Swap Kim Lee and Max Hill?",
+      name: "Swap Hollander and Reilly?",
     });
     await confirm.getByRole("button", { name: "Cancel" }).click();
     await button("Swap players").waitFor();
@@ -319,7 +319,7 @@ export function checkProgress(capture) {
     const { page } = t;
     const { heading, button } = controls(t);
     await visitHone(page, "Reviews");
-    if (staff) await controls(t).audience(/Kim Lee/);
+    if (staff) await controls(t).audience(/Hollander/);
     const summary = page.getByRole("region", { name: "Overall review" });
     const advice = page.locator(".hr-advice");
     /** The figures and the advice stand in two folded parts beside the result. */
@@ -344,7 +344,7 @@ export function checkProgress(capture) {
     assert.equal(await dates.getByRole("button").count(), 6);
     assert.match(
       (await dates.getByRole("listitem").first().textContent()) ?? "",
-      goalie ? /Set at release · 4 of 5/ : /On-time entries · 4 of 5/,
+      goalie ? /Set at release, 4 of 5/ : /On-time entries, 4 of 5/,
     );
     const timed = summary.locator(".game-figures div").first();
     assert.equal(
@@ -389,10 +389,10 @@ export function checkProgress(capture) {
     await overall();
     assert.equal(await advice.textContent(), notes);
     if (staff) {
-      await controls(t).audience(/Blue Team/);
+      await controls(t).audience(/Ice Owls/);
       await heading("Reviews");
       assert.equal(await summary.count(), 0);
-      await controls(t).audience(/Kim Lee/);
+      await controls(t).audience(/Hollander/);
       await overall();
       await chosen.filter({ hasText: "Overall" }).waitFor();
     }
@@ -425,7 +425,7 @@ export function checkCoaching(capture) {
     const title = "Reviews";
     if (staff) {
       await heading("Reviews");
-      await controls(t).audience(/Kim Lee/);
+      await controls(t).audience(/Hollander/);
     }
     await heading(title);
     const rate = page.locator(".hone-frame__rate");
@@ -494,7 +494,7 @@ export function checkCoaching(capture) {
     await overall();
     assert.deepEqual(traffic.clips, []);
     await unfold(page, "Follow-up");
-    await button("Watch clip · On-time entries").click();
+    await button("Watch clip, On-time entries").click();
     await page.locator('video[src^="blob:"][aria-label*="Improve"]').waitFor();
     assert.deepEqual(traffic.clips, ["second"]);
     await back(title);
@@ -570,7 +570,7 @@ export function checkCoaching(capture) {
       "Browsing clips must not load video",
     );
     await page
-      .getByRole("button", { name: /^Watch 0:37 ·/ })
+      .getByRole("button", { name: /^Watch 0:37,/ })
       .first()
       .click();
     await page
@@ -700,7 +700,7 @@ export function checkNet(capture) {
     await chosen.filter({ hasText: "Overall" }).waitFor();
     await unfold(page, "Follow-up");
     await heading("In net");
-    const history = button("History · Second efforts");
+    const history = button("History, Second efforts");
     await history.press("Enter");
     await heading("Film room");
     await button("Back").press("Enter");
@@ -727,7 +727,7 @@ export function checkNet(capture) {
       .waitFor();
     assert.equal(
       await page.locator('.hone-rink [data-jersey="focus"] text').textContent(),
-      staff ? "G" : "19",
+      staff ? "G" : "24",
     );
     await capture(t, `${id}-save`);
     await landscape(t, 1);
@@ -956,7 +956,7 @@ export function checkAway(capture) {
     await tile("Bodyweight squat").click();
     await button("Start exercise").click();
     await setDone(page, 1, "Bodyweight squat");
-    await button("Undo set 1 · Bodyweight squat").waitFor();
+    await button("Undo set 1, Bodyweight squat").waitFor();
     await capture(t, `${name}-workout`);
     await button("Back").click();
     await named(page, "Exercise", "Bodyweight squat");
@@ -965,7 +965,7 @@ export function checkAway(capture) {
     await page.getByText("Rest complete", { exact: true }).waitFor();
     assert.equal(new URL(page.url()).searchParams.get("detail"), "active");
     await page.reload();
-    await button("Undo set 1 · Bodyweight squat").waitFor();
+    await button("Undo set 1, Bodyweight squat").waitFor();
     await button("Back").click();
     await named(page, "Exercise", "Bodyweight squat");
     await visitHone(page, "Overview");
@@ -977,14 +977,14 @@ export function checkAway(capture) {
       }),
     );
     await button("Resume workout").click();
-    await button("Undo set 1 · Bodyweight squat").waitFor();
-    await button("Undo set 1 · Bodyweight squat").click();
+    await button("Undo set 1, Bodyweight squat").waitFor();
+    await button("Undo set 1, Bodyweight squat").click();
     await setDone(page, 1, "Bodyweight squat");
-    await button("Undo set 1 · Bodyweight squat").waitFor();
+    await button("Undo set 1, Bodyweight squat").waitFor();
     // The rest runs out by itself, and the next set takes the main action.
     await t.context.clock.fastForward("02:00");
     await setDone(page, 2, "Bodyweight squat");
-    await button("Undo set 2 · Bodyweight squat").waitFor();
+    await button("Undo set 2, Bodyweight squat").waitFor();
     await inMore(page, "Finish workout");
     await heading("All two sets");
     await button("Done").click();
@@ -1081,7 +1081,7 @@ export function checkWorkout(capture) {
     await addExercise(page, "Bodyweight squat");
     const field = (/** @type {string} */ name) =>
       page.getByRole("textbox", { name, exact: true });
-    const row = "Set 1 · Bodyweight squat · ";
+    const row = "Set 1, Bodyweight squat, ";
     // An exercise without equipment has its weight in the set, not on the page.
     assert.equal(await field(`${row}lb`).count(), 0);
     await setTile(page, 1, "Bodyweight squat").click();
@@ -1092,7 +1092,7 @@ export function checkWorkout(capture) {
     const place = await mainPlace(page);
     // From the keyboard, the focus stays on the main action while each press is saved.
     await button("Set done").press("Enter");
-    await button("Undo set 1 · Bodyweight squat").waitFor();
+    await button("Undo set 1, Bodyweight squat").waitFor();
     await focusOn(page, "Go now");
     stays(await mainPlace(page), place, "nothing jumps into a rest");
     await reached(page, "resting");
@@ -1106,7 +1106,7 @@ export function checkWorkout(capture) {
     assert.equal(await button("Set done").count(), 0);
     await reached(page, "paused");
     const first = setTile(page, 1, "Bodyweight squat");
-    const kept = "Set 1 · Bodyweight squat · 9 reps · 14.5 lb · Working · done";
+    const kept = "Set 1, Bodyweight squat, 9 reps, 14.5 lb, Working, done";
     await page.reload();
     await button("Resume").waitFor();
     assert.equal(await first.getAttribute("aria-label"), kept);
@@ -1146,7 +1146,7 @@ export function checkWorkout(capture) {
         .count(),
       1,
     );
-    await page.getByText(/14.5 lb × 9 reps · Feet planted/).waitFor();
+    await page.getByText(/14.5 lb × 9 reps, Feet planted/).waitFor();
     await button("Repeat workout").click();
     await button("Set done").waitFor();
     assert.equal(await field(`${row}lb`).inputValue(), "14.5");

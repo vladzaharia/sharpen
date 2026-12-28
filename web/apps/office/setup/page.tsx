@@ -787,7 +787,7 @@ function zoneFact(key: PageKey, steps: StepView[], count: number) {
   if (key === "basics") {
     const zone = ZONES.find((item) => item.id === value("timeZone"));
     return zone?.name
-      .split(" · ")
+      .split(", ")
       .pop()
       ?.replace(/ Time$/, "");
   }

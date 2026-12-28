@@ -294,23 +294,23 @@ describe("staff lineup evidence", () => {
     expect(html).toContain(
       "Two skaters in view together for 1:13 across 2 dates",
     );
-    expect(html).toContain("Replay 0:00 · #9 Dolo, Kris");
+    expect(html).toContain("Replay 0:00, #9 Dolo, Kris");
     expect(html).toContain("Manual review only");
-    expect(html).toContain("Line 1 · #9 Dolo, #2 Dolo");
+    expect(html).toContain("Line 1, #9 Dolo, #2 Dolo");
     expect(html).toContain("<h4>Controlled exits</h4>");
     expect(html).toContain("3 of 4 breakouts under two forecheckers");
     expect(html).toContain("2 games");
     expect(html).toContain("Example 0:37");
     expect(html).toContain("Contrast 1:02");
-    expect(html).toContain("After swap · Line 1 · Wu, Kris");
+    expect(html).toContain("After swap, Line 1, Wu, Kris");
     expect(html).toContain("Clear outlets before the pass");
     expect(html).toContain("6 of 8 retrievals");
     expect(html).toContain("Scouting only");
     expect(html).toContain("Pressure from Kestrels");
     expect(html).toContain("Two forecheckers on 10 of 12 exits");
     expect(html).toContain("3 games");
-    expect(html).toContain("Two forecheckers · Jan 6 · 1:19");
-    expect(html).toContain("One forechecker · Jan 13 · 0:48");
+    expect(html).toContain("Two forecheckers, Jan 6, 1:19");
+    expect(html).toContain("One forechecker, Jan 13, 0:48");
     expect(html).not.toMatch(
       /opponent-id|rating|Taylor|Falcons|press2|scout4|L1S1/i,
     );
@@ -350,14 +350,14 @@ describe("staff lineup evidence", () => {
       },
     ];
     const result = render(d, g);
-    expect(result.html).toContain("After swap · Line 1 · Wu, Kris");
-    expect(result.html).toContain("After swap · Line 2 · #9 Dolo, Kai");
+    expect(result.html).toContain("After swap, Line 1, Wu, Kris");
+    expect(result.html).toContain("After swap, Line 2, #9 Dolo, Kai");
     expect(result.html).toContain("0 of 4 retrievals");
     expect(result.links).toContainEqual(
       target("example", "other-line", "support"),
     );
     delete d.comparison.review;
-    expect(render(d, g).html).toContain("After swap · Line 2 · #9 Dolo, Kai");
+    expect(render(d, g).html).toContain("After swap, Line 2, #9 Dolo, Kai");
     const regular = render(
       d,
       editor(d, { team: { id: "ours", hone: "base" } }),
@@ -377,7 +377,7 @@ describe("staff lineup evidence", () => {
     pair.source = "reel";
     pair.at = 73.125;
     const { html, links } = render(d, editor(d));
-    expect(html).toContain("After swap · Line 1 · Wu, Kris");
+    expect(html).toContain("After swap, Line 1, Wu, Kris");
     expect(links[0]).toEqual(target("replays", "reel", undefined, "73.125"));
   });
 
@@ -393,8 +393,8 @@ describe("staff lineup evidence", () => {
     };
     expect(roster.labels).not.toContainEqual(["SC1", "Taylor"]);
     const result = render(d, undefined, "ours", roster);
-    expect(result.html).toContain("Line 1 · #9 Dolo, #2 Dolo");
-    expect(result.html).toContain("After swap · Line 1 · Wu, Kris");
+    expect(result.html).toContain("Line 1, #9 Dolo, #2 Dolo");
+    expect(result.html).toContain("After swap, Line 1, Wu, Kris");
     expect(result.html).toContain("Practice together");
     expect(result.links.filter((x) => x.section === "1")).toEqual([
       target("1", undefined, "3s"),
@@ -428,7 +428,7 @@ describe("staff lineup evidence", () => {
   it("keeps the staff hub anonymous without a roster and skips private evidence in ordinary reads", () => {
     const d = reviewed();
     const { html, links } = render(d, undefined, "ours");
-    expect(html).toContain("Line 1 · 2 skaters");
+    expect(html).toContain("Line 1, 2 skaters");
     expect(html).toContain("Pressure from Falcons");
     expect(html).not.toMatch(
       /Dolo|Wu|Kris|Amselik|Swap players|opponent-id|#9/,
@@ -471,10 +471,10 @@ describe("staff lineup evidence", () => {
       },
     });
     const { html, links } = render(d, g);
-    expect(html).toContain("Pair 1 · 2 skaters");
+    expect(html).toContain("Pair 1, 2 skaters");
     expect(html).toContain("0 of 4 breakouts under one forechecker");
     expect(html).toContain("Contrast 0:08");
-    expect(html).not.toMatch(/Pair 1 · #9 Dolo|Example/);
+    expect(html).not.toMatch(/Pair 1, #9 Dolo|Example/);
     expect(links).toEqual([
       target("example", "other-play", "press1"),
       target("1", undefined, "2s"),
@@ -518,7 +518,7 @@ describe("staff lineup evidence", () => {
     expect(html).toContain("Shots on target");
     expect(html).toContain("4 of 6 shot attempts");
     expect(html).toContain("Opponent matchup");
-    expect(html).toContain("One forechecker · 12 exits");
+    expect(html).toContain("One forechecker, 12 exits");
     expect(html).not.toMatch(
       /Scouting only|Example|Contrast|After swap|12 of 12/,
     );
@@ -528,7 +528,7 @@ describe("staff lineup evidence", () => {
     ]);
     expect(links).toHaveLength(4);
     d.matchup.reviewedOnly = true;
-    expect(render(d, editor(d)).html).toContain("One forechecker · 12 exits");
+    expect(render(d, editor(d)).html).toContain("One forechecker, 12 exits");
   });
 
   it("withdraws links and names on stale versions, mismatched teams and loss of access", () => {

@@ -71,12 +71,12 @@ describe("the line about saved film", () => {
     });
     expect(words(full)).toEqual([
       "Film in January: 14 saved, 1 failed, 1,320 of 3,600 min",
-      "The film is too short · game Jan 5, 8:15 PM · seen today 2:07 AM",
+      "The film is too short, game Jan 5, 8:15 PM, seen today 2:07 AM",
       "Not on the list: Division 10A",
     ]);
     expect(
       words(month({ last: { ...last, why: "a_new_word", start: null } }))[1],
-    ).toBe("Something went wrong · seen today 2:07 AM");
+    ).toBe("Something went wrong, seen today 2:07 AM");
     for (const [why, said] of [
       ["not_saved", "Not saved"],
       ["clock", "LiveBarn’s times are off"],
@@ -87,7 +87,7 @@ describe("the line about saved film", () => {
       ["no_container", "Saving couldn’t start"],
     ] as const)
       expect(words(month({ last: { ...last, why, start: null } }))[1]).toBe(
-        `${said} · seen today 2:07 AM`,
+        `${said}, seen today 2:07 AM`,
       );
   });
 });

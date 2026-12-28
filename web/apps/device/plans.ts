@@ -96,7 +96,7 @@ export function calendarPlan(
       s.state === "started" ||
       entry.role !== (s.as ?? s.defaultAs) ||
       plan.place !==
-        shortText([s.rinkName, s.surface].filter(Boolean).join(" · "), 500)
+        shortText([s.rinkName, s.surface].filter(Boolean).join(", "), 500)
     )
       return;
   } else if (

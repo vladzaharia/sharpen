@@ -100,7 +100,7 @@ export const pastButtonId = ({
 }: Pick<ArenaWeek, "monday" | "rink" | "kind">) =>
   `sp:${kind === "drop-in" ? "dropin" : "going"}-past:${monday}:${rink.id}`;
 
-/** "12 skater spots left · 1 goalie spot left"; null when the drop-in lists neither. */
+/** "12 skater spots left, 1 goalie spot left"; null when the drop-in lists neither. */
 export function dropInSpotsLabel(
   session: Pick<Session, "spots" | "goalies">,
 ): string | null {
@@ -117,7 +117,7 @@ export function dropInSpotsLabel(
       : GOALIES_FULL
     : null;
   if (!spots && !goalies) return null;
-  return [skaters, goalie].filter(Boolean).join(" · ");
+  return [skaters, goalie].filter(Boolean).join(", ");
 }
 
 /** A post covers only one kind. Another session can start on a different

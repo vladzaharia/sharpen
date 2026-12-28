@@ -84,10 +84,10 @@
     <string name="home_around">Home around %1$s</string>
     <string name="warmup_duration">%1$d min warmup</string>
     <string name="drive_duration">%1$d min drive</string>
-    <string name="planned_drive">Planned drive · %1$d min</string>
+    <string name="planned_drive">Planned drive, %1$d min</string>
     <string name="team">Team</string>
     <string name="wrap_up">Wrap-up</string>
-    <string name="roll_title">Roll call · As of %1$s</string>
+    <string name="roll_title">Roll call, as of %1$s</string>
     <string name="roll_as_of">As of %1$s</string>
     <string name="roll_call">Roll call</string>
     <string name="roll_arrivals">Here %1$d of %2$d</string>
@@ -200,8 +200,8 @@
     <string name="choose_team">Choose team</string>
     <string name="all_teams">All teams</string>
     <string name="open_app">Open %1$s</string>
-    <string name="expected">Expected · %1$d</string>
-    <string name="missing_replies">Missing replies · %1$d</string>
+    <string name="expected">Expected: %1$d</string>
+    <string name="missing_replies">Missing replies: %1$d</string>
     <string name="updated_at">Updated %1$s</string>
     <string name="log_skate">Log a skate</string>
     <string name="kit">My kit</string>

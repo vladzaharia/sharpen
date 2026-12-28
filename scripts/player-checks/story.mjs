@@ -11,7 +11,7 @@ function everything({ opponent, logos = true, posted = true } = {}) {
   const data = payload("final", PINNED_NOW);
   if (!posted) delete data.resultUrl;
   Object.assign(data.game.result, {
-    mvp: "Kim Lee",
+    mvp: "Hollander",
     mvpPersonId: "p1",
     mvpNumeral: "19",
   });

@@ -83,7 +83,7 @@ async function seed() {
       teamRole,
     );
     for (const [id, name, discord] of [
-      ["cap", "Alex Skater", userId],
+      ["cap", "Shoresy", userId],
       ["pl", "Pat Lee", playerId],
     ] as const) {
       sql.exec(

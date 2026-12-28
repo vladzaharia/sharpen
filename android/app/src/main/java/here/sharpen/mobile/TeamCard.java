@@ -32,13 +32,13 @@ record TeamCard(String title, String detail, String asOf, String schedule, Strin
                     String missing = words.getQuantityString(R.plurals.to_reply, roll.missing(), roll.missing());
                     if (game && roll.goalies() == 0) {
                         title = context.getString(R.string.no_goalie_confirmed);
-                        detail = roll.missing() > 0 ? expected + " · " + missing : expected;
+                        detail = roll.missing() > 0 ? expected + ", " + missing : expected;
                     } else {
                         title = roll.missing() > 0 ? missing : expected;
                         if (roll.missing() > 0) detail = expected;
                         if (roll.goalies() > 0) {
                             String goalies = words.getQuantityString(R.plurals.roll_goalies, roll.goalies(), roll.goalies());
-                            detail = detail.isEmpty() ? goalies : detail + " · " + goalies;
+                            detail = detail.isEmpty() ? goalies : detail + ", " + goalies;
                         }
                     }
                 }
@@ -53,7 +53,7 @@ record TeamCard(String title, String detail, String asOf, String schedule, Strin
                             : game ? context.getString(R.string.no_goalie_confirmed) : "";
                     if (day.shortfall() > 0) {
                         title = words.getQuantityString(R.plurals.short_to_start, day.shortfall(), day.shortfall());
-                        detail = here + " · " + goalies;
+                        detail = goalies.isEmpty() ? here : here + ", " + lowerFirst(goalies);
                     } else {
                         title = here;
                         detail = goalies;
@@ -78,6 +78,11 @@ record TeamCard(String title, String detail, String asOf, String schedule, Strin
             default -> throw new IllegalStateException();
         }
         return new TeamCard(title, detail, stamp, schedule, chip, action);
+    }
+
+    /** A fact that follows a comma starts small. */
+    static String lowerFirst(String fact) {
+        return fact.isEmpty() ? fact : Character.toLowerCase(fact.charAt(0)) + fact.substring(1);
     }
 
     static String coverage(Resources words, Roll roll) {

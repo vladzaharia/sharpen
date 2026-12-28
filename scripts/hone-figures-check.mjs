@@ -85,7 +85,7 @@ export async function answerFigures(page, staff, film) {
     (route) => {
       const number = new URL(route.request().url()).searchParams.get("number");
       const whose =
-        number !== null && (staff || number === "19") ? skater(staff) : team;
+        number !== null && (staff || number === "24") ? skater(staff) : team;
       return route.fulfill({
         json: film.counted ? whose : { about: "team", figures: [] },
       });
@@ -117,7 +117,7 @@ export async function pickJersey(page, /** @type {boolean} */ own) {
   await page.getByRole("button", { name: /^Pick a jersey/ }).click();
   const follow = task(page, "Pick a jersey");
   // Named "You" to a player; a Captain reads the number.
-  const mine = follow.getByRole("button").filter({ hasText: /^19/ });
+  const mine = follow.getByRole("button").filter({ hasText: /^24/ });
   await mine.waitFor();
   if (own) await mine.click();
   else {

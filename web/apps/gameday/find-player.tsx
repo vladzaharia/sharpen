@@ -85,7 +85,7 @@ export function FindPlayer({
                       status ? markWord(status) : null,
                     ]
                       .filter(Boolean)
-                      .join(" · ")}
+                      .join(", ")}
                     open={<button type="button" onClick={() => onPick(row)} />}
                   />
                 );

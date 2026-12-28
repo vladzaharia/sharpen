@@ -198,14 +198,14 @@ describe("game film from a review", () => {
       sessionId: "a".repeat(32),
       startsAt: recent.at,
       seconds: 3600,
-      opponent: "Drop-in · West",
+      opponent: "Drop-in, West",
       myNumber: 0,
       myColor: 9,
     };
     p.data.replays = [row];
     const html = () => renderToStaticMarkup(<PlayerReview surface={p} />);
     expect(html()).toContain("My open ice");
-    expect(html()).toContain("#0 · Blue");
+    expect(html()).toContain("#0, blue");
     expect(html()).not.toMatch(/No games|Shift|Game review|Total ice/);
     const { myColor, myNumber, ...session } = row;
     p.data.replays = [session];
@@ -213,10 +213,10 @@ describe("game film from a review", () => {
     p.data.replays = [{ ...session, going: true }];
     expect(html()).toContain("My open ice");
     expect(html()).toContain("Going");
-    expect(html()).not.toContain("#0 · Blue");
+    expect(html()).not.toContain("#0, blue");
     p.data.replays = [{ ...session, going: true, myColor, myNumber }];
-    expect(html()).toContain("#0 · Blue");
-    expect(html()).not.toContain(" · Going");
+    expect(html()).toContain("#0, blue");
+    expect(html()).not.toContain(", Going");
     const combined = surface();
     const total = () =>
       renderToStaticMarkup(<PlayerReview surface={combined} />);
@@ -440,7 +440,7 @@ describe("personal coaching", () => {
     const [estimates, rest] = html.split("Official stats");
     const [official, coaching] = (rest ?? "").split(topics.onTime.name);
     expect(estimates).toContain("Video estimates");
-    expect(estimates).toContain("On-ice goals · 2 for · 1 against");
+    expect(estimates).toContain("On-ice goals: 2 for, 1 against");
     expect(official).toContain("Points");
     expect(official).not.toMatch(/Ice time|On-ice goals|Watch /);
     expect(coaching).toContain("Watch 0:37");
@@ -523,7 +523,7 @@ describe("personal coaching", () => {
       "51%",
       "28%",
       "21%",
-      "3:00 · 74%",
+      "3:00, 74%",
       "1 more jersey",
     ])
       expect(html).toContain(fact);
@@ -606,8 +606,8 @@ describe("personal coaching", () => {
       <PlayerReview surface={props} game={recent.id} />,
     );
     const [finding, report] = html.split("Film report");
-    expect(finding).toContain("Low outlet · 3 skaters");
-    expect(report).toContain("Low outlet · 2 skaters");
+    expect(finding).toContain("Low outlet, 3 skaters");
+    expect(report).toContain("Low outlet, 2 skaters");
   });
   it("keeps reviewed goalie actions and imported goalie exercises in goal", () => {
     const props = surface([entry, { ...entry, key: "hold" }], "goalie");

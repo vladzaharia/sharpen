@@ -86,29 +86,29 @@ function captainPosts(core: Core, at: number, names: Record<string, string>) {
   const vs = versus(game);
   const place = placeLine(game);
   const short = (need: number) =>
-    `${textEmoji("answer_in")} In 9 · need ${need} · <t:${starts}:R>`;
+    `${textEmoji("answer_in")} In 9, need ${need}, <t:${starts}:R>`;
   const detail = {
     "goalie-out": {
-      title: `Goalie out · ${vs}`,
+      title: `Goalie out, ${vs}`,
       lines: [
-        `${textEmoji("goalie_start")} ${jerseyEmoji("33")} Goldberg dropped out · <t:${at}:t>`,
+        `${textEmoji("goalie_start")} ${jerseyEmoji("33")} Goldberg dropped out, <t:${at}:t>`,
       ],
     },
     "below-min": {
-      title: `Below 10 players · ${vs}`,
+      title: `Below 10 players, ${vs}`,
       lines: [short(10), place],
     },
-    "below-start": { title: `${BELOW_MINIMUM} · ${vs}`, lines: [short(10)] },
+    "below-start": { title: `${BELOW_MINIMUM}, ${vs}`, lines: [short(10)] },
     "late-out": {
-      title: `Late out · ${vs}`,
+      title: `Late out, ${vs}`,
       slot: "L1W1",
       lines: [
         `${textEmoji("answer_out")} ${jerseyEmoji("7")} Dunlop`,
-        `Dropped out · <t:${at}:t>`,
+        `Dropped out, <t:${at}:t>`,
       ],
     },
     "late-in": {
-      title: `Late in · ${vs}`,
+      title: `Late in, ${vs}`,
       slot: "X1",
       lines: [
         `${jerseyEmoji("22")} Mendoza`,
@@ -117,15 +117,15 @@ function captainPosts(core: Core, at: number, names: Record<string, string>) {
       ],
     },
     moved: {
-      title: `${textEmoji("game_moved")} Moved · ${vs}`,
+      title: `${textEmoji("game_moved")} Moved, ${vs}`,
       lines: [`Now ${when(starts)}`, `Was ${when(starts - day)}`, place],
     },
     cancelled: {
-      title: `${calledOffStatus({ ...game, status: "cancelled" })} · ${vs}`,
+      title: `${calledOffStatus({ ...game, status: "cancelled" })}, ${vs}`,
       lines: [`Was ${when(starts)}`],
     },
     "cant-post": {
-      title: `Could not post · ${vs}`,
+      title: `Could not post, ${vs}`,
       lines: ["The Who’s in card could not be posted in the team channel"],
     },
     "sheet-differs": sheetAlertText("Mendoza", "no_show", "sheet-played"),
@@ -139,14 +139,14 @@ function captainPosts(core: Core, at: number, names: Record<string, string>) {
       ],
     },
     eligibility: {
-      title: "Played while suspended · Mendoza",
+      title: "Played while suspended, Mendoza",
       lines: [
-        `${textEmoji("susp_active")} Mendoza played · ${vs} · ${when(starts)}`,
+        `${textEmoji("susp_active")} Mendoza played, ${vs}, ${when(starts)}`,
       ],
     },
     "roster-size": {
       title: "Roster over the limit",
-      lines: [`${textEmoji("league")} 21 skaters · limit 20`],
+      lines: [`${textEmoji("league")} 21 skaters, limit 20`],
     },
     forfeits: {
       title: "2nd forfeit this season",

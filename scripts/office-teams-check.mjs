@@ -157,9 +157,7 @@ export async function checkTeamEditors({
     const choose = add.getByRole("combobox", { name: "Team", exact: true });
     assert.ok(await button(add, "Add team").isDisabled());
     await choose.click();
-    await page
-      .getByRole("option", { name: "Ice Owls · North · Winter" })
-      .click();
+    await page.getByRole("option", { name: "Ice Owls, North, Winter" }).click();
     assert.ok(await button(add, "Add team").isEnabled());
     await close(add);
     await page.waitForURL((url) => !url.searchParams.has("action"));
@@ -315,7 +313,7 @@ export async function checkTeamEditors({
     await button(role, "Clear search").click();
     const subs = role.getByRole("checkbox", { name: "@Owls subs" });
     await subs.check();
-    refusal = "Changed by Jordan just now.";
+    refusal = "Changed by Miigwan just now.";
     await button(role, "Save").click();
     await button(role, "Keep mine").waitFor();
     assert.ok(await subs.isChecked());

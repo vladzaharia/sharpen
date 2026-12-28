@@ -112,7 +112,7 @@ export async function checkAuthHandoff(browser, origin) {
     const small = mode === "continue";
     const body = await handoffPage(
       {
-        name: small ? "Kimberly Randolph-Chanticleer" : "Kim Lee",
+        name: small ? "Kimberly Randolph-Chanticleer" : "Hollander",
         number: "00",
       },
       next,

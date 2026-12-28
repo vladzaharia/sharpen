@@ -921,7 +921,7 @@ export function Editor({
             begin();
           }}
         >
-          <p>{transfer.map(({ file }) => file.name).join(" · ")}</p>
+          <p>{transfer.map(({ file }) => file.name).join(", ")}</p>
         </ConfirmDialog>
       )}
       {analysis && (

@@ -113,7 +113,7 @@ export function GamePicker({
   if (games.length === 1 && games[0] && !all && !overall) {
     return (
       <p className="hr-meta">
-        {games[0].title} · {stamp(games[0].at, Date.now() / 1000, zone)}
+        {games[0].title}, {stamp(games[0].at, Date.now() / 1000, zone)}
       </p>
     );
   }
@@ -141,7 +141,7 @@ export function GamePicker({
       <Options
         options={games.map((g) => ({
           id: g.id,
-          name: `${when(g.at)} · ${g.title}`,
+          name: `${when(g.at)}, ${g.title}`,
         }))}
         value={game ?? ""}
         empty={all}
@@ -283,12 +283,12 @@ function Coaching({
       <div className="hr-tight hr-rule">
         {row && clip && (
           <p className="hr-meta">
-            {teaching(key, clip.matched)} ·{" "}
+            {teaching(key, clip.matched)},{" "}
             {clip.angle === "goalie" ? "Goalie view" : "Rink view"}
           </p>
         )}
         <p>
-          {!clip?.matched && <strong>What counts · </strong>}
+          {!clip?.matched && <strong>What counts: </strong>}
           {topic.observed}
         </p>
         {topic.more && <p className="hr-meta">{topic.more}</p>}
@@ -327,7 +327,7 @@ function Report({
         {review.focus && <p>{review.focus}</p>}
         <p>{plan.strength}</p>
         <p>
-          <strong>On the replay · </strong>
+          <strong>On the replay: </strong>
           {plan.after}
         </p>
         <p>{plan.during}</p>
@@ -675,7 +675,9 @@ export function PlayerReview({
               number={jersey?.number}
               name={review?.name ?? self?.name ?? "Player"}
               self={!staff}
-              detail={[color, role].filter(Boolean).join(" · ")}
+              detail={[color, color ? role?.toLowerCase() : role]
+                .filter(Boolean)
+                .join(", ")}
             />
             <GameRink data={data} game={date.id} />
           </div>

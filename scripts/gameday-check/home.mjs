@@ -54,7 +54,7 @@ export async function run(h, size) {
     );
     await noOverflow(t, "add game");
     await shot(t, "add-game-empty");
-    await dialog.getByLabel("Opponent", { exact: true }).fill("Hawks");
+    await dialog.getByLabel("Opponent", { exact: true }).fill("Fog Hawks");
     await dialog.getByLabel("Date").fill("2027-03-14");
     await dialog.getByLabel("Time").fill("02:30");
     await dialog.getByLabel("Rink").fill("Rink 1");
@@ -85,7 +85,7 @@ export async function run(h, size) {
         action: "game-add",
         teamId: "t1",
         kind: "game",
-        opponent: "Hawks",
+        opponent: "Fog Hawks",
         date: "2027-03-14",
         time: "19:00",
         rink: "Rink 1",
@@ -107,7 +107,7 @@ export async function run(h, size) {
     await dialog
       .getByRole("radio", { name: "Scrimmage" })
       .check({ force: true });
-    await dialog.getByLabel("Opponent", { exact: true }).fill("Hawks");
+    await dialog.getByLabel("Opponent", { exact: true }).fill("Fog Hawks");
     await dialog.getByLabel("Date").fill("2027-03-21");
     await dialog.getByLabel("Time").fill("19:00");
     await dialog.getByLabel("Rink").fill("Rink 1");
@@ -270,7 +270,7 @@ export async function run(h, size) {
     // A row opens its game, which holds Edit; then cancel from the edit task.
     // Where the list stayed open its row is named whole, else by the short line.
     await t.page
-      .getByRole("link", { name: /^(vs Hawks$|Hawks,)/ })
+      .getByRole("link", { name: /^(vs Fog Hawks$|Fog Hawks,)/ })
       .first()
       .click();
     const details = t.page.getByRole("button", { name: "Details" });
@@ -420,10 +420,10 @@ async function today(h, size) {
     await t.page.goto(url());
     await t.page
       .getByRole("group", { name: "No reply" })
-      .getByRole("button", { name: "Wu, 88" })
+      .getByRole("button", { name: "Wu, 16" })
       .click();
     const sent = await t.written(() =>
-      t.page.getByRole("button", { name: "Nudge Alex", exact: true }).click(),
+      t.page.getByRole("button", { name: "Nudge Wu", exact: true }).click(),
     );
     assert.deepEqual(
       [sent.action, sent.gameId, sent.personId],
@@ -442,10 +442,10 @@ async function today(h, size) {
     await t.page.goto(url());
     await t.page
       .getByRole("group", { name: "No reply" })
-      .getByRole("button", { name: "Wu, 88" })
+      .getByRole("button", { name: "Wu, 16" })
       .click();
     const nudge = t.page.getByRole("button", {
-      name: "Nudge Alex",
+      name: "Nudge Wu",
       exact: true,
     });
     await nudge.waitFor();
@@ -459,7 +459,7 @@ async function today(h, size) {
     );
     await t.page
       .getByRole("group", { name: "No reply" })
-      .getByRole("button", { name: "Wu, 88" })
+      .getByRole("button", { name: "Wu, 16" })
       .waitFor({ state: "detached" });
     await nudge.waitFor({ state: "detached" });
     // The player leaves the board in motion; the picture is of the rest.
@@ -477,16 +477,16 @@ async function today(h, size) {
     await t.page.goto(url());
     await t.page
       .getByRole("group", { name: "No reply" })
-      .getByRole("button", { name: "Wu, 88" })
+      .getByRole("button", { name: "Wu, 16" })
       .click();
     const region = await pane(t);
-    await region.getByText("Alex Wu").first().waitFor();
+    await region.getByText("Wu").first().waitFor();
     const first = await region
       .getByRole("heading")
       .filter({ hasNotText: todayHead })
       .first()
       .textContent();
-    assert.match(first, /Alex/);
+    assert.match(first, /Wu/);
     await shot(t, "reply-pane");
     await t.context.close();
   }
@@ -511,7 +511,7 @@ async function today(h, size) {
                   skipped: false,
                 },
               ],
-              eligible: [{ personId: "p1", name: "Kim Lee" }],
+              eligible: [{ personId: "p1", name: "Hollander" }],
               timeZone: "America/Los_Angeles",
               csrf: t.server.csrf,
               viewer: t.server.viewer,
@@ -642,7 +642,7 @@ const hone = ({ guildId, now }) => {
     hone: true,
     guildId,
     team: "t1",
-    name: "Blue Team",
+    name: "Ice Owls",
     now,
     last: null,
     next: {

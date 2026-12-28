@@ -45,7 +45,7 @@ const dependency = (version) =>
 function markdown(version, sources) {
   const sections = [
     `# SharpenUI ${version}`,
-    `[Guide](${url(resources.guide)}) · [Package](${url(resources.archive)}) · [Starter ZIP](${url(resources.starter)}) · [AGENTS.md](${url(resources.instructions)})`,
+    `[Guide](${url(resources.guide)}), [Package](${url(resources.archive)}), [Starter ZIP](${url(resources.starter)}), [AGENTS.md](${url(resources.instructions)})`,
     `\`${dependency(version)}\``,
     ...articles.flatMap(({ title, key, examples }) => [
       `## [${title}](${url(paths[key])})`,

@@ -243,7 +243,7 @@ export function draftInsights(
     const count = (key: "starts" | "ends") =>
       units.reduce((total, u) => total + u[key], 0);
     highlights.push(
-      `Skaters available · ${count("starts")} to start · ${count("ends")} to finish`,
+      `Skaters available: ${count("starts")} to start, ${count("ends")} to finish`,
     );
   }
   const signals = projection?.signals;

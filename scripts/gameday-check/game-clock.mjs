@@ -155,7 +155,7 @@ export async function run(h, size) {
     await block.getByText("No goalie").first().waitFor();
     await block.getByText(/8 min\s*left to ask/).waitFor();
     await block.getByText("4 can play").waitFor();
-    await p.getByRole("button", { name: "Call Dana" }).waitFor();
+    await p.getByRole("button", { name: "Call Boone" }).waitFor();
     await pane();
     await p.getByText("15 minutes late").first().waitFor();
     await shutPane();
@@ -224,7 +224,7 @@ export async function run(h, size) {
       .waitFor();
     await p
       .locator(".gd-decision")
-      .getByText(/^Dana Cruz,/)
+      .getByText(/^Boone,/)
       .waitFor();
     await p.getByText(/8 minutes left to ask/).waitFor();
     await shot(t, "urgent-roll");
@@ -269,7 +269,7 @@ export async function run(h, size) {
     await p
       .getByRole("button", { name: /^Ask (all \d+|\d+ (team subs?|from .+))$/ })
       .click();
-    await sheet.getByText(/^Asking Ann until/).waitFor();
+    await sheet.getByText(/^Asking Lane until/).waitFor();
     assert.equal(fake.state.posts.length, 1);
     const request = fake.state.posts[0];
     assert.deepEqual(
@@ -353,7 +353,7 @@ export async function run(h, size) {
       await p.getByText("15 minutes late").first().waitFor();
     else
       await p
-        .getByRole("button", { name: /Park.*late/i })
+        .getByRole("button", { name: /Dunlop.*late/i })
         .first()
         .waitFor();
     assert.equal(fake.state.posts.length, 0);
@@ -509,16 +509,16 @@ export async function run(h, size) {
     });
     t.server.revision++;
     await t.advance(11_000);
-    await sheet.getByText("Remy said yes", { exact: true }).waitFor();
+    await sheet.getByText("Gaffney said yes", { exact: true }).waitFor();
     await sheet
-      .getByRole("button", { name: "Put Remy in and update" })
+      .getByRole("button", { name: "Put Gaffney in and update" })
       .waitFor();
     // Left unpressed: the lineup and Roll call offer the same place.
     await sheet.getByRole("button", { name: "Close" }).first().click();
     await sheet.waitFor({ state: "hidden" });
     await goTo(p, "Lineup");
     // The open goal offers the one who said yes.
-    const place = p.getByRole("button", { name: "Place Remy in goal" });
+    const place = p.getByRole("button", { name: "Place Gaffney in goal" });
     const goal = p.getByRole("button", { name: "Goal is open", exact: true });
     await goal.click();
     await t.advance(1000);
@@ -532,13 +532,13 @@ export async function run(h, size) {
     await pane();
     await p
       .locator(".gd-decision")
-      .getByRole("heading", { name: "Remy accepted" })
+      .getByRole("heading", { name: "Gaffney accepted" })
       .waitFor();
     await p.locator(".gd-decision").getByText("Not placed").waitFor();
-    await p.getByRole("button", { name: "Mark, Remy" }).waitFor();
+    await p.getByRole("button", { name: "Mark, Gaffney" }).waitFor();
     assert.equal(await p.getByRole("link", { name: "Find goalie" }).count(), 0);
     await shot(t, "urgent-placement");
-    await p.getByRole("button", { name: "Place in goal, Remy" }).waitFor();
+    await p.getByRole("button", { name: "Place in goal, Gaffney" }).waitFor();
     if (size[1] < 1100) await p.keyboard.press("Escape");
     await p.goBack();
     assert.equal(t.writes.length, 0);

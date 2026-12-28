@@ -78,7 +78,7 @@ const row = (extra: Partial<PlayerGameRow> = {}) =>
     startsAt: at("2027-01-09T19:00"),
     endsAt: at("2027-01-09T20:00"),
     rink: "Kraken",
-    place: "Kraken · Locker room 2",
+    place: "Kraken, Locker room 2",
     ...extra,
   }) as PlayerGameRow;
 
@@ -101,7 +101,7 @@ describe("The games file", () => {
       DTSTART: "20270110T030000Z",
       DTEND: "20270110T040000Z",
       SUMMARY: "Blue Team vs Wolves",
-      LOCATION: "Kraken · Locker room 2",
+      LOCATION: "Kraken\\, Locker room 2",
     });
     expect(event?.URL).toBe(
       `https://stride.sharpen.here/apps/player/games/g1?guild=${guildId}`,

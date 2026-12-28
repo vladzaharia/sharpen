@@ -65,7 +65,7 @@ export function iceSession(
     key: s.key,
     kind: s.kind,
     kindName,
-    title: `${kindName} · ${rinkName}`,
+    title: `${kindName}, ${rinkName}`,
     rinkId: arena.rinkId,
     rinkName,
     monday: s.monday,

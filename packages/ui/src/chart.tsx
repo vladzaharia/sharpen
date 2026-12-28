@@ -163,7 +163,7 @@ export function Chart({
       series.map((item) => {
         const v = amount(item.values[row], formatValue);
         return item.kind === "dot" && item.size
-          ? `${v} · ${item.size.label} ${amount(item.size.values[row])}`
+          ? `${v}, ${item.size.label} ${amount(item.size.values[row])}`
           : v;
       }),
     );

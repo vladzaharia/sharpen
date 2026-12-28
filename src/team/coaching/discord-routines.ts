@@ -32,12 +32,7 @@ import { check, keyOf, type Training } from "./discord-controls";
 import { panel, some } from "./discord-library";
 import { entry, field, menu, modal, picked } from "./discord-workout-forms";
 
-const venues = [
-  "Skater · Home",
-  "Skater · Gym",
-  "Goalie · Home",
-  "Goalie · Gym",
-];
+const venues = ["Skater, home", "Skater, gym", "Goalie, home", "Goalie, gym"];
 const minutes = timeOptions.map((n) => `${n} min`);
 const equipment = ["Any", ...trainingOptions().equipment];
 const gear = equipment.map(equipmentLabel);
@@ -54,9 +49,7 @@ export function setsOf(x: Exercise, sets: readonly Dose[], unit: LoadUnit) {
     : `${counted(sets.length, "set")}${sideWord(x)}`;
 }
 export const gearWords = (gear: string) =>
-  gear === "None" || gear === "No equipment"
-    ? "No gear"
-    : gear.replaceAll(" · ", ", ");
+  gear === "None" || gear === "No equipment" ? "No gear" : gear;
 export function overview(sheet: Workout, unit: LoadUnit) {
   return sheet.lines.map((line) => {
     const x = movementFor(line.id);

@@ -87,7 +87,7 @@ export function gameReplays(
   const rows = sql
     .exec<Omit<ReplayListing, "going"> & { active: number }>(
       `SELECT 'game-'||j.id id,coalesce(g.id,${iceReviewSql}) game,j.kind kind,j.starts_at startsAt,j.active,
-        CASE WHEN g.id IS NULL THEN j.away_name||' · '||json_extract(j.request,'$.recording.venue') ELSE g.opponent END opponent,
+        CASE WHEN g.id IS NULL THEN j.away_name||', '||json_extract(j.request,'$.recording.venue') ELSE g.opponent END opponent,
         j.ends_at-j.starts_at seconds,CASE WHEN j.game_id IS NULL THEN json_extract(j.request,'$.sessionId') END sessionId,
         own.number%100 myNumber,cast(own.number/100 AS INTEGER) myColor
  FROM hone_jobs j LEFT JOIN games g ON g.id=j.game_id

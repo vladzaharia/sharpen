@@ -564,7 +564,7 @@ export function sheetAlertText(
   return {
     title: sheetDiffersTitle(escapeMarkdown(short)),
     lines: [
-      `${textEmoji(MARK_EMOJI[status])} ${MARK_WORDS[status]} · ${
+      `${textEmoji(MARK_EMOJI[status])} ${MARK_WORDS[status]}, ${
         disagreement === "sheet-played"
           ? `${textEmoji("roll_here")} sheet says played`
           : `${textEmoji("roll_noshow")} not on sheet`

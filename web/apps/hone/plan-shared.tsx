@@ -145,8 +145,8 @@ export function SharedPage({
                   )}
                   <span>{drills.map(({ x }) => x.title).join(", ")}</span>
                   <small>
-                    {duration(plan.drills)} min of drills · {WARM_UP} min for
-                    warm-up and resets{free > 0 && ` · ${free} min free`}
+                    {duration(plan.drills)} min of drills, {WARM_UP} min for
+                    warm-up and resets{free > 0 && `, ${free} min free`}
                   </small>
                   <small>{stamp(at, Date.now() / 1000)}</small>
                 </p>
@@ -200,7 +200,7 @@ export function SharedPage({
           }}
         >
           <p>
-            {names(asked)} · {asked.minutes} min
+            {names(asked)}, {asked.minutes} min
           </p>
         </ConfirmDialog>
       )}

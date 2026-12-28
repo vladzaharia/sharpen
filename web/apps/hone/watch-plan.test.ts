@@ -71,7 +71,7 @@ describe("Apple Watch training handoff", () => {
       expect(offer.cards.length).toBe(steps.length);
       if (skill.goalie)
         for (const card of offer.cards)
-          expect(card.setup).toMatch(/No shots|Low shots|Slow feeds/);
+          expect(card.setup).toMatch(/[Nn]o shots|[Ll]ow shots|[Ss]low feeds/);
       return offer;
     });
     for (const { title, setup, drills } of quickSessions)

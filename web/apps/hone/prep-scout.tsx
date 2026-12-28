@@ -374,7 +374,7 @@ function ByGame({
           <ListRow
             key={g.id}
             item={g.id}
-            name={`${when(g.at)} · ${g.title === data.name ? "Against us" : `vs ${g.title}`}`}
+            name={`${when(g.at)}, ${g.title === data.name ? "against us" : `vs ${g.title}`}`}
             meta={[
               g.seen > 0 ? "" : "No observations",
               g.id === data.last?.id && data.last.score
@@ -382,7 +382,7 @@ function ByGame({
                 : "",
             ]
               .filter(Boolean)
-              .join(" · ")}
+              .join(", ")}
             fact={
               g.seen > 0 && (
                 <>
@@ -443,7 +443,7 @@ function Opponents({
             name={s.name}
             meta={
               s.side &&
-              `${plural(s.side.played, "game")} · ${plural(s.side.findings.length, "finding")} · ${dayLabel(s.side.last, Date.now() / 1000, data.timeZone)}`
+              `${plural(s.side.played, "game")}, ${plural(s.side.findings.length, "finding")}, ${dayLabel(s.side.last, Date.now() / 1000, data.timeZone)}`
             }
             open={
               <button

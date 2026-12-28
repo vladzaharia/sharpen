@@ -11,7 +11,7 @@ export async function checkHockeyMotion(page) {
     for (const [selector, changed, result] of [
       ["button[data-answer]", ".nr-headcount b", "In 10"],
       ['[data-section="sport"] input[value="out"]', ".answer-control", "Out"],
-      [".rink-line button", ".rink-plate", "Reed"],
+      [".rink-line button", ".rink-plate", "Goldberg"],
       ["[data-review]", ".session-reviewed", "4 of 4 reviewed"],
     ]) {
       const observed = await page.evaluate(

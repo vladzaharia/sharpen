@@ -101,9 +101,7 @@ export function timesOf(week: ArenaWeek): IceTime[] {
           audience: iceRestriction(
             session.name ?? "",
             iceAudience(week.pack, session) ?? "",
-          )
-            .replaceAll(" · ", ", ")
-            .replace(/^45\+$/, GROUP_NAMES["45-plus"]),
+          ).replace(/^45\+$/, GROUP_NAMES["45-plus"]),
         },
       ];
     });

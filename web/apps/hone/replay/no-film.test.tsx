@@ -58,7 +58,7 @@ describe("a game without film", () => {
       games: [
         {
           id: "g1",
-          name: "Wed Dec 9 · Ice Hogs",
+          name: "Wed Dec 9, Ice Hogs",
           opponent: "Ice Hogs",
           startsAt: game.startsAt,
           ice: false,
@@ -94,7 +94,7 @@ describe("a game without film", () => {
     expect(html).toContain("Ice Hogs");
   });
   it("gives an ice session no crest", () => {
-    const session = { ...game, sessionId: "s", opponent: "Drop-in · Rink" };
+    const session = { ...game, sessionId: "s", opponent: "Drop-in, Rink" };
     expect(page({}, [game])).toContain('class="crest');
     expect(page({}, [session])).not.toContain('class="crest');
   });

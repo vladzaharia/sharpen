@@ -257,7 +257,7 @@ export function savePositions(
   return true;
 }
 
-/** The ranked positions, first choice first, for words on a card: "Center 1st · Wing 2nd"; a Goalie is "Goalie". */
+/** The ranked positions, first choice first, for words on a card: "Center 1st, Wing 2nd"; a Goalie is "Goalie". */
 export function rankedPositions(
   kind: PlayerKind | null,
   skaters: readonly SkaterPosition[],

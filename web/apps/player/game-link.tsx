@@ -102,7 +102,7 @@ export function gamePlaceLink(
   const side = sideOfRink(row.rink);
   if (!label || !side) return;
   // The locker room stands apart: a long place never breaks before its dot.
-  const [, name, room] = /^(.+?) · (Locker rooms? .+)$/.exec(label) ?? [];
+  const [, name, room] = /^(.+?), (Locker rooms? .+)$/.exec(label) ?? [];
   const link = (
     <SideLink
       side={side}

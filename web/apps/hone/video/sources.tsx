@@ -25,7 +25,7 @@ export function Files({
   return (
     <div className="hv-stack">
       <FileInput
-        label={`${label} · MP4 or MOV`}
+        label={`${label}, MP4 or MOV`}
         accept=".mp4,.mov"
         multiple={!single}
         maxFiles={single ? 1 : Math.max(1, limit)}
@@ -61,7 +61,7 @@ export function Files({
                 <Field
                   label={
                     <span>
-                      {file.name} ·{" "}
+                      {file.name},{" "}
                       {single
                         ? "Seconds from scheduled start"
                         : "Offset (seconds)"}

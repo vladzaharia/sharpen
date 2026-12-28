@@ -89,7 +89,7 @@ function wrong({ last, tooOld }: MachineNow) {
       `${last?.report?.why === "disk" ? "" : "Low on space: "}${disk} GB free`,
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 }
 
 export function MachinePage() {
@@ -226,7 +226,7 @@ function Machine({ machine, csrf }: { machine: MachineNow; csrf: string }) {
                 ENDED[last.ended],
               ]
                 .filter(Boolean)
-                .join(" · ")}
+                .join(", ")}
             />
           )}
           {failures.map(({ at, what }) => (

@@ -90,9 +90,9 @@ async function checkActivityAt(
   const own = {
     discord_id: "100000000000000010",
     discord_name: "Operator",
-    name: "Alex Skater",
+    name: "Shoresy",
     avatar: avatarHash,
-    person: { name: "Alex Skater", number: "87", team_override: "" },
+    person: { name: "Shoresy", number: "69", team_override: "" },
     team: { id: "club", name: "Ice Owls", logo_emoji_id: "100000000000000007" },
     team_name: "Ice Owls",
     registered_at: 1,
@@ -111,7 +111,7 @@ async function checkActivityAt(
     ],
   };
   const game = fixture.sessions[0];
-  const booking = game.reservations.find((r) => r.name === "Yuki");
+  const booking = game.reservations.find((r) => r.name === "Carlson");
   const rosterPlayer = {
     ...own,
     discord_id: booking.user_id,
@@ -185,7 +185,7 @@ async function checkActivityAt(
                     guildId: "100000000000000009",
                     name: "Harbor Hockey",
                     icon: null,
-                    context: "Blue Team",
+                    context: "Ice Owls",
                     today: false,
                   },
                 ],
@@ -453,15 +453,15 @@ window.addEventListener('message', (event) => {
       .click();
     // The session page records a pair in its own pane: what was done, then Sharpened.
     const complete = frame.getByRole("button", {
-      name: "Sharpen, Yuki",
+      name: "Sharpen, Carlson",
       exact: true,
     });
     const beforePicking = writes.length;
     await complete.click();
     // Front Office records beside its list: a pane where there is room, else a sheet.
     const eventEditor = frame
-      .getByRole("dialog", { name: "Yuki", exact: true })
-      .or(frame.getByRole("region", { name: "Yuki", exact: true }));
+      .getByRole("dialog", { name: "Carlson", exact: true })
+      .or(frame.getByRole("region", { name: "Carlson", exact: true }));
     await eventEditor
       .getByRole("button", { name: "Sharpened", exact: true })
       .waitFor();
@@ -483,7 +483,7 @@ window.addEventListener('message', (event) => {
       .click();
     await eventEditor.waitFor({ state: "hidden" });
     await frame
-      .getByRole("button", { name: /^(Sharpen|Correct|Receipt), Yuki$/ })
+      .getByRole("button", { name: /^(Sharpen|Correct|Receipt), Carlson$/ })
       .waitFor();
     assert.equal(writes.length, beforePicking);
     await complete.click();
@@ -496,7 +496,7 @@ window.addEventListener('message', (event) => {
     );
     await frame
       .getByRole("status")
-      .filter({ hasText: "Yuki, sharpened" })
+      .filter({ hasText: "Carlson, sharpened" })
       .waitFor();
     assert.equal(sharpened.action, "profile-complete");
     assert.equal(sharpened.hollow, "radius-5_8");

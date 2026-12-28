@@ -91,10 +91,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.25rem 0;
-    margin-inline-start: -0.9rem;
-    /* A separator that wraps to the start of a line falls in the clipped gutter. */
-    clip-path: inset(0 0 0 0.9rem);
+    gap: 0.25rem 0.5rem;
     min-inline-size: 0;
     color: var(--muted);
     font-size: var(--text-sm);
@@ -109,7 +106,6 @@
   }
   .player-fact {
     position: relative;
-    padding-inline-start: 0.9rem;
     display: inline-flex;
     flex-wrap: wrap;
     align-items: center;
@@ -173,13 +169,13 @@
     justify-self: stretch;
   }
   .player-facts > .badge {
-    margin-inline-start: 0.9rem;
+    margin-inline-start: 0.4rem;
   }
-  .player-facts > .player-fact + .player-fact::before {
-    content: "·";
+  /* Out of the fact's own flow, so the comma sits against its last word. */
+  .player-facts > .player-fact:has(~ .player-fact)::after {
+    content: ",";
     position: absolute;
-    inset-inline-start: 0.3rem;
-    color: var(--dim);
+    inset-inline-start: 100%;
   }
   .player-rows {
     container: player-rows / inline-size;

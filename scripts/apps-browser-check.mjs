@@ -100,19 +100,19 @@ const cases = {
     apps: [
       player(
         {
-          ...server(first, "North Shore", "Blue Team"),
-          identity: { name: "Morgan Lee", number: "00" },
+          ...server(first, "North Shore", "Ice Owls"),
+          identity: { name: "Moreau", number: "18" },
         },
         {
           ...server(second, "Harbor Hockey", "Ice Owls"),
-          identity: { name: "Morgan Bennett", number: "0" },
+          identity: { name: "Bennett", number: "31" },
         },
       ),
       gameday(
         server(
           first,
           "North Shore",
-          "Blue Team vs Wolves · Tonight 10:15 PM",
+          "Ice Owls vs Wolves, Tonight 10:15 PM",
           true,
         ),
         server(second, "Harbor Hockey", "Ice Owls"),
@@ -421,7 +421,7 @@ try {
           assert.equal(await page.getByRole("img", { name: /, / }).count(), 0);
         }
         if (name === "several") {
-          await jersey(page, "Morgan Lee", "00");
+          await jersey(page, "Moreau", "18");
           const profile = profileLink(page);
           await profile.waitFor({ state: "attached" });
           await page.evaluate(() => document.fonts.ready);
@@ -476,13 +476,13 @@ try {
         await page.keyboard.press("Enter");
         const dialog = picker(page);
         const north = dialog.getByRole("button", {
-          name: /North Shore Morgan Lee #00/,
+          name: /North Shore Moreau #18/,
           pressed: true,
         });
         await north.waitFor();
         await dialog
           .getByRole("button", {
-            name: /Harbor Hockey Morgan Bennett #0/,
+            name: /Harbor Hockey Bennett #31/,
             pressed: false,
           })
           .waitFor();
@@ -501,7 +501,7 @@ try {
         });
         await page.keyboard.press("End");
         await page.keyboard.press("Enter");
-        const profile = playerName(page, "Morgan Bennett", "0");
+        const profile = playerName(page, "Bennett", "31");
         await profile.waitFor();
         await page.waitForURL(
           (url) =>
@@ -516,7 +516,7 @@ try {
           const href = new URL(await link.getAttribute("href"), origin);
           assert.equal(href.searchParams.get("guild"), second, href.toString());
         }
-        await jersey(page, "Morgan Bennett", "0");
+        await jersey(page, "Bennett", "31");
         await switcher(page).and(page.locator(":focus")).waitFor();
         assert.equal(await sewn(), 0);
         await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -524,9 +524,9 @@ try {
         await picker(page)
           .getByRole("button", { name: /North Shore/ })
           .click();
-        await playerName(page, "Morgan Lee", "00").waitFor();
+        await playerName(page, "Moreau", "18").waitFor();
         await profileLink(page).waitFor({ state: "attached" });
-        await jersey(page, "Morgan Lee", "00");
+        await jersey(page, "Moreau", "18");
         assert.ok((await sewn()) > 0, "the new sweater is sewn on");
         await switcher(page).click();
         await picker(page)
@@ -535,14 +535,14 @@ try {
         await profile.waitFor();
         await page.reload();
         await profile.waitFor();
-        await jersey(page, "Morgan Bennett", "0");
+        await jersey(page, "Bennett", "31");
         await profileLink(page).waitFor({ state: "attached" });
         await page.getByRole("link", { name: /^Stride / }).click();
         await page.waitForURL(`${origin}/apps/player?guild=${second}`);
         await page.goBack();
         await profile.waitFor();
         assert.equal(new URL(page.url()).searchParams.get("guild"), second);
-        assert.equal(await playerName(page, "Morgan Lee", "00").count(), 0);
+        assert.equal(await playerName(page, "Moreau", "18").count(), 0);
         // A background tab may lose access while its server picker is open.
         await switcher(page).click();
         await picker(page).waitFor();
@@ -606,14 +606,14 @@ try {
         else
           await page.evaluate(() => window.dispatchEvent(new Event("focus")));
         await refreshed;
-        await playerName(page, "Morgan Lee", "00").waitFor();
+        await playerName(page, "Moreau", "18").waitFor();
         await profileLink(page).waitFor({ state: "attached" });
         const body = await signedInPage(
-          { id: first, name: "Morgan", csrf: "fixture" },
+          { id: first, name: "Moreau", csrf: "fixture" },
           origin,
           {
             guild: first,
-            identity: { name: "Morgan Lee", number: "00" },
+            identity: { name: "Moreau", number: "18" },
             server: { name: "North Shore Ice Arena", icon: serverIcon },
           },
         ).text();
@@ -626,7 +626,7 @@ try {
           .getByRole("heading", { name: "Account", exact: true })
           .waitFor();
         await page
-          .getByText(/^Signed in as Morgan Lee/)
+          .getByText(/^Signed in as Moreau/)
           .waitFor({ state: "attached" });
         const auth = await entryHeader(page, "Sharpen");
         // Nothing on the account page hides behind its last line.
@@ -673,7 +673,7 @@ try {
     assert.equal(await page.getByText("Sharpen is unavailable").count(), 0);
     await page.screenshot({ path: `${output}/launcher-error-${size}.png` });
     await page.getByRole("button", { name: "Try again" }).click();
-    await playerName(page, "Morgan Lee", "00").waitFor();
+    await playerName(page, "Moreau", "18").waitFor();
     await profileLink(page).waitFor({ state: "attached" });
     await context.close();
     await checkChooser(size, { width, height });
@@ -762,9 +762,9 @@ async function checkSaved() {
               hollows: [],
               profile: {
                 discord_id: "100000000000000041",
-                discord_name: "Morgan Lee",
-                name: "Morgan Lee",
-                person: { id: "p1", name: "Morgan Lee", number: "00" },
+                discord_name: "Moreau",
+                name: "Moreau",
+                person: { id: "p1", name: "Moreau", number: "18" },
                 reservations: [],
                 used_hollows: [],
                 history: [],
@@ -869,7 +869,7 @@ async function checkHomeSide(size, viewport) {
   await fixtureMedia(page);
   const wearing = (guildId, name) => ({
     ...server(guildId, name, ""),
-    identity: { name: "Kim", number: "19" },
+    identity: { name: "Hollander", number: "24" },
   });
   const both = [
     player(wearing(first, "Ice Owls"), wearing(second, "Harbor Hockey")),
@@ -905,7 +905,7 @@ async function checkHomeSide(size, viewport) {
     await name.waitFor();
   };
   await page.goto(home);
-  await playerName(page, "Kim", "19").waitFor();
+  await playerName(page, "Hollander", "24").waitFor();
 
   await fromHeader();
   await title.waitFor();
@@ -924,7 +924,7 @@ async function checkHomeSide(size, viewport) {
   {
     await editName();
     // The server changes under the open profile, and typed words are asked about first.
-    await name.fill("Kim Two");
+    await name.fill("Rozanov");
     const toHarbor = async () => {
       await switcher(page).click();
       await picker(page)
@@ -941,7 +941,7 @@ async function checkHomeSide(size, viewport) {
     await stay(asking).click();
     await asking.waitFor({ state: "detached" });
     assert.equal(new URL(page.url()).searchParams.get("guild"), first);
-    assert.equal(await name.inputValue(), "Kim Two");
+    assert.equal(await name.inputValue(), "Rozanov");
     scoped.length = 0;
     await leaving();
     await asking.getByRole("button", { name: "Discard" }).click();
@@ -955,7 +955,7 @@ async function checkHomeSide(size, viewport) {
     );
     await page.waitForFunction(() =>
       [...document.querySelectorAll("input")].every(
-        (input) => input.value !== "Kim Two",
+        (input) => input.value !== "Rozanov",
       ),
     );
     await rows.first().waitFor();
@@ -977,7 +977,7 @@ async function checkHomeSide(size, viewport) {
 
   // Without a signal the side says so.
   await page.goto(home);
-  await playerName(page, "Kim", "19").waitFor();
+  await playerName(page, "Hollander", "24").waitFor();
   await openMore(page);
   await headerLink(page, "My profile").focus();
   await page.waitForLoadState("networkidle");
@@ -1032,7 +1032,7 @@ async function checkHomeSide(size, viewport) {
     meFields: { registered: false },
   });
   await page.goto(home);
-  await playerName(page, "Kim", "19, to be confirmed").waitFor();
+  await playerName(page, "Hollander", "24, to be confirmed").waitFor();
   assert.equal(await profileLink(page).count(), 0);
   await page.getByRole("link", { name: "Register", exact: true }).click();
   await name.waitFor();
@@ -1079,7 +1079,7 @@ async function checkHomeSide(size, viewport) {
     if (title === "Register")
       await page.getByRole("link", { name: "Register", exact: true }).click();
     else {
-      await playerName(page, "Kim", "19").waitFor();
+      await playerName(page, "Hollander", "24").waitFor();
       await openMore(page);
       await headerLink(page, "My profile").click();
     }
@@ -1105,14 +1105,14 @@ async function checkHomeSide(size, viewport) {
   // A side nobody draws leaves the address.
   await mockPlayer(page, origin, { apps: both });
   await page.goto(`${home}&side=x`);
-  await playerName(page, "Kim", "19").waitFor();
+  await playerName(page, "Hollander", "24").waitFor();
   await page.waitForURL((url) => !url.searchParams.has("side"));
 
   // A read that fails behind the form leaves what is typed where it is.
   await page.goto(`${home.replace("/apps?", "/apps/me?")}`);
   await arrived();
   await editName();
-  await name.fill("Kim Two");
+  await name.fill("Rozanov");
   const down = /\/api\/(apps|profile|player\/me)(\?|$)/;
   await page.route(down, (route) =>
     route.fulfill({ status: 503, json: { error: "Unavailable." } }),
@@ -1126,7 +1126,7 @@ async function checkHomeSide(size, viewport) {
   await resume(page);
   await failed;
   await page.waitForLoadState("networkidle");
-  assert.equal(await name.inputValue(), "Kim Two");
+  assert.equal(await name.inputValue(), "Rozanov");
   await page.unroute(down);
 
   // The account stands beside Home too. Opening it writes nothing.
@@ -1147,7 +1147,7 @@ async function checkHomeSide(size, viewport) {
     assert.equal(side(), "account");
   };
   await page.goto(home);
-  await playerName(page, "Kim", "19").waitFor();
+  await playerName(page, "Hollander", "24").waitFor();
   await toAccount();
   await account.getByRole("button", { name: "Sign out" }).waitFor();
   assert.ok(
@@ -1179,7 +1179,7 @@ async function checkHomeSide(size, viewport) {
 
   // Without a signal the account says so.
   await page.goto(home);
-  await playerName(page, "Kim", "19").waitFor();
+  await playerName(page, "Hollander", "24").waitFor();
   await openMore(page);
   // The side's code comes ahead of the press. Without it there is no account to say anything.
   const code = page.waitForResponse((got) => /\/account-side/.test(got.url()));
@@ -1197,7 +1197,7 @@ async function checkHomeSide(size, viewport) {
 
   // The side's own code lost with the signal is asked for again when the signal returns.
   await page.goto(home);
-  await playerName(page, "Kim", "19").waitFor();
+  await playerName(page, "Hollander", "24").waitFor();
   await openMore(page);
   await context.setOffline(true);
   await headerLink(page, "Account").click();
@@ -1234,8 +1234,8 @@ async function checkMembership() {
   let servers = [harbor];
   let denied;
   let viewer = {
-    name: "Morgan Bennett",
-    number: "0",
+    name: "Bennett",
+    number: "31",
     id: "100000000000000041",
   };
   let pending;
@@ -1351,7 +1351,7 @@ async function checkMembership() {
     .click();
   await page.waitForURL((url) => url.searchParams.get("guild") === second);
   assert.equal(new URL(page.url()).searchParams.has("sig"), false);
-  await playerName(page, "Morgan Bennett", "0").waitFor();
+  await playerName(page, "Bennett", "31").waitFor();
   await profileLink(page).waitFor({ state: "attached" });
   for (const path of ["/league", "/apps/player/games/old"]) {
     await page.goto(`${origin}${path}?guild=${first}&team=old`);
@@ -1427,14 +1427,14 @@ async function checkChooser(size, viewport) {
   const page = await context.newPage();
   page.on("pageerror", (error) => failures.push(error.message));
   await fixtureMedia(page);
-  const owls = server(first, "Ice Owls", "");
+  const owls = server(first, "Owls Hockey", "");
   const harbor = {
     ...server(
       second,
       "Harbor Hockey",
-      "Ice Owls vs Fog Hawks · Tonight 9:30 PM",
+      "Ice Owls vs Fog Hawks, Tonight 9:30 PM",
     ),
-    identity: { name: "Kim Lee", number: "00" },
+    identity: { name: "Hollander", number: "24" },
   };
   const apps = [
     player(owls, harbor),
@@ -1601,7 +1601,7 @@ async function checkChooser(size, viewport) {
   await focused(current);
   await switcher(dialog).click();
   await focused(
-    picker(page).getByRole("button", { name: /Ice Owls/, pressed: true }),
+    picker(page).getByRole("button", { name: /Owls Hockey/, pressed: true }),
   );
   await page.goBack();
   await focused(switcher(dialog));
@@ -1648,7 +1648,7 @@ async function checkChooser(size, viewport) {
         url.searchParams.get("guild") === second &&
         url.searchParams.get("from") === "app",
     );
-    await playerName(page, "Kim Lee", "00").waitFor();
+    await playerName(page, "Hollander", "24").waitFor();
     assert.deepEqual(await appLinks(page).locator("b").allTextContents(), [
       "Stride",
     ]);
@@ -1817,7 +1817,7 @@ async function checkChooserAccess(page, trigger, dialog, home, apps) {
   });
   await trigger.click();
   await dialog.getByRole("status").waitFor();
-  await dialog.getByText("Ice Owls", { exact: true }).waitFor();
+  await dialog.getByText("Owls Hockey", { exact: true }).waitFor();
   const rows = dialog.locator(".app-row");
   assert.equal(await rows.count(), 0);
   const mine = profileLink(dialog);
@@ -1885,7 +1885,10 @@ async function checkChooserAccess(page, trigger, dialog, home, apps) {
   assert.equal(await picker(page).count(), 0);
   assert.equal(await rows.count(), 0);
   assert.equal(await mine.count(), 0);
-  assert.equal(await dialog.getByText("Ice Owls", { exact: true }).count(), 0);
+  assert.equal(
+    await dialog.getByText("Owls Hockey", { exact: true }).count(),
+    0,
+  );
   // The refusal dropped the saved copy, so a failure now has nothing to show but itself.
   status = 503;
   await retry.click();
@@ -1927,7 +1930,7 @@ async function checkChooserAccess(page, trigger, dialog, home, apps) {
   await trigger.click();
   // Without a signal the saved answer stands.
   await rows.nth(3).waitFor();
-  await dialog.getByText("Ice Owls", { exact: true }).waitFor();
+  await dialog.getByText("Owls Hockey", { exact: true }).waitFor();
   assert.equal(await dialog.getByRole("alert").count(), 0);
   await page.context().setOffline(false);
   await rows.nth(3).waitFor();

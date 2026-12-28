@@ -116,7 +116,7 @@ export function useOrder(desk: Desk, targets: Target[]) {
     const date = game?.startsAt ?? request.fixture?.startsAt;
     return {
       name: title,
-      title: date ? `${title} · ${when(date)}` : title,
+      title: date ? `${title}, ${when(date)}` : title,
       request: { ...request, id, feeds },
     };
   }

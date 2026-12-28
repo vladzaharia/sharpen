@@ -111,7 +111,7 @@ function compose(s: View) {
       .setTitle(s.room.label ? "Update the room" : "Share the room")
       .addTextDisplayComponents(
         new TextDisplayBuilder().setContent(
-          `${gameName(s.game)} · ${dayAndTime(s.game.starts_at, s.now, s.game.time_zone)}\n${escapeMarkdown(checkIn(s.game))}`,
+          `${gameName(s.game)}, ${dayAndTime(s.game.starts_at, s.now, s.game.time_zone)}\n${escapeMarkdown(checkIn(s.game))}`,
         ),
       )
       .addLabelComponents(

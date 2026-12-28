@@ -68,7 +68,7 @@ function Caption({ destination }: { destination: string }) {
     return (
       <>
         <LockKeyhole size={17} aria-hidden />
-        Ice Owls · Captains
+        Ice Owls, Captains
       </>
     );
   return (

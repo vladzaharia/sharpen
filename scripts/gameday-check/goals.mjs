@@ -72,7 +72,7 @@ export async function run(h, size) {
     });
     const goals = (team) =>
       wrap(t).getByRole("textbox", { name: `${team}, goals` });
-    await goals("Blue Team").fill("3");
+    await goals("Ice Owls").fill("3");
     await goals("Wolves").fill("2");
     await wrap(t).getByRole("button", { name: "Save score" }).click();
     await rows(t).waitFor();
@@ -84,9 +84,9 @@ export async function run(h, size) {
     assert.equal(await foot(t, "Undo").isDisabled(), true);
     assert.equal(await foot(t, "Save").isDisabled(), true);
     await shot(t, "goals-scorer");
-    await press(t, /Ortiz/);
+    await press(t, /Dolo/);
     await task(t, "Assists").waitFor();
-    await press(t, /Lee/);
+    await press(t, /Hollander/);
     await shot(t, "goals-assists");
     await foot(t, "Next goal").click();
     await task(t, "Who scored?").waitFor();
@@ -96,21 +96,21 @@ export async function run(h, size) {
     await foot(t, "Undo").click();
     await t.page.getByText("Goal 1 of 3").first().waitFor();
     assert.equal(await foot(t, "Save").isDisabled(), true);
-    await press(t, /Ortiz/);
-    await press(t, /Lee/);
+    await press(t, /Dolo/);
+    await press(t, /Hollander/);
     await foot(t, "Next goal").click();
     await t.page.getByRole("button", { name: "Nobody named" }).click();
     await t.page.getByText("Goal 3 of 3").first().waitFor();
     const pane = t.page.locator(".layer-footer");
     const before = await pane.boundingBox();
     await shot(t, "goals-third");
-    await press(t, /Park/);
+    await press(t, /Dunlop/);
     await task(t, "Assists").waitFor();
     assert.deepEqual(await pane.boundingBox(), before, "the plates stay put");
-    await press(t, /Lee/);
-    await press(t, /Ortiz/);
+    await press(t, /Hollander/);
+    await press(t, /Dolo/);
     // A third helper takes the second one's place.
-    await press(t, /Hill/);
+    await press(t, /Reilly/);
     const sent = await t.written(() => foot(t, "Save").click());
     assert.deepEqual(
       [sent.action, sent.version, sent.goals],
@@ -135,7 +135,7 @@ export async function run(h, size) {
     await show(t);
     await shot(t, "goals-some");
     await wrap(t).getByRole("button", { name: "Name goals" }).click();
-    await press(t, /Park/);
+    await press(t, /Dunlop/);
     t.server.games[0].nightGoals = nameGoals(t.server.games[0], [
       goal("p4"),
       goal("p4", "p3"),
@@ -147,11 +147,11 @@ export async function run(h, size) {
         .locator(".layer-footer")
         .getByRole("button", { name: "Next goal" })
         .click()
-        .then(() => press(t, /Hill/))
+        .then(() => press(t, /Reilly/))
         .then(() => foot(t, "Save").click()),
     );
     assert.equal(sent.version, "v1");
-    await t.page.getByText("Sam changed the goals").first().waitFor();
+    await t.page.getByText("Dolo changed the goals").first().waitFor();
     await t.page.getByText("Goal 3 of 3").first().waitFor();
     await shot(t, "goals-conflict");
     await press(t, /Wu/);
@@ -160,7 +160,7 @@ export async function run(h, size) {
       [again.version, again.goals],
       ["v2", [goal("p4"), goal("p4", "p3"), goal("p4")]],
     );
-    await t.page.getByText("Hat trick for Alex").first().waitFor();
+    await t.page.getByText("Hat trick for Wu").first().waitFor();
     // Every goal of a shutout is named, so the score after each is known.
     await show(t);
     await rows(t).getByText("2–0").waitFor();
@@ -185,7 +185,7 @@ export async function run(h, size) {
     });
     await show(t);
     await wrap(t).getByRole("button", { name: "Name goals" }).click();
-    await press(t, /Ortiz/);
+    await press(t, /Dolo/);
     // Closing now offers to keep what was named.
     await task(t, "Assists").getByRole("button", { name: "Close" }).click();
     const ask = t.page.getByRole("dialog", { name: "Save 1 goal?" });
@@ -261,7 +261,7 @@ export async function run(h, size) {
             ...one,
             id: `x${at}`,
             discordId: `dx${at}`,
-            name: `Kim ${names[at % 7]}`,
+            name: `Hollander ${names[at % 7]}`,
             number: at < 3 ? undefined : at < 6 ? "19" : String(40 + at),
           })),
         ];

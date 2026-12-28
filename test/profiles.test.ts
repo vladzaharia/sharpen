@@ -54,7 +54,7 @@ const mutation = (payload: Record<string, unknown>, actor = admin) =>
 const register = (fields: Record<string, unknown> = {}) =>
   mutation({
     action: "profile-save",
-    name: "Alex Skater",
+    name: "Shoresy",
     number: "00",
     team: "Ice Owls",
     preferredHollow: "radius-1_2",
@@ -185,7 +185,7 @@ describe("profiles and team registration", () => {
     });
     expect(registered.discord_name).toBe("New Discord Name");
     expect(registered.person.id).toBe(draft.person.id);
-    expect(registered.person.name).toBe("Alex Skater");
+    expect(registered.person.name).toBe("Shoresy");
     expect(registered.person.number).toBe("00");
     expect(registered.team_name).toBe("Other Club");
     await expect(
@@ -341,7 +341,7 @@ describe("profiles and team registration", () => {
     await evictDurableObject(workshop());
     await runDurableObjectAlarm(workshop());
     expect((await workshop().profileDirectory(admin)).total).toBe(2);
-    expect((await workshop().profile(admin)).person.name).toBe("Alex Skater");
+    expect((await workshop().profile(admin)).person.name).toBe("Shoresy");
     expect(
       (await workshop().profile({ ...admin, id: other })).registered_at,
     ).toBeNull();
@@ -956,7 +956,7 @@ it("keeps a teammate's number theirs and saves the rest", async () => {
           data: {
             custom_id: "profile:register",
             components: [
-              ["name", "Alex Skater"],
+              ["name", "Shoresy"],
               ["number", number],
               ["team", "owls"],
             ].map(([custom_id, value]) => ({
@@ -973,7 +973,7 @@ it("keeps a teammate's number theirs and saves the rest", async () => {
     runInDurableObject(workshop(), (_, state) =>
       state.storage.sql
         .exec<{ number: string }>(
-          "SELECT number FROM people WHERE name = 'Alex Skater'",
+          "SELECT number FROM people WHERE name = 'Shoresy'",
         )
         .toArray()
         .map((row) => row.number),

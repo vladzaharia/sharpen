@@ -24,7 +24,7 @@ export async function run(h, size) {
   const review = {
     ...report,
     personId: "p1",
-    name: "Kim Lee",
+    name: "Hollander",
     gameId: "g1",
     startsAt: now - 7200,
     plan: {
@@ -56,7 +56,7 @@ export async function run(h, size) {
       {
         ...review,
         number: 7,
-        name: "Sam Ortiz",
+        name: "Dolo",
         personId: "p2",
         gameId: "older",
         startsAt: now - 86400,
@@ -166,9 +166,9 @@ export async function run(h, size) {
   await notes.getByText("League stats").waitFor();
   assert.match(await notes.textContent(), /31% offensive/);
   assert.match(await notes.textContent(), /27% neutral/);
-  assert.match(await notes.textContent(), /With Ortiz\s*1:38/);
+  assert.match(await notes.textContent(), /With Dolo\s*1:38/);
   assert.doesNotMatch(await notes.textContent(), /Located time|estimated/);
-  assert.match(await notes.textContent(), /0:57 · 0:56 · 0:59 · 1:22/);
+  assert.match(await notes.textContent(), /0:57, 0:56, 0:59, 1:22/);
   await notes.getByRole("button", { name: "Before", exact: true }).click();
   await notes.getByRole("heading", { name: /Agree on a change/ }).waitFor();
   await notes.getByRole("button", { name: "During", exact: true }).click();
@@ -237,7 +237,7 @@ export async function run(h, size) {
   await report1.getByRole("button", { name: /^Player/ }).click();
   await p
     .locator(".shell-pick__people")
-    .getByRole("button", { name: /Sam Ortiz/ })
+    .getByRole("button", { name: /Dolo/ })
     .click();
   const focus = p.getByLabel("Focus for player");
   await focus.fill("Claim free Nitro https://example.org");
@@ -294,7 +294,7 @@ export async function run(h, size) {
   assert.equal(await panel.count(), 0);
   await go("g4");
   await button("Edit reports").click();
-  await dialog.getByText("Away · Scheduled").waitFor();
+  await dialog.getByText("Away, scheduled").waitFor();
   const download = dialog.getByRole("link", { name: "Download colors" });
   if (!native) {
     const uri = await download.getAttribute("href");
@@ -308,7 +308,7 @@ export async function run(h, size) {
   await report1.getByRole("button", { name: /^Player/ }).click();
   await p
     .locator(".shell-pick__people")
-    .getByRole("button", { name: /Dana Cruz/ })
+    .getByRole("button", { name: /Boone/ })
     .click();
   for (const [label, value] of [
     ["Jersey", 1],

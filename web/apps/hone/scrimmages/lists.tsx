@@ -41,7 +41,7 @@ function Goals({
               <span>{goal.by}</span>
               {(jerseys.length > 0 || missing > 0) && (
                 <small>
-                  On the ice ·{" "}
+                  On the ice,{" "}
                   {jerseys.map((number, n) => (
                     <span key={number}>
                       {n > 0 && ", "}

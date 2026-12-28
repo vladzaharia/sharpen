@@ -89,8 +89,8 @@ describe("Game review", () => {
   it("says whose moment it is with its answer", () => {
     const jumps = moments({ plus: true, evidence }, movie);
     for (const [i, whose] of [
-      [0, "You · "],
-      [2, "Team · "],
+      [0, "You, "],
+      [2, "Team, "],
     ] as const) {
       const moment = jumps[i]?.moment;
       if (!moment) throw Error("Missing moment");

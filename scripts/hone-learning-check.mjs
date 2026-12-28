@@ -29,7 +29,7 @@ export function checkTeaching(capture) {
         .click();
     await lesson.waitFor();
     const body = (await lesson.textContent()) ?? "";
-    assert.match(body, /Highlight/);
+    assert.match(body, /highlight/);
     assert.doesNotMatch(body, /My focus|Game focus/);
     assert.equal(body.includes("During shift 1"), !staff);
     // What to train stands first, the scrimmages under it, and the film review
@@ -65,10 +65,10 @@ export function checkTeaching(capture) {
     await resources.waitFor();
     assert.equal(await picker.textContent(), "Lesson 1 of 2");
     await resources
-      .getByText("Full replay · 1 teaching play · 3 highlights")
+      .getByText("Full replay, 1 teaching play, 3 highlights")
       .waitFor();
     await picker.click();
-    await page.getByRole("option", { name: `0:34 · ${outlet.title}` }).click();
+    await page.getByRole("option", { name: `0:34, ${outlet.title}` }).click();
     await resources.getByRole("heading", { name: outlet.title }).waitFor();
     await resources.getByRole("button", { name: "Previous example" }).click();
     await resources.getByRole("heading", { name: "Completed pass" }).waitFor();
@@ -107,7 +107,7 @@ export function checkTeaching(capture) {
     const selected = "Lesson 2 of 2";
     assert.equal(await picker.textContent(), selected);
     await capture(t, staff ? "rally-resources" : "stride-resources");
-    const onice = resources.getByRole("button", { name: "OnIce · Low outlet" });
+    const onice = resources.getByRole("button", { name: "OnIce, Low outlet" });
     // Safari gives a pressed button no focus, so only a key leaves one to come back to.
     await onice.press("Enter");
     await page
@@ -117,10 +117,10 @@ export function checkTeaching(capture) {
     assert.equal(await picker.textContent(), selected);
     assert.equal(await scrim.jersey(), "0");
     assert.ok(await onice.evaluate((e) => e === document.activeElement));
-    const away = resources.getByRole("button", { name: /^TrainAway ·/ });
+    const away = resources.getByRole("button", { name: /^TrainAway,/ });
     if (staff) assert.equal(await away.count(), 0);
     else {
-      const name = (await away.getAttribute("aria-label"))?.split(" · ")[1];
+      const name = (await away.getAttribute("aria-label"))?.split(", ")[1];
       assert.ok(name);
       await away.click();
       await page.getByRole("heading", { name, exact: true }).waitFor();
@@ -246,7 +246,7 @@ export function checkTeaching(capture) {
         exact: true,
       });
       assert.equal(await mine.getByRole("listitem").count(), 3);
-      assert.match((await mine.textContent()) ?? "", /#8 · Light blue/);
+      assert.match((await mine.textContent()) ?? "", /#8, light blue/);
       // A reviewed date opens Reviews; its shift chart is the scrimmage report.
       await mine.getByRole("button", { name: /Jan 12/ }).click();
       await page
@@ -258,7 +258,7 @@ export function checkTeaching(capture) {
       });
       await report.click();
       const confirm = page.getByRole("dialog", { name: "Wrong jersey?" });
-      await confirm.getByText(/#0 · Light blue/).waitFor();
+      await confirm.getByText(/#0, light blue/).waitFor();
       await confirm.getByRole("button", { name: "Cancel" }).click();
       assert.deepEqual(traffic.writes, []);
       await report.click();
@@ -321,7 +321,7 @@ export function checkLearning(capture) {
       const confirmation = page.getByRole("dialog", {
         name: "Set game focus?",
       });
-      await confirmation.getByText(/Everyone on Blue Team/).waitFor();
+      await confirmation.getByText(/Everyone on Ice Owls/).waitFor();
       await capture(t, "focus-confirm");
       await confirmation.getByRole("button", { name: "Cancel" }).click();
       assert.deepEqual(traffic.writes, []);
@@ -359,9 +359,9 @@ export function checkLearning(capture) {
     await heading(focus);
     for (const kind of staff ? ["Session"] : ["Session", "Workout"]) {
       const link = side.getByRole("button", {
-        name: new RegExp(`^${kind} ·`),
+        name: new RegExp(`^${kind},`),
       });
-      const full = (await link.getAttribute("aria-label"))?.split(" · ")[2];
+      const full = (await link.getAttribute("aria-label"))?.split(", ")[2];
       assert.ok(full);
       await link.click();
       await heading(full);
@@ -372,7 +372,7 @@ export function checkLearning(capture) {
       await button("Back").click();
       await heading(focus);
     }
-    const exercise = side.getByRole("button", { name: /^TrainAway ·/ });
+    const exercise = side.getByRole("button", { name: /^TrainAway,/ });
     if (staff) {
       assert.equal(await exercise.count(), 0);
       assert.equal(
@@ -382,7 +382,7 @@ export function checkLearning(capture) {
         0,
       );
     } else {
-      const move = (await exercise.getAttribute("aria-label"))?.split(" · ")[1];
+      const move = (await exercise.getAttribute("aria-label"))?.split(", ")[1];
       assert.ok(move);
       await exercise.click();
       await heading(move);
@@ -394,7 +394,7 @@ export function checkLearning(capture) {
     if (!(await finder.isVisible())) await button("Find a play").click();
     await finder.getByRole("searchbox", { name: "Find a play" }).fill("Pass");
     await capture(t, `${name}-examples`);
-    await finder.getByRole("button", { name: /^Pass ·/ }).click();
+    await finder.getByRole("button", { name: /^Pass,/ }).click();
     await screen.getByRole("heading", { name: "Pass", exact: true }).waitFor();
     if (!staff) {
       await page
@@ -489,7 +489,7 @@ export function checkLearning(capture) {
       await sheet.getByText("Practice together", { exact: true }).waitFor();
       const drillUrl = new URL(
         await sheet
-          .getByRole("link", { name: "Low outlet · 3 skaters", exact: true })
+          .getByRole("link", { name: "Low outlet, 3 skaters", exact: true })
           .evaluate((e) => e.href),
       );
       assert.equal(drillUrl.searchParams.get("section"), "1");
@@ -509,7 +509,7 @@ export function checkLearning(capture) {
       await page.goto(url("/team/players"));
       // A player is a page of its own, opened from the sweaters.
       await page.locator('[data-player="p1"]').click();
-      await heading("Kim Lee");
+      await heading("Hollander");
       const coaching = page.locator(".hone-footer").getByRole("link", {
         name: /Player coaching/,
       });
@@ -524,7 +524,7 @@ export function checkLearning(capture) {
       await unfold(page, "Numbers");
       await page
         .locator(".hr-bio")
-        .getByText("Kim Lee", { exact: true })
+        .getByText("Hollander", { exact: true })
         .waitFor();
       await heading("Video estimates");
       await capture(t, "player-coaching");

@@ -322,7 +322,7 @@ export function reviewJersey(
 
 export function unitName(data: HoneData, ids: string[]) {
   const names = ids.map((id) => person(data, id)?.name);
-  return names.every(Boolean) ? names.join(" · ") : undefined;
+  return names.every(Boolean) ? names.join(", ") : undefined;
 }
 
 export function scout(data: HoneData, id: string) {
@@ -456,7 +456,7 @@ export function gameDays(starts: number[]) {
   return (at: number) => {
     const day = monthDay(at, now);
     return days.filter((d) => d === day).length > 1
-      ? `${clock(at)} · ${day}`
+      ? `${clock(at)}, ${day}`
       : day;
   };
 }

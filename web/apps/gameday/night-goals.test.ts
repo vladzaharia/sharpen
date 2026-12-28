@@ -60,9 +60,9 @@ describe("our goals on the night", () => {
             {
               period: 2,
               time: "04:10",
-              scorer: "Kim Lee",
+              scorer: "Hollander",
               numeral: "19",
-              assists: ["Jo Park"],
+              assists: ["Dunlop"],
             },
           ],
           against: [{ period: 1, time: "01:00", after: 0 }],
@@ -72,8 +72,8 @@ describe("our goals on the night", () => {
     ).toEqual([
       {
         number: "19",
-        name: "Kim Lee",
-        meta: "from Jo Park, 2nd 4:10",
+        name: "Hollander",
+        meta: "from Dunlop, 2nd 4:10",
         fact: "1–1",
       },
     ]);

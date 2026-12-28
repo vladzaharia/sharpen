@@ -12,8 +12,8 @@ const sync = (over: Partial<Parameters<typeof dockLine>[0]> = {}) => ({
 });
 const held = { message: "Not allowed.", signedOut: false };
 const conflict = [{ kind: "mark" }] as never;
-const receipt = { text: "Kim Lee here", now: true };
-const quiet = { text: "Next Kim Lee" };
+const receipt = { text: "Hollander here", now: true };
+const quiet = { text: "Next Hollander" };
 
 describe("the dock's one line", () => {
   it("is empty with nothing to say", () => {

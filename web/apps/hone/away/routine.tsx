@@ -121,7 +121,7 @@ export function RoutineSheet({
           <ul className="hone-workout__lines">
             {sheet.lines.map((line, i) => {
               const x = movementFor(line.id);
-              const options = `Options · ${x.title}`;
+              const options = `Options, ${x.title}`;
               const exercise = x.id;
               return (
                 <li key={line.id} aria-label={x.title}>
@@ -138,7 +138,7 @@ export function RoutineSheet({
                         line.note,
                       ]
                         .filter(Boolean)
-                        .join(" · ")}
+                        .join(", ")}
                     </small>
                   </div>
                   <Button

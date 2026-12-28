@@ -96,7 +96,7 @@ const meta = (event: TeamEvent, zone: string) =>
     event.place,
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 
 /** Cancel an event: which one, how many said yes, and that nobody is messaged. */
 function CancelEvent({

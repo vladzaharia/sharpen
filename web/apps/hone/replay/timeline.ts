@@ -127,18 +127,18 @@ export function events(
           eventId: `score-${i}`,
           at: g.watchAt ?? g.at,
           stamp: g.at,
-          name: `Goal ${g.detail.toLowerCase()} · ${g.title}`,
+          name: `Goal ${g.detail.toLowerCase()}, ${g.title}`,
           goal: true,
           forTeam: g.forTeam,
           ...((g.onIce?.length || g.unmatched) && {
             detail:
-              "On ice · " +
+              "On ice, " +
               [
                 g.onIce?.map((n) => `#${n}`).join(", "),
                 g.unmatched && `${g.unmatched} unidentified`,
               ]
                 .filter(Boolean)
-                .join(" · "),
+                .join(", "),
           }),
         })),
       });
@@ -154,7 +154,7 @@ export function events(
             at,
             shift: i,
             end: duration === undefined ? undefined : at + duration,
-            name: `Shift ${i + 1} · #${skater.number}`,
+            name: `Shift ${i + 1}, #${skater.number}`,
             detail: duration === undefined ? "" : `${filmClock(duration)} long`,
           };
         }),

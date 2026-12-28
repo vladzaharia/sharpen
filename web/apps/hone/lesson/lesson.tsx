@@ -28,7 +28,7 @@ export function SpeedButton({
     <Button
       variant="quiet"
       title={label}
-      aria-label={`${label} · 1× to 0.5×`}
+      aria-label={`${label}, 1× to 0.5×`}
       aria-pressed={slow}
       disabled={disabled}
       onClick={() => speed(!slow)}
@@ -104,8 +104,8 @@ export const Legend = memo(function Legend({
               number={number}
               goalie={id === "G"}
             />
-            {number && <span className="sr-only">Number {number} · </span>}
-            {id === you ? "You · " : number && `${id} · `}
+            {number && <span className="sr-only">Number {number}, </span>}
+            {id === you ? "You, " : number && `${id}, `}
             {label}
           </span>
         );

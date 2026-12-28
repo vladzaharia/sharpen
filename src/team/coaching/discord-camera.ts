@@ -57,7 +57,7 @@ export function cameraPage(c: Training, action: "net-games" | "net-game") {
       g.rink,
     ]
       .filter(Boolean)
-      .join(" · "),
+      .join(", "),
   }));
   const before = games[start - 1],
     after = games[start + pageSize];

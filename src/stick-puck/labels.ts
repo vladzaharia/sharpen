@@ -23,7 +23,7 @@ export function iceAudience(
       break;
     case "ltp-family":
       audience = s.posting.confirmAge
-        ? `LTP family · Age ${s.posting.confirmAge}? Check with the rink`
+        ? `LTP family, age ${s.posting.confirmAge}? Check with the rink`
         : "LTP family";
       break;
   }
@@ -31,15 +31,16 @@ export function iceAudience(
   return (
     [audience, division && `Skaters in Division ${division} or lower`]
       .filter(Boolean)
-      .join(" · ") || null
+      .join(". ") || null
   );
 }
 
 export function postedGear(posting?: SessionPosting) {
   return [
     posting?.fullGear && "Full gear",
-    posting?.bringPucks && "Bring your own pucks",
+    posting?.bringPucks &&
+      (posting.fullGear ? "bring your own pucks" : "Bring your own pucks"),
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 }

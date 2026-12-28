@@ -254,7 +254,7 @@ describe("personal ice in Calendar", () => {
         canGo: true,
         goingAs: ["goalie"],
         defaultAs: "goalie",
-        spots: "Skaters full · 1 goalie spot left",
+        spots: "Skaters full, 1 goalie spot left",
       }),
     );
     expect(ice.sessions).toContainEqual(

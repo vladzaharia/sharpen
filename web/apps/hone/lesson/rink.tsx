@@ -235,7 +235,7 @@ export function Rink({
       className="hone-rink"
       viewBox={`${x} ${y} ${width} ${height}`}
       role="img"
-      aria-label={`${scene.title} · ${scene.role}`}
+      aria-label={`${scene.title}, ${scene.role}`}
       fontWeight={700}
       textAnchor="middle"
     >

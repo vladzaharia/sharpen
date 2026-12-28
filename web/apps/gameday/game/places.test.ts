@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import { benchWords, skatersOf } from "./places";
 
 type Input = Parameters<typeof benchWords>[0];
-const people = ["Dee Roy", "Kim Lee", "Sam Fox", "Moe Day"].map((name, at) => ({
-  id: `p${at}`,
-  name,
-})) as Input["people"];
+const people = ["Dee Roy", "Hollander", "Sam Fox", "Moe Day"].map(
+  (name, at) => ({
+    id: `p${at}`,
+    name,
+  }),
+) as Input["people"];
 const roster = {} as Input["roster"];
 const answers: Input["answers"] = [];
 const out = (personId: string) =>

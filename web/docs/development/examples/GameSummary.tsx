@@ -17,7 +17,7 @@ export default function GameSummary() {
         left={owls}
         right={opponent}
         phase={past ? "final" : "scheduled"}
-        top={past ? "Final · Wed, Feb 10" : "Wed, Feb 17 · PT"}
+        top={past ? "Final, Wed, Feb 10" : "Wed, Feb 17, PT"}
         detail={past ? "Won OT" : "Ends Thu, Feb 18 at 12:15 AM PT"}
         won={past}
         facts={[
