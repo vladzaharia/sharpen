@@ -1627,6 +1627,12 @@ export default {
     return afterPost(request, response, withoutGetTheApp(request, secured));
   },
   async scheduled(_event, env) {
-    await env.HONE_SAVER.getByName("installation").wake();
+    // Neither failing stops the other.
+    const [saver, coordinator] = await Promise.allSettled([
+      env.HONE_SAVER.getByName("installation").wake(),
+      env.HONE_COORDINATOR.getByName("installation").wake(),
+    ]);
+    if (saver.status === "rejected") throw saver.reason;
+    if (coordinator.status === "rejected") throw coordinator.reason;
   },
 } satisfies ExportedHandler<Env>;

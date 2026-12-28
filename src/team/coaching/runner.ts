@@ -46,6 +46,7 @@ import {
   opened,
   stored,
 } from "./places/lease";
+import type { LiveNet } from "./places/networks";
 import type { AgainJob } from "./record/again";
 import { AgainWork } from "./record/again-work";
 import type { BodyJob } from "./record/bodies";
@@ -223,6 +224,8 @@ type Run = {
   stalls?: number;
   // The model files already tried, and until when more may be.
   weights?: Handover;
+  /** The job's networks, frozen when it was made. None: the released ones. */
+  nets?: LiveNet[];
   received: number;
   stored: string[];
   // Clips whose stills were written, and whether to stop trying for them.
@@ -610,8 +613,18 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
     const { storage } = this.ctx;
     this.dropWaiting(true);
     if (storage.kv.get("closed")) return;
+    let nets: LiveNet[] = [];
+    if (!storage.kv.get("run"))
+      try {
+        nets = await this.answered(this.coordinator().netsNow());
+      } catch {
+        // The released networks.
+      }
+    // Read again: a stop may have come while the list was asked for.
+    if (storage.kv.get("closed")) return;
     if (!storage.kv.get("run"))
       storage.kv.put<Run>("run", {
+        nets,
         ticket,
         token: crypto.randomUUID(),
         staged: 0,
@@ -1028,6 +1041,21 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
   }
   /** A finished review goes out with its game's record if that is in time, and
    * without it otherwise. The record never decides whether it goes out. */
+  /** How the job's networks did, for the failures in a row. It never holds up the review. */
+  private async tellNets(run: Run, record: unknown) {
+    if (!run.nets?.length) return;
+    try {
+      await this.answered(
+        this.coordinator().netsRan(run.token, {
+          nets: run.nets,
+          said: jobHead(record)?.nets,
+          refused: run.weights?.refused,
+        }),
+      );
+    } catch {
+      console.error(JSON.stringify({ event: "film_networks_failed" }));
+    }
+  }
   private async publish(
     run: Run,
     review: Update,
@@ -1040,6 +1068,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
       recording && (iceRink(recording) ?? recording),
       result.rink,
     );
+    await this.tellNets(run, result.record);
     this.open();
     // A reading without plays has no replay to wait for, and keeps no number.
     const only = job?.request.recordOnly && review.action === "complete";
@@ -1732,8 +1761,9 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
           fetch,
           run.weights,
           () => this.ctx.storage.kv.put("run", run),
-          liveWeights("review"),
+          liveWeights("review", undefined, run.nets),
           !!run.away && this.leases.current()?.place === "own",
+          liveWeights("review"),
         );
         if (more) return this.next(run, 1);
       }

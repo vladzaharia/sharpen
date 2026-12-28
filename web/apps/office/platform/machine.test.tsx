@@ -18,10 +18,7 @@ describe("what the learning store says is wrong", () => {
 
   it("leaves out a word it does not know, and shows no failure for it", () => {
     expect(
-      exceptionLines([
-        { what: "later" },
-        { what: "review", part: "puck" },
-      ] as unknown as Learned["exceptions"]),
-    ).toEqual(["Puck: passed, waiting to go live"]);
+      exceptionLines([{ what: "later" }] as unknown as Learned["exceptions"]),
+    ).toEqual([]);
   });
 });

@@ -8,7 +8,7 @@ import { iceRink } from "./ice-rinks";
 import type { Dispatch } from "./jobs";
 import { type Choosing, Places } from "./places/choose";
 import type { LeaseRunner, Said } from "./places/doors";
-import { MachineNotes, type MachineNow } from "./places/machine";
+import { MachineNotes, type MachineNow, type NetsRan } from "./places/machine";
 import { oldestCourier, type StopWord, spareCourier } from "./places/report";
 import { nightOf } from "./record/again";
 import { within } from "./record/store";
@@ -170,6 +170,16 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
   /** Read apart from the rest: a slow store holds none of that back. */
   learned() {
     return this.notes.learned();
+  }
+  /** Each hour: which networks are live. */
+  wake() {
+    return this.notes.networks();
+  }
+  netsNow() {
+    return this.notes.netsNow();
+  }
+  netsRan(job: string, ran: NetsRan) {
+    return this.notes.netsRan(job, ran);
   }
   /** The operator's stop word. Under `none` a game being read ends at once and goes on elsewhere. */
   async setStopWord(to: StopWord, seen: StopWord, operatorId: string) {

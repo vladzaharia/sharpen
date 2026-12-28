@@ -99,6 +99,7 @@ import type { ReviewedClip, RunRequest } from "../src/team/coaching/video-api";
 import { liveWeights } from "../src/team/coaching/weights";
 import { teamModule } from "../src/team/module";
 import { forget as forgetLineupRows } from "../src/team/smartmatch/store";
+import released from "../video/weights.json";
 import questions from "./fixtures/asks/example.json" with { type: "json" };
 import madeUp from "./fixtures/record/made-up.json";
 import sheeted from "./fixtures/sheets/job.json";
@@ -911,7 +912,7 @@ const forgetLedger = (h: Harness) =>
 // Gives every live model file as one byte of the stated size.
 function weightStore() {
   const list = liveWeights("review");
-  const files = list.flatMap(({ chip, ...w }) => (chip ? [w, chip] : [w]));
+  const files = list.flatMap(({ form, ...w }) => (form ? [w, form] : [w]));
   const get = vi.fn(async (key: string) => ({
     size: files.find((w) => w.sha256 === key)?.bytes,
     body: new Response("x").body,
@@ -1042,6 +1043,46 @@ describe("Hone+ model files", () => {
     await restartBeforeDispatch(h);
     await stepUntilRun(h);
     expect(sent(h)).toEqual(store.paths);
+  });
+
+  it("keeps the networks it began with when the store switches", async () => {
+    const coordinator = () =>
+      (env as unknown as Env).HONE_COORDINATOR.getByName("installation");
+    const keeps = (c: string) =>
+      runInDurableObject(coordinator(), (_, { storage }) =>
+        storage.kv.put("networks", {
+          v: 1,
+          count: null,
+          networks: [
+            {
+              part: "puck-judge",
+              floor: released["puck-judge"].live,
+              net: { sha256: c.repeat(64), bytes: 1 },
+              since: 1,
+              settled: true,
+            },
+          ],
+        }),
+      );
+    const h = await setup();
+    const store = weightStore();
+    h.host.weights = {
+      get: async (key: string) =>
+        /^(a{64}|b{64})$/.test(key)
+          ? { size: 1, body: new Response("x").body }
+          : store.bucket.get(key),
+    } as unknown as R2Bucket;
+    await keeps("a");
+    await h.start();
+    for (let i = 0; i < 12 && !sent(h).length; i++) await h.step();
+    await keeps("b");
+    const most = 6 + liveWeights("review").length;
+    for (let i = 0; i < most && !h.posts().length; i++) await h.step();
+    expect(sent(h)).toContain(`/weights/${"a".repeat(64)}`);
+    expect(sent(h)).not.toContain(`/weights/${"b".repeat(64)}`);
+    await runInDurableObject(coordinator(), (_, { storage }) =>
+      storage.kv.delete("networks"),
+    );
   });
 
   it("goes on to the review with an older container", async () => {
@@ -10011,8 +10052,8 @@ describe("Hone+ a game at another place", () => {
     const at = await place(h);
     await at.begin();
     await until(at.step, () => at.run);
-    const chips = liveWeights("review").flatMap(({ chip }) =>
-      chip ? [`/weights/${chip.sha256}`] : [],
+    const chips = liveWeights("review").flatMap(({ form }) =>
+      form ? [`/weights/${form.sha256}`] : [],
     );
     expect(chips.length).toBeGreaterThan(0);
     expect(at.asked.filter((call) => call.includes("/weights/"))).toEqual(

@@ -438,8 +438,12 @@ export class AgainWork {
         if (this.stored()?.end) throw new Over();
         ctx.storage.kv.put<Work>("again", state);
       },
-      [...liveWeights("review"), ...liveWeights("bodies")],
+      [
+        ...liveWeights("review", undefined, job.nets),
+        ...liveWeights("bodies", undefined, job.nets),
+      ],
       true,
+      [...liveWeights("review"), ...liveWeights("bodies")],
     );
     if (more) return this.next(state);
     if (work.begins >= maxBegins) return this.end(work, "failed");
@@ -507,8 +511,26 @@ export class AgainWork {
     )
       return this.end(work, "failed");
     ctx.storage.kv.put<Took>("again-took", { head, maps, rows: numbers });
+    await this.tellNets(work, head);
     await keepRink(env.HONE_FILM, work.job.rink, rink);
     return this.next({ ...work, stage: "take", step: firstStep });
+  }
+  private async tellNets({ job, weights }: Work, head: Head) {
+    if (!job.nets?.length) return;
+    try {
+      await within(
+        Promise.resolve(
+          this.coordinator().netsRan(job.made, {
+            nets: job.nets,
+            said: head.nets,
+            refused: weights?.refused,
+          }),
+        ),
+        AbortSignal.timeout(callWait),
+      );
+    } catch {
+      console.error(JSON.stringify({ event: "film_networks_failed" }));
+    }
   }
   private answer(): Took {
     const took = this.on().ctx.storage.kv.get<Took>("again-took");

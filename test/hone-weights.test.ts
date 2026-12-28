@@ -196,8 +196,8 @@ describe("handing model files to the container", () => {
     await bucket().put("one", "first");
     await bucket().put("shape", "chip");
     const list = [
-      { ...weight("numbers", "one", 5), chip: { sha256: "shape", bytes: 4 } },
-      { ...weight("finder", "absent", 5), chip: { sha256: "none", bytes: 4 } },
+      { ...weight("numbers", "one", 5), form: { sha256: "shape", bytes: 4 } },
+      { ...weight("finder", "absent", 5), form: { sha256: "none", bytes: 4 } },
     ];
     const said = vi.spyOn(console, "log");
     const container_ = container();
@@ -246,7 +246,7 @@ describe("handing model files to the container", () => {
       "A form for the chip did not arrive.",
     ]);
     // What the job may hand lists a form wherever weights.json does.
-    const listed = liveWeights("review").filter((w) => w.chip);
+    const listed = liveWeights("review").filter((w) => w.form);
     expect(listed.map((w) => w.part)).toEqual([
       "numbers-first",
       "numbers",

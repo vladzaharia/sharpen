@@ -1,3 +1,4 @@
+import manifest from "../../../../video/weights.json";
 import type { FilmWorkLine } from "../../../core/platform";
 import { platformOperators } from "../../../core/platform-operators";
 import { discordRequest } from "../../../discord";
@@ -7,6 +8,17 @@ import { publicUrl } from "../../../hosts";
 import { outgoing } from "../../../pictures/spec";
 import { nightOf } from "../record/again";
 import { within } from "../record/store";
+import {
+  type Answer,
+  type LiveNet,
+  type ModelFile,
+  maxForm,
+  maxNetwork,
+  type Net,
+  type Networks,
+  type TaughtPart,
+  type Word,
+} from "./networks";
 import { oldestCourier, type Report, type StopWord } from "./report";
 
 const hour = 60 * 60_000;
@@ -41,6 +53,7 @@ export type Part = "numbers" | "puck";
 /** Why the store last gave the machine no film to read. */
 export type Idle = "no_film" | "no_time" | "resting";
 /** What the learning store says of itself: numbers and fixed words, nothing of any film. */
+type Bar = "answered" | "sure" | "offRoster" | "agree" | "open" | null;
 export type Learned = {
   /** The night that ended last; null before the first. */
   night: {
@@ -51,14 +64,16 @@ export type Learned = {
     teaching: { part: Part; done: number; of: number }[];
   } | null;
   exceptions: (
+    | { what: "failed"; part: Part; bar: Bar }
+    /** A network that went live was taken back. */
+    | { what: "back"; part: Part; bar: Bar }
+    /** Nothing to do until there are this many games more. The older form names no part and means the exam. */
     | {
-        what: "failed";
-        part: Part;
-        bar: "answered" | "sure" | "offRoster" | "agree" | "open" | null;
+        what: "games";
+        needed: number;
+        part?: Part;
+        side?: "teach" | "choose" | "exam" | "trial";
       }
-    | { what: "review"; part: Part }
-    /** Nothing to do until the exam has this many games more. */
-    | { what: "games"; needed: number }
     /** Game records whose summary could not be read for five nights. */
     | { what: "heads"; missing: number }
   )[];
@@ -67,7 +82,7 @@ export type Learned = {
   /** Why the last night read nothing, when it gave a reason. */
   why?: Idle;
 };
-export type LearningStore = { now(): Promise<Learned> };
+export type LearningStore = { now(): Promise<Learned> } & Networks;
 type Last = {
   at: number;
   state: string;
@@ -83,6 +98,63 @@ export type MachineNow = {
   /** Since when a game is being read. Its numbers are not asked for until it ends. */
   reading?: number;
 };
+
+/** What a job reading said of its list: each part of the head's `nets`, and the files that were refused. */
+export type NetsRan = {
+  nets: LiveNet[];
+  said?: Partial<Record<TaughtPart, string>>;
+  refused?: string[];
+};
+/** This many films in a row, and the released network takes its place. */
+const failedTwice = 2;
+/** Jobs heard of: one said again counts once. */
+const heardKept = 50;
+type Failed = Word["failed"][number];
+
+const only = (v: unknown, keys: string[]): v is Record<string, unknown> =>
+  typeof v === "object" &&
+  v !== null &&
+  !Array.isArray(v) &&
+  Object.keys(v).every((k) => keys.includes(k));
+const modelFile = (v: unknown, most: number): v is ModelFile => {
+  const { sha256, bytes } = v as ModelFile;
+  return (
+    typeof sha256 === "string" &&
+    /^[0-9a-f]{64}$/.test(sha256) &&
+    Number.isInteger(bytes) &&
+    bytes >= 1 &&
+    bytes <= most
+  );
+};
+function liveNet(v: unknown): v is LiveNet {
+  if (!only(v, ["part", "floor", "net", "since", "settled"])) return false;
+  const { part, floor, net, since, settled } = v;
+  if (part !== "numbers" && part !== "puck-judge") return false;
+  // A number reader has a form, the puck's judge never.
+  const formed = part === "numbers";
+  return (
+    floor === manifest[part].live &&
+    only(net, ["sha256", "bytes", ...(formed ? ["form"] : [])]) &&
+    modelFile(net, maxNetwork) &&
+    (!formed ||
+      (only((net as Net).form, ["sha256", "bytes"]) &&
+        modelFile((net as Net).form, maxForm))) &&
+    Number.isSafeInteger(since) &&
+    (since as number) >= 0 &&
+    typeof settled === "boolean"
+  );
+}
+/** The rows that stand up to every check, or nothing where the answer itself does not. */
+function checked(answer: unknown): LiveNet[] | undefined {
+  if (!only(answer, ["v", "networks", "count"])) return;
+  const { v, networks } = answer as Answer;
+  if (v !== 1 || !Array.isArray(networks)) return;
+  return networks.filter(
+    (row) =>
+      liveNet(row) &&
+      networks.filter((other) => other?.part === row.part).length === 1,
+  );
+}
 
 /** The newest numbers of the place that asks for work, its failures, and who hears of them. */
 export class MachineNotes {
@@ -223,6 +295,69 @@ export class MachineNotes {
     } catch {
       console.error(JSON.stringify({ event: "film_learning_failed" }));
     }
+  }
+  netsWord(): Word["word"] {
+    return this.#storage.kv.get<Word["word"]>("networks-word") ?? "itself";
+  }
+  #failed() {
+    return this.#storage.kv.get<Failed[]>("networks-failed") ?? [];
+  }
+  /** Asks the store which networks are live and keeps its answer. Down, slow or older: what was kept stays. */
+  async networks(): Promise<void> {
+    const said: Word = {
+      v: 1,
+      word: this.netsWord(),
+      failed: this.#failed().slice(-4),
+      counted: null,
+    };
+    try {
+      const asked = Promise.resolve(
+        this.#env.HONE_LEARNING?.networks(said),
+      ).then((answer) => {
+        if (checked(answer)) this.#storage.kv.put("networks", answer);
+      });
+      await within(asked, AbortSignal.timeout(storeWait));
+    } catch {
+      console.error(JSON.stringify({ event: "film_networks_failed" }));
+    }
+  }
+  /** The list a new job takes. A part without a row runs the released network. */
+  netsNow(): LiveNet[] {
+    if (this.netsWord() === "released") return [];
+    const failed = this.#failed();
+    return (checked(this.#storage.kv.get("networks")) ?? []).filter(
+      ({ part, net }) =>
+        !failed.some(
+          (f) =>
+            f.part === part &&
+            f.sha256 === net.sha256 &&
+            f.inRow >= failedTwice,
+        ),
+    );
+  }
+  /** Counts the failures in a row of each network a job had. The second one is told to the store at once. */
+  async netsRan(job: string, { nets, said, refused = [] }: NetsRan) {
+    const heard = this.#storage.kv.get<string[]>("networks-heard") ?? [];
+    if (heard.includes(job)) return;
+    let failed = this.#failed();
+    let tell = false;
+    for (const { part, net } of nets) {
+      const no =
+        said?.[part] === "failed" ||
+        refused.some((name) => name.split(".")[0] === part);
+      if (!no && said?.[part] !== net.sha256) continue;
+      const before = failed.find(
+        (f) => f.part === part && f.sha256 === net.sha256,
+      );
+      failed = failed.filter((f) => f !== before);
+      if (!no) continue;
+      const inRow = (before?.inRow ?? 0) + 1;
+      failed.push({ part, sha256: net.sha256, inRow });
+      tell ||= inRow === failedTwice;
+    }
+    this.#storage.kv.put("networks-failed", failed.slice(-4));
+    this.#storage.kv.put("networks-heard", [...heard, job].slice(-heardKept));
+    if (tell) await this.networks();
   }
   /** The store is looked at once a day, when a night is over. */
   #lookAt() {

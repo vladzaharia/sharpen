@@ -1,0 +1,201 @@
+import { env, runInDurableObject } from "cloudflare:test";
+import { afterEach, describe, expect, it } from "vitest";
+import type { Env } from "../src/env";
+import type { LiveNet, Word } from "../src/team/coaching/places/networks";
+import {
+  handover,
+  handWeights,
+  liveWeights,
+} from "../src/team/coaching/weights";
+import manifest from "../video/weights.json";
+import { expectLogs } from "./setup";
+
+const coordinator = () =>
+  (env as unknown as Env).HONE_COORDINATOR.getByName("installation");
+const sha = (c: string) => c.repeat(64);
+const numbers: LiveNet = {
+  part: "numbers",
+  floor: manifest.numbers.live,
+  net: { sha256: sha("a"), bytes: 5, form: { sha256: sha("b"), bytes: 4 } },
+  since: 7,
+  settled: true,
+};
+const judge: LiveNet = {
+  part: "puck-judge",
+  floor: manifest["puck-judge"].live,
+  net: { sha256: sha("c"), bytes: 5 },
+  since: 7,
+  settled: true,
+};
+const answer = (...networks: unknown[]) => ({ v: 1, networks, count: null });
+
+type Inside = { env: Env };
+const said: Word[] = [];
+/** The store says this; none: it is down. */
+const store = (says?: unknown) =>
+  runInDurableObject(coordinator(), (instance) => {
+    (instance as unknown as Inside).env.HONE_LEARNING = {
+      networks: async (word: Word) => {
+        said.push(word);
+        if (says === undefined) throw new Error("down");
+        return says;
+      },
+    } as unknown as Env["HONE_LEARNING"];
+  });
+const asks = async (says?: unknown) => {
+  await store(says);
+  await coordinator().wake();
+  return coordinator().netsNow();
+};
+
+afterEach(async () => {
+  said.length = 0;
+  await runInDurableObject(coordinator(), (_, { storage }) =>
+    storage.deleteAll(),
+  );
+});
+
+describe("the list of networks a job takes", () => {
+  it.each([
+    ["a wrong floor", { ...numbers, floor: sha("d") }],
+    ["a part that is none", { ...numbers, part: "puck" }],
+    ["a short hash", { ...numbers, net: { ...numbers.net, sha256: "a" } }],
+    [
+      "a network too large",
+      { ...numbers, net: { ...numbers.net, bytes: 25_000_001 } },
+    ],
+    ["a key too many", { ...numbers, file: "x" }],
+    [
+      "a number reader without a form",
+      { ...numbers, net: { sha256: sha("a"), bytes: 5 } },
+    ],
+  ])("drops a row with %s", async (_, row) => {
+    expect(await asks(answer(row, judge))).toEqual([judge]);
+  });
+
+  it("drops a part named twice", async () => {
+    expect(await asks(answer(numbers, judge, numbers))).toEqual([judge]);
+  });
+
+  it("is what was kept while the store is down, and nothing before that", async () => {
+    expect(await asks()).toEqual([]);
+    expect(await asks(answer(numbers, judge))).toEqual([numbers, judge]);
+    expect(await asks()).toEqual([numbers, judge]);
+    expectLogs("film_networks_failed");
+  });
+
+  it("is empty under the word released", async () => {
+    await asks(answer(numbers, judge));
+    await runInDurableObject(coordinator(), (_, { storage }) =>
+      storage.kv.put("networks-word", "released"),
+    );
+    expect(await asks(answer(numbers, judge))).toEqual([]);
+    expect(said.at(-1)?.word).toBe("released");
+  });
+
+  it("leaves a network out after two failures in a row, and tells the store at once", async () => {
+    await asks(answer(numbers, judge));
+    said.length = 0;
+    const nets = [numbers, judge];
+    const ran = (job: string, part: "failed" | "nothing" | string) =>
+      coordinator().netsRan(job, {
+        nets,
+        said: { numbers: part, "puck-judge": judge.net.sha256 },
+      });
+    await ran("1", "failed");
+    // Nothing to read says nothing, and a job said again counts once.
+    await ran("2", "nothing");
+    await ran("3", "nothing");
+    await ran("1", "failed");
+    expect(await coordinator().netsNow()).toEqual(nets);
+    expect(said).toEqual([]);
+    await ran("4", "failed");
+    expect(await coordinator().netsNow()).toEqual([judge]);
+    expect(said.at(-1)?.failed).toEqual([
+      { part: "numbers", sha256: numbers.net.sha256, inRow: 2 },
+    ]);
+  });
+
+  it("starts the count anew when the network ran", async () => {
+    await asks(answer(judge));
+    const ran = (job: string, refused: string[]) =>
+      coordinator().netsRan(job, {
+        nets: [judge],
+        said: { "puck-judge": judge.net.sha256 },
+        refused,
+      });
+    await ran("1", ["puck-judge"]);
+    await ran("2", []);
+    await ran("3", ["puck-judge"]);
+    expect(await coordinator().netsNow()).toEqual([judge]);
+  });
+});
+
+describe("a network the film program refuses", () => {
+  const bucket = () => env.HONE_WEIGHTS;
+  const parts = {
+    numbers: {
+      job: "review",
+      live: "floor",
+      versions: {
+        floor: {
+          bytes: 5,
+          file: "numbers.onnx",
+          chip: { sha256: "shape", bytes: 4 },
+        },
+      },
+    },
+  };
+  const list = liveWeights("review", parts, [
+    {
+      ...numbers,
+      net: { sha256: "new", bytes: 3, form: { sha256: "form", bytes: 4 } },
+    },
+  ]);
+  const run = async (status: (path: string) => number) => {
+    await bucket().put("floor", "floor");
+    await bucket().put("shape", "chip");
+    await bucket().put("new", "new");
+    await bucket().put("form", "form");
+    const sent: [string, string | null][] = [];
+    const state = handover(60_000);
+    while (
+      await handWeights(
+        bucket(),
+        async (path, init) => {
+          sent.push([path, new Headers(init.headers).get("X-Hone-Of")]);
+          return new Response(null, { status: status(path) });
+        },
+        state,
+        () => {},
+        list,
+        true,
+        liveWeights("review", parts),
+      )
+    );
+    return { sent, refused: state.refused };
+  };
+
+  it("has the released one and its form sent instead", async () => {
+    const { sent, refused } = await run((path) =>
+      path === "/weights/new" ? 400 : 204,
+    );
+    expect(refused).toEqual(["numbers"]);
+    expect(sent).toEqual([
+      ["/weights/new", null],
+      ["/weights/floor", null],
+      ["/weights/shape", "floor"],
+    ]);
+  });
+
+  it("stays where the line broke", async () => {
+    const { sent, refused } = await run((path) =>
+      path === "/weights/new" ? 503 : 204,
+    );
+    expect(refused).toBeUndefined();
+    expect(sent).toEqual([
+      ["/weights/new", null],
+      ["/weights/form", "new"],
+    ]);
+  });
+});

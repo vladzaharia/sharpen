@@ -1904,14 +1904,13 @@ try {
         },
         exceptions: [
           { what: "failed", part: "numbers", bar: "offRoster" },
-          { what: "review", part: "puck" },
           { what: "games", needed: 1 },
         ],
         stuck: now,
         why: "resting",
       };
-      // Now, the last night, three exceptions, the failure and the two lines of the month.
-      await shows("learning", "Films failed three times", 8);
+      // Now, the last night, two exceptions, the failure and the two lines of the month.
+      await shows("learning", "Films failed three times", 7);
       await film.getByText("Last night", { exact: true }).waitFor();
     }
     if (runs("ratings")) {
