@@ -843,7 +843,7 @@ it("opens exact replay seconds with no Going requirement and binds both colors o
     [captain, group],
   ] as const) {
     const entry = await session(actor, scope);
-    expect(entry.text).toContain("2 observations");
+    expect(entry.text).toContain("2 plays");
     expect(entry.text).not.toMatch(/Personal coaching|Player 2/);
     expect(entry.has("Review request")).toBe(false);
     link(entry, "Watch replay", scope === group, {
@@ -924,7 +924,7 @@ it.each([
     const match = press(id, actor);
     const [after, again] = await Promise.all([handle(match), handle(match)]);
     for (const result of [after, again]) {
-      expect(result.text).toContain("Personal coaching**: 1 observation");
+      expect(result.text).toContain("Personal coaching**: 1 play");
       expect(result.options("Pick a jersey")[0]?.label).toBe("#0, blue");
       expect(result.text).not.toContain("Player 2");
     }
@@ -950,7 +950,7 @@ it.each([
     expect((await click(id, actor)).text).toContain("Jerseys changed");
     const next = await print(result, "#0, red", actor);
     const fresh = await click(next.id("Match my jersey"), actor);
-    expect(fresh.text).toContain("Personal coaching**: 0 observations");
+    expect(fresh.text).toContain("Personal coaching**: 0 plays");
     expect((await handle(remove)).text).toContain("Your jersey**: #0, red");
     expect((await click(owned.id("Remove my match"), actor)).text).toContain(
       "Jerseys changed",
@@ -1173,7 +1173,7 @@ it("removes an automatic match and allows only one wearer to claim a print", asy
   await recorded();
   const stale = await print(await session(), "#0, blue");
   const theirs = await session(peer);
-  expect(theirs.text).toContain("Personal coaching**: 1 observation");
+  expect(theirs.text).toContain("Personal coaching**: 1 play");
   const mine = await print(theirs, "#7, blue", peer);
   const removed = await click(mine.id("Remove my match"), peer);
   expect(removed.text).not.toContain("Personal coaching");
@@ -1188,7 +1188,7 @@ it("removes an automatic match and allows only one wearer to claim a print", asy
     click(b.id("Match my jersey"), peer),
   ]);
   const winner = results.findIndex((p) =>
-    p.text.includes("Personal coaching**: 1 observation"),
+    p.text.includes("Personal coaching**: 1 play"),
   );
   expect(winner).toBeGreaterThanOrEqual(0);
   expect(results[1 - winner]?.text).toContain("Jerseys changed");

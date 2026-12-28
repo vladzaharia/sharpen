@@ -280,7 +280,7 @@ export function TeamObservations({
       moments={teamMoments(session, number)}
       current={picker?.choice?.teamNote}
       choose={picker && ((teamNote) => picker.choose({ teamNote }))}
-      title="Team observations"
+      title="Team positioning"
       actions={surface}
       dated
     />

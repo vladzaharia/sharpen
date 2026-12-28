@@ -290,7 +290,7 @@ function refused(page: Page) {
 
 describe("Team resources from private Discord scrimmages", () => {
   it("pages team observations and limits measured positioning to the current, matched player", async () => {
-    const name = "Pick an observation";
+    const name = "Pick a play";
     await db((sql) => {
       publish(sql, date, {
         plays: [play],
@@ -331,7 +331,7 @@ describe("Team resources from private Discord scrimmages", () => {
     });
     for (const id of [userId, peer, captain, alternate]) {
       const staff = id === captain || id === alternate;
-      const notes = await (await archive(id)).click("Observations");
+      const notes = await (await archive(id)).click("Team positioning");
       expect(notes.text).toContain("Blue meets purple at the boards.");
       expect(notes.options(name)).toHaveLength(25);
       expect(
@@ -344,18 +344,18 @@ describe("Team resources from private Discord scrimmages", () => {
         game: date,
         replay: "3.4",
       });
-      const last = await notes.click("More observations");
+      const last = await notes.click("More plays");
       expect(last.options(name)).toHaveLength(id === userId ? 2 : 1);
-      expect(
-        (await last.click("Previous observations")).options(name),
-      ).toHaveLength(25);
+      expect((await last.click("Previous plays")).options(name)).toHaveLength(
+        25,
+      );
       const practice = await notes.click("Practice drill");
       expect(practice.text).toContain("Wall escape");
       expect((await practice.click("Back")).text).toBe(notes.text);
       expect(notes.has("TrainAway")).toBe(!staff);
     }
     const own = await (await (await training()).click("Reviews")).click(
-      "Observations",
+      "Your positioning",
     );
     expect(own.text).toContain("Your positioning");
     expect(own.text).toContain("Separate lanes");
@@ -370,10 +370,10 @@ describe("Team resources from private Discord scrimmages", () => {
     await db((sql) => sql.exec("DELETE FROM hone_scrimmage_colors"));
     expect((await own.click("Practice drill")).text).toContain("unavailable");
     expect((await own.choose(0, name)).text).toContain("unavailable");
-    const chart = await (await archive()).click("Observations");
+    const chart = await (await archive()).click("Team positioning");
     await db((sql) => publish(sql, date, { plays: [play], highlights: [] }));
     expect((await chart.choose(0, name)).text).toContain("unavailable");
-    expect((await archive()).has("Observations")).toBe(false);
+    expect((await archive()).has("Team positioning")).toBe(false);
   });
   it("shows a dated review and keeps team plays separate from the player's own shifts", async () => {
     const scene = {
