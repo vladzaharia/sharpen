@@ -4,11 +4,11 @@ import sys; sys.dont_write_bytecode = True
 import datetime, fcntl, hashlib, importlib, json, multiprocessing, os, re, shutil, signal, tarfile, threading, time, traceback
 from pathlib import Path
 
-import rules
+import compare, rules
 
 HERE = Path(__file__).resolve().parent
 PARTS = ['numbers', 'puck']  # A third part is one more file in parts/ and its name here.
-KNOWN = {'v', 'round', 'part', 'do', 'night', 'until', 'chip', 'code', 'base', 'open', 'games', 'history', 'stock', 'exam', 'lessons', 'work', 'out', 'state'}
+KNOWN = {'v', 'round', 'part', 'do', 'night', 'until', 'chip', 'code', 'base', 'open', 'games', 'history', 'stock', 'exam', 'lessons', 'work', 'out', 'state', 'beside'}
 MOST = 256_000_000  # What one answer of the courier holds.
 KEEP_S = 240        # Seconds between two packed states; one is fetched every five minutes.
 
@@ -50,7 +50,7 @@ class Round:
         """Everything of the order is looked at before anything is done."""
         o = s.order
         if s.part not in PARTS: raise Refused(f'no such part: {s.part}')
-        if s.do not in ('lessons', 'round'): raise Refused(f'nothing to do called {s.do}')
+        if s.do not in ('lessons', 'round', 'compare'): raise Refused(f'nothing to do called {s.do}')
         try: s.until = datetime.datetime.fromisoformat(o['until']).timestamp(); assert datetime.datetime.fromisoformat(o['until']).tzinfo
         except (KeyError, TypeError, ValueError, AssertionError): raise Refused('the order has no end time') from None
         if s.until - s.began > rules.AWAY_H * 3600: raise Refused(f'the end lies more than {rules.AWAY_H} hours ahead')
@@ -242,7 +242,7 @@ def done(r):
 def main(file):
     r = None
     try:
-        r = Round(file); r.say('goes on', 'Begun.'); r.open(); r.watch(); r.check(); teach(r); done(r); return 0
+        r = Round(file); r.say('goes on', 'Begun.'); r.open(); r.watch(); r.check(); (compare.turn if r.do == 'compare' else teach)(r); done(r); return 0
     except Stop as e: r.say('goes on', f'{e} What is done is kept.'); done(r); return 75
     except Failed as e: over(r, 'failed', f'{e}.', exam=r.kept.get('exam')); return 0
     except Refused as e:
