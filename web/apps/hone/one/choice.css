@@ -1,0 +1,56 @@
+@layer screens {
+  .hone-choice {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-inline-size: calc(100% + 16px);
+    min-block-size: 44px;
+    margin-inline: -8px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: inherit;
+    font: 800 var(--choice, var(--t-lead)) / 1.15 var(--heading);
+    font-stretch: 82%;
+    text-align: start;
+    cursor: pointer;
+  }
+  .hone-choice > svg {
+    flex: none;
+    inline-size: calc(18 * var(--icon));
+    block-size: calc(18 * var(--icon));
+    transition: scale 160ms var(--ease);
+  }
+  .hone-choice[aria-expanded="true"] > svg {
+    scale: 1 -1;
+  }
+  .hone-choice:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 0;
+  }
+  .hone-choice__words,
+  .hone-choice__one {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .hone-choice__list .hone-row .list-row {
+    min-block-size: 72px;
+  }
+  .hone-choice__drop.popover {
+    inline-size: 380px;
+    max-inline-size: min(380px, var(--available-width));
+    padding: 6px 12px;
+  }
+  .hone-choice__drop .hone-row {
+    --still: 76px;
+  }
+  .hone-choice__drop .hone-row__still {
+    min-block-size: 44px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hone-choice > svg {
+      transition: none;
+    }
+  }
+}
