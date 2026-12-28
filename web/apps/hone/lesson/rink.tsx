@@ -39,6 +39,18 @@ const Surface = memo(function Surface({
   return (
     <>
       <Ice width={width} />
+      {/* Under the names: a name's halo breaks the line, so no word is crossed. */}
+      {guideLine && (
+        <line
+          x1={guideLine[0][0]}
+          y1={guideLine[0][1]}
+          x2={guideLine[1][0]}
+          y2={guideLine[1][1]}
+          stroke="#506778"
+          strokeWidth={unit * 1.8}
+          strokeDasharray={`${unit * 4.5} ${unit * 5.2}`}
+        />
+      )}
       <Landmarks scene={scene} drawing={drawing} />
       {bench && (
         <g>
@@ -61,17 +73,6 @@ const Surface = memo(function Surface({
             Bench
           </text>
         </g>
-      )}
-      {guideLine && (
-        <line
-          x1={guideLine[0][0]}
-          y1={guideLine[0][1]}
-          x2={guideLine[1][0]}
-          y2={guideLine[1][1]}
-          stroke="#506778"
-          strokeWidth={unit * 1.8}
-          strokeDasharray={`${unit * 4.5} ${unit * 5.2}`}
-        />
       )}
       {targetRing && (
         <circle
