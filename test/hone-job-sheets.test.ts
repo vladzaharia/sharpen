@@ -255,6 +255,14 @@ describe("the sheets a film goes out with", () => {
     }),
   );
 
+  it("keeps no ask for a job that ended while it was being made", () =>
+    run(async (ctx) => {
+      const asked = ctx.ask("own");
+      ctx.sql.exec("UPDATE hone_jobs SET state='cancelled'");
+      await asked;
+      expect(ctx.stored()).toEqual([]);
+    }));
+
   it("is answered after the server restarted", () =>
     run(async (ctx, storage) => {
       await ctx.ask("own");

@@ -81,11 +81,13 @@ export async function askJobSheets(core: Core, ticket: Ticket) {
     guildId: ticket.guildId,
   });
   if (!request) return;
+  // In one statement: a job that ended while the request was made keeps no row.
   storage.sql.exec(
-    "INSERT OR REPLACE INTO hone_sheet_asks(job,key,ask) VALUES(?,?,?)",
-    ticket.id,
+    `INSERT OR REPLACE INTO hone_sheet_asks(job,key,ask)
+     SELECT id,?,? FROM hone_jobs WHERE id=? AND state IN ('reserved','running')`,
     request.key,
     JSON.stringify({ ...game, ticket } satisfies Asked),
+    ticket.id,
   );
   await league
     .feed(game.link.provider)
