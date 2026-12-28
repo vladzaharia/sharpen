@@ -9,6 +9,7 @@ import zlib
 from pathlib import Path
 
 import record_made_up
+from vision.record import form
 from vision.record.form import (
     HEAD_BYTES,
     MAX_OF,
@@ -96,6 +97,11 @@ class FormTest(unittest.TestCase):
                 else:
                     with self.assertRaises(ValueError):
                         unpack(case["part"], data, self.head)
+
+    def test_a_part_s_number_counts_its_raises(self):
+        listed = json.loads((Path(__file__).parents[1] / "record-versions.json").read_text())
+        parts = ("places", "puck", "answers", "skeletons")
+        self.assertEqual(form.versions_now(), {name: len(listed[name]) for name in parts})
 
     def test_the_made_up_record_passes(self):
         self.assertEqual(check_head(self.head), self.head)

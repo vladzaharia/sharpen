@@ -39,6 +39,7 @@ from .form import (
     read_stats,
     record_file,
     unpack,
+    versions_now,
 )
 from .goalies import keep
 from .judge import open_record
@@ -195,6 +196,7 @@ def build(
     worn: Worn | None = None,
     sightings: Sightings | None = None,
     until: float = inf,
+    make: str | None = None,
     sheets: Sequence[TeamSheet] = (),
 ) -> tuple[Head, list[NumberRow]]:
     """Writes folder/record; the head comes last, so no head means no record.
@@ -215,6 +217,8 @@ def build(
     maps must stay. After the shifts only the clock, the tally and the puck are left out,
     if there is no time to begin them, and the log names them. The puck comes last, and
     begins only with the time it takes a film of this length.
+
+    make names every part's files, where a film is read again beside its first record.
     """
     of = dict(of)
     read = {"read": of.pop("read")} if "read" in of else {}
@@ -244,7 +248,7 @@ def build(
     packed: dict[str, list[bytes]] = {}
 
     def add(name: str, files: list[Any], from_: dict[str, str], **more: str) -> None:
-        parts[name] = made(of | more, from_, len(files))
+        parts[name] = made(of | more, from_, len(files), make)
         packed[name] = [pack(rows) for rows in files]
 
     add("places", places, {})
@@ -276,6 +280,7 @@ def build(
         },
         "sides": {"a": sides["a"], "b": sides["b"]},
         "parts": parts,
+        "versions": versions_now(),
     }
     spots = {n: unpack("places", data, head) for n, data in enumerate(packed["places"])}
     # The clock comes first, from the skaters alone: a goalie's side follows from it.

@@ -19,6 +19,7 @@ import { readStudyAgain } from "../study-store";
 import { checkRows, NoFit, type NumberRow } from "./carry";
 import { MINUTE, maxId, type PathRow, type Shift } from "./form";
 import { ownColorSet } from "./grant";
+import { hurryAgain } from "./making";
 import { checkSheet } from "./sheet-check";
 
 const maxMinutes = 240;
@@ -111,6 +112,23 @@ function awaitBodies(sql: Sql, team: string, film: string, before?: BodyRow) {
   );
 }
 
+/** Where somebody stood in a reading that is gone: how what was said of them finds them in the next one. */
+export type Stood = {
+  /** Of the sweater, by its side. Null: not known. */
+  color: number | null;
+  kind: string;
+  /** Tenths of a second, feet, and whether nobody else was near. */
+  at: (readonly [m: number, x: number, y: number, alone: number])[];
+  /** Of a change by hand: the stretch as it was read, and the others of its shift, as read and as counted. */
+  said?: {
+    number: number;
+    color: number | null;
+    first: number;
+    last: number;
+    worn: [read: number, counted: number, first: number, last: number][];
+  };
+};
+
 /** A stretch somebody changed by hand, found by its path and first moment. `number` null: they can't tell. */
 export type Fix = {
   path: number;
@@ -120,6 +138,13 @@ export type Fix = {
   number: number | null;
   by: string;
   at: number;
+  /** It waits for a place in a later reading. */
+  stood?: Stood;
+  /**
+   * Nobody said this one: it stands for the change that waits under that path (`marksFor` in again-carry.ts). Zero where
+   * the shift is mostly somebody else's: taking it back there closes no change that waits.
+   */
+  of?: number;
 };
 
 /** The number of a stretch where somebody can't tell. No sweater has it, so nothing is carried across it. */
@@ -162,10 +187,46 @@ export function initTaps(sql: Sql) {
   )`);
 }
 
-const hasTaps = (sql: Sql) =>
+/**
+ * What was said of a film's old paths and has no certain place on the new ones waits in the same tables, under a path
+ * below zero, with where that person stood. On a real path `waits` is the path below zero of the change it stands for.
+ */
+export function initWaits(sql: Sql) {
+  for (const table of ["hone_number_fixes", "hone_taps"])
+    if (!hasColumn(sql, table, "waits"))
+      sql.exec(`ALTER TABLE ${table} ADD COLUMN waits TEXT`);
+}
+
+// Forgetting and reading also run where the Teams module failed before installing a table or a column.
+const hasColumn = (sql: Sql, table: string, column: string) =>
   sql
-    .exec("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='hone_taps'")
+    .exec("SELECT 1 FROM pragma_table_info(?) WHERE name=?", table, column)
     .toArray().length > 0;
+const hasTaps = (sql: Sql) => hasColumn(sql, "hone_taps", "path");
+
+/** The changes and answers that wait. They show nowhere and count for nothing. */
+export function waitingOf(sql: Sql, team: string, film: string) {
+  const all = <T extends Fix | Tap>(table: string, columns: string) =>
+    hasColumn(sql, table, "waits")
+      ? sql
+          .exec<Record<string, SqlStorageValue>>(
+            `SELECT ${columns},at,waits FROM ${table} WHERE team_id=? AND film=? AND path<0 ORDER BY path DESC`,
+            team,
+            film,
+          )
+          .toArray()
+          .map(
+            ({ waits, ...said }) =>
+              ({ ...said, stood: JSON.parse(waits as string) }) as T & {
+                stood: Stood;
+              },
+          )
+      : [];
+  return {
+    fixes: all<Fix>("hone_number_fixes", "path,first,moment,number,by"),
+    taps: all<Tap>("hone_taps", "person_id,path,first,answer"),
+  };
+}
 
 export type Tap = {
   person_id: string;
@@ -173,13 +234,15 @@ export type Tap = {
   first: number;
   answer: "me" | "not";
   at: number;
+  /** It waits for a place in a later reading. */
+  stood?: Stood;
 };
 
-const tapsOfFilm = (sql: Sql, team: string, film: string) =>
+export const tapsOfFilm = (sql: Sql, team: string, film: string) =>
   hasTaps(sql)
     ? sql
-        .exec<Tap>(
-          "SELECT person_id,path,first,answer,at FROM hone_taps WHERE team_id=? AND film=?",
+        .exec<Omit<Tap, "stood">>(
+          "SELECT person_id,path,first,answer,at FROM hone_taps WHERE team_id=? AND film=? AND path>0",
           team,
           film,
         )
@@ -188,7 +251,7 @@ const tapsOfFilm = (sql: Sql, team: string, film: string) =>
 
 export function putTap(sql: Sql, team: string, film: string, tap: Tap) {
   sql.exec(
-    "INSERT OR REPLACE INTO hone_taps(team_id,film,person_id,path,first,answer,at) VALUES(?,?,?,?,?,?,?)",
+    "INSERT OR REPLACE INTO hone_taps(team_id,film,person_id,path,first,answer,at,waits) VALUES(?,?,?,?,?,?,?,?)",
     team,
     film,
     tap.person_id,
@@ -196,6 +259,7 @@ export function putTap(sql: Sql, team: string, film: string, tap: Tap) {
     tap.first,
     tap.answer,
     tap.at,
+    tap.stood ? JSON.stringify(tap.stood) : null,
   );
 }
 
@@ -299,23 +363,22 @@ function keptTaps(taps: readonly Tap[], old: Stored, now: Stored) {
   });
 }
 
-// Forgetting and reading also run where the Teams module failed before installing the table.
-const hasFixes = (sql: Sql) =>
-  sql
-    .exec(
-      "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='hone_number_fixes'",
-    )
-    .toArray().length > 0;
+const hasFixes = (sql: Sql) => hasColumn(sql, "hone_number_fixes", "path");
 
 export const fixesOf = (sql: Sql, team: string, film: string) =>
   hasFixes(sql)
     ? sql
-        .exec<Fix>(
-          "SELECT path,first,moment,number,by,at FROM hone_number_fixes WHERE team_id=? AND film=? ORDER BY at,moment",
+        .exec<Omit<Fix, "of" | "stood"> & { waits: string | null }>(
+          `SELECT path,first,moment,number,by,at,${hasColumn(sql, "hone_number_fixes", "waits") ? "waits" : "NULL waits"}
+            FROM hone_number_fixes WHERE team_id=? AND film=? AND path>0 ORDER BY at,moment`,
           team,
           film,
         )
         .toArray()
+        .map(
+          ({ waits, ...fix }): Fix =>
+            waits === null ? fix : { ...fix, of: Number(waits) },
+        )
     : [];
 
 /**
@@ -395,7 +458,7 @@ export function readChanged(sql: Sql, now: number) {
 
 export function putFix(sql: Sql, team: string, film: string, fix: Fix) {
   sql.exec(
-    "INSERT OR REPLACE INTO hone_number_fixes(team_id,film,path,first,moment,number,by,at) VALUES(?,?,?,?,?,?,?,?)",
+    "INSERT OR REPLACE INTO hone_number_fixes(team_id,film,path,first,moment,number,by,at,waits) VALUES(?,?,?,?,?,?,?,?,?)",
     team,
     film,
     fix.path,
@@ -404,11 +467,12 @@ export function putFix(sql: Sql, team: string, film: string, fix: Fix) {
     fix.number,
     fix.by,
     fix.at,
+    fix.stood ? JSON.stringify(fix.stood) : (fix.of?.toString() ?? null),
   );
 }
 
 /** The rows with the changes on them. A closed path has none. */
-function lay(rows: readonly NumberRow[], fixes: readonly Fix[]) {
+export function lay(rows: readonly NumberRow[], fixes: readonly Fix[]) {
   const by = new Map(fixes.map((f) => [`${f.path}/${f.first}`, f.number]));
   return rows.map((row): NumberRow => {
     const [path, number, color, reads, , first, last] = row;
@@ -500,7 +564,11 @@ function close(
 }
 
 type Stored = { rows: NumberRow[]; parts: Part[] };
-function stored(sql: Sql, team: string, film: string): Stored | undefined {
+export function stored(
+  sql: Sql,
+  team: string,
+  film: string,
+): Stored | undefined {
   const [done] = sql
     .exec<{ parts: string }>(
       "SELECT parts FROM hone_path_films WHERE team_id=? AND film=?",
@@ -620,6 +688,7 @@ function readRows(rows: readonly NumberRow[], paths: readonly PathRow[]) {
   return read;
 }
 
+type Waiting = ReturnType<typeof waitingOf>;
 type Drawn = { paths: readonly PathRow[]; shifts: readonly Shift[] };
 /** The stretches of the shifts. Each is on a path there is, and a moment of a path is in one shift. */
 function readParts({ paths, shifts }: Drawn): Part[] {
@@ -650,7 +719,8 @@ function readParts({ paths, shifts }: Drawn): Part[] {
  * The numbers of a film, all of them at once, in the place of those before. The record belongs to them: without its
  * shifts a path of somebody who was forgotten stays open where no number was read. A film without a record gets no rows:
  * its digits stay in its files. False when the film went or was withdrawn meanwhile. Throws before it writes on rows out
- * of form.
+ * of form. `carried` is for a film that was read again: the changes and answers, already on its new paths
+ * (`switchNumbers`).
  */
 export function writeNumbers(
   sql: Sql,
@@ -658,6 +728,7 @@ export function writeNumbers(
   film: string,
   rows: readonly NumberRow[],
   record?: Drawn,
+  carried?: { fixes: Fix[]; taps: Tap[]; waiting: Waiting },
 ): boolean {
   const read = readRows(rows, record?.paths ?? []);
   const parts = record ? readParts(record) : [];
@@ -674,7 +745,8 @@ export function writeNumbers(
   const shut = new Set(before.map((row) => row[0]));
   const next = [...read.filter((row) => !shut.has(row[0])), ...before];
   const changes = fixesOf(sql, team, film);
-  const fixes = old ? kept(changes, old, { rows: next, parts }) : [];
+  const fixes =
+    carried?.fixes ?? (old ? kept(changes, old, { rows: next, parts }) : []);
   const laid = lay(next, fixes);
   // A path closed for somebody who was forgotten takes its changes with it. One closed for somebody left out keeps them.
   const lost = new Set(
@@ -682,9 +754,12 @@ export function writeNumbers(
       .filter((row) => row[1] === null)
       .map((row) => row[0]),
   );
-  const taps = old
-    ? keptTaps(tapsOfFilm(sql, team, film), old, { rows: next, parts })
-    : [];
+  const taps =
+    carried?.taps ??
+    (old
+      ? keptTaps(tapsOfFilm(sql, team, film), old, { rows: next, parts })
+      : []);
+  const waiting = carried?.waiting ?? waitingOf(sql, team, film);
   const bodies = bodyRow(sql, team, film);
   const hidden = hiddenIn(sql, team, film, true);
   const closed = close(next, parts, hidden, laid);
@@ -704,9 +779,12 @@ export function writeNumbers(
   insert(sql, team, film, closed);
   for (const fix of fixes)
     if (!lost.has(fix.path)) putFix(sql, team, film, fix);
-  for (const tap of taps) putTap(sql, team, film, tap);
+  // A film in which somebody was forgotten is never read again, and a change that waits may be about them.
+  if (!gone.length)
+    for (const fix of waiting.fixes) putFix(sql, team, film, fix);
+  for (const tap of [...taps, ...waiting.taps]) putTap(sql, team, film, tap);
   // The study counted by the changes on the set before. One that is gone now would leave it under the wrong number.
-  if (changes.length)
+  if (changes.length || carried)
     readFilmAgain(sql, team, film, Math.floor(Date.now() / 1000));
   if (record) awaitBodies(sql, team, film, bodies);
   if (found.job) checkSheet(sql, team, film, found.job, closed, fixes, hidden);
@@ -822,12 +900,14 @@ export function outdateBodies(sql: Sql, now: number) {
     )
     .toArray()) {
     // A try that is under way finds the change by itself, and its files go when it has ended.
-    const outdate = (stamp: string | null, closed: string) =>
+    const outdate = (stamp: string | null, closed: string) => {
       sql.exec(
         `UPDATE hone_bodies SET stale=1,seen=?,shut=?,state=iif(state='done','waiting',state),
           tries=iif(state='done',0,tries),next_at=iif(state='done',?,next_at) WHERE team_id=? AND film=?`,
         ...[stamp, closed, now, team, film],
       );
+      hurryAgain(sql, team, film);
+    };
     try {
       const out = teams.get(team) ?? leftOutOf(sql, team);
       teams.set(team, out);
@@ -868,6 +948,7 @@ export function closeForgotten(sql: Sql, team: string, now: number) {
     const marks = forgottenIn(sql, team, film, true);
     const found = marks.length ? stored(sql, team, film) : undefined;
     if (!found) continue;
+    hurryAgain(sql, team, film);
     const laid = lay(found.rows, fixesOf(sql, team, film));
     const shut = close(found.rows, found.parts, marks, laid).filter(
       (row) => row[1] === null,
@@ -883,7 +964,7 @@ export function closeForgotten(sql: Sql, team: string, now: number) {
       hasFixes(sql) &&
       sql
         .exec(
-          "DELETE FROM hone_number_fixes WHERE team_id=? AND film=? AND path IN (SELECT value->>0 FROM json_each(?)) RETURNING path",
+          "DELETE FROM hone_number_fixes WHERE team_id=? AND film=? AND (path<0 OR path IN (SELECT value->>0 FROM json_each(?))) RETURNING path",
           team,
           film,
           JSON.stringify(shut),

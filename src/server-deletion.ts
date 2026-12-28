@@ -5,6 +5,7 @@ import { isSnowflake } from "./protocol";
 import { PACKS } from "./stick-puck/packs/index";
 import { runner } from "./team/coaching/jobs";
 import { dropAllRatings } from "./team/coaching/ratings-send";
+import { againRunner } from "./team/coaching/record/again";
 import { bodyRunner } from "./team/coaching/record/bodies";
 import { keyOf } from "./team/coaching/resources";
 import { teamBroken } from "./team/discord-controls";
@@ -268,6 +269,10 @@ const RUN: Record<Exclude<Step, "store">, (work: Work) => Promise<boolean>> = {
         teamId: row.team_id,
         film: row.film,
       }).stopBody();
+    for (const { run } of storage.sql
+      .exec<{ run: string }>("SELECT run FROM hone_again WHERE state='running'")
+      .toArray())
+      await againRunner(env, JSON.parse(run)).yieldAgain();
     return true;
   },
   film: clearTeamFilm,

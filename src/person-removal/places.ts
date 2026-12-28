@@ -653,7 +653,7 @@ export const PLACES: Record<string, Place> = {
   },
   hone_path_films: {
     kind: "film",
-    plain: "team_id film job recording parts seen checked",
+    plain: "team_id film job recording parts seen checked made",
   },
   hone_paths: {
     kind: "film",
@@ -666,7 +666,7 @@ export const PLACES: Record<string, Place> = {
   hone_taps: {
     kind: "film",
     theirs: "person_id",
-    plain: "team_id film path first answer at",
+    plain: "team_id film path first answer at waits",
   },
   hone_sweaters: {
     kind: "film",
@@ -701,11 +701,15 @@ export const PLACES: Record<string, Place> = {
       number:
         "A sweater number; a change to or from one of theirs goes with its path",
     },
-    plain: "team_id film path first moment at",
+    plain: "team_id film path first moment at waits",
   },
   hone_bodies: {
     kind: "film",
     plain: "team_id film state tries next_at shut seen stale run",
+  },
+  hone_again: {
+    kind: "film",
+    plain: "team_id film state versions tries next_at run",
   },
   hone_scout_reads: {
     kind: "film",

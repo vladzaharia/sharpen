@@ -3,6 +3,7 @@ import { lineupSettings } from "../smartmatch/method";
 import { clipLocation, jobKey } from "./evidence";
 import { iceReviewSql } from "./ice-sql";
 import { assignedNumbers, linkedFixture } from "./identity";
+import { madeOf } from "./record/making";
 import { contextSeconds, type ReplayListing } from "./replay-format";
 import { publishedReplay } from "./replay-parent";
 import { keyOf } from "./resources";
@@ -12,6 +13,8 @@ import type { CoachingActor } from "./view";
 type Sql = Pick<SqlStorage, "exec">;
 export type ReplayLocation = {
   prefix: string;
+  /** A later reading of the film stands: its maps and its record lie in this folder. Without it they lie in `prefix`. */
+  made?: string;
   seconds: number;
   history?: true;
   fullGame?: true;
@@ -187,9 +190,11 @@ export function replayLocation(
   const own = row.level === "own";
   const prefix = archivePrefix(guildId, teamId, job, own);
   const expected = { parts: row.parts, mapped: !!row.mapped };
+  const made = own && madeOf(sql, teamId, `game-${job}`);
   if (own)
     return {
       prefix,
+      ...(made && { made }),
       seconds: row.seconds,
       expected,
       ...(full && { fullGame: true as const }),

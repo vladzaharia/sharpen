@@ -79,10 +79,7 @@ export function scoutSheetNumbers(
     : null;
 }
 
-/**
- * The numbers a film may carry. Null unless both teams have a whole sheet, every line has a number of one or two
- * digits, and nobody is left out or goes by a name in `withheld` (normalized).
- */
+/** The numbers a film may carry, from the page that names who dressed. */
 export function filmSheets(
   provider: string,
   gameRef: string,
@@ -90,11 +87,28 @@ export function filmSheets(
   withheld: ReadonlySet<string>,
 ): FilmSheets | null {
   const sheet = sheetOf(provider, gameRef, response);
+  return sheet && wholeSheets(sheet, withheld);
+}
+
+/**
+ * Null unless both teams have a whole sheet, every line has a number of one or two digits, and nobody is left out or
+ * goes by a name in `withheld` (normalized). Who is only in the statistics was left out, on a page that does not say so.
+ */
+export function wholeSheets(
+  sheet: LeagueSheetRecord,
+  withheld: ReadonlySet<string>,
+): FilmSheets | null {
+  const lines = [...sheet.dressed, ...sheet.players, ...sheet.goalies];
+  const listed = new Set(
+    sheet.dressed.map((d) => `${d.side}${Number(d.number)}`),
+  );
   if (
-    !sheet ||
     sheet.leftOut ||
-    sheet.dressed.some(
-      (d) => !/^\d{1,2}$/.test(d.number) || withheld.has(normalizeName(d.name)),
+    lines.some(
+      (l) =>
+        !/^\d{1,2}$/.test(l.number) ||
+        withheld.has(normalizeName(l.name)) ||
+        !listed.has(`${l.side}${Number(l.number)}`),
     )
   )
     return null;

@@ -167,11 +167,13 @@ export type Holder = {
   ended(): void;
 };
 
+/** What a place is chosen by. */
+export type Leaving = {
+  request: Pick<Dispatch["request"], "recording" | "feeds">;
+  previous?: Dispatch["previous"];
+};
 /** Only the container opens a film somebody uploaded, or one read before, which may have been one. */
-export const leaves = ({
-  request,
-  previous,
-}: Pick<Dispatch, "request" | "previous">) =>
+export const leaves = ({ request, previous }: Leaving) =>
   !!request.recording && !request.feeds.length && !previous;
 
 /** The moments at which a lease ends by itself. */
@@ -231,6 +233,11 @@ export class Leases {
     const last = this.#all().at(-1);
     return last?.ended ? undefined : last;
   }
+  /** The newest one, also after its end. */
+  last(): Lease | undefined {
+    this.#check();
+    return this.#all().at(-1);
+  }
   /** Places this job had. None gets it twice. */
   had(): Place[] {
     return this.#all().map(({ place }) => place);
@@ -246,7 +253,7 @@ export class Leases {
   /** Makes the next lease. `fresh` sets the job's status and transfers back to zero, in the same write. */
   async open(
     place: Place,
-    job: Pick<Dispatch, "request" | "previous">,
+    job: Leaving,
     { package: program, deadline }: { package?: string; deadline: number },
     fresh: () => void,
   ): Promise<Lease> {
@@ -292,12 +299,13 @@ export class Leases {
     return { lease: `${this.#holder.id}.${lease.n}`, pass, until };
   }
 
-  /** Ends this place's open lease once it has begun, or with `offered` also before. */
+  /** Ends this place's open lease once it has begun, or with `offered` also before. Without it the place has asked for
+   * work anew: it came back from being down, and the job is lost as if it were silent. */
   drop(place: keyof typeof limits, offered = false): boolean {
     this.#check();
     const lease = this.current();
     if (lease?.place !== place || !(offered || lease.program)) return false;
-    this.end("stopped");
+    this.end(offered ? "stopped" : "silent");
     return true;
   }
 

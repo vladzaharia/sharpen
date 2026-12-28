@@ -5,10 +5,15 @@ import type { Core } from "../../core/module";
 import { hiddenSql } from "../league/hidden";
 import { effectiveScope } from "../league/jobs";
 import type { FeedResponse } from "../league/provider";
-import { leagueSource, type SourceLink } from "../league/source";
+import { leagueSource, type SourceLink, stageKey } from "../league/source";
 import { normalizeName } from "../league/util";
 import { runner } from "./jobs";
-import { filmSheets, scoutSheetRequest } from "./scout-sheet";
+import {
+  type FilmSheets,
+  filmSheets,
+  scoutSheetRequest,
+  wholeSheets,
+} from "./scout-sheet";
 
 type Sql = Pick<SqlStorage, "exec">;
 type Ticket = { guildId: string; teamId: string; id: string };
@@ -115,6 +120,23 @@ export const withheld = (
       .toArray()
       .map((row) => normalizeName(row.name)),
   );
+
+/** The same for a film that is read again, from the pages this server has of the game. The league is not asked. */
+export function storedSheets(
+  { sql, kv }: Pick<DurableObjectStorage, "sql" | "kv">,
+  ticket: Ticket,
+): FilmSheets | null {
+  const game = leagueGame(sql, ticket);
+  if (!game) return null;
+  const { link, gameRef } = game;
+  const key = stageKey(link.provider, link.leagueRef, gameRef);
+  const staged = key && kv.get<object>(key);
+  const sheet =
+    staged && leagueSource(link.provider)?.sheet?.compose(gameRef, staged);
+  // On older pages only the statistics tell that the league left somebody out.
+  if (!sheet || !sheet.sections.stats) return null;
+  return wholeSheets(sheet, withheld(sql, link));
+}
 
 /** The first answer for a game settles it, whatever it says. */
 export function jobSheetsResponse(core: Core, response: FeedResponse) {

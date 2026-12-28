@@ -601,6 +601,13 @@ import {
   reconcileFilm,
 } from "./team/coaching/reconciliation";
 import {
+  type AgainAnswer,
+  type AgainUpdate,
+  againWake,
+  commitAgain,
+} from "./team/coaching/record/again";
+import type { Again } from "./team/coaching/record/again-switch";
+import {
   type BodyTicket,
   type BodyUpdate,
   bodiesWake,
@@ -619,6 +626,7 @@ import {
   namesGrant,
   recordGrant,
 } from "./team/coaching/record/grant";
+import { OtherMaking } from "./team/coaching/record/making";
 import { outdateBodies, readChanged } from "./team/coaching/record/numbers";
 import { Busy, Places } from "./team/coaching/record/places";
 import { ownShifts, recordResponse } from "./team/coaching/record/serve";
@@ -1227,6 +1235,7 @@ export class Workshop extends DurableObject<Env> {
         replayCleanupWake(ctx.storage.sql) !== undefined ||
         studyAlarm(ctx.storage.sql) !== undefined ||
         removalWake(ctx.storage) !== undefined ||
+        againWake(ctx.storage.sql).length ||
         (!teamBroken({ storage: ctx.storage }) && startsMissing(ctx.storage))
       )
         await this.schedule();
@@ -3701,6 +3710,8 @@ export class Workshop extends DurableObject<Env> {
     team: unknown,
     id: string,
     body?: Record<string, unknown>,
+    // The reading of the page that asks.
+    make?: string | null,
   ) {
     let denied = true;
     const ask = this.honeActor(actor, surface, team);
@@ -3718,14 +3729,15 @@ export class Workshop extends DurableObject<Env> {
       const bucket = this.env.HONE_FILM;
       const result = await this.figurePlaces.film(async (over) =>
         body
-          ? changeNumber(storage, bucket, access, id, body, over)
-          : numberFixes(storage.sql, bucket, access, id),
+          ? changeNumber(storage, bucket, access, id, body, over, make)
+          : numberFixes(storage.sql, bucket, access, id, make),
       );
       // The study of the film is due again. Not held against the time: it is saved by now.
       if (body && result) await this.schedule();
       return { result };
     } catch (error) {
       if (error instanceof Busy) return { result: "busy" } as const;
+      if (error instanceof OtherMaking) return { result: "changed" } as const;
       if (error instanceof InputError) return { error: error.message, denied };
       throw error;
     }
@@ -3740,6 +3752,8 @@ export class Workshop extends DurableObject<Env> {
     team: unknown,
     id: string,
     body?: Record<string, unknown>,
+    // The reading of the page that asks.
+    make?: string | null,
     // The asker has stopped waiting: nothing is saved after.
     late = () => false,
   ) {
@@ -3758,12 +3772,17 @@ export class Workshop extends DurableObject<Env> {
       const bucket = this.env.HONE_FILM;
       const result = await this.figurePlaces.film(async (over) =>
         body
-          ? pressTap(storage, bucket, access, id, body, () => over() || late())
-          : filmTaps(storage.sql, bucket, access, id),
+          ? pressTap(
+              ...([storage, bucket, access, id, body] as const),
+              () => over() || late(),
+              make,
+            )
+          : filmTaps(storage.sql, bucket, access, id, make),
       );
       return { result };
     } catch (error) {
       if (error instanceof Busy) return { result: "busy" } as const;
+      if (error instanceof OtherMaking) return { result: "changed" } as const;
       if (error instanceof InputError) return { error: error.message, denied };
       throw error;
     }
@@ -3812,9 +3831,11 @@ export class Workshop extends DurableObject<Env> {
         team,
         film,
         body,
+        undefined,
         late,
       );
       if (reply.result === "busy") return { failed: true } as const;
+      if (reply.result === "changed") return { refused: undefined };
       if (reply.result) return { taps: reply.result };
       return { refused: reply.error };
     };
@@ -3912,6 +3933,7 @@ export class Workshop extends DurableObject<Env> {
     team: unknown,
     id: string,
     sweater?: { number: number; color: number },
+    make?: string | null,
   ) {
     let denied = true;
     const ask = this.honeActor(actor, surface, team);
@@ -3932,10 +3954,12 @@ export class Workshop extends DurableObject<Env> {
         who,
         id,
         sweater,
+        make,
       );
       return { result } as const;
     } catch (error) {
       if (error instanceof Busy) return { result: "busy" } as const;
+      if (error instanceof OtherMaking) return { result: "changed" } as const;
       if (error instanceof InputError)
         return { error: error.message, denied } as const;
       throw error;
@@ -4155,6 +4179,20 @@ export class Workshop extends DurableObject<Env> {
     );
     if (update.action !== "check") await this.schedule();
     return held;
+  }
+  /** Only the runner that reads a film again asks. */
+  async honeAgain(again: Again, update: AgainUpdate): Promise<AgainAnswer> {
+    if (this.review || again.guildId !== this.serverIdOrNull())
+      return { over: true };
+    const answer = await commitAgain(
+      this.ctx.storage,
+      this.env.HONE_FILM,
+      !this.teamOff() && !this.suspended(),
+      again,
+      update,
+    );
+    if (update.action !== "enter") await this.schedule();
+    return answer;
   }
   /** `/api/team/me`: only the caller's own teams, games and answers. */
   async teamMe(actor: Actor) {

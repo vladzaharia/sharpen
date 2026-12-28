@@ -1299,3 +1299,77 @@ describe("somebody who is left out once they are done", () => {
     await expect(bodies()).resolves.toHaveLength(2);
   });
 });
+
+describe("Skeletons of a film that was read a second time", () => {
+  const word = "0123456789ab";
+  const again = `${prefix}${word}/`;
+  /** The first reading's record and maps are gone, so nothing can take them for the ones that stand. */
+  beforeEach(async () => {
+    const { objects } = await real.HONE_FILM.list({ prefix });
+    await keep(again);
+    await real.HONE_FILM.put(`${again}index.json`, JSON.stringify(replay));
+    for (const n of [0, 1, 3])
+      await real.HONE_FILM.put(`${again}${n}.json`, `map ${n}`);
+    await real.HONE_FILM.delete(
+      objects.map(({ key }) => key).filter((key) => !key.endsWith(".mp4")),
+    );
+    await db((sql) =>
+      sql.exec("UPDATE hone_path_films SET made=? WHERE film=?", word, film),
+    );
+  });
+
+  it("are made from its own maps and record, and lie beside them", async () => {
+    const m = await begun();
+    await m.go();
+    expect(await row()).toMatchObject({ state: "done" });
+    expect(m.host.traffic.filter((t) => t.startsWith("PUT /film"))).toEqual([
+      "PUT /film/0",
+      "PUT /film/1",
+      "PUT /film/3",
+    ]);
+    const files = (await keys(again)).filter((key) => key.includes("/body-"));
+    expect(files).toHaveLength(2);
+    expect(
+      await (await real.HONE_FILM.get(headKey(again)))?.json<Head>(),
+    ).toHaveProperty("parts.body");
+    expect(await keys(prefix)).toEqual([]);
+  });
+
+  it("go from its own folder when somebody is forgotten", async () => {
+    await (await begun()).go();
+    await db((sql) => forgetFilm(sql, "t-a", seconds()));
+    await tick();
+    expect((await keys(again)).filter((key) => key.includes("/body-"))).toEqual(
+      [],
+    );
+    expect(
+      await (await real.HONE_FILM.get(headKey(again)))?.json<Head>(),
+    ).not.toHaveProperty("parts.body");
+  });
+
+  it("stay marked when it takes the place while the first one's go", async () => {
+    await db((sql) => {
+      sql.exec("UPDATE hone_path_films SET made=NULL WHERE film=?", film);
+      sql.exec("UPDATE hone_bodies SET stale=1 WHERE film=?", film);
+    });
+    const list = real.HONE_FILM.list.bind(real.HONE_FILM);
+    await runInDurableObject(workshop(), (_, { storage }) =>
+      dropStale(
+        storage,
+        {
+          get: real.HONE_FILM.get.bind(real.HONE_FILM),
+          async list(options?: R2ListOptions) {
+            storage.sql.exec(
+              "UPDATE hone_path_films SET made=? WHERE film=?",
+              word,
+              film,
+            );
+            return list(options);
+          },
+        } as unknown as R2Bucket,
+        guildId,
+      ),
+    );
+    expect(await db(holdsStale)).toBe(true);
+  });
+});

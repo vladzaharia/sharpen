@@ -149,7 +149,7 @@ export async function storedPaths(
 }
 
 /** The side of a record that wears our color, or both where the team plays itself. Nothing: not known. */
-function ourSide({ sides }: Head, own: CountedFor) {
+export function ourSide({ sides }: Head, own: CountedFor) {
   if (own === undefined || sides.a === sides.b) return;
   if (own === "both") return own;
   return sides.a === own ? "a" : sides.b === own ? "b" : undefined;
@@ -664,7 +664,7 @@ export async function tidyBodies(
 }
 
 /** Counted as it arrives: the length a sender states is not trusted. */
-async function readUpTo(
+export async function readUpTo(
   { body }: Response,
   limit: number,
   signal: AbortSignal,
@@ -685,6 +685,6 @@ async function readUpTo(
   return new Blob(chunks as Uint8Array<ArrayBuffer>[]).arrayBuffer();
 }
 
-const options = {
+export const options = {
   httpMetadata: { cacheControl: "private, no-store" },
 };
