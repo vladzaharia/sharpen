@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { MODULE_NAMES } from "../src/copy.ts";
+import { dateLabel, gameDateTime } from "../src/core/game-clock.ts";
 import {
   assertLayerFits,
   avatarHash,
@@ -22,6 +23,11 @@ await fs.mkdir(output, { recursive: true });
 const now = Date.now();
 const hour = 3600 * 1000;
 const day = 24 * hour;
+/** A day as "2026-12-27", so many days ago. */
+const daysAgo = (days) =>
+  gameDateTime((now - days * day) / 1000)
+    .toPlainDate()
+    .toString();
 const summary = (patch = {}) => ({
   modulesOn: ["team", "sharpening"],
   modulesBroken: [],
@@ -223,7 +229,7 @@ for (const [platform, unknown] of [
   );
 }
 
-// `node scripts/platform-browser-check.mjs [servers|accounts|film|inboxes|promotions|update] [width name]`
+// `node scripts/platform-browser-check.mjs [servers|accounts|film|ratings|inboxes|promotions|update] [width name]`
 // runs one page's part alone; with nothing named, all of them at every width.
 const [only, atWidth] = process.argv.slice(2);
 assert.ok(
@@ -233,6 +239,7 @@ assert.ok(
     "servers",
     "accounts",
     "film",
+    "ratings",
     "inboxes",
     "promotions",
     "update",
@@ -324,6 +331,39 @@ try {
       unlisted: ["Division 10A", "Division 7B Northern Conference"],
     };
     let machine = null;
+    const comment = { kind: "play", verdict: "down", reason: null };
+    let ratings = {
+      counts: [
+        {
+          kind: "play",
+          since: daysAgo(7),
+          up: 31,
+          down: 9,
+          reasons: { notMe: 4, didntHappen: 3 },
+        },
+        { kind: "play", since: null, up: 6, down: 0, reasons: {} },
+      ],
+      comments: [
+        {
+          ...comment,
+          role: "player",
+          reason: "notMe",
+          words: "That was number 17, not me.",
+          day: daysAgo(0),
+          since: daysAgo(7),
+        },
+        {
+          ...comment,
+          role: "captain",
+          verdict: "up",
+          words: "Backcheck".repeat(30),
+          day: daysAgo(1),
+          since: null,
+        },
+      ],
+      next: null,
+      missed: false,
+    };
     let counted = false;
     const forgetPath = `/api/platform/servers/${servers[0].id}/forget`;
     const skater = (id, number, teams, account) => ({
@@ -418,6 +458,12 @@ try {
         );
       if (path === "/api/platform/film")
         return route.fulfill({ json: { csrf: "csrf-token", machine } });
+      if (path === "/api/platform/ratings")
+        return route.fulfill(
+          ratings
+            ? { json: ratings }
+            : { status: 503, json: { error: "Couldn’t load" } },
+        );
       if (path === filmPath && request.method() === "GET") {
         filmReads++;
         return route.fulfill({
@@ -750,6 +796,7 @@ try {
       "Deletion requests",
       "App versions",
       "Film",
+      "Ratings",
       "Audit",
       "Promotions",
     ];
@@ -1844,6 +1891,37 @@ try {
       await film.getByRole("button", { name: "Try again" }).click();
       await film.getByText(filled).waitFor();
     }
+    if (runs("ratings")) {
+      const shows = async (state, text) => {
+        await page.goto(`${origin}/platform/ratings`);
+        await page.getByText(text, { exact: true }).waitFor();
+        await noOverflow(`ratings, ${state}`);
+        await page.screenshot({
+          path: `${output}/ratings-${state}-${name}.png`,
+        });
+      };
+      await shows("filled", "31 up, 9 down, Not me 4, Didn’t happen 3");
+      await page.getByText("78% up", { exact: true }).waitFor();
+      // What was judged comes first; the version stands only where it is not the newest.
+      const comments = page.getByRole("list", { name: "Comments" });
+      const said = (ago) => dateLabel(daysAgo(ago), daysAgo(0));
+      const lines = async () =>
+        (await comments.getByRole("listitem").allInnerTexts()).map((text) =>
+          text.replaceAll("\u00a0", " ").split("\n").at(-1),
+        );
+      assert.deepEqual(await lines(), [
+        `Not me, Play, Player, ${said(0)}`,
+        `Thumbs up, Play, Captain, earlier version, ${said(1)}`,
+      ]);
+      const filled = ratings;
+      ratings = { counts: [], comments: [], next: null, missed: false };
+      await shows("empty", "No ratings yet");
+      ratings = null;
+      await shows("unread", "Couldn’t load ratings");
+      ratings = filled;
+      await page.getByRole("button", { name: "Try again" }).click();
+      await comments.waitFor();
+    }
     if (runs("inboxes")) {
       await checkInboxes(page, { origin, output, name, noOverflow });
       // Every page of the operator's is one of eight places: one icon each, one marked.
@@ -1856,6 +1934,7 @@ try {
           ["/platform/deletions", "Deletion requests"],
           ["/platform/apps", "App versions"],
           ["/platform/film", "Film"],
+          ["/platform/ratings", "Ratings"],
           ["/platform/audit", "Audit"],
           ["/platform/promotion", "Promotions"],
         ]) {
@@ -1882,6 +1961,7 @@ try {
               "Deletion requests",
               "App versions",
               "Film",
+              "Ratings",
               "Audit",
               "Promotions",
             ].map((label) => [label, 1, label === here ? "page" : null]),

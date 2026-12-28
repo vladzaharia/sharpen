@@ -694,6 +694,8 @@ describe("a paused server", () => {
     platformPeople: "platform: read of counts, no names",
     platformServers: "platform: the directory's read",
     platformServer: "platform: the directory's read",
+    platformRatingServers: "platform: the directory's read",
+    platformRatings: "platform: read of ratings, no names",
     platformAudit: "platform: the directory's read",
     platformMinimums: "platform: the directory's read",
     platformAppVersions: "platform: the directory's read",
