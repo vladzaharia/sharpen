@@ -18,7 +18,10 @@
   .hone-ruler:where(.hone-reel + *) {
     margin-block-start: 4px;
   }
+  /* The strip is black in every theme, and what is lit on it is the bright teal. */
   .hone-ruler__strip {
+    --accent: var(--day-here);
+    --on-accent: var(--film);
     display: flex;
     block-size: max(58px, 3.625rem);
     background: var(--film);

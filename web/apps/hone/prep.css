@@ -1265,6 +1265,13 @@
     font-size: 1.0625rem;
     font-weight: 900;
   }
+  /* Every number of a line is the same plate; the ones the call is for are lit. */
+  .hone-prep__plates .hone-prep__numbers > b {
+    background: color-mix(in srgb, var(--block) 16%, var(--ink));
+  }
+  .hone-prep__plates .hone-prep__numbers > b[data-on] {
+    background: var(--block);
+  }
   .hone-prep__numbers > b[data-on] {
     background: var(--block);
     color: var(--ink);

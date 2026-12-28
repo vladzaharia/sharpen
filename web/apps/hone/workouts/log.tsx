@@ -20,7 +20,7 @@ import {
   workoutTotals,
 } from "../../../../src/training/away/workout";
 import { plural } from "../../../team/format";
-import { MovingLine, StillRow } from "../away/moving";
+import { StillRow } from "../away/moving";
 import { clock } from "../away/tools";
 import { SaveWorkout } from "../health";
 import { LogEmpty, LogMonths, LogTotal, QuickOnes } from "../log-frame";
@@ -48,7 +48,6 @@ export function Log({ rally, ...room }: Room & { rally: WorkoutLog[] }) {
   const { state, busy, open, back, browse } = room;
   const log = logged(state.log);
   const old = logged(rally);
-  const newest = log[0];
   const bests = bestSets(state);
   const wide = useWide();
   const kept = old.length > 0 && (
@@ -81,7 +80,32 @@ export function Log({ rally, ...room }: Room & { rally: WorkoutLog[] }) {
       )}
     </Beside>
   );
-  if (!newest)
+  const quickOnes = (
+    <QuickOnes
+      items={quick.flatMap((id) => {
+        const w = presets.find((p) => p.id === id);
+        return w
+          ? [
+              {
+                id,
+                picture: (
+                  <span className="hone-workouts__pic hone-workouts__pic--line">
+                    <StillRow ids={idsOf(w.sheet)} />
+                  </span>
+                ),
+                name: w.name,
+                meta: strong(w),
+                minutes: w.minutes,
+                open: () => open(id),
+              },
+            ]
+          : [];
+      })}
+    />
+  );
+  // What was saved in Rally counts until the first workout of one's own.
+  const counted = log.length > 0 ? log : old;
+  if (!counted.length)
     return (
       <Place
         tab="log"
@@ -91,45 +115,19 @@ export function Log({ rally, ...room }: Room & { rally: WorkoutLog[] }) {
             action="Browse workouts"
             disabled={busy}
             pick={() => browse("sessions")}
-            picture={
-              <MovingLine
-                ids={["side-lunge", "side-plank", "squat"]}
-                quiet
-                className="hone-workouts__line--bare hone-workouts__line--nobody"
-              />
-            }
           />
         }
       >
-        <QuickOnes
-          items={quick.flatMap((id) => {
-            const w = presets.find((p) => p.id === id);
-            return w
-              ? [
-                  {
-                    id,
-                    picture: (
-                      <span className="hone-workouts__pic hone-workouts__pic--line">
-                        <StillRow ids={idsOf(w.sheet)} />
-                      </span>
-                    ),
-                    name: w.name,
-                    meta: strong(w),
-                    minutes: w.minutes,
-                    open: () => open(id),
-                  },
-                ]
-              : [];
-          })}
-        />
-        {kept}
+        {quickOnes}
         {side}
       </Place>
     );
-  const minutes = Math.round(log.reduce((a, l) => a + spent(l.item), 0) / 60);
-  const moves = log.reduce((a, l) => a + l.sheet.lines.length, 0);
-  const sets = log.reduce((a, l) => a + setCount(l.sheet), 0);
-  const runs = log.slice(0, 8).reverse();
+  const minutes = Math.round(
+    counted.reduce((a, l) => a + spent(l.item), 0) / 60,
+  );
+  const moves = counted.reduce((a, l) => a + l.sheet.lines.length, 0);
+  const sets = counted.reduce((a, l) => a + setCount(l.sheet), 0);
+  const runs = counted.slice(0, 8).reverse();
   return (
     <Place
       tab="log"
@@ -138,7 +136,7 @@ export function Log({ rally, ...room }: Room & { rally: WorkoutLog[] }) {
         <LogTotal
           total={minutes ? `${minutes} min` : plural(sets, "set")}
           facts={[
-            plural(log.length, "workout"),
+            plural(counted.length, "workout"),
             plural(moves, "exercise"),
             ...(minutes > 0 ? [plural(sets, "set")] : []),
           ]}
@@ -149,17 +147,23 @@ export function Log({ rally, ...room }: Room & { rally: WorkoutLog[] }) {
             figure: setCount(sheet),
             unit: setCount(sheet) === 1 ? "set" : "sets",
             stacks: sheet.lines.map((l) => l.sets.length),
-            open: () => open(`log-${item.id}`),
+            open: () => open(`${log.length > 0 ? "log" : "rally"}-${item.id}`),
           }))}
         />
       }
     >
-      <LogMonths
-        label="Workouts"
-        entries={log}
-        at={({ item }) => item.at}
-        row={(l) => <LogRow key={l.item.id} {...l} state={state} open={open} />}
-      />
+      {log.length > 0 ? (
+        <LogMonths
+          label="Workouts"
+          entries={log}
+          at={({ item }) => item.at}
+          row={(l) => (
+            <LogRow key={l.item.id} {...l} state={state} open={open} />
+          )}
+        />
+      ) : (
+        quickOnes
+      )}
       {kept}
       {side}
     </Place>
