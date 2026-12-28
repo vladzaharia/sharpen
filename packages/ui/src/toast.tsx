@@ -657,6 +657,7 @@ function ToastRegion() {
       {...paintProps("snow")}
       className={`toast toast--${current.type ?? "success"}`}
       role={current.type === "error" ? "alert" : "presentation"}
+      aria-live={current.type === "error" ? "assertive" : undefined}
       aria-labelledby={undefined}
       onClick={({ target }) => {
         if (target instanceof Element && !target.closest("button"))
@@ -725,7 +726,9 @@ function ToastRegion() {
               />
             ),
         )}
-        <div role="status">
+        {/* A sheet or dialog hides what lies outside it from screen readers, all but
+            what names itself a live region. */}
+        <div role="status" aria-live="polite">
           {undone && <span className="sr-only">Undone</span>}
           {heard && (
             <span key={heard.data?.order} className="sr-only">
