@@ -681,7 +681,7 @@
     .hone-library__deep {
       background: var(--ground);
     }
-    .hone-library__deep:has(> [aria-current]) {
+    .hone-library__deep[data-current] {
       background: var(--snow);
     }
     .hone-library .hone-library__deep > * {
@@ -815,6 +815,40 @@
     inline-size: 100%;
   }
 
+  /* On a phone the name takes what the drawing leaves, and the minutes and the plus stand
+     under it. */
+  @container (16rem <= inline-size < 30rem) {
+    .hone-library__drl {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 0;
+    }
+    .hone-library__drl > .hone-library__row {
+      display: grid;
+      grid-area: 1 / 1 / 2 / 3;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-content: center;
+      gap: 4px 14px;
+    }
+    .hone-library__drl > .hone-library__row > .hone-library__small {
+      grid-area: 1 / 1 / 3 / 2;
+      align-self: center;
+    }
+    .hone-library__drl > .hone-library__row > .hone-library__name {
+      grid-area: 1 / 2;
+    }
+    .hone-library__drl > .hone-library__row > em {
+      grid-area: 2 / 2;
+      align-content: center;
+      min-block-size: 44px;
+    }
+    .hone-library__drl > :not(.hone-library__row) {
+      z-index: 1;
+      grid-area: 1 / 2;
+      align-self: end;
+      margin-block-end: 7px;
+    }
+  }
   /* The largest text: a name has the whole line, its picture and minutes stand in the one
      below, with what is pressed at its end. */
   @container (inline-size < 16rem) {
