@@ -8,7 +8,7 @@ from __future__ import annotations
 import hashlib
 import shutil
 import sys
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import replace
 from math import ceil
 from pathlib import Path
@@ -20,6 +20,7 @@ from vision import times
 from vision.media import _FFMPEG, Image, Source, _run, probe
 from vision.record.build import Reads, build
 from vision.record.form import check_head, record_file
+from vision.record.sheet import TeamSheet
 from vision.record.sightings import Sightings
 from vision.rinkfind import alike, discover
 from vision.rinkmap import Rink, clear_picture, moments
@@ -240,6 +241,7 @@ def write(
     until: float,
     worn: Worn | None = None,
     sightings: Sightings | None = None,
+    sheets: Sequence[TeamSheet] = (),
 ) -> Record:
     """Status fields for the record of the replay in dest; {} after a fault.
 
@@ -267,6 +269,7 @@ def write(
             worn=worn,
             sightings=sightings,
             until=until,
+            sheets=sheets,
         )
         check_head(head)
         return {"record": head, "numbers": [list(row) for row in numbers]}
@@ -298,7 +301,8 @@ def record(
         return {"numbers": []}
     with times.span("record"):
         rinks = find_rinks(job, inputs, pano & set(sources), planes, until, known)
-        return write(index, sources, dest, rinks, of, hints, reads, until, worn, sightings)
+        sheets = job.get("sheets", [])
+        return write(index, sources, dest, rinks, of, hints, reads, until, worn, sightings, sheets)
 
 
 def record_path(status: Record, part: str, n: int) -> str | None:

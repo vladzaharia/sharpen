@@ -13,7 +13,7 @@ from livebarn import Block, LiveBarnError
 from livebarn.client import _verify
 from processor import media
 from processor.contract import JobError
-from processor.replay_plan import plan
+from processor.replay_plan import _packets, plan
 from test_master import ffmpeg, hashes, recording, sample
 from vision.media import MAX_BYTES, probe
 
@@ -245,6 +245,32 @@ class RecordingBoundaries(unittest.TestCase):
         with self.assertRaisesRegex(JobError, "incomplete"):
             media._trim(recording(self.source, block), self.master, START, MAX_BYTES)
         self.assertFalse(self.master.exists())
+
+    def test_a_film_whose_length_ends_where_its_last_picture_begins(self) -> None:
+        # A camera that stores pictures out of order adds up their lengths in that order. A pause
+        # just before the last one then leaves no length for it.
+        picture = 3000
+        whole = self.root / "whole.mp4"
+        ffmpeg(
+            *("-f", "lavfi", "-i", "testsrc=size=64x32:rate=30", "-frames:v", "31"),
+            *("-c:v", "libx264", "-bf", "2", "-pix_fmt", "yuv420p"),
+            *("-video_track_timescale", "90000", str(whole)),
+        )
+        late = f"setts=pts='if(eq(PTS,{30 * picture}),PTS+{picture},PTS)'"
+        ffmpeg("-i", str(whole), "-c", "copy", "-bsf:v", late, str(self.source))
+        film = {"id": "a", "path": str(self.source), "offset": 0, "angle": "rink"}
+        packets, stated = _packets(probe(0, film))
+        self.assertEqual(max(p[0] for p in packets) - min(p[0] for p in packets), stated)
+        job = {
+            "startsAt": START // 1000,
+            "endsAt": START // 1000 + 2,
+            "kind": "game",
+            "level": "own",
+            "feeds": [{"panorama": True}],
+        }
+        _, parts = plan([film], job, [])
+        self.assertEqual(len(parts), 1)
+        self.assertEqual((parts[0].start, parts[-1].end), (0, 1_066_666))
 
     def test_gap_with_no_complete_exposure_is_not_a_recording(self) -> None:
         sample(self.source, NTSC, 120)

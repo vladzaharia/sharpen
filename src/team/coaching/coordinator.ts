@@ -50,15 +50,14 @@ export function canonicalBlocks(job: Dispatch, quote: RecordingQuote) {
     quote.blocks.length !== job.quote.downloads ||
     start + 1800 * quote.blocks.length !==
       Math.ceil(job.endsAt / 1800) * 1800 ||
-    quote.blocks[0] === undefined ||
-    quote.blocks[0] > job.startsAt ||
-    (quote.blocks.at(-1) ?? 0) + 1800 < job.endsAt ||
+    // A camera's clock is not ours: a recording begins up to 30 s off its half hour, so
+    // the film may begin or end that far inside the game, and one may run that far over.
     !quote.blocks.every((v, i) => {
       const prior = quote.blocks[i - 1];
       return (
         Number.isSafeInteger(v * 1000) &&
         Math.abs(v - (start + 1800 * i)) <= 30 &&
-        (prior === undefined || (v - prior > 1710 && v - prior <= 1800))
+        (prior === undefined || (v - prior > 1710 && v - prior <= 1830))
       );
     })
   )
