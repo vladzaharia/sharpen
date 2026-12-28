@@ -854,6 +854,7 @@ export default function TourEngine({
           keep: kept(anchor),
           inset: calm ? 8 : 0,
           rim: calm ? 0 : RIM,
+          slope: climbs(anchor) ? tan : 0,
         },
       );
       if (
