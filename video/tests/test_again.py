@@ -91,6 +91,8 @@ class Order(unittest.TestCase):
             root = Path(tempfile.mkdtemp(dir=folder))
             with (
                 patch.object(processor, "acquire", return_value=films),
+                # A film read again is stored pieces: its times were checked the first time.
+                patch.object(processor, "check_times", side_effect=AssertionError),
                 patch.object(vision, "collect", side_effect=VisionError("vision_failed")) as collect,
             ):
                 processor.execute(root, dict(job), ask=lambda *_: self.fail("a question"))

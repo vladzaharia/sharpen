@@ -27,7 +27,14 @@ if TYPE_CHECKING:
 
 MARK = re.compile(r"[A-Za-z0-9_-]{1,64}")
 # What a call of the system says when the machine has run out of something.
-SHORT = (errno.ENOSPC, errno.EDQUOT, errno.ENOMEM, errno.EAGAIN, errno.EMFILE, errno.ENFILE)
+SHORT = {
+    errno.ENOSPC: "disk",
+    errno.EDQUOT: "disk",
+    errno.ENOMEM: "memory",
+    errno.EAGAIN: "unknown",
+    errno.EMFILE: "unknown",
+    errno.ENFILE: "unknown",
+}
 
 
 class Process(Protocol):
@@ -103,7 +110,7 @@ class Job:
         self.secret = secret
         self.until = until
         self.why: str | None = None
-        self.short = False  # The machine's trouble, which the next job would meet at once.
+        self.short: str | None = None  # What this machine ran out of, as the report says it.
         self.stopped = threading.Event()
         self.running = threading.Event()
         self.running.set()
@@ -136,9 +143,10 @@ class Job:
         film's failure, so that it takes none of its tries."""
         if self.stopped.is_set():
             return
-        short = isinstance(error, MemoryError) or (
-            isinstance(error, OSError) and error.errno in SHORT
-        )
+        number = error.errno if isinstance(error, OSError) else None
+        if isinstance(error, MemoryError):
+            number = errno.ENOMEM
+        short = SHORT.get(number)
         log("machine_short" if short else word)
         self.short = self.short or short
         self.stop("busy" if short else "program")
@@ -297,7 +305,7 @@ class Job:
                     raise
             if spent():
                 log("port_busy")
-                self.short = True
+                self.short = "unclean"
                 self.stop("busy")
             else:
                 self.courier.sweep()  # An earlier program of ours may still be ending.
@@ -427,7 +435,7 @@ class Job:
             pass
         except Full:
             log("disk_full")
-            self.short = True
+            self.short = "disk"
             self.stop("busy")
         except Exception as error:  # noqa: BLE001 - a worker thread must not lose a fault
             self.fault("call_failed", error)

@@ -1112,6 +1112,20 @@ describe("a night that is cut off", () => {
     }
   });
 
+  it("counts the third time a film is given back as busy as a failed try", async () => {
+    const h = await night();
+    for (const [at, tries] of [0, 0, 1].entries()) {
+      await h.begin(one + at * day);
+      await h.until("film");
+      while (!h.mini.ran.length) await h.step();
+      await h.mini.say({ do: "end", why: "busy" });
+      h.mini.lease = undefined;
+      h.mini.ran = [];
+      await h.until("forgotten");
+      expect(await row()).toMatchObject({ state: "waiting", tries });
+    }
+  });
+
   it.each<[string, (mini: Night["mini"]) => void, number]>([
     [
       "the film did not work out",
