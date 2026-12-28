@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { shirtColors } from "../src/team/coaching/replay-print";
+import { refreshRoom } from "../src/team/rink/room";
 import { inClubColor } from "../src/team/sweater-discord";
 import { guildId } from "./helpers";
 import { Bench } from "./scenes/bench";
 import { answers, club, game, PEOPLE, TEAM } from "./scenes/club";
+import { expectLogs, outbound } from "./setup";
 
 let bench: Bench;
 afterEach(() => {
@@ -313,6 +315,124 @@ describe("the question on a scrimmage ticket", () => {
     expect(words()).toContain("Light jersey");
     expect(rows()).toEqual([["I'm late", "Can't make it"]]);
     expect(await stored()).toEqual([]);
+  });
+
+  it("says Out in the picture once he is out, also after the start", async () => {
+    await sent();
+    expect(picture()).toContain("You are in");
+    await press("out");
+    expect(picture() ?? "").not.toContain("You are in");
+    for (const at of ["2026-12-17T20:06", "2026-12-17T21:31"]) {
+      bench.at(at);
+      await bench.alarm();
+      expect(picture()).toContain("You are out");
+    }
+  });
+
+  /** Navy and silver, which film has no name for: nobody can say which of them is the light one's code. */
+  const silver = () =>
+    bench.inServer((_, sql) => {
+      sql.exec(
+        "UPDATE teams SET jerseys=?",
+        JSON.stringify({
+          jerseyColors: {
+            home: { primary: "#0d2744", secondary: "#ffffff" },
+            away: { primary: "#c0c0c0", secondary: "#000000" },
+          },
+          loginJersey: "app",
+        }),
+      );
+    });
+
+  it("offers no number in the other sweater where tonight's color is unknown", async () => {
+    await sent();
+    await silver();
+    await press("sweater-goal");
+    await press("sweater-change");
+    expect(rows()[1]?.join()).not.toContain(`Navy ${NUMBER}`);
+    await press("sweater-other");
+    expect(JSON.stringify(form())).not.toContain('"default":true');
+    await bench.submit({ number: "31", color: "10" });
+    bench.at("2026-12-17T20:06");
+    await bench.alarm();
+    expect(picture()).toContain("dark sweater 31");
+  });
+
+  it("keeps the question open through the edit still waiting", async () => {
+    await sent();
+    await press("sweater-other");
+    await bench.submit({ number: "31", color: String(BLUE) });
+    await press("sweater-change");
+    bench.at("2026-12-17T20:06");
+    await bench.alarm();
+    expect(picture()).toContain("light blue sweater 31");
+    expect(words()).toContain(ASKED);
+    await press("sweater-keep");
+    expect(words()).not.toContain(ASKED);
+  });
+
+  /** Runs `during` while the first edit is on its way to Discord. */
+  const whileEditing = (during: () => Promise<unknown>) => {
+    const discord = outbound.getMockImplementation();
+    let done = false;
+    outbound.mockImplementation(async (input, init) => {
+      if (
+        !done &&
+        init?.method === "PATCH" &&
+        String(input).endsWith(`/messages/${ticket().id}`)
+      ) {
+        done = true;
+        await during();
+      }
+      return (discord as typeof fetch)(input, init);
+    });
+  };
+
+  it("sends the edit of a press that arrives while another is on its way", async () => {
+    await sent();
+    await press("out");
+    whileEditing(() => press("in"));
+    for (const at of ["2026-12-17T20:06", "2026-12-17T20:07"]) {
+      bench.at(at);
+      await bench.alarm();
+    }
+    expect(picture()).toContain("You are in");
+  });
+
+  it("does not tell him a new room again where the edit failed", async () => {
+    expectLogs("discord_delivery_retry");
+    await sent();
+    const room = (label: string) =>
+      bench.inServer((_, sql) => {
+        sql.exec(
+          "UPDATE games SET locker_room=?, locker_by='person' WHERE id='northshore'",
+          label,
+        );
+        refreshRoom(sql, "northshore");
+      });
+    await room("3");
+    bench.at("2026-12-17T20:06");
+    await bench.alarm();
+    const discord = outbound.getMockImplementation() as typeof fetch;
+    outbound.mockImplementation(async (input, init) =>
+      init?.method === "PATCH"
+        ? new Response("", { status: 500 })
+        : discord(input, init),
+    );
+    const news = () =>
+      bench.out.filter((out) =>
+        JSON.stringify(out.message ?? "").includes("room 5 now, not"),
+      ).length;
+    await room("5");
+    bench.at("2026-12-17T20:07");
+    await bench.alarm();
+    const told = news();
+    await press("sweater-other");
+    await bench.submit({ number: "31", color: String(BLUE) });
+    bench.at("2026-12-17T20:08");
+    await bench.alarm();
+    expect(told).toBeGreaterThan(0);
+    expect(news()).toBe(told);
   });
 
   describe("the ticket's own presses", () => {

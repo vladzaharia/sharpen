@@ -1239,7 +1239,7 @@ function record(context: TeamContext, gameId: string, change: Change) {
   return {
     type: 7,
     data: redrawnTicket(
-      sql,
+      context.core,
       game.id,
       context.actor.id ?? "",
       withOffer(data, context, gameOffer, now),

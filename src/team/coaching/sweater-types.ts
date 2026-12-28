@@ -12,4 +12,6 @@ export type SweaterAsk = {
   offer?: { number: number; color: number };
   /** The team's two sweater colors, tonight's first where the game says one. */
   colors: number[];
+  /** Tonight's color, where the game says one and film knows it. */
+  tonight?: number;
 };

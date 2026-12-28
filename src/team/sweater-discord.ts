@@ -75,7 +75,7 @@ export function sweaterKit(
   // The game says which of the two is worn tonight, so the team's other color is the other sweater.
   const other = jersey === "light" ? "dark" : "light";
   if (jersey === "light" || jersey === "dark")
-    return color === ask.colors[0] ? jersey : other;
+    return color === ask.tonight ? jersey : other;
   // Without that the color says it, and beside white every other color is the dark one.
   const name = shirtColors[color] ?? "";
   const white = ask.colors.some((one) => shirtColors[one] === "White");
@@ -178,11 +178,12 @@ function redraw({ context, game, personId, now }: Press, asking = false) {
     asking,
   });
   const data = redrawnTicket(
-    sql,
+    context.core,
     game.id,
     context.actor.id ?? "",
     message,
     context.i.message,
+    asking,
   );
   return { type: 7, data };
 }
@@ -230,18 +231,16 @@ export const SWEATER_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "sweater-change": on((at) => (asked(at) ? redraw(at, true) : closed(at))),
   "sweater-keep": on((at) => (asked(at) ? redraw(at) : closed(at))),
   "sweater-other": on((at) => {
-    const { game } = at;
     const ask = asked(at);
     if (!ask) return closed(at);
-    const tonight = game.jersey === "dark" || game.jersey === "light";
     return form(at.id("sweater-submit"), "Sweater tonight", [
       F.select(
         "color",
         "Color",
-        ask.colors.map((color, place) => ({
+        ask.colors.map((color) => ({
           label: shirtColors[color] ?? "",
           value: String(color),
-          on: tonight && !place,
+          on: color === ask.tonight,
         })),
       ),
       F.write("number", "Number", { must: true, max: 2 }),

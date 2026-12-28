@@ -315,7 +315,8 @@ export function nightMessage(
         who: nameOf(sql, personId),
         ...(own.number && { number: own.number }),
         kit: own.kit,
-        word: practice ? "Practice" : place.word,
+        // The picture never says he is in once he said he is not.
+        word: out ? "You are out" : practice ? "Practice" : place.word,
         ...(label && { room: roomWords(label) }),
       });
       if (!picture) return;

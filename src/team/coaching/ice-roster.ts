@@ -62,15 +62,8 @@ function primaries(sql: Sql) {
   return clubs;
 }
 
-/**
- * The team's two sweater colors as film tells them apart, tonight's first where the game says dark or light. Empty when
- * the team has no colors film knows.
- */
-export function teamShirts(
-  sql: Sql,
-  teamId: string,
-  jersey: string | null,
-): number[] {
+/** The team's two sweaters, tonight's first where the game says dark or light; code 0 where film has no such color. */
+function shirtPairs(sql: Sql, teamId: string, jersey: string | null) {
   const [row] = sql
     .exec<{ jerseys: string | null }>(
       "SELECT jerseys FROM teams WHERE id=?",
@@ -86,7 +79,27 @@ export function teamShirts(
   }));
   if (jersey === "light") pairs.sort((a, b) => b.light - a.light);
   if (jersey === "dark") pairs.sort((a, b) => a.light - b.light);
-  return [...new Set(pairs.map((p) => p.code).filter(validColor))];
+  return pairs;
+}
+
+/**
+ * The team's two sweater colors as film tells them apart, tonight's first where the game says dark or light. Empty when
+ * the team has no colors film knows.
+ */
+export function teamShirts(
+  sql: Sql,
+  teamId: string,
+  jersey: string | null,
+): number[] {
+  const codes = shirtPairs(sql, teamId, jersey).map((p) => p.code);
+  return [...new Set(codes.filter(validColor))];
+}
+
+/** Tonight's color; undefined where the game says neither dark nor light, or film has no such color. */
+export function tonightShirt(sql: Sql, teamId: string, jersey: string | null) {
+  if (jersey !== "light" && jersey !== "dark") return;
+  const code = shirtPairs(sql, teamId, jersey)[0]?.code;
+  return validColor(code) ? code : undefined;
 }
 
 // Keep every current number as a competing claim, even without a linked

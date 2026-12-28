@@ -92,6 +92,7 @@ it("asks who is In before a scrimmage, tonight's color first", () =>
     expect(ask(sql)).toEqual({
       offer: { number: 7, color: navy },
       colors: [navy, white],
+      tonight: navy,
     });
     sql.exec("UPDATE games SET jersey='light'");
     expect(ask(sql)?.colors).toEqual([white, navy]);

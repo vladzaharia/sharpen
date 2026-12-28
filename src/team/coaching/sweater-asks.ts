@@ -4,7 +4,7 @@ import { onGameMerged } from "../league/game-merged";
 import { slotKind } from "../lineup-slots";
 import { publishedSpot } from "../roster";
 import { lineupSettings } from "../smartmatch/method";
-import { teamShirts } from "./ice-roster";
+import { teamShirts, tonightShirt } from "./ice-roster";
 import type { Sweater, SweaterAsk } from "./sweater-types";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -73,6 +73,7 @@ function offered(
   game: Game,
   person: string,
   colors: number[],
+  tonight: number | undefined,
 ): SweaterAsk["offer"] {
   const worn = sql
     .exec<{ number: number; color: number }>(
@@ -96,12 +97,7 @@ function offered(
     .find((row) => colors.includes(row.color));
   if (worn) return { number: worn.number, color: worn.color };
   const number = numberOf(sql, person, game.team_id);
-  const [tonight] = colors;
-  if (
-    (game.jersey === "dark" || game.jersey === "light") &&
-    tonight !== undefined &&
-    /^\d{1,2}$/.test(number)
-  )
+  if (tonight !== undefined && /^\d{1,2}$/.test(number))
     return { number: Number(number), color: tonight };
 }
 
@@ -143,11 +139,13 @@ export function sweaterAsk(
     )
       return;
   }
-  const offer = offered(sql, row, person, colors);
+  const tonight = tonightShirt(sql, row.team_id, row.jersey);
+  const offer = offered(sql, row, person, colors, tonight);
   return {
     ...(stored && { said: sweater(stored) }),
     ...(offer && { offer }),
     colors,
+    ...(tonight !== undefined && { tonight }),
   };
 }
 

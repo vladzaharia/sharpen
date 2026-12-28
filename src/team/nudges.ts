@@ -1808,11 +1808,16 @@ export function recordGameDayDm(
   const room = core.storage.kv.get<string>(`gdroom:${noticeId}`) ?? "";
   core.storage.kv.delete(`gdroom:${noticeId}`);
   if (edit) {
+    // Queued again while this one was on its way: what marked the ticket for it stays.
+    const again = sql
+      .exec("SELECT 1 FROM notices WHERE id = ?", noticeId)
+      .toArray().length;
     // The start the edit was built with, so a later move queues another edit.
     const at = core.storage.kv.get<number>(`gdat:${noticeId}`);
     core.storage.kv.delete(`gdat:${noticeId}`);
     sql.exec(
-      "UPDATE person_messages SET place = ?, room = ?, starts_at = COALESCE(?, starts_at) WHERE kind = 'night' AND game_id = ? AND user_id = ?",
+      "UPDATE person_messages SET place = IIF(?, place, ?), room = ?, starts_at = COALESCE(?, starts_at) WHERE kind = 'night' AND game_id = ? AND user_id = ?",
+      again,
       place,
       room,
       at ?? null,
@@ -1837,17 +1842,25 @@ export function recordGameDayDm(
   queueGameDayEdits(sql, gameId, userId);
 }
 
+/** `kv` key: this person's ticket stands with the sweater question open again. */
+const askingKey = (gameId: string, userId: string) =>
+  `sweater-asking:${gameId}:${userId}`;
+
 /**
  * A DM redrawn in the answer to a press. No file goes with that answer, so a game-day ticket whose picture would now say
- * something else loses it and gets it back in an edit.
+ * something else loses it and gets it back in an edit. `asking` is kept for the edits that follow.
  */
 export function redrawnTicket(
-  sql: Sql,
+  core: Core,
   gameId: string,
   userId: string,
   message: Message,
   pressed: unknown,
+  asking = false,
 ): Message {
+  const { sql, kv } = core.storage;
+  if (asking) kv.put(askingKey(gameId, userId), true);
+  else kv.delete(askingKey(gameId, userId));
   const data = redrawn(message, pressed);
   if (message.pictures && !data.components?.some(({ type }) => type === 12)) {
     // The edit goes only to a ticket that shows another time or place, so this one is marked as one.
@@ -1856,7 +1869,8 @@ export function redrawnTicket(
       gameId,
       userId,
     );
-    queueGameDayEdits(sql, gameId, userId);
+    // Only the edit: `queueGameDayEdits` would also tell him a new room again where the last edit never landed.
+    enqueueNightEdit(sql, gameId, userId, Date.now() + EDIT_DEBOUNCE_MS);
   }
   return data;
 }
@@ -2034,7 +2048,12 @@ function gameDayEditReady(
     "UPDATE notices SET message = ? WHERE id = ?",
     JSON.stringify(
       keepDmOffer(
-        nightMessage(core, game, who.personId, { mine, now, room }),
+        nightMessage(core, game, who.personId, {
+          mine,
+          now,
+          room,
+          asking: !!core.storage.kv.get(askingKey(gameId, discordId)),
+        }),
         core.storage,
         guildId,
         discordId,
