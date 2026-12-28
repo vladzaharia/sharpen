@@ -533,11 +533,12 @@
     .hone-room[data-view] {
       --name: 58px;
       --under: 232px;
-      /* As tall as the room allows, never taller than three by two. */
+      /* Everything the window leaves over the controls. The row of numbers has
+         its place from the start, so a game with or without it stands alike. */
       --pic: clamp(
-        min(300px, 100dvh - 404px),
-        calc(100dvh - 420px),
-        calc(var(--film-width) * 2 / 3)
+        min(300px, 100dvh - 354px),
+        calc(100dvh - 354px),
+        calc(var(--film-width) * 1.5)
       );
     }
     .hone-room__name:is(.hone-room > *) {
@@ -550,6 +551,16 @@
     }
     .hone-room__view:is(.hone-room > *) {
       grid-area: 2 / 1;
+    }
+    /* The black under the keys runs on to the foot of the window. */
+    .hone-keys__console:is(.hone-room:not([data-full], [data-clip]) *)::after {
+      content: "";
+      position: absolute;
+      inset: 100% 0 auto;
+      height: 100dvh;
+      background: var(--film);
+      visibility: visible;
+      pointer-events: none;
     }
     .hone-room__block-body:is(.hone-room > *) {
       grid-area: 1 / 2 / 4 / 3;
