@@ -94,7 +94,8 @@ final class WidgetSurface {
 
     RemoteViews fit(int width, int height) {
         // Decode at most once per update even when a foldable requests many launcher sizes.
-        if (!drawing.isEmpty() && width >= 228 && height >= 202) {
+        // The board of a drill takes a lower card than the small pictures do.
+        if (!drawing.isEmpty() && width >= 228 && height >= (look != null && look.board() ? 150 : 202)) {
             diagram = WidgetDrills.diagram(context.getAssets(), drawing);
             drawing = "";
         }
