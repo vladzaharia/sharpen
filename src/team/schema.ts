@@ -10,6 +10,7 @@ import { initForgotten, marksOfGames } from "./coaching/forgotten";
 import { initPractice } from "./coaching/practice";
 import { initRatings } from "./coaching/rating-store";
 import { initRatingsSent } from "./coaching/ratings-send";
+import { initAgain } from "./coaching/record/again";
 import { awaitOldBodies, initBodies } from "./coaching/record/bodies";
 import { initMaking } from "./coaching/record/making";
 import {
@@ -2676,6 +2677,13 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     name: "team-0119-hone-makings",
     run(sql) {
       initMaking(sql);
+    },
+  },
+  {
+    // The films that are read again at night, a row for each that was looked at.
+    name: "team-0120-hone-again",
+    run(sql) {
+      initAgain(sql);
     },
   },
 ];
