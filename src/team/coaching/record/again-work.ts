@@ -72,6 +72,8 @@ type Work = {
   /** Of the skeletons. */
   at: number;
   closed?: { revision: string; closed: number[] };
+  /** The record's last step was sent again, for what is counted. */
+  recounted?: true;
   fails: number;
   end?: AgainEnd | "done";
 };
@@ -491,6 +493,14 @@ export class AgainWork {
   private async close(work: Work) {
     const { rows } = this.answer();
     const answer = await this.tell(work, { action: "closed", rows }, fileWait);
+    // What is counted may only have been lost on its way: it is asked for once more.
+    if ("refused" in answer && answer.refused === "less" && !work.recounted)
+      return this.next({
+        ...work,
+        stage: "take",
+        step: { of: "record", at: 0 },
+        recounted: true,
+      });
     if (!("closed" in answer)) return this.refused(work, answer);
     const { revision, closed } = answer;
     return this.next({

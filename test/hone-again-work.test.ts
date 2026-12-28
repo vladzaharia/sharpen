@@ -282,6 +282,8 @@ function machine() {
     lease: undefined as { n: number; hash: string } | undefined,
     stub: undefined as DurableObjectStub<HoneRunner> | undefined,
     files: new Map<string, Uint8Array>(),
+    /** How often a file is still lost on its way. */
+    lost: {} as Record<string, number>,
     /** What it was handed, by its path. */
     pieces: {} as Record<string, string>,
     ran: [] as Record<string, unknown>[],
@@ -362,6 +364,10 @@ function machine() {
             maps: [0, 1],
           },
         );
+      }
+      if (it.lost[path]) {
+        it.lost[path] -= 1;
+        return new Response(null, { status: 503 });
       }
       const file = it.files.get(path);
       return new Response(file ?? null, { status: file ? 200 : 404 });
@@ -786,8 +792,11 @@ describe("a night with one film", () => {
     });
     expect({ last, switches }).toEqual({ last: 2, switches: 1 });
     expect(await row()).toMatchObject({ state: "rests", tries: 0 });
-    // It died twice at each: at every file, every word and every call.
-    expect([...new Set(h.deaths.values())]).toEqual([2]);
+    // It died twice at each: at every file, every word and every call. Skeletons that were to go are not looked for
+    // again: no head names them, and all are written anew.
+    expect([...h.deaths].filter(([, times]) => times !== 2)).toEqual([
+      [expect.stringMatching(/^bodies delete made\/record\/body-/), 1],
+    ]);
     expect(h.deaths.size).toBeGreaterThan(40);
     expect(Date.now()).toBeLessThan(seven);
     expect((await kept()).night).toBeUndefined();
@@ -849,6 +858,47 @@ describe("a night that is cut off", () => {
     expect(await row()).toMatchObject({ state: "rests", tries: 0 });
     expect(await stands()).toBe(1);
   });
+
+  it.each([
+    ["once", 1, 2],
+    ["twice", 2, 1],
+  ])(
+    "asks once more for what is counted when it was lost %s",
+    async (_, times, reading) => {
+      const h = await night();
+      const files = await listed(prefix);
+      const counted = "/record/tally/0";
+      // Both sides are ours, so it is known who is counted.
+      await db((sql) => {
+        sql.exec("UPDATE hone_jobs SET kind='scrimmage'");
+        sql.exec("UPDATE games SET opponent=''");
+      });
+      const { parts, ...head } = headOf(2);
+      const tally = { ...parts.shifts, make: "2".repeat(12), from: {} };
+      h.mini.ends = {
+        ...{
+          state: "complete",
+          record: { ...head, parts: { ...parts, tally } },
+        },
+        ...{ numbers: numbers[2], maps: [0, 1] },
+      };
+      h.mini.files.set(
+        counted,
+        await gz({ list: 1, keys: [], rows: [], bins: [] }),
+      );
+      h.mini.lost[counted] = times;
+      await h.begin();
+      await h.until("forgotten");
+      expect(
+        h.mini.asked.filter((ask) => ask === `GET ${counted}`),
+      ).toHaveLength(2);
+      expect(await stands()).toBe(reading);
+      if (reading === 2) return;
+      expect(await row()).toMatchObject({ state: "rests", tries: 0 });
+      await h.dayAfter();
+      expect(await listed(prefix)).toEqual(files);
+    },
+  );
 
   it.each<[string, (mini: Night["mini"]) => void, number]>([
     [
