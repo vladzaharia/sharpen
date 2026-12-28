@@ -371,7 +371,7 @@ describe("Film focus", () => {
     const drill = required(previewDrill(ice.i, ice));
     const move = required(exercise(required(exerciseIds[away])));
     expect(html).toContain("During reported shift 4");
-    expect(html).toContain("Highlight, goalie");
+    expect(html).toContain("In net");
     expect(html).toContain("Watch 0:00");
     expect(html).toContain(`Start ${drill.title}`);
     expect(html).toContain(`TrainAway, ${move.title}`);

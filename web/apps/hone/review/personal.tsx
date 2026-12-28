@@ -233,7 +233,7 @@ function Coaching({
     return review ? (
       <Report surface={surface} review={review} />
     ) : (
-      <Empty>No confirmed observations yet.</Empty>
+      <Empty>No clips yet</Empty>
     );
   const { key } = focus;
   const topic = topics[key];
@@ -524,7 +524,7 @@ export function PlayerReview({
           {...frame}
           fact={reviewRange(reviewed)}
           findings={all}
-          empty={["Nothing yet"]}
+          empty={["No clips yet"]}
           act={act}
           also={also}
           lead={lead}

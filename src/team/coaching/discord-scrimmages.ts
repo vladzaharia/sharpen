@@ -148,11 +148,10 @@ function resources(
       event,
       card,
     ]);
-    const source = card.source === "play" ? "Teaching play" : "Highlight";
     return {
       label: card.title,
       // Show the visible second, but send the precise clock to the player.
-      description: `${source}, ${filmClock(Math.floor(jump.at + 1e-7))} from faceoff`,
+      description: `${filmClock(Math.floor(jump.at + 1e-7))} from faceoff`,
       value,
       default: value === pick?.key,
     };
@@ -218,7 +217,6 @@ function resources(
       during || "",
       card.scene ? escapeMarkdown(card.scene.read) : "",
       `**Cue** ${escapeMarkdown(cue)}`,
-      card.scene ? escapeMarkdown(card.scene.limit) : "",
       `**OnIce**: ${drill.title}, ${drill.minutes} min, ${drill.players}`,
       escapeMarkdown(target),
       move ? `**TrainAway**: ${move.title}. ${awayFocus}` : "",

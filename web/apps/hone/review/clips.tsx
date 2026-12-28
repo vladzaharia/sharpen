@@ -257,7 +257,7 @@ function Player({
     return (
       <div className="hr-tight">
         <p role="status" className="hr-meta">
-          {list.length ? "Clip not found" : "No clips available"}
+          {list.length ? "Clip not found" : "No clips yet"}
         </p>
         {list.length > 0 && (
           <Button onClick={() => select(list[0]?.id)}>
@@ -462,7 +462,7 @@ export function History({ finding, clip, report, jump }: HistoryProps) {
                   <Crest team={{ name: row.title }} size={28} decorative />
                   <strong>{row.title}</strong>
                   <span className="hr-game__count">
-                    {row.seen ? count(row) : "No clear view"}
+                    {row.seen ? count(row) : "No clips yet"}
                   </span>
                   <ChevronDown size={18} aria-hidden />
                 </button>

@@ -13,7 +13,7 @@ import { plural, stamp } from "../../../team/format";
 import { clubDates } from "../club-zone";
 import { Choose } from "../find";
 import { replayClock } from "../replay/clock";
-import { examples, type Filters, kind, sources } from "./model";
+import { about, examples, type Filters, kind, sources } from "./model";
 import { type Moment, Still } from "./moments";
 
 export type Scope = "personal" | "team" | "recap";
@@ -121,12 +121,7 @@ export function Finder({
             const summary = [c.title, time, s.count && count(s.count)]
               .filter(Boolean)
               .join(", ");
-            const meta = [
-              sources[c.source],
-              positionName(c.role),
-              date(s.startsAt),
-              s.title,
-            ].join(", ");
+            const meta = [...about(c), date(s.startsAt), s.title].join(", ");
             return (
               <ListRow
                 key={c.id}

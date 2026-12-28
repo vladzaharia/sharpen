@@ -249,7 +249,7 @@
     "right": "Wait for the puck",
     "steps": ["Watch the puck", "Swing wide", "Now go"],
     "observed": "The other skater keeps a skate back until the puck crosses.",
-    "more": "An early arrival alone does not establish an offside call.",
+    "more": "Let the puck cross the blue line first.",
     "drill": 0,
     "kind": "own"
   },

@@ -327,8 +327,8 @@ export function Team({
         lost
           ? ["Finding", "unavailable"]
           : absent
-            ? ["No observations", "in this game"]
-            : ["No team", "observations"]
+            ? ["No clips", "in this game"]
+            : ["No team", "clips"]
       }
       act={lost || absent || game ? everything : undefined}
       busy={busy}
@@ -463,7 +463,7 @@ function ByGame({
           item={g.id}
           name={`${when(g.at)}, vs ${g.title}`}
           meta={[
-            g.seen > 0 ? count(g) : "No observations",
+            g.seen > 0 ? count(g) : "No clips yet",
             g.id === data.last?.id &&
               data.last.score &&
               result(data.last.score),

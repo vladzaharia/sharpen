@@ -177,7 +177,7 @@ describe("Game prep choices", () => {
         <Opponent surface={surface} id="s" game="other" selected="scout1" />,
       ),
     );
-    expect(html).toContain("No observations");
+    expect(html).toContain("No clips in this game");
     expect(html).not.toContain(topics.scout7.action);
   });
   it("holds the chosen line by its skaters and says why none is shown", () => {

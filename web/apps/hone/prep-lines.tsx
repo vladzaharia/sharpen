@@ -1,7 +1,7 @@
 import { Users } from "lucide-react";
 import { useState } from "react";
 import { Action, ListRow, RowList } from "../../../packages/ui/src";
-import { count, unitOf } from "../../../src/team/coaching/reads";
+import { count } from "../../../src/team/coaching/reads";
 import { topics } from "../../../src/team/coaching/topics";
 import { Task } from "../../shell/side";
 import { Ticks } from "./prep-ticks";
@@ -26,14 +26,13 @@ export function Lines({ surface, read }: { surface: Surface; read: Read }) {
       </Action>
       {shown && (
         <Task title={name} onClose={() => setShown(false)}>
-          <p className="hone-prep__of">{unitOf(key, 2)}</p>
           <RowList label="Lines" cells={{ fact: true }}>
             {lines.map(({ players, name, full, subject, found }) => (
               <ListRow
                 key={players.join()}
                 item={players.join()}
                 name={name}
-                meta={[full !== name && full, !found && "No observations"]
+                meta={[full !== name && full, !found && "No clips yet"]
                   .filter(Boolean)
                   .join(", ")}
                 fact={

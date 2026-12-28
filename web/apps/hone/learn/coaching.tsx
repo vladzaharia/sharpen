@@ -469,7 +469,7 @@ export function Coaching({
       <Bare
         {...page}
         props={selection.props}
-        says={date ? "Nothing from this game yet" : "Nothing yet"}
+        says={date ? "No clips from this game yet" : "No clips yet"}
       />
     );
   const { f, setup } = pick;
@@ -672,7 +672,7 @@ export function NoFilm({
           ? "Film not found"
           : goalies
             ? "No goalie footage reviewed"
-            : "No observations yet"
+            : "No clips yet"
       }
       action={
         stale ? (

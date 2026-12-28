@@ -159,7 +159,6 @@ export function Breakdown({
           </li>
         ))}
       </ol>
-      <p className="hone-room__meta">{play.limit}</p>
       <p>
         <b>Next time</b> {play.counter}
       </p>
