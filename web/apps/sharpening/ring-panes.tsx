@@ -129,7 +129,12 @@ export function useStock(
       ? changed(task, data, ring)
       : null;
   function choose(next?: StockTask) {
-    if (!next && aside) return open.current && aside.close();
+    if (!next && aside) {
+      if (!open.current) return;
+      // The side waits for a question over it, so the question leaves first.
+      if (open.current.kind === "replace") setTask(undefined);
+      return aside.close();
+    }
     write.reset();
     setTask(next && reviewed(next));
     const owned = data.hollows.filter((item) => item.enabled).sort(byCut);
