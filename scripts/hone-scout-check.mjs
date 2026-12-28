@@ -32,7 +32,7 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
       .waitFor();
     assert.equal(await habits.locator('[aria-pressed="true"]').count(), 1);
   };
-  const watch = button("Watch it");
+  const watch = button("Watch clip");
   const versus = page.getByRole("button", { name: /^Head to head/ });
   const picked = () => new URL(page.url()).searchParams.get("game");
   const deep = new URL(page.url());

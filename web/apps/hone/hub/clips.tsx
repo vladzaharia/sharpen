@@ -10,7 +10,7 @@ import {
   ListRow,
   RowList,
 } from "../../../../packages/ui/src";
-import { REVIEWS } from "../../../../src/copy";
+import { REVIEWS, WATCH_REPLAY } from "../../../../src/copy";
 import { dayLabel } from "../../../../src/core/game-clock";
 import { goalieCounters } from "../../../../src/team/coaching/reads";
 import type { ReplayListing } from "../../../../src/team/coaching/replay-format";
@@ -192,7 +192,7 @@ function Body({
                 jump({ kind: "replay", id: game.id, at: moment.decision })
               }
             >
-              Full replay
+              {WATCH_REPLAY}
             </Action>
           )}
           <Action

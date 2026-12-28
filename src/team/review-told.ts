@@ -344,7 +344,7 @@ function draw(
         press("watch", page("replays"), {
           label:
             count === 1
-              ? "Watch it"
+              ? "Watch clip"
               : count === 2
                 ? "Watch both"
                 : "Watch them",

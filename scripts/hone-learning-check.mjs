@@ -65,7 +65,7 @@ export function checkTeaching(capture) {
     await resources.waitFor();
     assert.equal(await picker.textContent(), "Lesson 1 of 2");
     await resources
-      .getByText("Full replay, 1 teaching play, 3 highlights")
+      .getByText("Replay, 1 teaching play, 3 highlights")
       .waitFor();
     await picker.click();
     await page.getByRole("option", { name: `0:34, ${outlet.title}` }).click();
@@ -144,7 +144,7 @@ export function checkTeaching(capture) {
     await back.click();
     const opened = traffic.replays.length;
     await drill.locator("button.ui-strip__press").click();
-    await page.getByRole("button", { name: "Watch play", exact: true }).click();
+    await page.getByRole("button", { name: /^Watch \d+:\d\d$/ }).click();
     await checkAutoplay(page, 10.2);
     await frame(page, "blue");
     const clock = page.getByRole("slider", { name: /^The whole game/ });

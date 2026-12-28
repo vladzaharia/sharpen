@@ -22,6 +22,7 @@ import {
   START_HERE,
   STEP_DONE,
   STEP_NOT_DONE,
+  WATCH_REPLAY,
   WORKOUT_LOG,
 } from "../copy";
 import {
@@ -207,7 +208,7 @@ export const ACTIONS = {
   notme: ["Not my number", "plain"],
   practiceit: ["Practice it", "main"],
   mismatch: ["Remove it", "danger"],
-  watch: ["Watch it", "plain"],
+  watch: ["Watch clip", "plain"],
   all: ["Everything", "plain"],
   back: ["Back", "plain"],
   anotherdrill: ["Another", "plain"],

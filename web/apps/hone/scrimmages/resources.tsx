@@ -98,7 +98,7 @@ export function Resources({
       <p className="hone-scrim__story">
         {story.text}{" "}
         <small>
-          {total.plays + total.highlights > items.length && "Full replay, "}
+          {total.plays + total.highlights > items.length && "Replay, "}
           {chapterCount(total)}
         </small>
       </p>

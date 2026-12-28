@@ -297,17 +297,17 @@ describe("Scouting and team adjustments", () => {
       subject: { kind: "scout" as const, id: "s" },
     };
     expect(shownOf(read)?.moment.decision).toBe(164);
-    expect(view()).toContain("Watch it");
+    expect(view()).toContain("Watch clip");
     expect(view()).toContain("Game film, 2:44");
     // A clip without a short replay still opens in the film room.
     a.clips = b.clips = [{ ...clip, replay: undefined }];
-    expect(view()).not.toContain("Watch it");
+    expect(view()).not.toContain("Watch clip");
     expect(view()).toContain("Game film, 2:44");
     a.clips = [];
     b.clips = [];
     expect(retained(side.findings)).toBe(0);
     expect(shownOf(read)).toBeUndefined();
-    expect(view()).not.toMatch(/Watch it|Game film/);
+    expect(view()).not.toMatch(/Watch clip|Game film/);
     expect(view()).toContain("Examples");
     expect(view()).toContain("2 of 3");
   });
@@ -388,7 +388,7 @@ describe("Scouting and team adjustments", () => {
         drillFor(key)?.x.title,
       ])
         expect(html).toContain(content);
-      expect(html).not.toMatch(/<video|Watch it|href=""/);
+      expect(html).not.toMatch(/<video|Watch clip|href=""/);
     }
   });
   it("uses compatible drills for every skater counter and only the approved goalie responses", () => {

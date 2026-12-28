@@ -612,7 +612,7 @@ export function checkCoaching(capture) {
     }
     await back("Reviewed clips");
     const before = traffic.replays.length;
-    await page.getByRole("button", { name: /^Watch the game/ }).click();
+    await page.getByRole("button", { name: /^Watch replay/ }).click();
     await replayFrame(page, "blue");
     assert.equal(traffic.replays[before]?.id, gameId);
     assert.ok(traffic.replays.slice(before).every((r) => r.id === gameId));

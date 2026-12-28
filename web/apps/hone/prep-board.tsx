@@ -237,7 +237,7 @@ function Habit({
       <div className="hone-prep__duo">
         {side === "rink" && shown && (
           <Button variant="primary" size="big" onClick={() => setSide("film")}>
-            <Play aria-hidden /> Watch it
+            <Play aria-hidden /> Watch clip
           </Button>
         )}
         {side === "rink" && todo && (

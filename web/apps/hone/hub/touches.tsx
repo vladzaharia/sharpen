@@ -1,7 +1,7 @@
 import { Check, SquarePen, Tv, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button, ListRow, PlanBar, RowList } from "../../../../packages/ui/src";
-import { BUILD_PLAN } from "../../../../src/copy";
+import { BUILD_PLAN, WATCH_REPLAY } from "../../../../src/copy";
 import { dayLabel } from "../../../../src/core/game-clock";
 import { topics } from "../../../../src/team/coaching/topics";
 import { Touches } from "../../../shell/side";
@@ -115,7 +115,7 @@ export function FilmTouches({
               jump({ kind: "replay", id: game.id, at: current.decision })
             }
           >
-            <Tv aria-hidden /> Full replay
+            <Tv aria-hidden /> {WATCH_REPLAY}
           </Button>
         )}
         {tools}

@@ -403,7 +403,7 @@ async function enter(t, options, traffic) {
       .getByRole("button", {
         name:
           options.archive && options.learning
-            ? "Watch play"
+            ? /^Watch \d+:\d\d$/
             : staff
               ? "Time drill"
               : "Start drill",
@@ -413,7 +413,7 @@ async function enter(t, options, traffic) {
   else
     assert.equal(
       await drill
-        .getByRole("button", { name: /^(Watch play|Watch clip|Reviews)$/ })
+        .getByRole("button", { name: /^(Watch \d+:\d\d|Watch clip|Reviews)$/ })
         .count(),
       0,
       "No film is assigned to the drill of an archive",

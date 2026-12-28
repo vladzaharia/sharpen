@@ -704,7 +704,7 @@ export function Video(
   const watchGame = replay && (() => go("replays", replay.id));
   const replayName =
     replay &&
-    `Watch the game, ${when(current.at)}, ${replay.opponent}${score && `, ${score}`}`;
+    `${WATCH_REPLAY}, ${when(current.at)}, ${replay.opponent}${score && `, ${score}`}`;
   const name = `${replay?.opponent ?? current.title}, ${when(current.at)}`;
   return (
     <>
@@ -933,7 +933,7 @@ export function Video(
                 onClick={watchGame}
               >
                 <Play aria-hidden />
-                Watch the game
+                {WATCH_REPLAY}
                 {score && <em>{score}</em>}
               </Button>
             )
@@ -941,7 +941,7 @@ export function Video(
           <Actions>
             {!moment && watchGame && (
               <Action sign={<Tv />} onClick={watchGame}>
-                Watch the game
+                {WATCH_REPLAY}
               </Action>
             )}
             {mine}

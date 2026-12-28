@@ -1,5 +1,6 @@
 import { Pause, Play, Repeat, Route } from "lucide-react";
 import { Button } from "../../../../packages/ui/src";
+import { watchClip } from "../../../../src/copy";
 import { goalieQuestions } from "../../../../src/team/coaching/goalie-questions";
 import {
   goalieCounters,
@@ -200,14 +201,18 @@ export function Next({
             <span>{drill.x.title}</span>
             <em>{catalogEntry(drill.i).summary.minutes} min</em>
           </Button>
-          <Button aria-label="Watch play" title="Watch play" onClick={watch}>
+          <Button
+            aria-label={watchClip(replayClock(moment.start))}
+            title={watchClip(replayClock(moment.start))}
+            onClick={watch}
+          >
             <Repeat aria-hidden />
           </Button>
         </div>
       ) : (
         <Button variant="primary" onClick={watch}>
           <Play aria-hidden />
-          Watch play
+          {watchClip(replayClock(moment.start))}
         </Button>
       )}
       {freeze && (
