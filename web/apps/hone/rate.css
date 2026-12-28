@@ -50,7 +50,10 @@
     --button-ink: var(--ink);
   }
   @media (hover: hover) {
-    .hone-rate__thumb.button.button:not(:disabled):hover {
+    .hone-rate__thumb.button.button:not(
+      :disabled,
+      [aria-pressed="true"]
+    ):hover {
       --button-ink: var(--ink);
     }
   }
@@ -74,12 +77,18 @@
     --tip: calc(var(--slope) * -2.4);
   }
 
-  /* The low bar's ground, so a reason that is not chosen keeps its own. Wide
-     enough for a play's three reasons in one row. */
+  /* Raised off the page it lies on. Wide enough for a play's three reasons in
+     one row. */
   .hone-rate__pop.popover {
     inline-size: min(22rem, 100vw - 2 * var(--pad));
     gap: var(--space-xs);
-    background: var(--surface);
+    background: var(--raised);
+  }
+  /* One step lighter than the ground they now stand on. */
+  .hone-rate__pop .ui-chips__chip,
+  .hone-rate__bar .ui-chips__chip,
+  .hone-rate__left .ui-chips__chip {
+    --chip: color-mix(in srgb, var(--raised), var(--snow) 10%);
   }
   .hone-rate__pop .ui-chips__chip {
     padding-inline: 10px;
@@ -104,9 +113,19 @@
       max(var(--pad), env(safe-area-inset-right))
       calc(6px + env(safe-area-inset-bottom))
       max(var(--pad), env(safe-area-inset-left));
-    background: var(--surface);
+    /* The line along its slope, as on a notice. */
+    background: var(--ground);
     color: var(--snow);
     clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
+  }
+  .hone-rate__bar::before,
+  .hone-rate__left::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: var(--raised);
+    clip-path: polygon(0 calc(var(--rise) + 3px), 100% 3px, 100% 100%, 0 100%);
   }
   .hone-rate__bar:is(:root[data-keyboard] *) {
     padding-block-end: 6px;
@@ -114,8 +133,8 @@
   /* A short screen with its keys up has room for the line one writes in. */
   @media (max-height: 43.75em) {
     .hone-rate__bar:is(:root[data-keyboard] *) {
+      --rise: 0px;
       padding-block-start: 6px;
-      clip-path: none;
     }
     .hone-rate__bar:is(:root[data-keyboard] *)
       :is(.hone-rate__head, .ui-chips) {

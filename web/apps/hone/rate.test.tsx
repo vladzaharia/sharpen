@@ -417,7 +417,11 @@ describe("What is drawn", () => {
     const view = { width: 1440, height: 900 };
     const size = { width: 320, height: 220 };
     const thumbs = { left: 1200, right: 1292, top: 400, bottom: 444 };
-    expect(awaySide(thumbs, [], size, view)).toBe("top");
+    expect(awaySide(thumbs, [], size, view)).toBe("bottom");
+    // No room under the thumbs at the foot of the window.
+    expect(awaySide({ ...thumbs, top: 840, bottom: 884 }, [], size, view)).toBe(
+      "top",
+    );
     // The film above the thumbs, then beside them as well.
     const above = { left: 1200, right: 1440, top: 0, bottom: 390 };
     expect(awaySide(thumbs, [above], size, view)).toBe("bottom");
@@ -442,7 +446,7 @@ describe("What is drawn", () => {
       </Ask>,
     );
     const given = said.popover.mock.lastCall?.[0];
-    expect(given).toMatchObject({ side: "top", align: "end", open: true });
+    expect(given).toMatchObject({ side: "bottom", align: "end", open: true });
     // The popover itself takes it, never something inside.
     expect(given.initialFocus).toEqual({ current: null });
   });
