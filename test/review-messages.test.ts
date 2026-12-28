@@ -277,7 +277,12 @@ describe("the morning after", () => {
     await look(morning);
     const { message } = await readyFor("review", "t-a");
     expect(message).toContain('"face":"play"');
-    for (const label of ["Practice it", "Watch clip", "Reviews", "Not my number"])
+    for (const label of [
+      "Practice it",
+      "Watch clip",
+      "Reviews",
+      "Not my number",
+    ])
       expect(message).toContain(label);
     // What to do, never how the clip was judged.
     expect(message).toContain(

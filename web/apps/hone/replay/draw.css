@@ -1,21 +1,21 @@
 @layer screens {
   /* Among the row's keys, at the right: what the angle's name takes does not
      move it. */
-  .hone-room__pictures button.hone-draw__key {
+  .hone-draw__key:is(.hone-room__pictures button) {
     width: 44px;
     min-width: 44px;
     padding: 0;
     color: var(--film-ink);
     --icon-size: 20px;
   }
-  .hone-room__pictures button.hone-draw__key[aria-pressed="true"] {
+  .hone-draw__key:is(.hone-room__pictures button)[aria-pressed="true"] {
     color: var(--hone-ink);
   }
-  .hone-room__pictures button.hone-draw__key:disabled {
+  .hone-draw__key:is(.hone-room__pictures button):disabled {
     opacity: 0.4;
     cursor: default;
   }
-  .hone-room__pictures-said + .hone-draw__key {
+  .hone-draw__key:is(.hone-room__pictures-said + *) {
     margin-left: auto;
   }
   .hone-draw__key + .hone-room__pictures-full {
