@@ -8,6 +8,7 @@ import {
   replaceReleased,
 } from "./people";
 import { leaveSkates } from "./practice";
+import { dropSweaterRatings } from "./rating-store";
 import { outdateBodies } from "./record/numbers";
 import { printKey } from "./replay-print";
 import { forgetRuns } from "./run-evidence";
@@ -49,6 +50,7 @@ const OWN: [table: string, where: string][] = [
   ["game_film", `person_id ${THEIRS}`],
   ["review_told", `person_id ${THEIRS}`],
   ["hone_taps", `person_id ${THEIRS}`],
+  ["hone_ratings", `person_id ${THEIRS}`],
   ["hone_practice", `owner ${ACCOUNTS}`],
   ["hone_focus", `owner ${ACCOUNTS}`],
   ["hone_skates", `owner ${ACCOUNTS}`],
@@ -194,7 +196,7 @@ export function forgetFilm(sql: Sql, personId: string, now: number) {
   if (film) for (const id of ids) forgetRuns(sql, id);
   if (tables.has("hone_skates")) leaveSkates(sql, ids);
   if (tables.has("hone_forgotten"))
-    for (const team of markFilms(sql, people, now)) teams.add(team);
+    for (const team of markFilms(sql, people, now, tables)) teams.add(team);
   if (tables.has("hone_scrimmage_links"))
     for (const { team_id, local_date } of sql
       .exec<{ team_id: string; local_date: string }>(
@@ -283,9 +285,10 @@ const unclearLinks = (sql: Sql) =>
  * read there, in every review of the same game. Everything read from the film later asks for the marks. Returns the
  * teams. It runs before the links go.
  */
-function markFilms(sql: Sql, people: string, now: number) {
+function markFilms(sql: Sql, people: string, now: number, tables: Set<string>) {
   const sweaters = sweatersOf(sql, people);
   for (const sweater of sweaters) markForgotten(sql, sweater, now);
+  if (tables.has("hone_ratings")) dropSweaterRatings(sql, sweaters);
   const teams = new Set(sweaters.map((s) => s.team_id));
   for (const team of teams) clearMarked(sql, team, now);
   return teams;

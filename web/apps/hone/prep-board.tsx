@@ -708,7 +708,7 @@ export function Seen({
   const clips = useMemo(() => seenOf(read), [read]);
   if (!clips.length && !children) return null;
   return (
-    <section className="hone-prep__clips">
+    <section className="hone-prep__clips" data-rated>
       <Climb as="h2">
         Seen <small>{count(read.finding)}</small>
       </Climb>
