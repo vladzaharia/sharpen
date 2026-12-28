@@ -145,11 +145,11 @@ export async function checkOfficePeople(browser, origin, _fixture, output) {
     assert.equal(query("offset"), "100");
 
     // Search is the server's, and starts the list again.
-    await search.fill("Jane");
-    await page.waitForURL((url) => url.searchParams.get("q") === "Jane");
+    await search.fill("Banks");
+    await page.waitForURL((url) => url.searchParams.get("q") === "Banks");
     await named("Taylor 100").waitFor({ state: "detached" });
     assert.equal(query("offset"), null);
-    assert.equal(reads.at(-1).get("q"), "Jane");
+    assert.equal(reads.at(-1).get("q"), "Banks");
     assert.equal(await count.textContent(), `1 of ${peopleRows.length}`);
 
     await search.fill("");
@@ -422,7 +422,7 @@ async function checkPeopleDecisions(browser, origin, output) {
     matchReview: { revision: "first", matches: [reviewMatches[0]] },
   };
   const people = [
-    { personId: "pa", name: "Banks", number: "9", account: true, games: 6 },
+    { personId: "pa", name: "Banks", number: "17", account: true, games: 6 },
     {
       personId: "pc",
       name: "Marden",
