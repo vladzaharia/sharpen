@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Button } from "../../../../packages/ui/src/buttons";
 import { Empty } from "../../../../packages/ui/src/states";
+import { GAME_FILM } from "../../../../src/copy";
 import type { Shape } from "../../../../src/team/coaching/clip-drawing";
 import type { ReplayListing } from "../../../../src/team/coaching/replay-format";
 import {
@@ -114,7 +115,7 @@ export function Replays({
       ? title(game)
       : "";
   const heading: Heading = {
-    name: label || "Game film",
+    name: label || GAME_FILM,
     back: onBack,
     game: session?.date ?? game?.id,
     games: scrimmage

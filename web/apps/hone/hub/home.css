@@ -184,7 +184,7 @@
     margin-block: 6px 0;
   }
   .hone-home__side .hone-home__others .hone-drills {
-    --frame: clamp(112px, (100dvh - 428px) / 2, 280px);
+    --frame: clamp(112px, (100dvh - 476px) / 2, 280px);
   }
   /* One above the other, the lean keeps them apart and a press ends where its
      drill does. */
@@ -201,7 +201,7 @@
   }
   @media (min-height: 1000px) {
     .hone-home__side .hone-home__others .hone-drills {
-      --frame: clamp(112px, (100dvh - 518px) / 3, 280px);
+      --frame: clamp(112px, (100dvh - 566px) / 3, 280px);
     }
   }
   .hone-home__side .hone-still {
@@ -240,6 +240,14 @@
     inset: 0;
     block-size: 100%;
     transform: none;
+  }
+  /* At the side the drawing gives way, so that the tools under it stay whole. */
+  @media (min-width: 68.75em) {
+    .hone-home__side .hone-home__ice {
+      max-block-size: min(52dvh, max(220px, 100dvh - 520px));
+      /* A height that gives way must not take the width with it. */
+      min-inline-size: calc(100% + var(--layer-start) + var(--layer-end));
+    }
   }
   /* Ticked or crossed, one mark for each time. */
   .hone-home__marks {

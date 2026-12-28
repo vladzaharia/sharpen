@@ -888,7 +888,9 @@ export function IceMap({
                   ? "No jersey colors in view"
                   : hint !== undefined && !matches.length
                     ? `No positions for #${hint}`
-                    : "No jersey picked"}
+                    : matches.length > 1
+                      ? `Which #${hint}?`
+                      : "No jersey picked"}
             </p>
           )
         }

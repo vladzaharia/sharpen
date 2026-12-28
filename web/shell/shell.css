@@ -328,6 +328,11 @@
       opacity: 0;
       pointer-events: none;
     }
+    @media (prefers-reduced-motion: no-preference) {
+      .shell-shell .shell-header__side--right {
+        transition: opacity 140ms ease-out;
+      }
+    }
     /* What scrolls under something that stays is cut twice, each to a part of a pixel: along
        the cut it would show as a hair of light. */
     .shell-shell[data-wing="beside"]::after {

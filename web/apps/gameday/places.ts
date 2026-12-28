@@ -238,6 +238,10 @@ export function rallyPlaces(
           "video",
           "camera",
         ].map(hone);
+      // A goalie's own reviews are reviews, not the goalie's ice time.
+      reviews?.also?.push(
+        link(view("hone"), { section: "goalies", detail: "findings" }),
+      );
       add(
         "training",
         signFor("coaching"),

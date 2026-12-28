@@ -29,8 +29,7 @@ import { ApiError, endpoint, post, request } from "../../client";
 import { useSignal } from "../../offline/signal";
 
 import { clock } from "../../team/format";
-import { Failure, Pending } from "../../ui";
-
+import { Failure } from "../../ui";
 import { usePhone } from "../device/context";
 import { scrollerOf } from "../scroller";
 import { setClubZone } from "./club-zone";
@@ -51,6 +50,7 @@ import { readReplayFile } from "./replay/media";
 import { FilmSides } from "./replay/sides";
 import type { FilmExample, ReviewProps } from "./review/model";
 import { ClipGone, FindingsWaiting, findingsAt } from "./review/waiting";
+import { HoneWaiting } from "./waiting";
 import { WatchTraining } from "./watch";
 
 const Focus = lazy(async () => ({
@@ -244,13 +244,13 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
     ) : findings ? (
       <FindingsWaiting head={findings} onBack={back} />
     ) : (
-      <Pending page />
+      <HoneWaiting back={page === "hub" ? undefined : back} />
     );
   // The addendum is a read of its own: it does not wait for the team’s page.
   if (page === "privacy")
     return (
       <div className="hone-root">
-        <Suspense fallback={<Pending page />}>
+        <Suspense fallback={<HoneWaiting back={back} />}>
           <Privacy
             guild={guild}
             staff={staff}

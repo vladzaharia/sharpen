@@ -5,9 +5,9 @@ import { Slab } from "../../../packages/ui/src/slab";
 import {
   COACHING,
   DRILLS,
+  GAME_FILM,
   GAME_FOCUS,
   GAME_PREP,
-  GAME_REPLAYS,
   GOALIE_TRAINING,
   GROUP_PLAN,
   HEAD_TO_HEAD,
@@ -117,7 +117,7 @@ function headOf(
     case "watch":
       return plus(REVIEWED_CLIPS, "clips");
     case "replays":
-      return plus(GAME_REPLAYS, "replays", "black");
+      return plus(GAME_FILM, "replays", "black");
     case "prep":
       return plus(staff ? OPPONENT_BRIEF : GAME_PREP, "game prep");
     case "date":
