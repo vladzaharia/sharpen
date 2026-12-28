@@ -518,6 +518,7 @@ const CALLS: Record<string, Owner> = {
     "platformHone",
     "platformPeople",
     "platformCredits",
+    "platformRatings",
     "platformGrant",
     "platformFilmCharges",
     "platformReconcileFilm",

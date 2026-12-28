@@ -22,6 +22,7 @@ import {
   toast,
 } from "../../../packages/ui/src";
 import { feel } from "../../../packages/ui/src/feel";
+import { RATING_REASONS } from "../../../src/copy";
 import {
   COMMENT,
   type RateKind,
@@ -43,14 +44,6 @@ export type { Rating, Reason, Verdict };
 export type Change = RatingChange;
 export type Kind = RateKind;
 type Send = (change: Change) => Promise<boolean>;
-
-const LABELS: Record<Reason, string> = {
-  notMe: "Not me",
-  didntHappen: "Didn’t happen",
-  notUseful: "Not useful",
-  wrongTeam: "Wrong team",
-  wrongPosition: "Wrong position",
-};
 
 /** The rating as it is after a write. */
 function after(rating: Rating | undefined, change: Change): Rating | undefined {
@@ -392,7 +385,10 @@ export function Question({
         <Chips
           single
           label="What was off?"
-          options={reasons.map((value) => ({ value, label: LABELS[value] }))}
+          options={reasons.map((value) => ({
+            value,
+            label: RATING_REASONS[value],
+          }))}
           value={rating.reason ? [rating.reason] : []}
           onChange={([next]) => onReason(next ?? null)}
           blocked={on ? undefined : "No signal"}

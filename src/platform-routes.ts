@@ -35,6 +35,7 @@ import {
   type FilmReservation,
   isFilmApproval,
 } from "./platform-film";
+import { platformRatings, readRatingsCursor } from "./platform-ratings";
 import { promotion, releasedBuild } from "./promotion";
 import { jsonObject } from "./request-body";
 import { DELETE_AFTER_MS } from "./server-deletion";
@@ -43,7 +44,7 @@ import { STOP_WORDS } from "./team/coaching/places/report";
 import { LEAGUE_SOURCE_IDS, LEAGUE_SOURCES } from "./team/league/sources";
 
 const PAGE =
-  /^\/platform(?:\/promotion|\/apps|\/audit|\/film|\/accounts(?:\/\d{17,20})?|\/servers\/\d{17,20}(?:\/credits)?)?$/;
+  /^\/platform(?:\/promotion|\/apps|\/audit|\/film|\/ratings|\/accounts(?:\/\d{17,20})?|\/servers\/\d{17,20}(?:\/credits)?)?$/;
 const ACCOUNT =
   /^\/api\/platform\/accounts\/(\d{17,20})(\/sign-out|\/remove)?$/;
 const SEARCH_LIMIT = 100;
@@ -311,6 +312,18 @@ export async function platformRoute(
         },
         { headers: { "Cache-Control": "private, no-store" } },
       );
+    }
+    if (url.pathname === "/api/platform/ratings") {
+      const cursor = url.searchParams.get("after");
+      const after =
+        cursor === null
+          ? null
+          : await readRatingsCursor(env.SESSION_SECRET, cursor);
+      if (cursor !== null && !after)
+        return refused("Choose a page of comments.");
+      return Response.json(await platformRatings(env, after), {
+        headers: { "Cache-Control": "private, no-store" },
+      });
     }
     if (url.pathname === "/api/platform/saved-film")
       return json(await env.HONE_SAVER.getByName("installation").month());

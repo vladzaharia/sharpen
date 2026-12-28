@@ -2,7 +2,7 @@ import list from "../../../lab/leagues.json";
 import type { Env } from "../../env";
 import { iceRink } from "./ice-rinks";
 import { assignedNumbers } from "./identity";
-import type { RatingRow } from "./rating-row";
+import type { RatingCount, RatingRow } from "./rating-row";
 import type { Subject } from "./rating-types";
 import { chooseRatings } from "./ratings-choice";
 import { recordHead, recordPart } from "./record/feet";
@@ -12,10 +12,11 @@ import { fixesOf, readOf } from "./record/numbers";
 import { within } from "./record/store";
 import { archivePrefix } from "./replays";
 
-/** The learning store's `Ratings`: it takes rows and takes them away, and gives none back. */
+/** The learning store's `Ratings`: it takes rows and takes them away, and gives back only sums. */
 export type RatingStore = {
   put(server: string, rows: RatingRow[]): Promise<{ kept: string[] }>;
   drop(server: string, ids: string[]): Promise<void>;
+  counts(): Promise<RatingCount[]>;
 };
 
 type Storage = Pick<DurableObjectStorage, "sql" | "kv">;

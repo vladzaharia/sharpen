@@ -92,6 +92,8 @@ const SIGNS: Record<string, Meaning> = {
   messages: "messages",
   people: "members",
   promotions: "offers",
+  comments: "ratings",
+  ratings: "ratings",
   reports: "numbers",
   roles: "roles",
   rulebooks: "rulebooks",
