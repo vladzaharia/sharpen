@@ -196,8 +196,8 @@ def build(
     worn: Worn | None = None,
     sightings: Sightings | None = None,
     until: float = inf,
-    sheets: Sequence[TeamSheet] = (),
     make: str | None = None,
+    sheets: Sequence[TeamSheet] = (),
 ) -> tuple[Head, list[NumberRow]]:
     """Writes folder/record; the head comes last, so no head means no record.
 

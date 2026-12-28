@@ -197,11 +197,14 @@ def _clock(source: Source, offset: Fraction) -> Clock:
                 continue
         step = length if 0 < length <= gap else source.frame_ticks
         tail = p - pts[0] + step
-        if duration is not None:
+        # The stated length can end right where the last picture begins: a camera that stores
+        # pictures out of order adds up their lengths in that order. The picture is there all the same.
+        if duration is not None and duration > p - pts[0]:
             tail = min(tail, duration)
         end = math.floor(offset + tail * tick)
-        if duration is None:
-            end = min(end, math.floor(offset) + source.duration_ms * 1000)
+        stated = math.floor(offset) + source.duration_ms * 1000
+        if duration is None and stated > times[i]:
+            end = min(end, stated)
         require(times[i] < end, "invalid_video")
         spans.append((begin, end))
         require(len(spans) <= MAX_PARTS, "output_limit")

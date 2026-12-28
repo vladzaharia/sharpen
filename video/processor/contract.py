@@ -43,8 +43,8 @@ JOB_FIELDS = REVIEW_FIELDS | {
     "downloads",
     "upgrade",
     "recordOnly",
-    "sheets",
     "again",
+    "sheets",
     "livebarnEmail",
     "livebarnPassword",
 }

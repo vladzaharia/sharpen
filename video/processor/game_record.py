@@ -10,6 +10,7 @@ import shutil
 import sys
 from collections.abc import Collection, Iterable, Sequence
 from dataclasses import replace
+from itertools import pairwise
 from math import ceil
 from pathlib import Path
 from time import monotonic
@@ -242,7 +243,7 @@ def _at_seams(
     parts = [(p["start"], p["start"] + p["seconds"]) for p in index["parts"]]
     seams = [
         (job["startsAt"] + (a + b) / 2) // 1800 * 1800 - job["startsAt"]
-        for before, (a, b) in zip(parts, parts[1:], strict=False)
+        for before, (a, b) in pairwise(parts)
         if (before in blind) != ((a, b) in blind)
     ]
     return [
@@ -263,9 +264,9 @@ def write(
     until: float,
     worn: Worn | None = None,
     sightings: Sightings | None = None,
-    sheets: Sequence[TeamSheet] = (),
     make: str | None = None,
     seams: list[tuple[float, float]] | None = None,
+    sheets: Sequence[TeamSheet] = (),
 ) -> Record:
     """Status fields for the record of the replay in dest; {} after a fault.
 
@@ -294,8 +295,8 @@ def write(
             worn=worn,
             sightings=sightings,
             until=until,
-            sheets=sheets,
             make=make,
+            sheets=sheets,
         )
         check_head(head)
         return {"record": head, "numbers": [list(row) for row in numbers]}
@@ -332,7 +333,6 @@ def record(
         return {"numbers": []}
     with times.span("record"):
         rinks = find_rinks(job, inputs, pano & set(sources), planes, until, known)
-        sheets = job.get("sheets", [])
         seams: list[tuple[float, float]] = []
         if stretches:
             # A camera turned in one of them is left out, as between a job's own inputs.
@@ -361,9 +361,9 @@ def record(
             until,
             worn,
             sightings,
-            sheets,
-            make,
-            seams,
+            make=make,
+            seams=seams,
+            sheets=job.get("sheets", []),
         )
 
 

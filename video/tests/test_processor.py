@@ -36,8 +36,8 @@ EMPTY = {
     "cheapFirst": True,
     "passOver": True,
     "saved": True,
-    "sheets": True,
     "again": True,
+    "sheets": True,
 }
 AUTH = "Bearer processor-test"
 FEED = {"offset": 0, "angle": "rink", "seconds": 4}

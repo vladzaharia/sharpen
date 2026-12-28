@@ -52,8 +52,8 @@ class Server(ThreadingHTTPServer):
         # app from before, which does not know the word, keeps its own order.
         # saved: this image takes a job's recording from the store's pieces.
         # passOver: a job may ask for a review that outlasts a failed question.
-        # sheets: a job may bring the numbers both teams dressed.
         # again: a job may ask for a stored replay to be read again.
+        # sheets: a job may bring the numbers both teams dressed.
         self.status: Record = {
             "state": "empty",
             "protocol": 3,
@@ -62,8 +62,8 @@ class Server(ThreadingHTTPServer):
             "cheapFirst": True,
             "passOver": True,
             "saved": True,
-            "sheets": True,
             "again": True,
+            "sheets": True,
         }
         # In every answer: another one means that this program began anew and holds nothing.
         self.program = secrets.token_hex(8)
