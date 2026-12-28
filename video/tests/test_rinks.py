@@ -124,12 +124,33 @@ class FindTests(unittest.TestCase):
             image = _draw(ONE, SIZE)
             image[np.hypot(x - 69, y - 22) < 2] = 215
             image[np.hypot(x - at, y - 22) < 1] = 208
+            # Its goal line is there in red, and would speak for this end as well.
+            image[(np.abs(x - 89) < 1) & (np.abs(y) < 31)] = 215
             with self.subTest(at=at):
                 gray = np.asarray(cv.cvtColor(image, cv.COLOR_BGR2GRAY), np.uint8)
                 self.assertIsNone(seen(self.known[0], gray))
                 rink = find(image, self.known)
                 self.assertEqual(rink is not None, there)
                 if rink is not None:
+                    self.assertLess(max(_miss(rink, ONE)), 0.35)
+
+    def test_goal_lines_too_thin_for_gray_are_found_by_their_red(self) -> None:
+        v, u = np.mgrid[0 : SIZE[1], 0 : SIZE[0]].astype(float)
+        x, y = ONE.feet(u, v)
+        for at, there in ((89, True), (86, False)):
+            image = _draw(ONE, SIZE)
+            image[(np.abs(x - 89) < 1) & (np.abs(y) < 31)] = 215
+            image[np.hypot(x - 69, y + 22) < 2] = 215
+            # As light as the ice, only redder.
+            image[(np.abs(x - at) < 0.25) & (np.abs(y) < 31)] = (200, 205, 236)
+            with self.subTest(at=at):
+                gray = np.asarray(cv.cvtColor(image, cv.COLOR_BGR2GRAY), np.uint8)
+                self.assertIsNone(seen(self.known[0], gray))
+                self.assertIsNone(seen_turned(self.known[0], gray))
+                rink = find(image, self.known)
+                self.assertEqual(rink is not None, there)
+                if rink is not None:
+                    self.assertEqual(rink.sheet_id, "one")
                     self.assertLess(max(_miss(rink, ONE)), 0.35)
 
     def test_faint_paint_alone_does_not_speak_for_an_end(self) -> None:

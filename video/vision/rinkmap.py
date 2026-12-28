@@ -622,15 +622,19 @@ _STARTS = [
 _CLEAR, _FAINT = 6, 4
 
 
-def seen(rink: Rink, gray: Image) -> tuple[Rink, float] | None:
+def seen(
+    rink: Rink, gray: Image, thin: Callable[[Camera, Mark], Mark] | None = None
+) -> tuple[Rink, float] | None:
     """The sheet as a clear picture shows it, and how many pixels its paint has moved.
 
     Each painted mark is looked for where the map has it, and a turn of the camera
     is fitted to those found. The sheet's errors grow by what that turn leaves over.
     None if too few agree (another sheet, a camera moved too far, no ice to see) or
     an error grows past its limit (a camera that hangs elsewhere).
+    thin: finds a goal line too thin for gray. It counts only where the clear marks say it
+    is, and at most one of those may be elsewhere.
     """
-    got = _look(rink, gray, rink.camera)
+    got = _look(rink, gray, rink.camera, None if thin is None else 1, thin)
     return got if got and got[1] <= _LARGE * rink.picture[0] else None
 
 
@@ -660,8 +664,9 @@ def seen_turned(rink: Rink, gray: Image, check: Callable[[], None] = lambda: Non
 
 
 def _look(
-    rink: Rink, gray: Image, camera: Camera, astray: int | None = None
-) -> tuple[Rink, float] | None:
+    rink: Rink, gray: Image, camera: Camera, astray: int | None = None,
+    thin: Callable[[Camera, Mark], Mark] | None = None,
+) -> tuple[Rink, float] | None:  # fmt: skip
     """One look from a camera. astray: how many marks may be found where they are not."""
     if not rink.go or gray.shape[1::-1] != rink.picture:
         return None
@@ -720,6 +725,8 @@ def _look(
             if i in clear:
                 continue
             m = _snap(gray, camera, replace(m, u=float(u), v=float(v), snapped=False), _FAINT)
+            if thin is not None and "goal" in m.name and not m.snapped:
+                m = thin(camera, m)
             if m.snapped and np.hypot(*off(camera, [(i, m)]))[0] <= _TYPICAL * wide:
                 agreed.append((i, m))
         camera = turn(agreed)
