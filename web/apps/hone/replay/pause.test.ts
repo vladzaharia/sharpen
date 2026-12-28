@@ -332,6 +332,22 @@ describe("the numbers in the picture", () => {
       ).toBe(true);
   });
 
+  it("never stand on another's line where there is room beside it", () => {
+    // The phone's picture from above: the short line leaves by the long one.
+    const lines = [line(170, 82, 180, 118), line(182, 76, 370, 104)];
+    const [spot] = seat(lines, stage, { x: 0, y: 0 }, [
+      { x: 145, y: 53, w: 46, h: 46 },
+      { x: 162, y: 112, w: 46, h: 46 },
+    ]);
+    const under = (x: number) => 76 + ((x - 182) * 28) / 188;
+    expect(
+      spot &&
+        (spot.x + spot.w <= 182 ||
+          spot.y >= under(spot.x + spot.w) ||
+          spot.y + spot.h <= under(Math.max(182, spot.x))),
+    ).toBe(true);
+  });
+
   it("are left out where no part of the line shows", () => {
     expect(seat([line(500, 10, 700, 90)], stage, { x: 0, y: 0 }, [])).toEqual([
       undefined,

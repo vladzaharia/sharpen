@@ -406,8 +406,9 @@ export function seat(
           Math.abs(n / Math.max(1, spots.length - 1) - 0.5) +
           (Math.abs(dx) + Math.abs(dy)) * 0.35 +
           taken.filter((one) => !clear(box, [one], [])).length * 3 +
+          // On another's line it would be read as that one's number.
           lines.filter((o, j) => j !== i && !clear(box, [], [o.line])).length *
-            0.6;
+            2;
         if (cost < best) {
           best = cost;
           seats[i] = box;
