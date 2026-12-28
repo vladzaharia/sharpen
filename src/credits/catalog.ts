@@ -71,6 +71,13 @@ export function monthlyActivity({ used, reserved, granted }: CreditTotals) {
     .join(", ");
 }
 
+/** A team's purse for the office: no entry, no time and no person. */
+export type TeamCredits = {
+  balance: CreditBalance;
+  /** What was used this month, by kind; `count` is how often. */
+  kinds: { feature: CreditFeature; used: number; count: number }[];
+};
+
 export type CreditStatement = {
   summary: CreditTotals;
   balance: CreditBalance;
