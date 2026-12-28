@@ -3,7 +3,6 @@ import {
   BLOCKED_PEOPLE,
   COACHING,
   DUTIES_HEADING,
-  GOALIE_TRAINING,
   OPEN_ICE,
   RULEBOOK,
   SEASON,
@@ -281,14 +280,8 @@ export function rallyPlaces(
           "development",
           "skate",
           "#",
+          "goalies",
         ].map(hone);
-      add(
-        "training",
-        "glyph:goalie-mask",
-        GOALIE_TRAINING,
-        hone("goalies"),
-        "goalie drills crease",
-      );
       add(
         "training",
         signFor("credits"),

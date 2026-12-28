@@ -1,6 +1,6 @@
 import { createContext, useContext, useState } from "react";
 import { Crest, ListRow, RowList, Sheet } from "../../../packages/ui/src";
-import { GOALIE_TRAINING, TRAINING_TITLES } from "../../../src/copy";
+import { TRAINING_TITLES } from "../../../src/copy";
 import type { IceSession, MyTeam } from "../../../src/player/views";
 import { HoneLink } from "../hone/entry";
 import { HoneMark } from "../hone/mark";
@@ -33,13 +33,7 @@ export function TrainingLink({
       : [];
   if (!teams.length) return null;
   const goalie = !staff && (session?.as ?? me?.kind) === "goalie";
-  const label = staff
-    ? TRAINING_TITLES.onice
-    : ended
-      ? "Training log"
-      : goalie && !teams.some((t) => t.hone === "plus")
-        ? GOALIE_TRAINING
-        : TRAINING_TITLES.onice;
+  const label = !staff && ended ? "Training log" : TRAINING_TITLES.onice;
   const link = (
     team: Team,
     name: string,

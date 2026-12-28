@@ -68,11 +68,7 @@ describe("Stride's places", () => {
     const plus = Object.fromEntries(groups("plus"));
     expect(plus["Hone+"]).toContain("TrainAway Training");
     const basic = Object.fromEntries(groups("basic"));
-    expect(basic.Training).toEqual([
-      "Overview",
-      "OnIce Training",
-      "Goalie training",
-    ]);
+    expect(basic.Training).toEqual(["Overview", "OnIce Training"]);
   });
 
   it("marks Reviews on every page of film", () => {

@@ -3,7 +3,6 @@ import {
   GAME_FOCUS,
   GAME_PREP,
   GAME_REPLAYS,
-  GOALIE_TRAINING,
   GROUP_PLAN,
   HEAD_TO_HEAD,
   MANAGE_FILM,
@@ -197,21 +196,19 @@ export type WaitPaint = "accent" | "teal" | "black";
 type Head = [name: string, paint: WaitPaint];
 
 const onice: Head = [TRAINING_TITLES.onice, "accent"];
-const goalie: Head = [GOALIE_TRAINING, "accent"];
 const reviews: Head = [REVIEWS, "teal"];
 
 /** The head of a section of the training page, from its address alone. `staff` is Rally, where the
  * captains are. A section that is not here opens the overview. */
 function headOf(search: URLSearchParams, staff: boolean): Head | undefined {
   const of = (key: string) => search.get(key) ?? "";
-  const net = of("role") === "goalie" || of("detail") === "goalie";
   const heads: Record<string, Head> = {
-    onice: net ? goalie : onice,
+    onice,
     sessions: onice,
-    library: net ? goalie : onice,
+    library: onice,
     basics: onice,
     log: onice,
-    goalies: of("detail") === "findings" ? reviews : goalie,
+    goalies: of("detail") === "findings" ? reviews : onice,
     plan: [staff ? GROUP_PLAN : MY_PLAN, "accent"],
     skate: [staff ? GROUP_PLAN : MY_PLAN, "accent"],
     shared: [SHARED_PLANS, "accent"],

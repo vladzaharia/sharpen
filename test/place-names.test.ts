@@ -57,7 +57,7 @@ const apart = (app: Product, rows: readonly Row[]) =>
     const said = placeName(app, to);
     return said === name ||
       (said === "Training" && /\/hone\?/.test(to)) ||
-      (name === "Goalies" && said === "Goalie training")
+      (name === "Goalies" && said === "OnIce Training")
       ? []
       : [[name, said]];
   });
@@ -157,8 +157,8 @@ describe("the name of a page that is on its way", () => {
 describe("the head a section of the training page waits under", () => {
   it.each([
     ["onice", "OnIce Training", "accent"],
-    ["onice&role=goalie", "Goalie training", "accent"],
-    ["goalies", "Goalie training", "accent"],
+    ["onice&role=goalie", "OnIce Training", "accent"],
+    ["goalies", "OnIce Training", "accent"],
     ["goalies&detail=findings", "Reviews", "teal"],
     ["away", "TrainAway Training", "teal"],
     ["plan", "My plan", "accent"],

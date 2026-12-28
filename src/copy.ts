@@ -1545,7 +1545,6 @@ export const HEAD_TO_HEAD = "Head to head";
 export const MANAGE_FILM = "Manage film";
 export const FILM_AUTO = "LiveBarn Pano for every game";
 export const UPLOAD_GOALIE_CLIP = "Upload goalie clip";
-export const GOALIE_TRAINING = "Goalie training";
 /** Ice training is a "plan" before the ice and a "session" on it. */
 export const BUILD_PLAN = "Build a plan";
 export const REBUILD_PLAN = "Rebuild plan";
