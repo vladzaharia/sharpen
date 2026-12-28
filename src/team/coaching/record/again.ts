@@ -43,14 +43,14 @@ const later = 600;
 const looks = 10;
 
 /**
- * A film without a row has not been looked at. `raise`: the numbers of the film code the row speaks of; under others the
+ * A film without a row has not been looked at. `versions`: the numbers of the film code the row speaks of; under others the
  * film is new again. `rests`: it is as new as it can be, or cannot be read, or failed too often.
  */
 export function initAgain(sql: Sql) {
   sql.exec(`CREATE TABLE IF NOT EXISTS hone_again (
     team_id TEXT NOT NULL, film TEXT NOT NULL,
     state TEXT NOT NULL CHECK(state IN ('waiting','running','rests')),
-    raise TEXT NOT NULL, tries INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL, run TEXT,
+    versions TEXT NOT NULL, tries INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL, run TEXT,
     PRIMARY KEY(team_id,film),
     FOREIGN KEY(team_id,film) REFERENCES hone_path_films(team_id,film) ON DELETE CASCADE
   )`);
@@ -114,23 +114,23 @@ function nextNight(now: number) {
 }
 
 type Row = { team_id: string; film: string };
-const raiseNow = () => JSON.stringify(versionsNow());
+const numbersNow = () => JSON.stringify(versionsNow());
 
 function put(
   sql: Sql,
   { team_id, film }: Row,
   state: "waiting" | "running" | "rests",
   { at = 0, tries = 0, run }: { at?: number; tries?: number; run?: AgainJob },
-  raise = raiseNow(),
+  versions = numbersNow(),
 ) {
   sql.exec(
-    `INSERT INTO hone_again(team_id,film,state,raise,tries,next_at,run) VALUES(?,?,?,?,?,?,?)
-      ON CONFLICT(team_id,film) DO UPDATE SET state=excluded.state,raise=excluded.raise,tries=excluded.tries,
+    `INSERT INTO hone_again(team_id,film,state,versions,tries,next_at,run) VALUES(?,?,?,?,?,?,?)
+      ON CONFLICT(team_id,film) DO UPDATE SET state=excluded.state,versions=excluded.versions,tries=excluded.tries,
         next_at=excluded.next_at,run=excluded.run`,
     team_id,
     film,
     state,
-    raise,
+    versions,
     tries,
     at,
     run ? JSON.stringify(run) : null,
@@ -143,14 +143,14 @@ function waiting(sql: Sql, now?: number): Waiting | undefined {
   return sql
     .exec<Waiting>(
       `SELECT * FROM (SELECT f.team_id,f.film,j.request,j.starts_at,
-          CASE WHEN a.raise=?1 THEN a.tries ELSE 0 END tries,CASE WHEN a.raise=?1 THEN a.next_at ELSE 0 END next_at
+          CASE WHEN a.versions=?1 THEN a.tries ELSE 0 END tries,CASE WHEN a.versions=?1 THEN a.next_at ELSE 0 END next_at
         FROM hone_path_films f JOIN hone_jobs j ON j.id=f.job AND j.team_id=f.team_id
         LEFT JOIN hone_again a ON a.team_id=f.team_id AND a.film=f.film
         WHERE j.level='own' AND j.state='complete' AND NOT ${recordOnly("j")}
-          AND j.coverage->'$.replay.record' IS NOT NULL AND (a.raise IS NOT ?1 OR a.state='waiting'))
+          AND j.coverage->'$.replay.record' IS NOT NULL AND (a.versions IS NOT ?1 OR a.state='waiting'))
         WHERE ?2 IS NULL OR next_at<=?2
         ORDER BY ${now === undefined ? "next_at," : ""}starts_at DESC,film LIMIT 1`,
-      raiseNow(),
+      numbersNow(),
       now ?? null,
     )
     .toArray()[0];
@@ -350,8 +350,8 @@ export async function commitAgain(
   const { teamId, film, made } = again;
   const mine = () => {
     const [row] = sql
-      .exec<{ raise: string; tries: number; run: string | null }>(
-        "SELECT raise,tries,run FROM hone_again WHERE team_id=? AND film=? AND state='running'",
+      .exec<{ versions: string; tries: number; run: string | null }>(
+        "SELECT versions,tries,run FROM hone_again WHERE team_id=? AND film=? AND state='running'",
         teamId,
         film,
       )
@@ -377,7 +377,7 @@ export async function commitAgain(
           { team_id: teamId, film },
           waits ? "waiting" : "rests",
           { at: waits ? nextNight(Date.now()) : 0, tries },
-          row.raise,
+          row.versions,
         );
       console.log(
         JSON.stringify({ event: "film_again_ended", code: why ?? "new" }),
