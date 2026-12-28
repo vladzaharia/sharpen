@@ -148,7 +148,6 @@
     --w: min(118cqw, (var(--reel) - 100cqw * var(--tan) * 0.8) * 1.667);
     block-size: var(--reel);
     padding: 0;
-    background: var(--hone-ice);
     clip-path: polygon(
       0 var(--rise),
       100% 0,
@@ -164,11 +163,7 @@
     overflow: visible;
     translate: -50% -50%;
   }
-  /* The ice of a small drill goes on to the edge of its picture. */
-  .hone-home .hone-drills .hone-drills__still,
-  .hone-home__side .hone-drills .hone-drills__still {
-    background: var(--hone-ice);
-  }
+  /* A small drill's drawing is taller than its picture. */
   .hone-home .hone-drills .hone-drills__still > svg,
   .hone-home__side .hone-drills .hone-drills__still > svg {
     block-size: 124%;

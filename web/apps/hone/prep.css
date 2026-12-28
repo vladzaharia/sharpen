@@ -121,7 +121,6 @@
     --w: min(88cqw, (var(--reel) - 100cqw * var(--tan) * 1.1) * 1.667);
     block-size: var(--reel);
     padding: 0;
-    background: var(--hone-ice);
     clip-path: polygon(
       0 var(--rise),
       100% 0,

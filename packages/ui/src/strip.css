@@ -70,9 +70,13 @@
     gap: 0 10px;
     min-inline-size: 0;
   }
+  /* One line where there is room. Where there is not, the fact stands under
+     the name, both from the left: the name grows and holds it at the far end
+     only while they share a line. */
   .ui-strip__words {
     flex: 1;
     flex-wrap: wrap;
+    column-gap: 18px;
   }
   /* A name or a fact on a second line keeps off the edges. */
   .ui-strip[data-form="shut"] .ui-strip__words {
@@ -103,7 +107,7 @@
     stroke-width: 2.4;
   }
   .ui-strip__name {
-    flex: 1 1 7em;
+    flex: 1 1 auto;
     min-inline-size: min-content;
     max-inline-size: 100%;
     overflow-wrap: break-word;
@@ -114,8 +118,11 @@
     min-inline-size: min-content;
     max-inline-size: 100%;
     overflow-wrap: break-word;
+    text-align: start;
+  }
+  /* A figure with its unit under it stands against the far end. */
+  .ui-strip__fact:has(small) {
     margin-inline-start: auto;
-    padding-inline-start: 8px;
     text-align: end;
   }
   .ui-strip__fact small {

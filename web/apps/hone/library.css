@@ -80,7 +80,7 @@
     inset: 0;
     inline-size: auto;
     block-size: auto;
-    background: var(--ice);
+    background: var(--ground);
   }
   /* The whole drawing stands in its piece. */
   .hone-library

@@ -60,10 +60,13 @@ export function SkillLinks({
         })}
       </RowList>
       {away && (
-        <Button onClick={() => go("away", away.id)}>
-          TrainAway, {away.title}
-          <ArrowRight size={16} aria-hidden />
-        </Button>
+        <RowList label="TrainAway" cells={{ fact: true }}>
+          <ListRow
+            open={<button type="button" onClick={() => go("away", away.id)} />}
+            name={`TrainAway, ${away.title}`}
+            fact={<ArrowRight size={16} aria-hidden />}
+          />
+        </RowList>
       )}
     </>
   );

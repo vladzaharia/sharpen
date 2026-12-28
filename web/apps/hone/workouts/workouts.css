@@ -66,7 +66,9 @@
     margin-inline-start: calc(var(--pad) * -1);
     padding-inline-start: calc(var(--pad) - 8px);
     background: var(--film);
-    color: var(--paint-edge);
+    /* The tab is black in every theme, so the teal on it is the bright one. */
+    --hone-accent: var(--day-here);
+    color: var(--hone-accent);
     clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
     transform: skewY(var(--slope));
   }
