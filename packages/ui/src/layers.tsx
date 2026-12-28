@@ -294,11 +294,21 @@ function measureLayer(popup: HTMLElement) {
       active.scrollIntoView({ block: "nearest", behavior: "instant" });
     layersChanged();
   };
-  const observer = new ResizeObserver(measure);
+  // It writes layout, so it never runs inside the observer's own pass.
+  let frame = 0;
+  const observer = new ResizeObserver(() => {
+    frame ||= requestAnimationFrame(() => {
+      frame = 0;
+      measure();
+    });
+  });
   for (const node of [popup, ...popup.children])
     observer.observe(node, { box: "border-box" });
   measure();
-  return () => observer.disconnect();
+  return () => {
+    cancelAnimationFrame(frame);
+    observer.disconnect();
+  };
 }
 
 type Kind = "sheet" | "modal" | "confirm";
@@ -425,13 +435,24 @@ function growUpwards(footer: HTMLElement) {
   const refused = () => footer.querySelector('[role="alert"]');
   let height = layer.offsetHeight;
   let room = body?.clientHeight ?? 0;
+  let lost = 0;
+  let frame = 0;
+  // Scrolling waits for the next frame: inside the observer it would be a
+  // change of layout in the pass that reports one.
+  const follow = () => {
+    frame = 0;
+    if (!body) return;
+    body.scrollTop += lost;
+    lost = 0;
+    // What is left below is then only the body's own room: show its end.
+    if (body.scrollHeight - body.clientHeight - body.scrollTop < 40)
+      body.scrollTop = body.scrollHeight;
+  };
   const sizes = new ResizeObserver(() => {
     const left = body?.clientHeight ?? 0;
-    if (body && refused() && left < room) {
-      body.scrollTop += room - left;
-      // What is left below is then only the body's own room: show its end.
-      if (body.scrollHeight - left - body.scrollTop < 40)
-        body.scrollTop = body.scrollHeight;
+    if (refused() && left < room) {
+      lost += room - left;
+      frame ||= requestAnimationFrame(follow);
     }
     room = left;
     if (!refused()) height = layer.offsetHeight;
@@ -444,10 +465,12 @@ function growUpwards(footer: HTMLElement) {
     const half = (layer.offsetHeight - height) / 2;
     layer.style.top = `${-Math.min(half, layer.offsetTop)}px`;
   });
-  sizes.observe(layer);
+  // A refusal changes the foot's height and everything else the body's.
+  sizes.observe(footer);
   if (body) sizes.observe(body);
   said.observe(footer, { childList: true, subtree: true });
   return () => {
+    cancelAnimationFrame(frame);
     sizes.disconnect();
     said.disconnect();
     layer.style.top = "";
