@@ -130,6 +130,22 @@
       .office-games__when {
         flex-wrap: nowrap;
       }
+      .office-games__when > [data-tour] {
+        flex: 1 1 auto;
+      }
+      .office-games__when > :not([data-tour]) {
+        flex: none;
+        white-space: nowrap;
+      }
+    }
+    /* No room for the teams on that line: they take the next one. */
+    @container office-games (inline-size <= 33em) {
+      .office-games__filters {
+        flex-wrap: wrap;
+      }
+      .office-games__filters > fieldset {
+        flex: 1 0 100%;
+      }
     }
   }
 
@@ -318,7 +334,9 @@
     .office-games__name {
       display: block;
     }
-    .office-games__name > span:first-child {
+    :where(.office-games__table[data-teams])
+      .office-games__name
+      > span:first-child {
       -webkit-line-clamp: 1;
       line-clamp: 1;
       overflow-wrap: anywhere;
@@ -336,6 +354,13 @@
     }
     .office-games__table:not([data-teams]) .office-games__rink {
       display: inline;
+    }
+    :where(.office-games__table:not([data-teams]))
+      .office-games__name
+      > span:first-child {
+      -webkit-line-clamp: 1;
+      line-clamp: 1;
+      overflow-wrap: anywhere;
     }
     .office-games__table thead th:first-child {
       inline-size: 96px;
