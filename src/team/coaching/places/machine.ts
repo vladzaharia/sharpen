@@ -5,6 +5,8 @@ import { press, sentence } from "../../../discord/parts";
 import type { Env } from "../../../env";
 import { publicUrl } from "../../../hosts";
 import { outgoing } from "../../../pictures/spec";
+import { nightOf } from "../record/again";
+import { within } from "../record/store";
 import { oldestCourier, type Report, type StopWord } from "./report";
 
 const hour = 60 * 60_000;
@@ -19,6 +21,10 @@ const changing = hour;
 /** Between the tries of a message that did not go out, the last one from then on. */
 const pauses = [1, 5, 30, 60].map((minutes) => minutes * 60_000);
 const givenUp = 24 * hour;
+/** This long with work waiting and none done is told. */
+const untaught = 7 * 24 * hour;
+/** For the learning store's answer: nothing waits long for it. */
+const storeWait = 1000;
 
 const messages = {
   walls: "Film walls do not hold. Games go elsewhere.",
@@ -27,9 +33,41 @@ const messages = {
   lease: "A film job ended early: a restart, or a copied key.",
   short: "Film jobs keep ending early. Check the machine.",
   port: "Film cannot start: another program has its port.",
+  learning: "No teaching for 7 days.",
 };
 export type Trouble = keyof typeof messages;
 type Owed = { what: Trouble; since: number; tries: number; next: number };
+export type Part = "numbers" | "puck";
+/** Why the store last gave the machine no film to read. */
+export type Idle = "no_film" | "no_time" | "resting";
+/** What the learning store says of itself: numbers and fixed words, nothing of any film. */
+export type Learned = {
+  /** The night that ended last; null before the first. */
+  night: {
+    /** Its end. */
+    until: number;
+    films: number;
+    gaveWay: number;
+    teaching: { part: Part; done: number; of: number }[];
+  } | null;
+  exceptions: (
+    | {
+        what: "failed";
+        part: Part;
+        bar: "answered" | "sure" | "offRoster" | "agree" | "open" | null;
+      }
+    | { what: "review"; part: Part }
+    /** Nothing to do until the exam has this many games more. */
+    | { what: "games"; needed: number }
+    /** Game records whose summary could not be read for five nights. */
+    | { what: "heads"; missing: number }
+  )[];
+  /** Since when work has waited with none of it done; null while nothing waits. */
+  stuck: number | null;
+  /** Why the last night read nothing, when it gave a reason. */
+  why?: Idle;
+};
+export type LearningStore = { now(): Promise<Learned> };
 type Last = {
   at: number;
   state: string;
@@ -160,7 +198,52 @@ export class MachineNotes {
       this.#owe("away");
     }
     await this.#send();
+    // After the others are out: what it finds is sent by the next alarm, at once.
+    await this.#look();
     await this.#schedule();
+  }
+  /** What the store says, or what it last said where it is slow or down. */
+  async learned(): Promise<Learned | undefined> {
+    return (
+      (await this.#ask()) ??
+      this.#storage.kv.get<Learned>("learned") ??
+      undefined
+    );
+  }
+  /** Nothing where no store is bound, or it does not answer in time. A late answer is still kept. */
+  async #ask(): Promise<Learned | undefined> {
+    try {
+      const asked = Promise.resolve(this.#env.HONE_LEARNING?.now()).then(
+        (said) => {
+          if (said) this.#storage.kv.put("learned", said);
+          return said;
+        },
+      );
+      return await within(asked, AbortSignal.timeout(storeWait));
+    } catch {
+      console.error(JSON.stringify({ event: "film_learning_failed" }));
+    }
+  }
+  /** The store is looked at once a day, when a night is over. */
+  #lookAt() {
+    if (!this.#env.HONE_LEARNING) return Number.POSITIVE_INFINITY;
+    const set = this.#storage.kv.get<number>("look");
+    if (set !== undefined) return set;
+    const { until } = nightOf(Date.now());
+    this.#storage.kv.put("look", until);
+    return until;
+  }
+  async #look() {
+    if (Date.now() < this.#lookAt()) return;
+    this.#storage.kv.put("look", nightOf(Date.now()).until);
+    const since = (await this.#ask())?.stuck;
+    if (!since || Date.now() - since < untaught) return;
+    // The oldest of what waits may be taken away, and the wait then looks like another one.
+    if (Date.now() - (this.#told().learning ?? 0) < untaught) return;
+    // Once for one wait, however long it lasts.
+    if (this.#storage.kv.get<number>("stuck") === since) return;
+    this.#storage.kv.put("stuck", since);
+    this.#owe("learning");
   }
   #awayAt() {
     const last = this.#storage.kv.get<Last>("machine");
@@ -172,6 +255,7 @@ export class MachineNotes {
   async #schedule() {
     const next = Math.min(
       this.#awayAt(),
+      this.#lookAt(),
       ...this.#owed().map(({ next }) => next),
     );
     const set = await this.#storage.getAlarm();
