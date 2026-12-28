@@ -515,15 +515,19 @@ describe("private replay cleanup", () => {
         mapped: false,
         master: true,
       }),
-      // The longest record there is: its head, 240 minutes twice, four files.
-      ...Array.from({ length: 485 }, (_, n) => `${own}record/${n}`),
+      // The longest record there is: its head, 240 minutes four times, five files. And a second reading beside it.
+      ...Array.from({ length: 966 }, (_, n) => `${own}record/${n}`),
+      ...Array.from(
+        { length: replayPartLimit + 1 + 966 },
+        (_, n) => `${own}0123456789ab/${n}`,
+      ),
     ]);
     expect(all.has(`${own}sightings.json`)).toBe(true);
     expect(all.has(`${own}highlights.json`)).toBe(true);
     expect(all.has(`${own}puck.json`)).toBe(true);
     expect(all.has(`${own}stills.json`)).toBe(true);
     expect(all.has(`${own}stills.bin`)).toBe(true);
-    expect(all.size).toBe(2 * replayPartLimit + 7 + 485);
+    expect(all.size).toBe(3 * replayPartLimit + 8 + 2 * 966);
     const sizes: number[] = [];
     let verified = false;
     await drain({
@@ -546,7 +550,10 @@ describe("private replay cleanup", () => {
     });
     expect(verified).toBe(true);
     expect(all.size).toBe(0);
-    expect(sizes).toEqual([500, 500, 500, 500, 500, 40]);
+    expect(sizes.reduce((sum, n) => sum + n)).toBe(
+      3 * replayPartLimit + 8 + 2 * 966,
+    );
+    expect(Math.max(...sizes)).toBe(500);
     expect(await wake()).toBeUndefined();
   });
 
@@ -571,7 +578,12 @@ describe("private replay cleanup", () => {
   it("continues short R2 pages on the next wake without treating progress as a failure", async () => {
     await seeded();
     // One file more than a single wake takes away.
-    await put([...keys(), `${own}master.json`, `${own}highlights.json`]);
+    await put([
+      ...keys(),
+      `${own}master.json`,
+      `${own}highlights.json`,
+      ...Array.from({ length: 5 }, (_, n) => `${own}record/${n}`),
+    ]);
     await db((sql) => {
       sql.exec("DELETE FROM hone_jobs");
     });

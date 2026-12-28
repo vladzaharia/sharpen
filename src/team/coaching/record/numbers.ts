@@ -19,6 +19,7 @@ import { readStudyAgain } from "../study-store";
 import { checkRows, NoFit, type NumberRow } from "./carry";
 import { MINUTE, maxId, type PathRow, type Shift } from "./form";
 import { ownColorSet } from "./grant";
+import { hurryAgain } from "./making";
 import { checkSheet } from "./sheet-check";
 
 const maxMinutes = 240;
@@ -899,12 +900,14 @@ export function outdateBodies(sql: Sql, now: number) {
     )
     .toArray()) {
     // A try that is under way finds the change by itself, and its files go when it has ended.
-    const outdate = (stamp: string | null, closed: string) =>
+    const outdate = (stamp: string | null, closed: string) => {
       sql.exec(
         `UPDATE hone_bodies SET stale=1,seen=?,shut=?,state=iif(state='done','waiting',state),
           tries=iif(state='done',0,tries),next_at=iif(state='done',?,next_at) WHERE team_id=? AND film=?`,
         ...[stamp, closed, now, team, film],
       );
+      hurryAgain(sql, team, film);
+    };
     try {
       const out = teams.get(team) ?? leftOutOf(sql, team);
       teams.set(team, out);
@@ -945,6 +948,7 @@ export function closeForgotten(sql: Sql, team: string, now: number) {
     const marks = forgottenIn(sql, team, film, true);
     const found = marks.length ? stored(sql, team, film) : undefined;
     if (!found) continue;
+    hurryAgain(sql, team, film);
     const laid = lay(found.rows, fixesOf(sql, team, film));
     const shut = close(found.rows, found.parts, marks, laid).filter(
       (row) => row[1] === null,

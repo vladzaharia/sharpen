@@ -613,7 +613,7 @@ export async function tidyBodies(
 }
 
 /** Counted as it arrives: the length a sender states is not trusted. */
-async function readUpTo(
+export async function readUpTo(
   { body }: Response,
   limit: number,
   signal: AbortSignal,
@@ -634,6 +634,6 @@ async function readUpTo(
   return new Blob(chunks as Uint8Array<ArrayBuffer>[]).arrayBuffer();
 }
 
-const options = {
+export const options = {
   httpMetadata: { cacheControl: "private, no-store" },
 };

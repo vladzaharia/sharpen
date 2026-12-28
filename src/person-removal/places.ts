@@ -647,7 +647,7 @@ export const PLACES: Record<string, Place> = {
   },
   hone_path_films: {
     kind: "film",
-    plain: "team_id film job recording parts seen checked",
+    plain: "team_id film job recording parts seen checked made",
   },
   hone_paths: {
     kind: "film",

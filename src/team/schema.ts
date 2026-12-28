@@ -8,6 +8,7 @@ import { initFilmNames } from "./coaching/film-hints";
 import { initForgotten, marksOfGames } from "./coaching/forgotten";
 import { initPractice } from "./coaching/practice";
 import { awaitOldBodies, initBodies } from "./coaching/record/bodies";
+import { initMaking } from "./coaching/record/making";
 import {
   initNumberFixes,
   initNumbers,
@@ -2619,6 +2620,13 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     name: "team-0116-hone-waits",
     run(sql) {
       initWaits(sql);
+    },
+  },
+  {
+    // Which reading of a film stands: it changes in one word with the film's numbers.
+    name: "team-0119-hone-makings",
+    run(sql) {
+      initMaking(sql);
     },
   },
 ];

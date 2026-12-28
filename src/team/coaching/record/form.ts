@@ -1066,14 +1066,23 @@ export function readHead(data: ArrayBuffer): Head {
   return v;
 }
 
-/** One checked file. Unpacking stops at the limit, however much is in it. */
+/** One checked file. */
 export async function unpackPart(
   name: PartName,
   data: ArrayBuffer,
   head: AnyHead,
 ): Promise<unknown> {
   if (!isPart(name)) throw refused();
-  const { packed, unpacked } = partBytes(name);
+  const v = await unpackJson(data, partBytes(name));
+  if (!validPart(name, v, head)) throw refused();
+  return v;
+}
+
+/** Unpacking stops at the limit, however much is in it. */
+export async function unpackJson(
+  data: ArrayBuffer,
+  { packed, unpacked }: { packed: number; unpacked: number },
+): Promise<unknown> {
   if (data.byteLength < 18 || data.byteLength > packed) throw refused();
   const plain = new Uint8Array(unpacked);
   let size = 0;
@@ -1098,15 +1107,13 @@ export async function unpackPart(
   // Not every runtime says that a file was cut or goes on after its end.
   if (new DataView(data).getUint32(data.byteLength - 4, true) !== size)
     throw refused();
-  const v = json(plain.subarray(0, size));
-  if (!validPart(name, v, head)) throw refused();
-  return v;
+  return json(plain.subarray(0, size));
 }
 
-// A film's own replay folder, or the one among a job's clips.
+// A film's own replay folder, that of a later reading in it, or the one among a job's clips.
 const folder = (prefix: string) => {
   if (
-    !/^(replays\/[\w-]{1,128}\/[\w-]{1,128}|clips\/[\w-]{1,128}\/[\w-]{1,128}\/replay)\/$/.test(
+    !/^(replays\/[\w-]{1,128}\/[\w-]{1,128}(\/[0-9a-f]{12})?|clips\/[\w-]{1,128}\/[\w-]{1,128}\/replay)\/$/.test(
       prefix,
     )
   )
