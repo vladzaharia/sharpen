@@ -18,12 +18,12 @@ const player = (id, name, number, positions) => ({
   suspended: false,
 });
 const roster = [
-  player("a1", "Kim", "8", ["C"]),
-  player("a5", "Alex", "12", ["W"]),
-  player("b2", "Ned", "", []),
+  player("a1", "Hollander", "24", ["C"]),
+  player("a5", "Wu", "16", ["W"]),
+  player("b2", "Lebrun", "", []),
 ];
 const read = () => ({
-  team: { id: "t1", name: "Blue Team", logo: null },
+  team: { id: "t1", name: "Ice Owls", logo: null },
   teams: [],
   count: roster.length,
   groups: [
@@ -37,7 +37,7 @@ const NUMBER = "+12065550117";
 const FULL = {
   phone: NUMBER,
   discordId: "200000000000000009",
-  discordName: "alex",
+  discordName: "wu_16",
 };
 
 /** Contact reads and writes of a mocked server; every request is kept for the checks. */
@@ -101,11 +101,11 @@ export async function run(h, size) {
     const t = await open(size);
     const seen = serve(t, origin, contact);
     await t.page.goto(url("/team/players"));
-    await t.page.getByRole("link", { name: /Alex/ }).waitFor();
+    await t.page.getByRole("link", { name: /Wu/ }).waitFor();
     assert.equal(seen.phone, 0, "no contact read before a sheet opens");
-    const sheet = await reach(t, "Alex");
+    const sheet = await reach(t, "Wu");
     await sheet.getByText("(206) 555-0117", { exact: true }).waitFor();
-    await sheet.getByText("@alex", { exact: true }).waitFor();
+    await sheet.getByText("@wu_16", { exact: true }).waitFor();
     assert.equal(seen.phone, 1);
     const found = await buttons(sheet);
     assert.equal(found.Call.href, `tel:${NUMBER}`);
@@ -147,7 +147,7 @@ export async function run(h, size) {
       return dump.join("\n");
     });
     assert.ok(
-      !/555.?0117|alex/i.test(kept.replace(/Alex/g, "")),
+      !/555.?0117|wu_16/i.test(kept.replace(/Wu/g, "")),
       "number on the device",
     );
     await t.context.close();
@@ -156,8 +156,8 @@ export async function run(h, size) {
   // Every player's page shows that player's own number and name, and never the last one's while it loads.
   {
     const own = {
-      a1: { phone: "+12065550101", discordId: null, discordName: "kimmy" },
-      a5: { phone: NUMBER, discordId: null, discordName: "alex" },
+      a1: { phone: "+12065550101", discordId: null, discordName: "shane" },
+      a5: { phone: NUMBER, discordId: null, discordName: "wu_16" },
       b2: { phone: null, discordId: null, discordName: null },
     };
     const t = await open(size);
@@ -170,24 +170,24 @@ export async function run(h, size) {
       return route.fulfill({ json: own[person] });
     });
     await t.page.goto(url("/team/players"));
-    let sheet = await reach(t, "Kim");
-    await sheet.getByText("@kimmy", { exact: true }).waitFor();
+    let sheet = await reach(t, "Hollander");
+    await sheet.getByText("@shane", { exact: true }).waitFor();
     gate = new Promise((done) => {
       release = done;
     });
     await t.page.goBack();
-    sheet = await reach(t, "Alex");
+    sheet = await reach(t, "Wu");
     await sheet.locator(".rally-contact").waitFor();
-    assert.equal(await sheet.getByText("@kimmy").count(), 0);
+    assert.equal(await sheet.getByText("@shane").count(), 0);
     assert.deepEqual(await buttons(sheet), {});
     release();
-    await sheet.getByText("@alex", { exact: true }).waitFor();
+    await sheet.getByText("@wu_16", { exact: true }).waitFor();
     assert.equal((await buttons(sheet)).Call.href, `tel:${NUMBER}`);
     await shot(t, "contact-own");
     await t.page.goBack();
-    sheet = await reach(t, "Ned");
+    sheet = await reach(t, "Lebrun");
     await sheet.getByRole("button", { name: "Add phone" }).waitFor();
-    assert.equal(await sheet.getByText(/@(kimmy|alex)/).count(), 0);
+    assert.equal(await sheet.getByText(/@(shane|wu_16)/).count(), 0);
     await t.context.close();
   }
 
@@ -197,14 +197,14 @@ export async function run(h, size) {
       current: {
         phone: null,
         discordId: "200000000000000009",
-        discordName: "alex",
+        discordName: "wu_16",
       },
     };
     const t = await open(size);
     serve(t, origin, contact);
     await t.page.goto(url("/team/players"));
-    const sheet = await reach(t, "Alex");
-    await sheet.getByText("@alex", { exact: true }).waitFor();
+    const sheet = await reach(t, "Wu");
+    await sheet.getByText("@wu_16", { exact: true }).waitFor();
     await sheet.getByRole("button", { name: "Add phone" }).waitFor();
     const found = await buttons(sheet);
     assert.deepEqual(Object.keys(found), ["Discord"]);
@@ -221,7 +221,7 @@ export async function run(h, size) {
     const t = await open(size);
     serve(t, origin, contact);
     await t.page.goto(url("/team/players"));
-    const sheet = await reach(t, "Kim");
+    const sheet = await reach(t, "Hollander");
     await sheet.getByText("(206) 555-0117", { exact: true }).waitFor();
     const found = await buttons(sheet);
     assert.deepEqual(Object.keys(found), ["Call", "Text"]);
@@ -253,7 +253,7 @@ export async function run(h, size) {
       };
     });
     await t.page.goto(url("/team/players"));
-    const sheet = await reach(t, "Ned");
+    const sheet = await reach(t, "Lebrun");
     await sheet.getByRole("button", { name: "Add phone" }).click();
     await sheet
       .getByText("Their Captains, Alternates and managers see it")
@@ -284,11 +284,9 @@ export async function run(h, size) {
     });
     serve(t, origin, contact);
     await t.page.goto(`${url("/g1")}&tab=lineup`);
-    await (await h.openList(t))
-      .getByRole("button", { name: /Alex Wu/ })
-      .click();
-    const sheet = layer(t, "Alex Wu");
-    await sheet.getByText("@alex").waitFor();
+    await (await h.openList(t)).getByRole("button", { name: /Wu/ }).click();
+    const sheet = layer(t, "Wu");
+    await sheet.getByText("@wu_16").waitFor();
     const found = await buttons(sheet);
     assert.ok(found.Discord);
     await noOverflow(t, "contact in game");
@@ -304,9 +302,9 @@ export async function run(h, size) {
     const seen = serve(t, origin, contact, (body) => {
       if (!body.name.trim())
         return { error: "Enter a name.", code: "bad-input", field: "name" };
-      if (body.jersey === "12")
+      if (body.jersey === "16")
         return {
-          error: "Alex has number 12.",
+          error: "Wu has number 16.",
           code: "bad-input",
           field: "jersey",
         };
@@ -316,9 +314,9 @@ export async function run(h, size) {
           code: "bad-input",
           field: "phone",
         };
-      if (body.name === "Kim" && taken)
+      if (body.name === "Hollander" && taken)
         return {
-          error: "Kim is already on the team.",
+          error: "Hollander is already on the team.",
           code: "bad-input",
           field: "force",
         };
@@ -366,10 +364,10 @@ export async function run(h, size) {
     await sheet.getByText("Required.").waitFor();
     await noOverflow(t, "add player");
     await shot(t, "add-player-errors");
-    await sheet.getByLabel("Name").fill("Cole");
-    await sheet.getByLabel("Jersey number").fill("12");
+    await sheet.getByLabel("Name").fill("Belchior");
+    await sheet.getByLabel("Jersey number").fill("16");
     await sheet.getByRole("button", { name: "Add player" }).click();
-    await sheet.getByText(asSaid("Alex has number 12.")).waitFor();
+    await sheet.getByText(asSaid("Wu has number 16.")).waitFor();
     await sheet.getByLabel("Jersey number").fill("18");
     await sheet.getByLabel("Phone").fill("x");
     await sheet.getByRole("button", { name: "Add player" }).click();
@@ -381,7 +379,7 @@ export async function run(h, size) {
       0,
     );
     await sheet.getByRole("radio", { name: "Skater", exact: true }).check();
-    await sheet.getByLabel("Name").fill("Kim");
+    await sheet.getByLabel("Name").fill("Hollander");
     await sheet.getByLabel("Phone").fill("(206) 555-0199");
     await sheet.getByRole("radio", { name: "Wing", exact: true }).check();
     await sheet.getByRole("button", { name: "Add player" }).click();
@@ -402,12 +400,12 @@ export async function run(h, size) {
         last.position,
         last.confirm,
       ],
-      ["player-add", "t1", "Kim", "18", "skater", "W", true],
+      ["player-add", "t1", "Hollander", "18", "skater", "W", true],
     );
     assert.equal(last.phone, "(206) 555-0199");
     // The same request id carries a replay of the same form, a new one a corrected form.
     assert.match(last.requestId, /^[a-f\d-]{36}$/);
-    await t.page.getByText("Kim added").waitFor();
+    await t.page.getByText("Hollander added").waitFor();
     await t.context.close();
   }
 }

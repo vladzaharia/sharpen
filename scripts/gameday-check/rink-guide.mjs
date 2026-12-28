@@ -32,7 +32,7 @@ export async function run(h, size) {
         source: "team",
         canReport: true,
         revision: "second",
-        reportedBy: "Kim Lee",
+        reportedBy: "Hollander",
         reportedAt: h.now,
       };
       t.server.revision++;

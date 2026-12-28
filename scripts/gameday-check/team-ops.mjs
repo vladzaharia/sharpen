@@ -15,7 +15,7 @@ const player = (id, name, number, over = {}) => ({
   ...over,
 });
 const readOf = (players) => ({
-  team: { id: "t1", name: "Blue Team", logo: null },
+  team: { id: "t1", name: "Ice Owls", logo: null },
   teams: [],
   count: players.length,
   groups: [{ kind: "skater", position: "W", players }],
@@ -26,7 +26,7 @@ const readOf = (players) => ({
 export async function run(h, size) {
   const { open, shot, noOverflow, url, origin, game, now } = h;
   const everyone = [
-    player("a1", "Kim", "8", { removable: true }),
+    player("a1", "Hollander", "24", { removable: true }),
     player("a2", "Bob", "9"),
   ];
 
@@ -65,7 +65,7 @@ export async function run(h, size) {
     );
     await t.page.getByRole("button", { name: "Close", exact: true }).click();
     await named("Bob").waitFor({ state: "detached" });
-    await t.page.getByRole("link", { name: /Kim/ }).click();
+    await t.page.getByRole("link", { name: /Hollander/ }).click();
     await remove.waitFor();
     await noOverflow(t, "player page");
     await shot(t, "remove-sheet");
@@ -84,13 +84,16 @@ export async function run(h, size) {
     assert.equal(t.sent.length, 0, "Cancel sends nothing");
     await remove.click();
     await confirm.getByRole("button", { name: "Remove from team" }).click();
-    await t.page.getByText("Kim removed").first().waitFor();
+    await t.page.getByText("Hollander removed").first().waitFor();
     await remove.waitFor({ state: "detached" });
     assert.equal(t.sent.length, 1);
     assert.equal(t.sent[0].action, "player-remove");
     assert.equal(t.sent[0].personId, "a1");
     assert.match(t.sent[0].requestId, /^[0-9a-f-]{36}$/);
-    assert.equal(await t.page.getByRole("link", { name: /Kim/ }).count(), 0);
+    assert.equal(
+      await t.page.getByRole("link", { name: /Hollander/ }).count(),
+      0,
+    );
     await t.context.close();
   }
 
@@ -114,7 +117,7 @@ export async function run(h, size) {
       }),
     );
     await t.page.goto(url("/team/players"));
-    await t.page.getByRole("link", { name: /Kim/ }).click();
+    await t.page.getByRole("link", { name: /Hollander/ }).click();
     const button = t.page.getByRole("button", { name: "Remove from team" });
     await button.waitFor();
     await t.page.evaluate(() => document.fonts.ready);

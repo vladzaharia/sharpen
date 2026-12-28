@@ -56,21 +56,21 @@ export async function run(h, size) {
     await p.clock.install({ time: now * 1000 });
     await p.goto(`${url("/g1")}&tab=${tab}`);
     if (tab === "after") await button(p, /^Who played\?/).click();
-    const kim = await h.findPlayer(t, "Kim Lee");
+    const kim = await h.findPlayer(t, "Hollander");
     const clear = t.answered((body) => body.action === "attendance-mark");
     await h.markAs(kim, "Here");
     assert.deepEqual(
       (await clear).request().postDataJSON().checkedSuspensions,
       [],
     );
-    await p.getByText("Lee here", { exact: true }).waitFor();
-    await h.findPlayer(t, "Sam Ortiz");
+    await p.getByText("Hollander here", { exact: true }).waitFor();
+    await h.findPlayer(t, "Dolo");
     const change = (of) => {
       g.people = g.people.map((person) =>
         person.id === "p2"
           ? {
               ...person,
-              name: "Sam Ortiz Jr",
+              name: "Dolo Jr",
               issues: [
                 { personId: "p2", kind: "suspended", hard: true, game: 1, of },
               ],
@@ -81,9 +81,9 @@ export async function run(h, size) {
     };
     change(2);
     await t.advance(11_000);
-    const sam = h.layer(t, "Sam Ortiz Jr");
+    const sam = h.layer(t, "Dolo Jr");
     await h.markAs(sam, "Here");
-    const warning = dialog(p, "Sam Ortiz Jr is suspended");
+    const warning = dialog(p, "Dolo Jr is suspended");
     await warning.getByText(/Game 1 of 2/i).waitFor();
     change(3);
     await t.advance(11_000);
@@ -110,14 +110,14 @@ export async function run(h, size) {
       { personId: "p2", game: 1, of: 3 },
     ]);
     await h.closeList(t);
-    await p.getByText(/^Roll call by Vlad/).waitFor();
-    await h.findPlayer(t, "Sam Ortiz Jr");
+    await p.getByText(/^Roll call by Bombay/).waitFor();
+    await h.findPlayer(t, "Dolo Jr");
     await h.markAs(sam, "Late");
     await warning.getByText(/Game 1 of 3/i).waitFor();
     const late = t.answered((body) => body.action === "attendance-mark");
     await button(warning, "Mark late").click();
     assert.equal((await late).request().postDataJSON().status, "late");
-    await p.getByText("Ortiz late").waitFor();
+    await p.getByText("Dolo late").waitFor();
     assert.deepEqual(t.errors, []);
     await t.context.close();
   }
@@ -132,7 +132,7 @@ export async function run(h, size) {
         status: "in",
       })),
       fallbackLineup: ["p1"],
-      attendance: [{ personId: "p4", status: "here", version: 0, by: "Sam" }],
+      attendance: [{ personId: "p4", status: "here", version: 0, by: "Dolo" }],
     });
     const t = await open(size, (s) => (s.games = [g]));
     const p = t.page;
@@ -141,7 +141,7 @@ export async function run(h, size) {
     if (size[0] !== "desktop") {
       await button(p, FINISH).click();
       const all = dialog(p, /here and finish\?$/);
-      await all.getByText("Kim Lee").waitFor();
+      await all.getByText("Hollander").waitFor();
       await button(all, "Cancel").click();
     }
     await h.closeList(t);
@@ -151,7 +151,7 @@ export async function run(h, size) {
     await filters(h, t, "Not marked 1");
     await button(p, "Here 1").click();
     const rows = p.getByRole("list", { name: "Players" }).getByRole("listitem");
-    await rows.getByText("Alex Wu").waitFor();
+    await rows.getByText("Wu").waitFor();
     assert.equal(await rows.count(), 1);
     assert.equal(t.writes.length, 0);
     await t.context.close();
@@ -172,10 +172,10 @@ export async function run(h, size) {
     const p = t.page;
     await p.goto(url("/g1"));
     await button(p, "Find player").click();
-    await button(p, /Kim Lee/).click();
-    const chosen = h.layer(t, "Kim Lee");
+    await button(p, /Hollander/).click();
+    const chosen = h.layer(t, "Hollander");
     await h.markAs(chosen, "Here");
-    await p.getByText("Lee here", { exact: true }).waitFor();
+    await p.getByText("Hollander here", { exact: true }).waitFor();
     await filters(h, t, "All 1", "Here 1");
     await h.closeList(t);
     await button(p, "Wrap-up").click();
@@ -183,7 +183,7 @@ export async function run(h, size) {
     await filters(h, t, "Here 1");
     await p
       .getByRole("list", { name: "Players" })
-      .getByText("Kim Lee")
+      .getByText("Hollander")
       .waitFor();
     await t.context.close();
   }
@@ -210,7 +210,7 @@ export async function run(h, size) {
     const p = t.page;
     await p.goto(`${url("/g1")}&tab=${tab}`);
     if (tab === "after") await button(p, /^Who played\?/).click();
-    const kim = await h.findPlayer(t, "Kim Lee");
+    const kim = await h.findPlayer(t, "Hollander");
     const result = t.answered((body) => body.action === "attendance-mark");
     await h.markAs(kim, "Here");
     // What goes out says so on its own number, never in a line of its own.
@@ -226,13 +226,16 @@ export async function run(h, size) {
     await noFilter(h, t, /^Here \d/);
     await h.closeList(t);
     assert.equal(await button(p, "Undo").count(), 0);
-    assert.equal(await p.getByText("Lee here", { exact: true }).count(), 0);
+    assert.equal(
+      await p.getByText("Hollander here", { exact: true }).count(),
+      0,
+    );
     await shot(t, `attendance-${tab}-refused`);
     const refuse = t.server.action;
     t.server.action = null;
-    const retry = await h.findPlayer(t, "Kim Lee");
+    const retry = await h.findPlayer(t, "Hollander");
     await h.markAs(retry, "Here");
-    await p.getByText("Lee here", { exact: true }).waitFor();
+    await p.getByText("Hollander here", { exact: true }).waitFor();
     await p
       .locator(".toast", { hasText: "Eligibility changed" })
       .waitFor({ state: "detached" });
@@ -248,9 +251,9 @@ export async function run(h, size) {
     assert.equal(await button(p, "Undo").count(), 0);
 
     // A refused Undo leaves the acknowledged mark in place without offering a second Undo.
-    const late = await h.findPlayer(t, "Kim Lee");
+    const late = await h.findPlayer(t, "Hollander");
     await h.markAs(late, "Late");
-    await p.getByText("Lee late").waitFor();
+    await p.getByText("Hollander late").waitFor();
     t.server.action = refuse;
     const refused = t.answered(
       (body) => body.action === "attendance-mark" && body.status === null,
@@ -261,7 +264,7 @@ export async function run(h, size) {
     await filters(h, t, "Late 1");
     await h.closeList(t);
     assert.equal(await button(p, "Undo").count(), 0);
-    assert.equal(await p.getByText("#19 Kim Lee · Cleared").count(), 0);
+    assert.equal(await p.getByText("#24 Hollander · Cleared").count(), 0);
     assert.deepEqual(t.errors, []);
     await t.context.close();
   }
@@ -301,7 +304,7 @@ export async function run(h, size) {
     const g = game("g1", {
       startsAt: now - 3 * 3600,
       status: "final",
-      rollCall: { at: now, by: "Sam" },
+      rollCall: { at: now, by: "Dolo" },
       result: {
         goalsFor: 3,
         goalsAgainst: 2,
@@ -341,14 +344,14 @@ export async function run(h, size) {
     }
     await next.waitFor();
     assert.equal(
-      await p.getByText("Kim is MVP", { exact: true }).count(),
+      await p.getByText("Hollander is MVP", { exact: true }).count(),
       award ? 1 : 0,
     );
     await p.getByText(award ? "6 of 6 played" : "0 of 6 played").waitFor();
     assert.equal(await button(p, "Save MVP").count(), 0);
     await next.click();
     // The next game opens on its own step, whose crest names the other side.
-    await p.getByRole("link", { name: "Change game, Hawks" }).waitFor();
+    await p.getByRole("link", { name: "Change game, Fog Hawks" }).waitFor();
     const where = new URL(p.url());
     assert.equal(where.pathname, "/apps/gameday/g2");
     assert.equal(where.searchParams.get("team"), "t1");

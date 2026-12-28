@@ -85,8 +85,8 @@ async function mockRally(page, origin) {
     const match = state.current;
     const team =
       match?.teamId === "t2"
-        ? { id: "t2", name: "Red Team", logo: null }
-        : { id: "t1", name: "Blue Team", logo: null };
+        ? { id: "t2", name: "Barn Owls", logo: null }
+        : { id: "t1", name: "Ice Owls", logo: null };
     const reply = (json) => route.fulfill({ json: { ...base, ...json } });
     switch (url.pathname.slice("/api/gameday/".length)) {
       case "today":
@@ -366,7 +366,7 @@ export async function rally({
       await uncovered("gd-roll-status");
       if (tab) await shot("mark-tab");
       // The next player to mark is named on the board, with the mark it takes.
-      await button(page, "Ortiz, 7, not marked").waitFor();
+      await button(page, "Dolo, 3, not marked").waitFor();
       assert.equal(
         await target(page, "gd-roll-status").textContent(),
         "HereLateNo-showExcused",
@@ -397,7 +397,7 @@ export async function rally({
     await cue("gd-score-fields", "1 of 3");
     const goals = (team) =>
       page.getByRole("textbox", { name: `${team}, goals`, exact: true });
-    await goals("Blue Team").fill("3");
+    await goals("Ice Owls").fill("3");
     await next();
     await cue("gd-score-decision", "2 of 3");
     await button(coach(page), "Back").click();
@@ -408,7 +408,7 @@ export async function rally({
     await cue("gd-enter-score", "3 of 3");
     await done();
     assert.equal(await page.getByRole("dialog").count(), 0);
-    assert.equal(await goals("Blue Team").inputValue(), "3");
+    assert.equal(await goals("Ice Owls").inputValue(), "3");
     assert.equal(await goals("Wolves").inputValue(), "0");
     await page
       .getByRole("radio", { name: "Regulation", checked: true })
@@ -457,7 +457,7 @@ export async function rally({
       await show("lineup");
       await button(page, "Goal, open").click();
       // The sheet says it itself: who said yes, and the way on.
-      await page.getByText("Remy said yes", { exact: true }).waitFor();
+      await page.getByText("Gaffney said yes", { exact: true }).waitFor();
       assert.equal(
         await button(page, /^Ask (all \d+|\d+ (team subs?|from .+))$/).count(),
         0,
@@ -617,7 +617,7 @@ export async function rally({
       await page.getByText(/Lineup edits open/).waitFor();
       await unavailable("Build a lineup", "Find a goalie");
 
-      server.current = game("g1", { rollCall: { by: "Kim", at: now } });
+      server.current = game("g1", { rollCall: { by: "Hollander", at: now } });
       await show("roll");
       await target(page, "gd-roll-total").waitFor();
       await unavailable("Mark arrivals");
@@ -635,7 +635,7 @@ export async function rally({
       await show();
       await chooseTour(page, "Check replies");
       await checkCue(page, "gd-game-time", "1 of 3");
-      server.current = { ...before(), id: "g2", opponent: "Hawks" };
+      server.current = { ...before(), id: "g2", opponent: "Fog Hawks" };
       await page.evaluate(() =>
         document.dispatchEvent(
           new Event("visibilitychange", { bubbles: true }),

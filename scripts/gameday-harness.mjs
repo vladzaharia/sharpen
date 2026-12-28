@@ -25,7 +25,7 @@ export const sizes = [
   ["tablet", 820, 1180],
   ["desktop", Number(process.env.SHARPEN_DESKTOP_WIDTH) || 1280, 900],
 ];
-/** Who is in without the goalie, who is the one in the net or Dana. */
+/** Who is in without the goalie, who is the one in the net or Boone. */
 const skaterFacts = (item) => {
   const net =
     item.roster?.slots?.find(({ slot }) => slot === "G1")?.personId ??
@@ -117,7 +117,7 @@ export async function open(
     games: [game("g1")],
     today: null,
     // The teams the server lists; one means no team switch.
-    teams: [{ id: "t1", name: "Blue Team", logo: logo("#2f6fed") }],
+    teams: [{ id: "t1", name: "Ice Owls", logo: logo("#2f6fed") }],
     canPlanTrips: true,
     rules: true,
     action: null,
@@ -191,8 +191,8 @@ export async function open(
           server: { id: guildId, name: "Ice Owls", icon: serverIcon },
           profile: {
             discord_id: "200000000000000001",
-            name: "Vlad",
-            display_name: "Vlad",
+            name: "Bombay",
+            display_name: "Bombay",
           },
           equipment: { epoch: 0, cyclesPerBlade: 6 },
           events: [],
@@ -408,7 +408,7 @@ export async function open(
           json: {
             conflict: {
               current: { ...g.roster },
-              by: "Sam",
+              by: "Dolo",
               at: now,
             },
             revision: server.revision,
@@ -449,7 +449,11 @@ export async function open(
           server.shown.delete(g.id);
           return route.fulfill({
             json: {
-              conflict: { current: row ?? null, by: row?.by ?? "Sam", at: now },
+              conflict: {
+                current: row ?? null,
+                by: row?.by ?? "Dolo",
+                at: now,
+              },
               revision: server.revision,
             },
           });
@@ -461,7 +465,7 @@ export async function open(
           ...row,
           personId: payload.personId,
           status: payload.status,
-          by: "Vlad",
+          by: "Bombay",
           at: now,
           version: row ? row.version + 1 : 0,
         };
@@ -489,7 +493,7 @@ export async function open(
         if (night.version !== payload.version)
           return route.fulfill({
             json: {
-              conflict: { current: night, by: "Sam", at: now },
+              conflict: { current: night, by: "Dolo", at: now },
               revision: server.revision,
             },
           });
@@ -509,7 +513,7 @@ export async function open(
           server.shown.delete(g.id);
           return route.fulfill({
             json: {
-              conflict: { current: g.mvp, by: g.mvp?.by ?? "Sam", at: now },
+              conflict: { current: g.mvp, by: g.mvp?.by ?? "Dolo", at: now },
               revision: server.revision,
             },
           });
@@ -517,7 +521,7 @@ export async function open(
         g.mvp = payload.personId
           ? {
               personId: payload.personId,
-              by: "Vlad",
+              by: "Bombay",
               byId: server.viewer.discordId,
               at: now,
               version: g.mvp ? g.mvp.version + 1 : 0,
@@ -752,7 +756,7 @@ export async function open(
             personId: payload.personId,
             scope: payload.scope,
             note: payload.note,
-            by: "Kim Lee",
+            by: "Hollander",
             at: now,
           });
         g.people = g.people.map((person) =>
@@ -824,7 +828,7 @@ export async function open(
       }
       if (g && payload.action === "alert-claim")
         g.alerts = g.alerts.map((a) =>
-          a.id === payload.alertId ? { ...a, claimedBy: "Vlad" } : a,
+          a.id === payload.alertId ? { ...a, claimedBy: "Bombay" } : a,
         );
       if (payload.action === "attendance-mark") {
         // The server's version rule: a conflict only when the row exists, its
@@ -855,16 +859,16 @@ export async function open(
       }
       server.revision += 1;
       if (payload.action === "attendance-confirm")
-        server.rollCall = { by: "Vlad", at: now };
+        server.rollCall = { by: "Bombay", at: now };
       if (payload.action === "attendance-all-showed")
-        server.rollCall = { by: "Vlad", at: now };
+        server.rollCall = { by: "Bombay", at: now };
       if (payload.action === "attendance-mark") {
         const before = server.attendance.get(payload.personId);
         const row = {
           personId: payload.personId,
           status: payload.status,
           source: "app",
-          by: "Vlad",
+          by: "Bombay",
           byId: server.viewer.discordId,
           at: now,
           deviceAt: payload.deviceAt,
@@ -890,7 +894,7 @@ export async function open(
               personId: p.id,
               status: payload.noShow?.includes(p.id) ? "no_show" : "here",
               source: "app",
-              by: "Vlad",
+              by: "Bombay",
               byId: server.viewer.discordId,
               at: now,
               deviceAt: null,
@@ -914,7 +918,7 @@ export async function open(
               marked: rows.length,
               skipped: [],
               rows,
-              confirmed: { by: "Vlad", at: now },
+              confirmed: { by: "Bombay", at: now },
             },
             revision: server.revision,
           },
@@ -1201,7 +1205,7 @@ export function benchAction(state, payload, server) {
     expectedVersion !== bench.versions[personId]
   )
     return answer({
-      conflict: { current: view(personId), by: "Sam", at: now },
+      conflict: { current: view(personId), by: "Dolo", at: now },
       revision: server.revision,
     });
   if (
@@ -1407,13 +1411,13 @@ export const noOverflow = async (t, label) => {
   );
   assert.ok(overflow <= 0, `${label} ${t.size[0]} is ${overflow}px too wide`);
 };
-// Sam marked Kim Late after this page loaded.
+// Dolo marked Hollander Late after this page loaded.
 export const samMarkedKim = (s) => {
   s.attendance.set("p1", {
     personId: "p1",
     status: "late",
     source: "app",
-    by: "Sam",
+    by: "Dolo",
     byId: "dp2",
     at: now,
     deviceAt: null,
@@ -1432,11 +1436,11 @@ export const lineupGame = (overrides = {}) =>
   game("g1", {
     team: {
       id: "t1",
-      name: "Blue Team",
+      name: "Ice Owls",
       logo: logo("#2f6fed"),
       minDressed: 8,
     },
-    rollCall: { by: "Sam", at: now },
+    rollCall: { by: "Dolo", at: now },
     roster: {
       state: "published",
       revision: 3,
@@ -1453,7 +1457,7 @@ export const lineupGame = (overrides = {}) =>
       staged: 1,
       published: {
         at: now - 600,
-        by: "Vlad",
+        by: "Bombay",
         slots: slots.map((x) => ({ slot: x.slot, personId: x.personId })),
         open: [],
       },

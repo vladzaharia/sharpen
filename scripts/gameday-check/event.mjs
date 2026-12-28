@@ -76,7 +76,7 @@ export async function run(h, size) {
         found.place = "Rink 9";
         found.cancelled = Boolean(state.conflictCancelled);
         return route.fulfill({
-          json: { conflict: { current: found, by: "Sam", at: h.now } },
+          json: { conflict: { current: found, by: "Dolo", at: h.now } },
         });
       }
       if (body.action === "event-cancel") found.cancelled = true;
@@ -291,7 +291,7 @@ export async function run(h, size) {
   await edit.getByLabel("Title").fill("Mine");
   await edit.getByRole("button", { name: "Save", exact: true }).click();
   await edit
-    .getByText(asSaid("Sam changed this. Save to keep yours."))
+    .getByText(asSaid("Dolo changed this. Save to keep yours."))
     .waitFor();
   assert.equal(await edit.getByLabel("Title").inputValue(), "Mine");
   const again = await sent(t, () =>
@@ -354,7 +354,7 @@ export async function run(h, size) {
   state.conflict = true;
   await t.context.setOffline(false);
   await edit
-    .getByText(asSaid("Sam changed this. Save to keep yours."))
+    .getByText(asSaid("Dolo changed this. Save to keep yours."))
     .waitFor();
   assert.equal(await edit.getByLabel("Title").inputValue(), "Queued edit");
   const resumed = await sent(t, () =>
@@ -371,7 +371,10 @@ export async function run(h, size) {
   state.conflict = true;
   state.conflictCancelled = true;
   await t.context.setOffline(false);
-  await t.page.getByText(asSaid("Sam cancelled this event.")).first().waitFor();
+  await t.page
+    .getByText(asSaid("Dolo cancelled this event."))
+    .first()
+    .waitFor();
   assert.equal(
     await edit.or(t.page.getByLabel("Title")).count(),
     0,
@@ -431,7 +434,7 @@ export async function run(h, size) {
             "2026-12-30T20:00:00-08:00",
           ),
           answers: [
-            { personId: "p1", name: "Alex", numeral: "88", answer: "in" },
+            { personId: "p1", name: "Wu", numeral: "16", answer: "in" },
           ],
           counts: { in: 1, maybe: 0, out: 0 },
         }),
@@ -440,9 +443,7 @@ export async function run(h, size) {
       route.fulfill({
         json: {
           count: 1,
-          groups: [
-            { players: [{ personId: "p1", name: "Alex", number: "88" }] },
-          ],
+          groups: [{ players: [{ personId: "p1", name: "Wu", number: "16" }] }],
           csrf: "csrf",
           guildId: h.guildId,
           viewer: page.server.viewer,
