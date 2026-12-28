@@ -1,6 +1,19 @@
 import {
+  GAME_FOCUS,
+  GAME_PREP,
+  GAME_REPLAYS,
+  GROUP_PLAN,
+  HEAD_TO_HEAD,
   MANAGE_FILM,
+  MY_FOCUS,
+  MY_PLAN,
+  OPEN_ICE,
+  OPPONENT_BRIEF,
+  REVIEWED_CLIPS,
   REVIEWS,
+  SCOUTING,
+  SCRIMMAGES,
+  SKILL_PLAN,
   TRAINING_LOG,
   WORKOUT_LOG,
 } from "../../../src/copy";
@@ -32,7 +45,7 @@ export const desk = (
   staff
     ? [
         {
-          name: "Scouting",
+          name: SCOUTING,
           sign: "scouting",
           go: clubs(data).length ? ["scouting"] : ["video", "scouting"],
         },
@@ -56,18 +69,18 @@ export function wings(data: HubData, staff: boolean, goalie: boolean): Wing[] {
               ? { name: REVIEWS, sign: "film", go: ["team"] }
               : { name: REVIEWS, sign: "film", go: ["findings"] },
             !!data.replays?.length && {
-              name: "Game replays",
+              name: GAME_REPLAYS,
               sign: "replays",
               go: ["replays"],
             },
             card && {
-              name: staff ? "Game focus" : "My focus",
+              name: staff ? GAME_FOCUS : MY_FOCUS,
               sign: "focus",
               go: ["focus", card.id],
             },
             !staff &&
               !!learning?.team && {
-                name: "Game focus",
+                name: GAME_FOCUS,
                 sign: "coaching",
                 go: ["focus", "team"],
               },
@@ -77,12 +90,12 @@ export function wings(data: HubData, staff: boolean, goalie: boolean): Wing[] {
               go: ["focus", "recap"],
             },
             clipSources(data, staff).length > 0 && {
-              name: "Reviewed clips",
+              name: REVIEWED_CLIPS,
               sign: "start",
               go: ["watch"],
             },
             !!scrimmages?.sessions.length && {
-              name: "Scrimmages",
+              name: SCRIMMAGES,
               sign: "people",
               go: ["scrimmages"],
             },
@@ -94,9 +107,9 @@ export function wings(data: HubData, staff: boolean, goalie: boolean): Wing[] {
                 filters: { subject: "recordings" },
               },
             },
-            { name: "Open ice", sign: "openIce", go: ["ice"] },
+            { name: OPEN_ICE, sign: "openIce", go: ["ice"] },
             !!data.next && {
-              name: staff ? "Opponent brief" : "Game prep",
+              name: staff ? OPPONENT_BRIEF : GAME_PREP,
               sign: "brief",
               go: ["prep"],
             },
@@ -107,7 +120,7 @@ export function wings(data: HubData, staff: boolean, goalie: boolean): Wing[] {
             },
             staff &&
               !!evidence?.matchups.length && {
-                name: "Head to head",
+                name: HEAD_TO_HEAD,
                 sign: "games",
                 go: ["matchups"],
               },
@@ -132,13 +145,13 @@ export function wings(data: HubData, staff: boolean, goalie: boolean): Wing[] {
         { name: "Sessions", sign: "calendar", go: ["sessions"] },
         { name: "Basics", sign: "basics", go: ["basics"] },
         {
-          name: staff ? "Group plan" : "My plan",
+          name: staff ? GROUP_PLAN : MY_PLAN,
           sign: "plan",
           go: ["plan"],
         },
         plus &&
           !staff && {
-            name: "Skill plan",
+            name: SKILL_PLAN,
             sign: "skills",
             go: ["development"],
           },

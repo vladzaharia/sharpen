@@ -145,7 +145,7 @@ export function Resources({
           ) : (
             <Gone
               as="p"
-              lines={["Example", "unavailable"]}
+              lines={["Example", "not found"]}
               action="First lesson"
               // None is chosen, so the next one is the first.
               go={() => adjacent(1)}

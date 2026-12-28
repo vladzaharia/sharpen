@@ -257,6 +257,15 @@ function paintRules() {
       "--paint-sign": "var(--paint-edge)",
     }),
     ...named,
+    // A wait is painted before the style sheet of the page that comes is here.
+    rule(
+      '[data-paint="teal"]',
+      paintVariables(paintColors("#12e8ca", "#000000")),
+    ),
+    rule(
+      '[data-scheme="light"] [data-paint="teal"]',
+      paintVariables(paintColors("#00685b", "#ffffff")),
+    ),
     // The bench: red to be found from the ice, stronger than a page.
     rule(
       '[data-paint="danger"][data-loud]',

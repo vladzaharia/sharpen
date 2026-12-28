@@ -23,6 +23,7 @@ import {
   FOCUS_STEP,
   marksSteps,
   NEXT_STEP,
+  SKILL_PLAN,
   START_HERE,
   STEP_DONE,
   STEP_NOT_DONE,
@@ -45,7 +46,6 @@ import { Rated } from "../rated";
 import { broken } from "../replay/answer";
 import { nextUp, type Steps, stepsOf, useKept } from "../river/moves";
 import { setupCode } from "../training-choice";
-import { SKILL_PLAN } from "./frame";
 import css from "./step.css?url";
 
 type Props = Pick<HomeProps, "data" | "go" | "send" | "busy">;

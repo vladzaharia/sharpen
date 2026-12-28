@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { REVIEWS } from "../../../../src/copy";
+import { REVIEWS, SKILL_PLAN } from "../../../../src/copy";
 import { sample } from "../../../../src/team/coaching/practice-reads";
 import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
 import { skills } from "../../../../src/training/skills";
@@ -128,7 +128,7 @@ export function Learn({
     );
   const title = {
     goalies: REVIEWS,
-    development: "Skill plan",
+    development: SKILL_PLAN,
     path: skill?.title ?? "Skills",
     findings: REVIEWS,
     coaching: "What to practice",

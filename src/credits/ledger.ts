@@ -11,6 +11,7 @@ import {
   type CreditTotals,
   creditWords,
   plans,
+  type TeamCredits,
 } from "./catalog";
 
 export type CreditSql = Pick<SqlStorage, "exec">;
@@ -232,6 +233,23 @@ export function creditTotals(
       ...(account === undefined ? [] : [account]),
     )
     .one();
+}
+
+export function creditKinds(
+  sql: CreditSql,
+  { teamId, userId }: CreditAccount,
+  month: string,
+) {
+  return sql
+    .exec<TeamCredits["kinds"][number]>(
+      `SELECT feature,sum(amount) used,count(*) count FROM credit_entries
+     WHERE team_id=? AND account=? AND month=? AND state='used' AND amount>0 AND feature IS NOT NULL
+     GROUP BY feature ORDER BY used DESC,feature`,
+      teamId,
+      userId ?? "",
+      month,
+    )
+    .toArray();
 }
 
 export function creditStatement(

@@ -15,40 +15,20 @@ from contextlib import redirect_stderr
 from pathlib import Path
 from unittest.mock import patch
 
+from places import said
 from vision import chip, detection, times
 
 VIDEO = Path(__file__).parents[1]
 MARKER = "MARKER_rink7_sweater_42"
 
-# Every line the log may hold. A new word goes here and nowhere else.
+# Every line the log may hold. A new word goes to `places/said.py`, which lets it into the
+# courier's own log word for word, or here, which keeps it out of there. Nowhere else.
 LINES = (
-    r"record_no_rink (flat|pictures|paint)",
-    r"replay_no_lens span",
-    r"again_refused (long|flat|scouting|missing|broken|shape|anew|disk)",
-    r"again_no_bodies",
-    r"again_skipped \d+ (decode_failed|invalid_map|invalid_video)",
-    r"record_no_clock",
-    r"record_sheet (open|known) \d+ \d+ \d+ \d+",
-    r"record_no_tally",
-    r"record_no_puck",
-    r"record_no_puck_figure",
-    r"record_no_answers",
-    r"record_no_plays",
-    r"record_shifts_hurried",
-    r"record_no_time",
-    r"puck_finders_failed",
-    r"record_out_of_time(( clock)? tally( puck| answers)?| puck| answers)",
-    r"record_failed",
-    r"advice_(failed|no_pictures|stopped)",
+    *map(re.escape, said.WORDS),
     r"clips_over_size_limit \d+",
-    r"clip_no_movie",
     r"record_paths_over_limit \d+",
-    r"livebarn_refused_(sign_in_page|password|token|account)",
-    r"sign_in_browser_without_sandbox",
-    r"missing_run_token",
-    r"media_tools_unavailable",
-    r"film_fault",
-    r"replay_decoded",
+    r"again_skipped \d+ (decode_failed|invalid_map|invalid_video)",
+    r"record_sheet (open|known) \d+ \d+ \d+ \d+",
     r"film_times \{.*\}",  # Its keys and values are checked below.
     r"bodies_done pieces=\d+ skipped=\d+ looks=\d+ files=\d+ off_chip=\d+ seconds=\d+",
     r"bodies_failed [a-z_]+ seconds=\d+",
@@ -78,6 +58,15 @@ WRITES = Counter(
         ("vision/__init__.py", 'print("clip_no_movie", file=sys.stderr)'): 1,
         ("vision/__init__.py", 'print(f"clips_over_size_limit {len(given) - len(clips)}", file=sys.stderr)'): 1,
         ("reviewer/advice.py", 'print("advice_stopped", file=sys.stderr)'): 1,
+        ("vision/chip.py", 'print(f"network_off_chip {weights.part(sha)}", file=sys.stderr)'): 1,
+        ("vision/crew.py", 'print("helpers_lost", file=sys.stderr)'): 1,
+        ("vision/detection.py", 'print("finder_failed", part, file=sys.stderr)'): 1,
+        ("vision/detection.py", 'print("finder_not_needed", file=sys.stderr)'): 1,
+        ("vision/detection.py", 'print("finder_not_opened", part, file=sys.stderr)'): 2,
+        ("vision/detection.py", 'print("finder_on_chip", part, file=sys.stderr)'): 1,
+        ("vision/detection.py", 'print("finder_on_processors", part, file=sys.stderr)'): 1,
+        ("vision/numbers.py", 'print("numbers_failed", file=sys.stderr)'): 1,
+        ("vision/numbers.py", 'print("numbers_not_opened", file=sys.stderr)'): 1,
         ("vision/record/build.py", 'print(f"record_paths_over_limit {moments.dropped}", file=sys.stderr)'): 1,
         ("vision/record/build.py", 'print(f"record_sheet {said}", *off_sheet(numbers, sides, sheets), file=sys.stderr)'): 1,
         ("vision/record/build.py", 'print("record_no_clock", file=sys.stderr)'): 1,
@@ -214,7 +203,7 @@ class Log(unittest.TestCase):
             done = self.run_program(**env)
             self.assertEqual((done.returncode, done.stderr), (1, word + "\n"))
 
-    def test_a_helper_that_fails_says_nothing(self) -> None:
+    def test_a_helper_that_fails_says_one_word(self) -> None:
         code = """
 import sys
 from pathlib import Path
@@ -237,7 +226,7 @@ if __name__ == "__main__":
             timeout=120,
             check=False,
         )
-        self.assertEqual((done.returncode, done.stdout, done.stderr), (0, "", ""))
+        self.assertEqual((done.returncode, done.stdout, done.stderr), (0, "", "helpers_lost\n"))
 
     def test_the_model_runtime_prints_nothing_of_a_failed_look(self) -> None:
         with patch("onnxruntime.InferenceSession") as session:
@@ -254,10 +243,13 @@ if __name__ == "__main__":
             patch.dict(os.environ, HONE_MODELS=MARKER),
             redirect_stderr(out),
         ):
-            chip.net(MARKER, lambda: detection)
+            for _ in range(2):
+                chip.net("ab" * 32, lambda: detection)
             times.end()
-        self.assertNotIn(MARKER, out.getvalue())
-        told = json.loads(out.getvalue().removeprefix("film_times "))
+        word, line = out.getvalue().splitlines()
+        self.assertEqual(word, "network_off_chip other")
+        self.assertNotIn(MARKER, line)
+        told = json.loads(line.removeprefix("film_times "))
         self.assertEqual(told["off_chip"], 1)
 
     def test_nothing_else_in_the_sources_writes_to_the_log(self) -> None:

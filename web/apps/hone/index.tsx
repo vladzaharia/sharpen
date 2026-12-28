@@ -48,12 +48,7 @@ import { Drawings } from "./replay/drawings";
 import { readReplayFile } from "./replay/media";
 import { FilmSides } from "./replay/sides";
 import type { FilmExample, ReviewProps } from "./review/model";
-import {
-  ClipGone,
-  FindingsUnread,
-  FindingsWaiting,
-  findingsAt,
-} from "./review/waiting";
+import { ClipGone, FindingsWaiting, findingsAt } from "./review/waiting";
 import { WatchTraining } from "./watch";
 
 const Focus = lazy(async () => ({
@@ -64,9 +59,6 @@ const Learn = lazy(async () => ({
 }));
 const Away = lazy(async () => ({
   default: (await import("./away")).TrainAway,
-}));
-const AwayUnread = lazy(async () => ({
-  default: (await import("./workouts/unread")).AwayUnread,
 }));
 const Practice = lazy(async () => ({
   default: (await import("./practice")).Practice,
@@ -260,38 +252,19 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
         </Suspense>
       </div>
     );
-  if (query.error && !kept) {
-    if (findings)
-      return (
-        <FindingsUnread
-          head={findings}
-          error={query.error}
-          retry={retry}
-          onBack={back}
-        />
-      );
-    if (page !== "away" || refused)
-      return (
-        <TrainingUnread
-          {...{ visit, staff, retry, back }}
-          error={query.error}
-          product={
-            query.data
-              ? trainingName(query.data.plus ? "plus" : "basic")
-              : (name ?? TRAINING)
-          }
-        />
-      );
+  if (query.error && !kept)
     return (
-      <Suspense fallback={<Pending page />}>
-        <AwayUnread
-          {...{ detail, retry }}
-          back={back}
-          error="Workouts did not load"
-        />
-      </Suspense>
+      <TrainingUnread
+        {...{ visit, staff, retry, back }}
+        error={query.error}
+        product={
+          query.data
+            ? trainingName(query.data.plus ? "plus" : "basic")
+            : (name ?? TRAINING)
+        }
+        choose={(next) => go(page, next)}
+      />
     );
-  }
   if (!query.isFetchedAfterMount || !data || !read) return waiting;
   const write = async (
     body: object | ((kept: HubData) => object),

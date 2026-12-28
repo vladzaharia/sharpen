@@ -1,7 +1,14 @@
 import { ChevronLeft } from "lucide-react";
 import { type MouseEvent, useLayoutEffect, useRef, useState } from "react";
 import { Button, Empty, IconButton } from "../../../../packages/ui/src";
-import { REVIEWS } from "../../../../src/copy";
+import {
+  GAME_PREP,
+  HEAD_TO_HEAD,
+  OPPONENT_BRIEF,
+  PLAYER_COACHING,
+  REVIEWS,
+  SCOUTING,
+} from "../../../../src/copy";
 import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
 import { PageBack } from "../../../shell/back";
 import { Styles } from "../../../shell/styles";
@@ -73,7 +80,7 @@ function phaseName(
   staff: boolean,
 ) {
   // A player has no bench: the page is the same until the game is over.
-  if (!staff) return phase === 2 ? "After the game" : "Game prep";
+  if (!staff) return phase === 2 ? "After the game" : GAME_PREP;
   const at = phase ?? (!next ? 2 : next.startsAt <= now ? 1 : 0);
   return ["Before the game", "Bench cues", "After the game"][at];
 }
@@ -81,24 +88,24 @@ function phaseName(
 function title(page: Page, staff: boolean) {
   switch (page.name) {
     case "prep":
-      return staff ? "Opponent brief" : "Game prep";
+      return staff ? OPPONENT_BRIEF : GAME_PREP;
     case "review":
       return REVIEWS;
     case "players":
-      return "Player coaching";
+      return PLAYER_COACHING;
     case "team":
       return TEAM.title;
     case "film":
       return REVIEWS;
     case "scouting":
-      return "Scouting";
+      return SCOUTING;
     case "opponent":
       return "Scouting report";
     case "meeting":
       return "Game review";
     case "matchups":
     case "match":
-      return "Head to head";
+      return HEAD_TO_HEAD;
   }
 }
 
