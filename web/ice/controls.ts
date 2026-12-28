@@ -2,7 +2,7 @@ import { type RefObject, useLayoutEffect } from "react";
 
 /** Only the extra rows fold. Check on a tap, after ruling out a drag or pinch. */
 export function compactRink(surface: HTMLElement) {
-  return !!surface.closest("[data-rink-idle]");
+  return !!surface.parentElement?.closest("[data-rink-idle]");
 }
 
 /** The game, its portalled lesson and the drill all keep the same canvas and
