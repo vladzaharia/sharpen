@@ -343,7 +343,7 @@ export function Reviews(props: Props) {
                       : { page: "team", detail: habit },
                   ),
               },
-              habit && {
+              (habit || reviews.length > 0) && {
                 label: "Follow-up",
                 sign: TrendingUp,
                 go: () => inside({ page: "coaching", filters }),

@@ -33,7 +33,7 @@ import { Failure } from "../../ui";
 import { usePhone } from "../device/context";
 import { scrollerOf } from "../scroller";
 import { setClubZone } from "./club-zone";
-import { type HubData, honeQuery, type Screen } from "./data";
+import { type HubData, honeQuery, type Screen, type Visit } from "./data";
 import { DateWaiting } from "./date/waiting";
 import { type FilmTrouble, troubleOf } from "./film/playhead";
 import { Hub } from "./hub";
@@ -137,12 +137,19 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
   const {
     visit: asked,
     navigate,
-    select,
+    select: choose,
     back,
     pane,
     origin,
     nested,
   } = useHoneHistory(guild, team, query.data?.practice.self?.id);
+  // Another choice on a page that Reviews opened stays on that page.
+  const inside = asked.inside ? asked.page : undefined;
+  const select = useCallback<typeof choose>(
+    (next, how) =>
+      choose(next.page === inside ? { ...next, inside: true } : next, how),
+    [choose, inside],
+  );
   // Rally still has its pages apart.
   const visit = useMemo<Visit>(
     () =>

@@ -312,6 +312,7 @@ export async function skatingReview(t, traffic) {
   assert.equal(await page.locator(".hone-skate-film").count(), 0);
   await capture(t, "skating-home");
   await openDoor(page, "Reviews");
+  await button(page, "Numbers").click();
   await unfold(page, "Skating");
   await page
     .getByText(/toward the middle on 3 shifts across 3 scrimmages/)
@@ -416,7 +417,8 @@ export async function skatingReview(t, traffic) {
   await heading(page, "Compare shifts");
   await positioning.getByText("6 examples").waitFor();
   await back.click();
-  await visitHone(page, "Coaching");
+  await visitHone(page, "Reviews");
+  await button(page, "Follow-up").click();
   await positioning.getByText("6 examples").waitFor();
   await positioning.getByRole("img", { name: /#85 and teammate/ }).waitFor();
   await chooseExample.click();
@@ -441,6 +443,7 @@ export async function skatingReview(t, traffic) {
   await teamNotes.getByText("3 examples").waitFor();
   assert.equal(await positioning.count(), 0);
   await visitHone(page, "Reviews");
+  await button(page, "Numbers").click();
   await game.click();
   await heading(page, "Reviews");
   await unfold(page, "Skating");
