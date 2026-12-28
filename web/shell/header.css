@@ -199,6 +199,9 @@
     line-height: 1.1;
     text-wrap: balance;
     white-space: normal;
+    /* A word too wide for the room is cut with dots, not broken. */
+    overflow-wrap: normal;
+    text-overflow: ellipsis;
   }
   .shell-header__bell {
     position: relative;
