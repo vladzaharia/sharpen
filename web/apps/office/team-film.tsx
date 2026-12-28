@@ -352,7 +352,7 @@ export function HoneUsage({
       <section>
         <header>
           <h3>Video usage</h3>
-          {usage && <span>{monthAndYear(`${usage.month}-01`)} · PT</span>}
+          {usage && <span>{monthAndYear(`${usage.month}-01`)}, PT</span>}
           {usage && (
             <IconButton
               label="Refresh"

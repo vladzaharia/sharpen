@@ -42,7 +42,7 @@ export function ChangeEvent(props: EventFormProps) {
       >
         {form.notice && <Notice tone="warning">{form.notice}</Notice>}
         {form.reason && (
-          <Notice tone="warning">{form.reason} · Check the event time</Notice>
+          <Notice tone="warning">{form.reason}, check the event time</Notice>
         )}
         <EventName form={form} />
         <Pair>

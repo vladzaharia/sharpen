@@ -174,7 +174,7 @@ describe("Calendar trip details", () => {
         ...game.plan,
         id: `ice-${deviceKey(session.rinkId, session.key)}`,
         kind: "ice",
-        place: "Sno-King Renton · Small Ice",
+        place: "Sno-King Renton, Small Ice",
       },
     };
     const phone = current(data(ice));
@@ -206,7 +206,7 @@ describe("Calendar trip details", () => {
     expect(
       planGuide({
         kind: "ice",
-        place: "Everett Community Ice Rink · Main Rink",
+        place: "Everett Community Ice Rink, Main Rink",
       })?.id,
     ).toBe("angel");
   });

@@ -76,7 +76,7 @@ function Parts({ phone, player }: { phone: Phone; player: boolean }) {
     supports("drive") &&
     firstTrip(options.filter((p) => canEstimate(p, snapshot.at)));
   const summary = (...items: (string | false)[]) =>
-    items.filter(Boolean).join(" · ");
+    items.filter(Boolean).join(", ");
   const calendar = summary(
     supports("calendar") && (status?.calendar ? "Sync on" : "Sync off"),
   );
@@ -143,7 +143,7 @@ function Parts({ phone, player }: { phone: Phone; player: boolean }) {
           "trips.times",
           drive === returning
             ? `${drive} min each way`
-            : `${drive} min to the rink · ${returning} min home`,
+            : `${drive} min to the rink, ${returning} min home`,
         ),
         native && kit && place(menu.kit, "labels", "trips.tags"),
         moduleOn(workspace, "stick-puck") && place(menu.ice, "openIce", "ice"),

@@ -305,12 +305,12 @@ export function playoffAlerts(core: Core, now: number, onlyTeam?: string) {
       if (roster.skaters > skaters.max)
         problems.push({
           title: "Roster over the limit",
-          line: `${plural(roster.skaters, "skater")} · limit ${skaters.max}`,
+          line: `${plural(roster.skaters, "skater")}, limit ${skaters.max}`,
         });
       else if (roster.skaters < skaters.min)
         problems.push({
           title: "Roster under the limit",
-          line: `${plural(roster.skaters, "skater")} · need ${skaters.min}`,
+          line: `${plural(roster.skaters, "skater")}, need ${skaters.min}`,
         });
     }
     if (roster && goalies && goalies.min > 0 && roster.goalies < goalies.min)
@@ -318,7 +318,7 @@ export function playoffAlerts(core: Core, now: number, onlyTeam?: string) {
         title: roster.goalies
           ? "Too few goalies on the roster"
           : "No goalie on the roster",
-        line: `${roster.goalies ? plural(roster.goalies, "goalie") : "No goalie"} · need ${goalies.min}`,
+        line: `${roster.goalies ? plural(roster.goalies, "goalie") : "No goalie"}, need ${goalies.min}`,
       });
     const stretch = `playoff-roster:${link.team_id}`;
     const state = core.storage.kv.get<{ episode: number; out: boolean }>(

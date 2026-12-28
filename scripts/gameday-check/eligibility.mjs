@@ -27,7 +27,7 @@ export async function run(h, size) {
     const t = await open(size, (s) => {
       s.gate = {
         hash: "aaaa1111",
-        lines: ["Sam Ortiz is suspended · game 1 of 2"],
+        lines: ["Dolo is suspended, game 1 of 2"],
       };
       s.games = [
         lineupGame({
@@ -44,10 +44,10 @@ export async function run(h, size) {
     await t.page.goto(`${url("/g1")}&tab=lineup`);
     const list = await h.openList(t);
     const row = (name) => list.locator(".list-row", { hasText: name });
-    await row("Sam Ortiz").getByText("Suspended · 1 of 2").waitFor();
-    await row("Riley Fox").getByText("Not on roster").waitFor();
+    await row("Dolo").getByText("Suspended, 1 of 2").waitFor();
+    await row("Conway").getByText("Not on roster").waitFor();
     assert.equal(
-      await row("Kim Lee")
+      await row("Hollander")
         .getByText(/Suspended|roster/)
         .count(),
       0,
@@ -67,7 +67,7 @@ export async function run(h, size) {
     await shot(t, "elig-lineup");
     await t.page.getByRole("button", { name: "Publish lineup" }).click();
     const dialog = h.layer(t, "Publish anyway?");
-    await dialog.getByText("Sam Ortiz is suspended · game 1 of 2").waitFor();
+    await dialog.getByText("Dolo is suspended, game 1 of 2").waitFor();
     await dialog
       .getByText(
         asSaid(
@@ -84,13 +84,13 @@ export async function run(h, size) {
       hash: "bbbb2222",
       ineligible: false,
       lines: [
-        "Sam Ortiz is suspended · game 1 of 2",
-        "Max Hill is suspended · game 2 of 2",
+        "Dolo is suspended, game 1 of 2",
+        "Reilly is suspended, game 2 of 2",
       ],
     };
     await dialog.getByRole("button", { name: "Publish anyway" }).click();
     const again = h.layer(t, "Issues changed");
-    await again.getByText("Max Hill is suspended · game 2 of 2").waitFor();
+    await again.getByText("Reilly is suspended, game 2 of 2").waitFor();
     assert.equal(await again.getByText(/forfeits the game/).count(), 0);
     await shot(t, "elig-publish-stale");
     const sent = await t.written(
@@ -153,9 +153,9 @@ export async function run(h, size) {
       () => !document.querySelector(".layer-leaving"),
     );
     const top = await seen();
-    await t.page.getByRole("button", { name: /^Ortiz, 7, not marked/ }).click();
+    await t.page.getByRole("button", { name: /^Dolo, 3, not marked/ }).click();
     const dialog = t.page.getByRole("dialog", {
-      name: "Sam Ortiz is suspended",
+      name: "Dolo is suspended",
     });
     await dialog.getByText(/game 1 of 2/i).waitFor();
     await shot(t, "elig-roll-warning");
@@ -195,7 +195,7 @@ export async function run(h, size) {
       viewer: { discordId: "200000000000000001", personId: null },
       timeZone: "America/Los_Angeles",
       csrf: "csrf",
-      team: { id: "t1", name: "Blue Team", logo: null },
+      team: { id: "t1", name: "Ice Owls", logo: null },
       teams: [],
       count: 2,
       groups: [
@@ -203,8 +203,8 @@ export async function run(h, size) {
           kind: "skater",
           position: "W",
           players: [
-            player("p2", "Sam Ortiz", "7", { suspended: true }),
-            player("p1", "Kim Lee", "19"),
+            player("p2", "Dolo", "3", { suspended: true }),
+            player("p1", "Hollander", "24"),
           ],
         },
       ],
@@ -223,7 +223,7 @@ export async function run(h, size) {
             {
               id: "s1",
               personId: "p2",
-              name: "Sam Ortiz",
+              name: "Dolo",
               onDate: "2026-11-20",
               games: 2,
               openEnded: false,
@@ -245,7 +245,7 @@ export async function run(h, size) {
                 {
                   gameId: "m2",
                   date: "2026-12-11",
-                  opponent: "Owls",
+                  opponent: "Wolves",
                   state: null,
                   version: 0,
                 },
@@ -258,20 +258,20 @@ export async function run(h, size) {
     await t.page.goto(url("/team/players"));
     // A player's card opens beside the list, and Close leads back to it.
     const named = (name) => t.page.getByRole("heading", { level: 2, name });
-    await t.page.getByRole("link", { name: /Kim/ }).click();
-    await named("Kim Lee").waitFor();
+    await t.page.getByRole("link", { name: /Hollander/ }).click();
+    await named("Hollander").waitFor();
     await t.page.locator(".rally-roster__reach .rally-contact").waitFor();
     assert.equal(
       await t.page.getByRole("heading", { name: "Suspensions" }).count(),
       0,
     );
     await t.page.getByRole("button", { name: "Close", exact: true }).click();
-    await named("Kim Lee").waitFor({ state: "detached" });
-    await t.page.getByRole("link", { name: /Sam/ }).click();
-    await named("Sam Ortiz").waitFor();
+    await named("Hollander").waitFor({ state: "detached" });
+    await t.page.getByRole("link", { name: /Dolo/ }).click();
+    await named("Dolo").waitFor();
     const sheet = t.page.locator(".rally-roster__beside");
     await sheet.getByRole("heading", { name: "Suspensions" }).waitFor();
-    await sheet.getByText("Next vs Owls").waitFor();
+    await sheet.getByText("Next vs Wolves").waitFor();
     await sheet.getByText("Appeal sent").waitFor();
     await noOverflow(t, "elig-player");
     await shot(t, "elig-player-sheet");

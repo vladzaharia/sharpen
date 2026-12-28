@@ -17,7 +17,9 @@ export async function run({ open, url, shot }, size) {
     await t.page.goto(game.href);
     game.searchParams.set("team", "t1");
     await t.page.waitForURL(game.href);
-    await t.page.getByRole("button", { name: "Lee, 19, not marked" }).click();
+    await t.page
+      .getByRole("button", { name: "Hollander, 24, not marked" })
+      .click();
     const signIn = t.page
       .getByRole("alert")
       .getByRole("link", { name: "Sign in" });
@@ -46,11 +48,13 @@ export async function run({ open, url, shot }, size) {
         body: `<script>location.replace(${JSON.stringify(next)})</script>`,
       });
     });
-    const saved = t.answered((payload) => payload.action === "attendance-mark");
     await t.page.getByRole("link", { name: "Continue with Discord" }).click();
+    // The write is sent once the game is back and has read its data, so its wait starts there
+    // and does not also pay for the two page loads before it.
+    await t.page.waitForURL(game.href, { waitUntil: "domcontentloaded" });
+    const saved = t.answered((payload) => payload.action === "attendance-mark");
     assert.equal((await saved).status(), 200);
-    await t.page.waitForURL(game.href);
-    await t.page.getByRole("button", { name: "Lee, 19, here" }).waitFor();
+    await t.page.getByRole("button", { name: "Hollander, 24, here" }).waitFor();
     assert.equal(t.server.attendance.get("p1").status, "here");
     assert.equal(new Set(t.writes.map((write) => write.opId)).size, 1);
   } finally {

@@ -57,7 +57,7 @@ function partLines(x: Exercise, part: keyof typeof parts) {
   const other = otherPosition(x);
   if (part === "need")
     return [
-      `${gearWords(x.equipment)}. ${exerciseLabel(x)}, ${x.focus.toLowerCase()}, ${ratingText(exerciseRating(x)).replace(" · ", ", ").toLowerCase()}`,
+      `${gearWords(x.equipment)}. ${exerciseLabel(x)}, ${x.focus.toLowerCase()}, ${ratingText(exerciseRating(x)).toLowerCase()}`,
       `**Muscles:** ${x.muscles}`,
       x.why,
       other ? `**${other.focus}:** ${other.why}` : "",

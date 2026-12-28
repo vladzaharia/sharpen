@@ -131,7 +131,7 @@ final class OfflineGame {
         if (!game.duties().isEmpty()) rows.add(GameLabels.duties(activity, game.duties()));
         if (!game.bench().isEmpty()) {
             rows.add(activity.getString(R.string.game_published, GameTime.noticeWhen(game, game.published())));
-            rows.addAll(game.bench());
+            for (String line : game.bench()) rows.add(line.replace(" · ", ", "));
         }
         text(R.id.game_details, String.join("\n", rows));
         TextView map = recovery.findViewById(R.id.directions);

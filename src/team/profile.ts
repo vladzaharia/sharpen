@@ -30,7 +30,7 @@ import {
   playerStatsButton,
 } from "./stats-discord";
 
-/** The words and glyphs of a player's positions on a team (null: their own answer): "Center 1st · Wing 2nd" or "Goalie". */
+/** The words and glyphs of a player's positions on a team (null: their own answer): "Center 1st, Wing 2nd" or "Goalie". */
 export function positionsLine(
   sql: Pick<SqlStorage, "exec">,
   personId: string,
@@ -49,7 +49,7 @@ export function positionsLine(
         .filter(Boolean)
         .join(" "),
     )
-    .join(" · ");
+    .join(", ");
 }
 
 export const NO_POSITIONS = "No positions set";
@@ -90,9 +90,9 @@ export function disciplineLines(core: Core, personId: string): string[] {
     ? null
     : own.suspensions.reduce((sum, row) => sum + (row.left ?? 0), 0);
   return [
-    `${textEmoji("susp_active")} Suspended · ${gamesLeft(left)}${
+    `${textEmoji("susp_active")} Suspended, ${gamesLeft(left).toLowerCase()}${
       own.next
-        ? ` · ${escapeMarkdown(own.next.teamName)} vs ${escapeMarkdown(own.next.opponent)} ${dayAndTime(own.next.startsAt, now, zone, "context")}`
+        ? `, ${escapeMarkdown(own.next.teamName)} vs ${escapeMarkdown(own.next.opponent)} ${dayAndTime(own.next.startsAt, now, zone, "context")}`
         : ""
     }`,
   ];

@@ -177,7 +177,7 @@ export function profiles(
     const reviews = history.filter((r) => r.personId === id);
     const name = person?.name || reviews[0]?.name;
     if (!name) continue;
-    const label = person?.number ? `${name} · #${person.number}` : name;
+    const label = person?.number ? `${name}, #${person.number}` : name;
     add(
       { kind: "player", id },
       label,
@@ -238,7 +238,7 @@ export function recordingDates(starts: number[], zone?: string) {
   return (at: number) => {
     const day = days.get(at) ?? dayLabel(at, now, zone);
     return (counts.get(day) ?? 0) > 1
-      ? `${clock(at, zone)} · ${monthDay(at, now, zone)}`
+      ? `${clock(at, zone)}, ${monthDay(at, now, zone)}`
       : day;
   };
 }

@@ -236,7 +236,7 @@ export function scoreLine(game: ResultGame): string {
   if (gf === null || ga === null || !words)
     return `${textEmoji("game_final")} Final`;
   const emoji = outcomeEmoji(game);
-  return `${textEmoji(emoji)} ${words.text}${words.unofficial ? ` · ${UNOFFICIAL}` : ""}`;
+  return `${textEmoji(emoji)} ${words.text}${words.unofficial ? `, ${UNOFFICIAL}` : ""}`;
 }
 
 /** The score line of a finished game, or null while it has no result (the After tab). */

@@ -380,7 +380,7 @@ describe("Discord sign-in through the library", () => {
   it("the handoff opts in to a page transition only when it leaves this origin", async () => {
     const page = (next: string) =>
       handoffPage(
-        { name: "Kim Lee", number: "" },
+        { name: "Hollander", number: "" },
         next,
         "https://auth.sharpen.here",
       ).text();

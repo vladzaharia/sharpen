@@ -234,14 +234,14 @@ export function Tiles({
               data-done={done || undefined}
               data-half={set === current ? half : undefined}
               aria-label={[
-                `Set ${set + 1} · ${x.title}`,
+                `Set ${set + 1}, ${x.title}`,
                 timed ? said : `${said} reps`,
                 fields.load && `${fields.load} ${unit}`,
                 fields.kind,
                 done && "done",
               ]
                 .filter(Boolean)
-                .join(" · ")}
+                .join(", ")}
               onClick={() => pick(set)}
             >
               <b>
@@ -312,7 +312,7 @@ export function SetTask({
     edits,
     write,
   );
-  const name = `Set ${set + 1} · ${x.title}`;
+  const name = `Set ${set + 1}, ${x.title}`;
   const previous = previousSet(log, x.id, set);
   const dirty = edits[id] !== before[id];
   function drop() {
@@ -353,7 +353,7 @@ export function SetTask({
         <div className="hone-workout__pair">
           <TextField
             label={timed ? "Seconds" : "Reps"}
-            aria-label={`${name} · ${timed ? "seconds" : "reps"}`}
+            aria-label={`${name}, ${timed ? "seconds" : "reps"}`}
             inputMode="numeric"
             autoComplete="off"
             value={fields.value}
@@ -362,7 +362,7 @@ export function SetTask({
           />
           <TextField
             label={`Load, ${unit}`}
-            aria-label={`${name} · ${unit}`}
+            aria-label={`${name}, ${unit}`}
             inputMode="decimal"
             autoComplete="off"
             placeholder={bare(x)}

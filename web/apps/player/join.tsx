@@ -140,7 +140,7 @@ function Unregistered({
     me.registration.season,
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
   // Whoever has a number on every team is not asked to pick one.
   const given =
     mine.length && mine.every(({ numeral }) => numeral) ? mine[0]?.numeral : "";

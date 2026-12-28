@@ -886,7 +886,7 @@ describe("the long-press entries", () => {
         "Only a Captain or an Alternate can answer for others",
       );
     await inServer((sql) => {
-      sql.exec("INSERT INTO people (id, name) VALUES ('kim', 'Kim Lee')");
+      sql.exec("INSERT INTO people (id, name) VALUES ('kim', 'Hollander')");
       sql.exec(
         "INSERT INTO team_rank_overrides (team_id, person_id, rank, set_by, set_at) VALUES ('t2', 'kim', 'alternate', 'test', 0)",
       );
@@ -907,7 +907,7 @@ describe("the long-press entries", () => {
     );
     // The first team is the one named: Barn Owls, by name.
     expect(await held("Ask to sub", userId)).toContain(
-      "Only Kim can answer for others",
+      "Only Hollander can answer for others",
     );
   });
 

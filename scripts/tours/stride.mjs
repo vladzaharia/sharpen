@@ -50,13 +50,13 @@ export async function stride({
       {
         id: "player",
         route: "/apps/player",
-        servers: [{ guildId, name: "Ice Owls", icon: null, context: "" }],
+        servers: [{ guildId, name: "Owls Hockey", icon: null, context: "" }],
       },
       // One app has no menu, and the tours are asked for in the menu.
       {
         id: "gameday",
         route: "/apps/gameday",
-        servers: [{ guildId, name: "Ice Owls", icon: null, context: "" }],
+        servers: [{ guildId, name: "Owls Hockey", icon: null, context: "" }],
       },
     ],
   });
@@ -281,7 +281,7 @@ async function joinAndReserve({ page, player, open, shot, width }) {
   if (width === 390) {
     player.meFields.registration = {
       ...registration,
-      memberships: [{ id: "t1", name: "Blue Team", numeral: "21" }],
+      memberships: [{ id: "t1", name: "Ice Owls", numeral: "21" }],
     };
     await open("/profile", "strideJoin");
     await start(page, "Join your team");
@@ -296,8 +296,8 @@ async function joinAndReserve({ page, player, open, shot, width }) {
         {
           claimed: true,
           target: "p1",
-          name: "Kim Lee",
-          teamName: "Blue Team",
+          name: "Hollander",
+          teamName: "Ice Owls",
           league: "League",
           contested: false,
           logo: null,

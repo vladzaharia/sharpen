@@ -214,8 +214,8 @@ function Picker({
     target.sweater?.color === undefined
       ? "Choose sweater"
       : target.automatic
-        ? `Review · ${shirtColors[target.sweater.color]}`
-        : `Sweater · ${shirtColors[target.sweater.color]}`;
+        ? `Review, ${shirtColors[target.sweater.color]?.toLowerCase()}`
+        : `Sweater, ${shirtColors[target.sweater.color]?.toLowerCase()}`;
   function open(color: boolean) {
     if (opened || pending) return;
     setSelection({
@@ -367,7 +367,7 @@ function Picker({
               )}
               {sweater ? (
                 <RadioGroup
-                  label={`${opened.name} · ${dateLabel(date, null)}, ${date.slice(0, 4)}`}
+                  label={`${opened.name}, ${dateLabel(date, null)}, ${date.slice(0, 4)}`}
                   options={review.options}
                   value={selection.sweater ?? ""}
                   disabled={pending}

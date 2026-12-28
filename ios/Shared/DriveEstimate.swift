@@ -144,7 +144,7 @@ final class RinkSelections {
             } else {
                 address = item.placemark.title
             }
-            return [item.name, address].compactMap { $0 }.joined(separator: " · ")
+            return [item.name, address].compactMap { $0 }.joined(separator: ", ")
         }
 
         func estimate(_ plan: PhonePlan, sheets: PlanSheets) async throws -> DriveEstimate {

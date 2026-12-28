@@ -352,18 +352,18 @@ async function agenda(browser, origin, output, width) {
   ]);
   await only(dialog, "Games");
   await shot(page, output, "types");
-  await button(dialog, "Blue Team").click();
+  await button(dialog, "Ice Owls").click();
   await apply(page);
-  await button(page, "Filter, All events, Games, Blue Team").waitFor();
+  await button(page, "Filter, All events, Games, Ice Owls").waitFor();
   assert.equal(query(page).get("teams"), "t1");
   assert.equal(query(page).get("include"), "game");
   await lines(page).nth(1).waitFor({ state: "detached" });
   assert.equal(await lines(page).count(), 1);
   const originalDay = query(page).get("day");
   for (const [from, to, id] of [
-    ["Blue Team", "Purple Team", "t2"],
+    ["Ice Owls", "Purple Team", "t2"],
     ["Purple Team", "All teams", null],
-    ["All teams", "Blue Team", "t1"],
+    ["All teams", "Ice Owls", "t1"],
   ]) {
     await pickTeam(page, to, from);
     assert.equal(query(page).get("teams"), id);
@@ -547,7 +547,7 @@ async function replies(browser, origin, output) {
   await body.getByText(/^\d+ skaters, \d+ goalies?$/).waitFor();
   assert.ok(await button(body, "Skater").isDisabled());
   await assertTouchLink(body.getByRole("link", { name: /Rink site/ }));
-  const rinkGuide = body.getByRole("button", { name: /Rink guide/ });
+  const rinkGuide = body.getByRole("button", { name: /rink guide/ });
   await assertTouchLink(rinkGuide);
   await rinkGuide.click();
   await page.locator(".rinks-guide .rinks-plan__view").waitFor();
@@ -659,12 +659,12 @@ async function publicIce(browser, origin, output) {
         name: "Novice",
         group: "Skaters in Division 6 or lower",
         lockerRooms: "5 & 7",
-        spots: "1 skater spot left · Goalies full",
+        spots: "1 skater spot left, Goalies full",
         goingAs: ["skater"],
       }),
       slot("Rink 1", 8100, {
         kind: "stick-puck",
-        gear: "Full gear · Bring your own pucks",
+        gear: "Full gear, bring your own pucks",
         goingAs: [],
       }),
       slot("Rink A", 9300, {
@@ -673,7 +673,7 @@ async function publicIce(browser, origin, output) {
         rinkName: "Sno-King Snoqualmie",
         goingAs: ["goalie"],
         defaultAs: "goalie",
-        spots: "Skaters full · 1 goalie spot left",
+        spots: "Skaters full, 1 goalie spot left",
       }),
       slot("Rink 3", 10800, {
         spots: "Full",
@@ -710,7 +710,8 @@ async function publicIce(browser, origin, output) {
       .filter({ has: page.getByText(rooms, { exact: true }) })
       .getByText("Posted by the rink", { exact: true })
       .waitFor();
-  const rinkLink = (body, place) => button(body, `${place} · Rink guide`);
+  // The hidden words stand out of the line, so the name has a space before their comma.
+  const rinkLink = (body, place) => button(body, `${place} , rink guide`);
   // The floor plan and the way there are in the rink guide, a step away.
   const pinned = async (link, id) => {
     await link.click();
@@ -826,7 +827,7 @@ async function publicIce(browser, origin, output) {
   await closeGuide();
 
   body = await open(/^Stick and Puck 2:15/);
-  await exact(body, "Full gear · Bring your own pucks");
+  await exact(body, "Full gear, bring your own pucks");
   more = await details(page);
   await more.getByText(/Check the screens/).waitFor();
   await shutDetails();
@@ -869,7 +870,7 @@ async function gameOverview(browser, origin, output) {
   const room = {
     label: "7",
     source: "team",
-    reportedBy: "Kim Lee",
+    reportedBy: "Hollander",
     canReport: true,
     revision: "r1",
   };
@@ -969,16 +970,16 @@ async function gameOverview(browser, origin, output) {
     // The guide stands beside the game and knows its room.
     const guide = page.locator(".rinks-guide");
     await page.locator(standing("l7")).waitFor();
-    await guide.getByText("Shared by Kim Lee").waitFor();
+    await guide.getByText("Shared by Hollander").waitFor();
     await button(guide, "Update room").waitFor();
     await shot(page, output, "reply-game");
     assert.equal(await dialog.getByText("Watch replay").count(), 0);
     // A second player enters the room, then the rink posts an assignment
     // while the first player is still editing the previous report.
-    Object.assign(room, { label: "9", reportedBy: "Alex Kim", revision: "r2" });
+    Object.assign(room, { label: "9", reportedBy: "Wu", revision: "r2" });
     await page.clock.fastForward(21_000);
     await guide.locator(standing("l9")).waitFor();
-    await guide.getByText("Shared by Alex Kim").waitFor();
+    await guide.getByText("Shared by Wu").waitFor();
     await button(guide, "Update room").click();
     const form = page.getByRole("dialog", { name: "Update room" });
     await form.waitFor();
@@ -990,7 +991,7 @@ async function gameOverview(browser, origin, output) {
       canReport: false,
     });
     await page.clock.fastForward(21_000);
-    await form.getByText("Posted by the rink · Locker room 11").waitFor();
+    await form.getByText("Posted by the rink, Locker room 11").waitFor();
     assert.ok(await button(form, "Update room").isDisabled());
     await page.keyboard.press("Escape");
     await guide.locator(standing("l11")).waitFor();

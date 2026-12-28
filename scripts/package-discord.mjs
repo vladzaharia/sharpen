@@ -87,5 +87,5 @@ if (output) {
   }
 }
 console.log(
-  `Discord · ${files.size - 3} images · 1 preview${output ? ` · ${output}` : ""}`,
+  `Discord, ${files.size - 3} images, 1 preview${output ? `, ${output}` : ""}`,
 );

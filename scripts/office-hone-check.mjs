@@ -348,7 +348,7 @@ export async function checkOfficeHone({
     processing = true;
     await refresh.click();
     await film.getByText("Uploads and LiveBarn").waitFor();
-    await film.getByText("January 2030 · PT").waitFor();
+    await film.getByText("January 2030, PT").waitFor();
     assert.doesNotMatch(
       (await film.textContent()) ?? "",
       /\$|USD|cost|budget|credit|OpenAI|Anthropic/i,

@@ -111,9 +111,9 @@ function seed(sql: Sql) {
   ])
     sql.exec("INSERT INTO teams (id, name) VALUES (?, ?)", id, name);
   person(sql, "pa", "Jane D", "", userId);
-  person(sql, "px", "Jane Doe", "17", undefined, "blue");
-  person(sql, "pb", "Theo Brandt", "4", OTHER);
-  person(sql, "pm", "Rae Holm", "", MANAGER);
+  person(sql, "px", "Banks", "17", undefined, "blue");
+  person(sql, "pb", "D. Portman", "4", OTHER);
+  person(sql, "pm", "Youngblood", "", MANAGER);
   for (const [team, who] of [
     ["blue", "pa"],
     ["blue", "px"],
@@ -364,7 +364,7 @@ describe("merging an account into a player", () => {
       );
       expect(
         rows(sql, "SELECT name, number, team_id FROM people WHERE id = 'px'"),
-      ).toEqual([{ name: "Jane Doe", number: "9", team_id: "blue" }]);
+      ).toEqual([{ name: "Banks", number: "9", team_id: "blue" }]);
     }));
 
   it("refuses a bad choice, a held player, a merged account, and a non-manager", () =>

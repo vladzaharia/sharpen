@@ -17,7 +17,7 @@ const latest: GameAnnouncement = {
   audience: "team",
   gameId: "current",
   text: "Use the west entrance.\n<Lobby closed>",
-  by: "Sam Ortiz",
+  by: "Dolo",
   createdAt: now - 86400,
   updatedAt: now,
   version: 2,
@@ -77,7 +77,7 @@ describe("game announcements in Stride and Rally", () => {
       ),
     );
     expect(first).toContain("entrance.\n&lt;Lobby closed&gt;");
-    expect(first).toContain("Sam Ortiz");
+    expect(first).toContain("Dolo");
     expect(first).toContain("2026-12-14T04:35:00.000Z");
     expect(first?.replaceAll("\u00a0", " ")).toContain("8:35 PM PT");
     expect(second).toContain("Sat Dec 12");

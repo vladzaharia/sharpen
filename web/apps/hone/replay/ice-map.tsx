@@ -745,7 +745,8 @@ function Jerseys({
   );
 }
 
-const jerseyName = (key: number) => printLabel(key).replace(/^#\d+ · /, "");
+const jerseyName = (key: number) =>
+  shirtColors[printColor(key)] || printLabel(key);
 
 /** Something that stopped asking for itself, and the way to ask again. */
 export function Missed({ what, retry }: { what: string; retry(): void }) {

@@ -40,7 +40,7 @@ struct HockeyGames: EntityQuery {
         return HockeyGame.choices(card.schedule, now: card.time(at: device)).map { plan in
             HockeyGame(
                 id: card.schedule.key(plan.id),
-                label: "\(plan.kind.genericTitle) · \(plan.time(plan.start, day: true))")
+                label: "\(plan.kind.genericTitle), \(plan.time(plan.start, day: true))")
         }
     }
 }

@@ -119,7 +119,7 @@ export function moments(
             end,
             stamp: c.at,
             name: topics[key].name,
-            detail: `${scope} · ${teaching(key, c.matched)}`,
+            detail: `${scope}, ${teaching(key, c.matched)}`,
           });
         }
       }
@@ -241,7 +241,7 @@ export function Seen({ moment }: { moment: Moment }) {
         {unitOf(key, seen)}
       </p>
       <h3>
-        {scope} · {teaching(key, matched)}
+        {scope}, {teaching(key, matched)}
       </h3>
       {look && <p>{look}</p>}
       {skaters && <h3>For our skaters</h3>}

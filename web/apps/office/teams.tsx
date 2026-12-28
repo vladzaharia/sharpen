@@ -318,7 +318,7 @@ function TeamList({
       const name = data.channels && channelName(data, link.effective.channelId);
       return [SLOT_COPY[link.effective.via].label, name && `#${name}`]
         .filter(Boolean)
-        .join(" · ");
+        .join(", ");
     };
     const suggestion = (item?: Suggestion) =>
       item && (
@@ -499,7 +499,7 @@ function TeamList({
               name={team.name}
               word={
                 said.length
-                  ? { word: said.map((badge) => badge.text).join(" · ") }
+                  ? { word: said.map((badge) => badge.text).join(", ") }
                   : null
               }
               under={works ? undefined : channel()}

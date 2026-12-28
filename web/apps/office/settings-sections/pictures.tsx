@@ -289,7 +289,7 @@ function Weekly({ data, values }: { data: PageData; values: Values }) {
             ({ value }) =>
               value.startsWith(`${kind}:`) && groups.includes(value),
           )
-          .map(({ label }) => label.split(" · ").at(-1));
+          .map(({ label }) => label.replace(/^[^,]*, /, ""));
         return (
           <li key={kind}>
             <span className="office-extra__rows-words">

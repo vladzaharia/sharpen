@@ -3,6 +3,8 @@ import SwiftUI
 extension WatchOffer.Interval {
     /// The target names a set that is not one of the usual kind.
     var special: String? { ["Warm-up", "Drop"].first { target.contains(" · \($0) · ") } }
+    /// The target as it is read: the server writes dots between its facts.
+    var shown: String { target.replacingOccurrences(of: " · ", with: ", ") }
 }
 
 // One way to write an amount, on the field, in the row and in the plan.
@@ -37,7 +39,7 @@ struct SetTarget: View {
             .contentShape(Rectangle().inset(by: -4 * Wrist.unit))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Edit set, \(run.interval.target)")
+        .accessibilityLabel("Edit set, \(run.interval.shown)")
         .sheet(isPresented: $editing) {
             SetEditor(set: set, eachSide: run.card.eachSide == true, last: run.last) { value, grams in
                 editing = false

@@ -35,7 +35,7 @@ const against = (game: ReplayListing) =>
   !game.sessionId && game.kind === "scrimmage" ? "Scrimmage" : game.opponent;
 
 function title(game: ReplayListing) {
-  return `${clubDay(game.startsAt)} · ${against(game)}`;
+  return `${clubDay(game.startsAt)}, ${against(game)}`;
 }
 
 // A bookmark can point to any visible sweater. Only the signed-in catalog
@@ -97,7 +97,7 @@ export function Replays({
   const recap = reviews?.length === 1 ? reviews[0] : undefined;
   const id = session ? scrimmageKey(session.date) : game?.id;
   const label = session
-    ? `${clubDay(session.startsAt)} · ${session.opponent}`
+    ? `${clubDay(session.startsAt)}, ${session.opponent}`
     : game
       ? title(game)
       : "";

@@ -185,8 +185,8 @@ async function grindReads(page) {
     timeZone: "America/Los_Angeles",
   };
   const skaters = [
-    ["Sam Chen", "9"],
-    ["Priya Shah", "41"],
+    ["Germaine", "00"],
+    ["Nat", "41"],
   ].map(([name, number], index) => ({
     user_id: `10000000000000011${index}`,
     name,

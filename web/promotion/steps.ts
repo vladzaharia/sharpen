@@ -149,7 +149,7 @@ export function steps(
   const lines = [advice, `Open ${game} and tap ${follow[app]}.`, tip];
   const after = 120 + measure(name, 54, { width: 76 }) + 12;
   const svg = page(
-    `${name} · Game day on ${phone}`,
+    `${name}, Game day on ${phone}`,
     `${band(-400, 232, paint)}
     ${climb(`${mark(app, 54, 43, 52, false)}
     ${write(name, 120, 88, 54, VIVID.ink, { width: 76 })}

@@ -4,8 +4,8 @@ import { installAdvice, promotionTeam } from "./messages";
 
 function destination(name: string, { platform, label, url }: Link) {
   if (!platform) return `Read the ${name} guide\n${url}`;
-  const channel = label.startsWith(platform) ? label : `${platform} · ${label}`;
-  return `${name} · ${channel}\n${url}`;
+  const channel = label.startsWith(platform) ? label : `${platform}, ${label}`;
+  return `${name}, ${channel}\n${url}`;
 }
 
 /** A phone viewing a post needs the same destinations as the printed codes. */

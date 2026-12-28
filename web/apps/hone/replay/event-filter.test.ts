@@ -11,7 +11,7 @@ import type { Jump } from "./timeline";
 
 const highlight = (kind: string, at: number) =>
   ({ name: kind, at, end: at + 2, highlight: { kind } }) as unknown as Jump;
-const goal: Jump = { name: "Goal for · 1–0", at: 5, goal: true };
+const goal: Jump = { name: "Goal for, 1–0", at: 5, goal: true };
 const held: Jump = { name: "Our puck", at: 7, end: 9, control: "ours" };
 
 describe("Kinds and views of the events", () => {

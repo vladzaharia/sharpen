@@ -76,12 +76,12 @@ async function device({ page, go, server, shot }) {
     },
     published: game.roster.published.at * 1000,
     bench: [
-      "Line 1 · Dunlop · Hollander · Shoresy",
-      "Line 2 · Moreau · Germaine · Jonesy",
-      "Pair 1 · Dolo · Hitch",
-      "Pair 2 · Reed · Conway",
-      "Goalie · Goldberg",
-      "Spare · Braden",
+      "Line 1, Dunlop, Hollander, Shoresy",
+      "Line 2, Moreau, Germaine, Jonesy",
+      "Pair 1, Dolo, Hitch",
+      "Pair 2, Reed, Conway",
+      "Goalie, Goldberg",
+      "Spare, Braden",
     ],
   };
   const agenda = phoneAgenda("gameday", guildId, pinned, server.teams, [

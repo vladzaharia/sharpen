@@ -140,7 +140,7 @@ export function GoesOut({ pages }: { pages: TeamData[] }) {
                   : ""}
               </strong>
               <small>
-                {label} · {messageId ? "Sent " : ""}
+                {label}, {messageId ? "sent " : ""}
                 {stamp(at, Date.now() / 1000, page.timeZone)}
               </small>
             </span>

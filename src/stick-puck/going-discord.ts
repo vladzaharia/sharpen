@@ -419,7 +419,7 @@ const gearOf = (times: IceTime[]) => {
     times.map(({ session }) => postedGear(session.posting)),
   );
   const [gear] = asked;
-  return asked.size === 1 && gear ? gear.replaceAll(" · ", ". ") : undefined;
+  return asked.size === 1 && gear ? gear.replace(", ", ". ") : undefined;
 };
 
 /** The private list of times: the day first when there are more than one select holds. The times that were are a view of their own. */
@@ -617,8 +617,7 @@ function picker(
                   const note = [
                     upper(spotsOf(time, kind)),
                     time.audience,
-                    !gear &&
-                      postedGear(time.session.posting).replace(" · ", ", "),
+                    !gear && postedGear(time.session.posting),
                     who && `${who} ${most > 1 ? "go" : "goes"}`,
                   ]
                     .filter(Boolean)

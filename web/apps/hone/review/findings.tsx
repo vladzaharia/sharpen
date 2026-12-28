@@ -42,7 +42,7 @@ export function Drill({
       }}
     >
       {info.title}
-      {group && ` · ${group}`}
+      {group && `, ${group}`}
       <ArrowRight size={17} aria-hidden />
     </Button>
   );

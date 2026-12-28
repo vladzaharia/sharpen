@@ -247,7 +247,7 @@ describe("team room reports", () => {
       lockerRoom: "Red Hawks",
       game: {
         room: expected,
-        place: "Local Arena · Red Hawks",
+        place: "Local Arena, Red Hawks",
         rink: "Local Arena",
       },
       hero: { lockerRoom: "Red Hawks" },
@@ -556,7 +556,7 @@ describe("team room reports", () => {
     await feed(id, "LR17");
     expect(await guest()).toMatchObject({
       lockerRoom: "Locker room 17",
-      game: { place: "Local Arena · Locker room 17" },
+      game: { place: "Local Arena, Locker room 17" },
     });
     expect(await rally()).toMatchObject({ scheduleRoom: "LR17" });
     await feed(id, null);

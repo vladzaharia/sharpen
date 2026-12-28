@@ -70,11 +70,11 @@ export async function run(h, size) {
     await shot(empty, "penalties-half-time");
     await sheet.getByLabel("Time").fill("518");
     await press("Next");
-    await sheet.getByRole("button", { name: /^Park, 12/ }).waitFor();
+    await sheet.getByRole("button", { name: /^Dunlop, 7/ }).waitFor();
     await press("Next");
     await sheet.getByText("Choose a player").waitFor();
     await shot(empty, "penalties-add-error");
-    await sheet.getByRole("button", { name: /^Park, 12/ }).click();
+    await sheet.getByRole("button", { name: /^Dunlop, 7/ }).click();
     await shot(empty, "penalties-what");
     await press("Tripping");
     await sheet.getByRole("button", { name: /Minor/ }).first().waitFor();
@@ -115,8 +115,8 @@ export async function run(h, size) {
           "g1",
           penaltiesOf({
             rows: [
-              line("ca:g1:a", "p1", "7", "Kim Lee"),
-              line("ca:g1:b", "p3", "12", "Jo Park", {
+              line("ca:g1:a", "p1", "7", "Hollander"),
+              line("ca:g1:b", "p3", "12", "Dunlop", {
                 class: "unknown",
                 infraction: "Roughing",
                 minutes: 5,
@@ -157,7 +157,7 @@ export async function run(h, size) {
           "g1",
           penaltiesOf({
             rows: [
-              line("up:1", "p1", "7", "Kim Lee", {
+              line("up:1", "p1", "7", "Hollander", {
                 source: "upload",
                 removable: false,
               }),
@@ -165,14 +165,14 @@ export async function run(h, size) {
             held: {
               id: "r1",
               league: [
-                line("lg:1", "p1", "7", "Kim Lee", {
+                line("lg:1", "p1", "7", "Hollander", {
                   source: "league",
                   infraction: "Slashing",
                   removable: false,
                 }),
               ],
               mine: [
-                line("up:1", "p1", "7", "Kim Lee", {
+                line("up:1", "p1", "7", "Hollander", {
                   source: "upload",
                   removable: false,
                 }),

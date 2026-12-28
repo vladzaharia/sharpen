@@ -238,7 +238,7 @@ final class PhonePlanTests: XCTestCase {
             XCTAssertFalse(words.contains { text in
                 ["Pack ", "Leave ", "Arrive "].contains(where: text.hasPrefix) || text.contains("Pucks")
             })
-            XCTAssertTrue(words.contains("Line 1 · #7 Sam · #19 Kim · #88 Moe"))
+            XCTAssertTrue(words.contains("Line 1, #7 Sam, #19 Kim, #88 Moe"))
         #endif
         let actions = try XCTUnwrap(stack.arrangedSubviews.last as? UIStackView)
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)

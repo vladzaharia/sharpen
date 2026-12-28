@@ -63,7 +63,7 @@ const ICE = { team: colors.frost };
 /** What is left for one role, of words such as "Skaters full · 1 goalie spot left". A drop-in
  * that says nothing of the role has nothing to say to it. */
 function spotsFor(spots: string | null, role: "skater" | "goalie") {
-  const parts = spots?.split(" · ") ?? [];
+  const parts = spots?.split(", ") ?? [];
   const own = parts.find((part) => part.toLowerCase().includes(role));
   if (own) return own.endsWith(" full") ? FULL : own;
   return parts.find((part) => !/skater|goalie/i.test(part));
@@ -214,7 +214,7 @@ export function IceDay({
           ? [
               {
                 icon: Users,
-                text: `${iceCount(session).replaceAll(" · ", ", ")}${expired ? ` ${word.toLowerCase()}` : ""}`,
+                text: `${iceCount(session)}${expired ? ` ${word.toLowerCase()}` : ""}`,
               },
             ]
           : []
@@ -227,10 +227,7 @@ export function IceDay({
         ...(visitor ? [{ icon: Info, text: oneZone(visitor) }] : []),
       ]}
       mine={
-        !mine &&
-        !expired &&
-        !session.canGo &&
-        spots && <Climb>{spots.replaceAll(" · ", ", ")}</Climb>
+        !mine && !expired && !session.canGo && spots && <Climb>{spots}</Climb>
       }
       answer={
         <>
@@ -311,7 +308,7 @@ export function IceDay({
               href={source.url}
               target="_blank"
               rel="noreferrer"
-              aria-label={`Rink site · ${venue.rink}`}
+              aria-label={`Rink site, ${venue.rink}`}
             >
               Rink site
             </Action>

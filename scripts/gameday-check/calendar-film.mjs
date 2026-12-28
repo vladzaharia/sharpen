@@ -199,7 +199,7 @@ async function checkEntry(h, t, staff) {
   const venue = page.locator(".hv-meta .rink-place-link");
   const location = await venue.textContent();
   assert.match(location, /Kraken Community Iceplex/);
-  assert.match(location, /Rink 2 · Smartsheet/);
+  assert.match(location, /Rink 2, Smartsheet/);
   await page.mouse.move(0, 0);
   await h.shot(t, `calendar-${section}-selected`);
   await h.noOverflow(t, title);

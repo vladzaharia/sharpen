@@ -30,7 +30,7 @@ export function usePlays(session: Scrimmage | undefined, guide?: Learning) {
 type Plays = ReturnType<typeof usePlays>;
 
 const named = ({ card, jump }: ScrimmageResource) =>
-  `${replayClock(jump.at)} · ${card.title}`;
+  `${replayClock(jump.at)}, ${card.title}`;
 
 /** The score of a scrimmage with one of its plays on film. */
 export function Play({

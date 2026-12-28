@@ -43,7 +43,7 @@ function recordShifts(c: Training, s: Scrimmage) {
   return shifts.length ? shifts : undefined;
 }
 const ownIce = (shifts: { start: number; end: number }[]) =>
-  `${filmClock(iceTime(shifts))} on the ice · ${counted(shifts.length, "shift")}`;
+  `${filmClock(iceTime(shifts))} on the ice, ${counted(shifts.length, "shift")}`;
 const menus = {
   date: ["Pick a scrimmage", "Newer dates", "Older dates"],
   compare: ["Compare dates", "Newer dates", "Older dates"],
@@ -91,7 +91,7 @@ function menu(
 }
 
 const ice = (p: ScrimmageSkater) =>
-  `${filmClock(p.seconds)} on ice · ${counted(p.shifts, "shift")}`;
+  `${filmClock(p.seconds)} on ice, ${counted(p.shifts, "shift")}`;
 
 function jerseys(c: Training, s: Scrimmage, selected?: ScrimmageSkater) {
   const recorded = recordShifts(c, s);
@@ -103,7 +103,7 @@ function jerseys(c: Training, s: Scrimmage, selected?: ScrimmageSkater) {
     "jersey",
     s.date,
     skaterChoices(s).map((p) => ({
-      label: `Skater #${p.number}${s.myNumber === p.number ? " · you" : ""}`,
+      label: `Skater #${p.number}${s.myNumber === p.number ? ", you" : ""}`,
       description:
         s.myNumber !== p.number
           ? ice(p)
@@ -152,7 +152,7 @@ function resources(
     return {
       label: card.title,
       // Show the visible second, but send the precise clock to the player.
-      description: `${source} · ${filmClock(Math.floor(jump.at + 1e-7))} from faceoff`,
+      description: `${source}, ${filmClock(Math.floor(jump.at + 1e-7))} from faceoff`,
       value,
       default: value === pick?.key,
     };
@@ -161,7 +161,7 @@ function resources(
   if (!pick) {
     const total = chapterCount(s.study);
     return {
-      summary: total ? `**Full team replay** · ${total}` : "",
+      summary: total ? `**Full team replay**: ${total}` : "",
       // Keep the paging button on the report's navigation row. Dates,
       // jerseys and goals or shifts can each already occupy two rows.
       picker: rows.slice(0, 1),
@@ -212,16 +212,16 @@ function resources(
       shift !== undefined &&
       `During your reported shift ${shift}`;
   const panel = c.page(
-    `Team resources · ${day(s)}`,
+    `Team resources, ${day(s)}`,
     [
-      `**${escapeMarkdown(card.title)}** · ${option.description}`,
+      `**${escapeMarkdown(card.title)}**, ${option.description}`,
       during || "",
       card.scene ? escapeMarkdown(card.scene.read) : "",
       `**Cue** ${escapeMarkdown(cue)}`,
       card.scene ? escapeMarkdown(card.scene.limit) : "",
-      `**OnIce** · ${drill.title} · ${drill.minutes} min · ${drill.players}`,
+      `**OnIce**: ${drill.title}, ${drill.minutes} min, ${drill.players}`,
       escapeMarkdown(target),
-      move ? `**TrainAway** · ${move.title} · ${awayFocus}` : "",
+      move ? `**TrainAway**: ${move.title}. ${awayFocus}` : "",
     ],
     [
       ...rows,
@@ -251,7 +251,7 @@ function scrimmage(
     if (g.forTeam) scored++;
     const value = keyOf([s.date, i, g]);
     return {
-      label: `${g.forTeam ? "Goal for" : "Goal against"} · ${scored}–${i + 1 - scored}`,
+      label: `${g.forTeam ? "Goal for" : "Goal against"}, ${scored}–${i + 1 - scored}`,
       description: `${filmClock(g.at)} from faceoff`,
       value,
       default: value === goal,
@@ -267,20 +267,20 @@ function scrimmage(
   const study = resources(c, s, index, selected?.value, undefined, pick);
   if (study.panel) return study.panel;
   const lines = [
-    `${textEmoji("rink")} ${escapeMarkdown(s.rink)} · ${clock(s.startsAt)} to ${clock(s.endsAt)} Pacific`,
-    `${textEmoji("pos_s")} ${counted(s.skaters.length, "skater")} · ${filmClock(s.endsAt - s.startsAt)} of play · ${s.offensive}% of skater time in the offensive zone`,
-    `${textEmoji("stat_goal")} **Video score** vs ${escapeMarkdown(s.opponent)} · ${scored} for · ${goals.length - scored} against`,
+    `${textEmoji("rink")} ${escapeMarkdown(s.rink)}, ${clock(s.startsAt)} to ${clock(s.endsAt)} Pacific`,
+    `${textEmoji("pos_s")} ${counted(s.skaters.length, "skater")}, ${filmClock(s.endsAt - s.startsAt)} of play, ${s.offensive}% of skater time in the offensive zone`,
+    `${textEmoji("stat_goal")} **Video score** vs ${escapeMarkdown(s.opponent)}, ${scored} for, ${goals.length - scored} against`,
     !selected ? escapeMarkdown(teamStory(s).text) : "",
     study.summary,
     selected
-      ? `**${selected.label}** · ${selected.description}`
+      ? `**${selected.label}**, ${selected.description}`
       : "Opening faceoff",
   ];
   // Only the report can place a jersey on the ice. Shift boundaries can
   // be estimated, and being present never identifies a scorer.
   const onIce = onIceJerseys(s, event?.onIce)?.map((n) => `#${n}`) ?? [];
   if (event?.unmatched) onIce.push(`${event.unmatched} unidentified`);
-  if (onIce.length) lines.push(`**On ice** · ${onIce.join(" · ")}`);
+  if (onIce.length) lines.push(`**On ice**: ${onIce.join(", ")}`);
   const replay = watch(c, s, event ? (event.watchAt ?? event.at) : 0);
   const rows: MessageRows = [
     ...menu(
@@ -297,7 +297,7 @@ function scrimmage(
           counted(session.goals.length, "goal"),
         ]
           .filter(Boolean)
-          .join(" · "),
+          .join(", "),
         value: session.date,
         default: session === s,
       })),
@@ -319,7 +319,7 @@ function scrimmage(
         ...observationButtons(c, s, true),
       ),
     );
-  const page = c.page(`Scrimmage · ${day(s)}`, lines, rows);
+  const page = c.page(`Scrimmage, ${day(s)}`, lines, rows);
   if (replay) page.data.flags |= SUPPRESS_EMBEDS;
   return page;
 }
@@ -353,7 +353,7 @@ function skater(
       ? `Shift ${i + 1} of ${starts.length}`
       : `Shift ${i + 1}`;
     return {
-      label: `${word} · ${filmClock(at)} from faceoff`,
+      label: `${word}, ${filmClock(at)} from faceoff`,
       description: `${filmClock(seconds)} ${lengths ? "on the ice" : "on ice"}`,
       value: keyOf([scope, i, at, seconds]),
     };
@@ -387,12 +387,12 @@ function skater(
       ? `Confirmed for ${escapeMarkdown(name)}`
       : s.myNumber === p.number
         ? color
-          ? `Your jersey · ${color}`
+          ? `Your jersey, ${color.toLowerCase()}`
           : "Your jersey"
         : "",
-    `${textEmoji("stat_goal")} **Goals while on ice** · ${p.goalsFor} for · ${p.goalsAgainst} against`,
+    `${textEmoji("stat_goal")} **Goals while on ice**: ${p.goalsFor} for, ${p.goalsAgainst} against`,
     ...facts.lines,
-    `**${selected.label}** · ${selected.description}`,
+    `**${selected.label}**, ${selected.description}`,
     study.summary,
   ];
   const replay = watch(c, s, at, p.number);
@@ -404,7 +404,7 @@ function skater(
       return match
         ? [
             {
-              label: mine ? `${day(session)} · #${match.number}` : day(session),
+              label: mine ? `${day(session)}, #${match.number}` : day(session),
               description:
                 recorded && session === s ? ownIce(recorded) : ice(match),
               value: session.date,
@@ -442,7 +442,7 @@ function skater(
       ...(review ? [c.button("review", "Reviews", keyOf(review.gameId))] : []),
     ),
   ];
-  const page = c.page(`Skater #${number} · ${day(s)}`, lines, rows);
+  const page = c.page(`Skater #${number}, ${day(s)}`, lines, rows);
   if (replay) page.data.flags |= SUPPRESS_EMBEDS;
   return page;
 }

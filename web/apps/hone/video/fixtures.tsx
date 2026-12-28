@@ -152,7 +152,7 @@ function Recent({
     const match = `${g.homeName} vs ${g.awayName}`;
     const facts = [
       when(g.startsAt),
-      [g.rink, g.surface].filter(Boolean).join("\u00a0· "),
+      [g.rink, g.surface].filter(Boolean).join(",\u00a0"),
       `${g.minutes} min`,
     ]
       .filter(Boolean)
@@ -335,7 +335,7 @@ function Scout({
             {(!!games?.length || !!selected.length) && (
               <p className="hone-scout__count" role="status">
                 {chosen.length
-                  ? `${plural(chosen.length, "game")} · ${minutes} min`
+                  ? `${plural(chosen.length, "game")}, ${minutes} min`
                   : "No games selected"}
               </p>
             )}

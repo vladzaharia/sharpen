@@ -626,13 +626,13 @@ const settingsOwn = {
       label: name,
     })),
     groupChoices: [
-      ["stick-puck:youth-family", "Stick and Puck · Youth and family"],
-      ["stick-puck:female", "Stick and Puck · Female only"],
-      ["drop-in:45-plus", "Drop-in · 45 and over"],
-      ["drop-in:invite-only", "Drop-in · Invite only"],
-      ["drop-in:skills", "Drop-in · Skills classes"],
-      ["drop-in:female", "Drop-in · Female only"],
-      ["drop-in:youth", "Drop-in · Youth"],
+      ["stick-puck:youth-family", "Stick and Puck, youth and family"],
+      ["stick-puck:female", "Stick and Puck, female only"],
+      ["drop-in:45-plus", "Drop-in, 45 and over"],
+      ["drop-in:invite-only", "Drop-in, invite only"],
+      ["drop-in:skills", "Drop-in, skills classes"],
+      ["drop-in:female", "Drop-in, female only"],
+      ["drop-in:youth", "Drop-in, Youth"],
     ].map(([value, label]) => ({ value, label })),
     postTimeLabel: "Post time (Pacific)",
     receives: [
@@ -1330,17 +1330,17 @@ function postExample(kind) {
   const words = {
     session: [
       "**Before practice**",
-      "Mon Dec 21 at 6:00 PM \u00b7 8 slots",
+      "Mon Dec 21 at 6:00 PM, 8 slots",
       "Reserve",
     ],
     week: [
       "**Stick and puck this week**",
-      "Sun Dec 20 at 10:15 AM \u00b7 Kirkland, Rink 1",
+      "Sun Dec 20 at 10:15 AM, Kirkland, Rink 1",
       "I\u2019m going",
     ],
   }[kind] ?? [
     "**Ice Owls vs Northshore**",
-    "Thu Dec 24 at 9:30 PM \u00b7 Kirkland, Rink 1",
+    "Thu Dec 24 at 9:30 PM, Kirkland, Rink 1",
     "In",
   ];
   const [title, when, button] = words;

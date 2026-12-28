@@ -146,7 +146,7 @@ describe("app grants", () => {
       "Blue Team",
       "Purple Team",
     ]);
-    expect(gameDay(result)?.grant.context).toBe("Blue Team · Purple Team");
+    expect(gameDay(result)?.grant.context).toBe("Blue Team, Purple Team");
     const alternate = await grants(member(["p", "alt"]));
     expect(gameDay(alternate)?.grant.teams?.map((team) => team.name)).toEqual([
       "Purple Team",
@@ -158,14 +158,14 @@ describe("app grants", () => {
       games: [["blue", "2030-03-17", "22:15", "Wolves"]],
     });
     expect(gameDay(tonight)?.grant).toMatchObject({
-      context: "Blue Team vs Wolves · Tonight 10:15 PM",
+      context: "Blue Team vs Wolves, Tonight 10:15 PM",
       today: true,
     });
     const later = await grants(member(["b", "cap"]), {
       games: [["blue", "2030-03-19", "19:00", "Wolves"]],
     });
     expect(gameDay(later)?.grant).toMatchObject({
-      context: "Blue Team vs Wolves · Tue Mar 19 7:00 PM",
+      context: "Blue Team vs Wolves, Tue Mar 19 7:00 PM",
       today: false,
     });
     const two = await grants(member(["b", "p", "cap"]), {
@@ -175,7 +175,7 @@ describe("app grants", () => {
       ],
     });
     expect(gameDay(two)?.grant).toMatchObject({
-      context: "Purple Team · Blue Team · 2 games today",
+      context: "Purple Team, Blue Team, 2 games today",
       today: true,
     });
   });
@@ -200,7 +200,7 @@ describe("app grants", () => {
       expect(current.time).toBe(`${hour}\u00a0PM`);
       for (const { grant } of result.apps)
         expect(grant).toMatchObject({
-          context: `Blue Team vs Wolves · ${label} ${hour} PM`,
+          context: `Blue Team vs Wolves, ${label} ${hour} PM`,
           today: date === "2030-03-17",
         });
     },
@@ -225,7 +225,7 @@ describe("app grants", () => {
     expect(ids(next)).toEqual(["player", "gameday"]);
     for (const { grant } of next.apps)
       expect(grant).toMatchObject({
-        context: "Blue Team vs Owls · Tonight 8:00 PM",
+        context: "Blue Team vs Owls, Tonight 8:00 PM",
         today: true,
       });
   });
@@ -342,7 +342,7 @@ describe("app grants", () => {
     expect(result.apps[0]).toMatchObject({
       id: "player",
       grant: {
-        context: "Blue Team vs Wolves · Tue Mar 19 7:00 PM",
+        context: "Blue Team vs Wolves, Tue Mar 19 7:00 PM",
         today: false,
       },
     });
@@ -477,7 +477,7 @@ describe("app lines", () => {
       "Member has not replied",
     );
     expect(await rally(["b", "p", "cap"], "2030-03-19")).toBe(
-      "Blue Team · Member has not replied",
+      "Blue Team, Member has not replied",
     );
     expect(await rally(["b", "cap"], "2030-05-19")).toMatch(
       /^Blue Team vs Wolves/,

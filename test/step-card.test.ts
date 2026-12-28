@@ -30,7 +30,7 @@ describe("the step on the card", () => {
       "A good next step for defense.",
     );
     expect(line({ next: at("Center") })).toBe("A good next step for forwards.");
-    expect(line({ last: { unit: [], spot: "Pair 1 · Left" } })).toBe(
+    expect(line({ last: { unit: [], spot: "Pair 1, Left" } })).toBe(
       "A good next step for defense.",
     );
     expect(line({})).toBe("");

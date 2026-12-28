@@ -47,13 +47,13 @@ export function printColor(key: number) {
 
 export function printLabel(key: number) {
   const color = shirtColors[printColor(key)];
-  return `#${printNumber(key)}${color ? ` · ${color}` : ""}`;
+  return `#${printNumber(key)}${color ? `, ${color.toLowerCase()}` : ""}`;
 }
 
 export function sightingLabel(key: number) {
   return printColor(key)
     ? printLabel(key)
-    : `${printLabel(key)} · Color unclear`;
+    : `${printLabel(key)}, color unclear`;
 }
 
 export function samePrint(a: ReplaySpot, b: ReplaySpot) {

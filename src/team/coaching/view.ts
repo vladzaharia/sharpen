@@ -141,6 +141,11 @@ export const gameTitle = (g: { kind: string; opponent: string }) =>
       ? "Scrimmage"
       : "Game");
 
+/** A seat's name as it reads after the line or pair. */
+const seatAfter = (slot: string) => {
+  const name = seat(slot);
+  return name.charAt(0).toLowerCase() + name.slice(1);
+};
 function seat(slot: string) {
   if (/^L\d+W[12]$/.test(slot))
     return slot.endsWith("1") ? "Left wing" : "Right wing";
@@ -212,9 +217,9 @@ function gameView(
     : null;
   const spot = slot
     ? /^L\d+(?:C|W[12])$/.test(slot)
-      ? `Line ${slotLine(slot)} · ${seat(slot)}`
+      ? `Line ${slotLine(slot)}, ${seatAfter(slot)}`
       : /^P\d+[LR]$/.test(slot)
-        ? `Pair ${slotLine(slot)} · ${seat(slot)}`
+        ? `Pair ${slotLine(slot)}, ${seatAfter(slot)}`
         : slotWords(slot)
     : null;
   return {

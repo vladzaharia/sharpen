@@ -238,7 +238,7 @@ export function shiftDetail(log: Log, shift: Jump) {
     moments > 0 && (moments === 1 ? "1 moment" : `${moments} moments`),
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 }
 
 export function activeControl(controls: Sample[], t: number) {

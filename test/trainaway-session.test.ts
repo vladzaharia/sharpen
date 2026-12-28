@@ -245,16 +245,16 @@ describe("TrainAway", () => {
   });
   it("shows the hardest movement and any gear before the first set", () => {
     expect(routine("steady-start")?.requirements).toBe(
-      "Beginner · No equipment",
+      "Beginner, no equipment",
     );
     expect(routine("lateral-drive")?.requirements).toBe(
-      "Advanced · No equipment",
+      "Advanced, no equipment",
     );
     expect(routine("rebound-recovery")?.requirements).toBe(
-      "Advanced · Low step",
+      "Advanced, low step",
     );
     expect(routine("pass-control")?.requirements).toBe(
-      "Intermediate · Mini band · Band and anchor",
+      "Intermediate, mini band, band and anchor",
     );
   });
   it("limits favorites to actual moves and searches the selected role and equipment", () => {

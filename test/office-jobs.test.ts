@@ -132,9 +132,9 @@ describe("What waits in Front Office", () => {
     const [job, ...rest] = officeJobs({
       ...nothing,
       requests: 1,
-      review: ["Jane Doe", "Theo Brandt"],
+      review: ["Banks", "D. Portman"],
     });
-    expect(job).toEqual({ kind: "review", names: ["Jane Doe", "Theo Brandt"] });
+    expect(job).toEqual({ kind: "review", names: ["Banks", "D. Portman"] });
     expect(rest.map((next) => next.kind)).toEqual(["requests"]);
     expect(officeJobs({ ...nothing, review: [] })).toEqual([]);
   });

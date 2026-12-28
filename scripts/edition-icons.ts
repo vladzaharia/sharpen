@@ -15,6 +15,6 @@ export function editionDrawing(
   return imageLayers(
     holidayArt(app, edition, paths),
     rounded,
-    `${PRODUCT_NAMES[app]} · ${EDITIONS[edition].label}`,
+    `${PRODUCT_NAMES[app]}, ${EDITIONS[edition].label}`,
   );
 }

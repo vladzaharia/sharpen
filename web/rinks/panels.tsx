@@ -113,7 +113,7 @@ export function RinkFacts({
           <RinkSign name="pin" />
           <span>
             <b>{street}</b>
-            <small>{entrance ? `${town} · ${entrance}` : town}</small>
+            <small>{entrance ? `${town}, ${entrance}` : town}</small>
           </span>
           <IconButton label="Copy address" onClick={() => copyAddress(guide)}>
             <Copy aria-hidden="true" />
@@ -501,7 +501,7 @@ export function Panels({
             alt={open === "ice" ? "Rink 1 seen from the bleachers" : survey.alt}
           />
           <figcaption>
-            {open === "ice" ? "Rink 1 · Starbucks" : survey.landmark}
+            {open === "ice" ? "Rink 1, Starbucks" : survey.landmark}
             {id === "iceplex" && <PhotoCredit index={open === "ice" ? 1 : 0} />}
           </figcaption>
         </figure>

@@ -29,7 +29,7 @@ export function clock(plan: Pick<Plan, "start" | "zone">, time: number) {
 }
 
 export function planLabel(plan: Plan) {
-  return [dateLabel(plan), clock(plan, plan.start), plan.title].join(" · ");
+  return [dateLabel(plan), clock(plan, plan.start), plan.title].join(", ");
 }
 
 export function nextTime(plan: Plan, now: number) {
@@ -44,7 +44,7 @@ export function nextTime(plan: Plan, now: number) {
   const when = clock({ start, zone: plan.zone }, start);
   const action =
     start <= now ? "In progress" : leave ? `Leave at ${when}` : when;
-  return `${dateLabel(plan, start)} · ${action}`;
+  return `${dateLabel(plan, start)}, ${action}`;
 }
 
 export const wakeAt = (plan: Plan, trip: Trip) =>
@@ -71,7 +71,7 @@ export function PlanPicker({
     <span className="trip-event">
       <strong>{plan.title}</strong>
       <span>
-        {dateLabel(plan)} · {clock(plan, plan.start)} {zoneName(plan)}
+        {dateLabel(plan)}, {clock(plan, plan.start)} {zoneName(plan)}
       </span>
     </span>
   );
@@ -92,8 +92,8 @@ export function PlanPicker({
               <span className="trip-event">
                 <strong>{p.title}</strong>
                 <span>
-                  {dateLabel(p)} · {clock(p, p.start)}
-                  {p.kind !== "busy" && p.place && ` · ${p.place}`}
+                  {dateLabel(p)}, {clock(p, p.start)}
+                  {p.kind !== "busy" && p.place && `, ${p.place}`}
                 </span>
               </span>
             ),
@@ -261,12 +261,12 @@ export function Timeline({
             plan.jersey && jerseyName(plan.jersey),
           ]
             .filter(Boolean)
-            .join(" · ")}
+            .join(", ")}
         </span>
       )}
       {plan.end > now && !!plan.duties?.length && (
         <span className="trip-explanation">
-          {dutyHeading(plan.duties.length)} · {plan.duties.join(", ")}
+          {dutyHeading(plan.duties.length)}: {plan.duties.join(", ")}
         </span>
       )}
       <TripSummary plan={plan} remaining={remaining} />
@@ -281,7 +281,7 @@ export function Timeline({
               <strong>Full schedule</strong>
               {next && !underway && (
                 <span>
-                  {next.label} · {clock(plan, next.time)}
+                  {next.label}, {clock(plan, next.time)}
                 </span>
               )}
             </>

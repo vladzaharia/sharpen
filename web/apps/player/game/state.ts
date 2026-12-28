@@ -9,7 +9,7 @@ export function rinkOf(row: PlayerGameRow, room?: string | null) {
   const place = row.place.trim();
   if (!room) return place;
   if (place === room) return "";
-  const suffix = ` · ${room}`;
+  const suffix = `, ${room}`;
   return place.endsWith(suffix) ? place.slice(0, -suffix.length) : place;
 }
 

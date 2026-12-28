@@ -209,7 +209,7 @@ describe("game coaching links", () => {
     expect(card().html).not.toMatch(/Private cue|in net/);
     expect(history().search).toEqual(target("players"));
     review.role = "skater";
-    expect(card(false).html).toContain("12:00 on ice · 1 shift");
+    expect(card(false).html).toContain("12:00 on ice, 1 shift");
   });
 
   it.each(["skater", "goalie"] as const)(
@@ -243,7 +243,7 @@ describe("game coaching links", () => {
       const view = card(false);
       expect(view.search).toEqual({ ...target("review"), role });
       expect(view.html).toContain(
-        role === "goalie" ? "12:00 in net" : "12:00 on ice · 2 shifts",
+        role === "goalie" ? "12:00 in net" : "12:00 on ice, 2 shifts",
       );
       expect(linked.mock.calls[1]?.[0]).toEqual({
         ...target("replays", "film"),
@@ -329,12 +329,10 @@ describe("game coaching links", () => {
     } as HubData["next"];
     const prep = card(false, "next").html;
     expect(prep).toContain('class="hone-footer-context">Center</span>');
-    expect(prep).toContain("On-time entries · <strong>2 of 4</strong> entries");
+    expect(prep).toContain("On-time entries, <strong>2 of 4</strong> entries");
     expect(prep).toContain("2 games");
     const final = card(false).html;
-    expect(final).toContain(
-      "On-time entries · <strong>1 of 2</strong> entries",
-    );
+    expect(final).toContain("On-time entries, <strong>1 of 2</strong> entries");
     expect(final).not.toContain("unclear");
     expect(final).not.toContain("2 games");
     for (const html of [prep, final]) {

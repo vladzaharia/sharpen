@@ -222,7 +222,7 @@ async function staff(page, origin, club, writes) {
           roster: [
             {
               personId: "p1",
-              name: "Kim Lee",
+              name: "Hollander",
               number: "19",
               position: "C",
               kind: "member",

@@ -31,7 +31,7 @@ const marked = (said: Said) =>
 
 /** The line that signs a picture of the night. */
 export const datedWords = (facts: Said & { date: string }) =>
-  [marked(facts), facts.date].filter(Boolean).join(" · ");
+  [marked(facts), facts.date].filter(Boolean).join(", ");
 
 /** What goes along with a shared picture. */
 export const sharedWords = (words: string, facts: Said) =>

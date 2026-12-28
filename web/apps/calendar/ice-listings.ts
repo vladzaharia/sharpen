@@ -81,7 +81,7 @@ export function iceCount(session: IceSession) {
   const count = (n: number, noun: string) =>
     `${n} ${noun}${n === 1 ? "" : "s"}`;
   return session.kind === "drop-in"
-    ? `${count(session.goingSkaters, "skater")} · ${count(session.goingGoalies, "goalie")}`
+    ? `${count(session.goingSkaters, "skater")}, ${count(session.goingGoalies, "goalie")}`
     : count(session.goingCount, "player");
 }
 

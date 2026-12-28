@@ -6819,7 +6819,7 @@ export class Workshop extends DurableObject<Env> {
           prior.passes_per_blade !== cycles
         )
           throw new InputError(
-            `Already recorded · ${hollowSize(prior.hollow_id)}${prior.passes_per_blade ? ` · ${passesPerBlade(prior.passes_per_blade)}` : ""}.`,
+            `Already recorded, ${hollowSize(prior.hollow_id)}${prior.passes_per_blade ? `, ${passesPerBlade(prior.passes_per_blade)}` : ""}.`,
           );
         return (
           this.walkIns(eventId).find((w) => w.user_id === id)?.completed_at ??

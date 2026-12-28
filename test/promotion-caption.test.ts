@@ -54,11 +54,11 @@ describe("Social captions", () => {
       expect(copy.startsWith(hook)).toBe(true);
       expect(copy).toContain(action);
       expect(copy).toContain("the next Ice Owls game");
-      expect(copy).toContain("iPhone · TestFlight");
+      expect(copy).toContain("iPhone, TestFlight");
       expect(copy).toContain("On iPhone, install TestFlight first.");
       expect(copy.includes("Android download")).toBe(!paired);
       expect(copy).not.toMatch(
-        /Android · Android|Google Play|invited|App Store/,
+        /Android, Android|Google Play|invited|App Store/,
       );
       if (!paired)
         expect(copy).not.toContain(product === "player" ? "Rally" : "Stride");
@@ -116,8 +116,8 @@ describe("Social captions", () => {
     };
     const links = channels({ ...data, player: released }, "available", "both");
     const copy = caption("story", "player", "", links);
-    expect(copy).toContain(`iPhone · App Store\n${released.appStore}`);
-    expect(copy).toContain(`Android · Google Play\n${released.googlePlay}`);
+    expect(copy).toContain(`iPhone, App Store\n${released.appStore}`);
+    expect(copy).toContain(`Android, Google Play\n${released.googlePlay}`);
     expect(copy).not.toMatch(/TestFlight|invited|internal|closed/);
   });
 });

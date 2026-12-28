@@ -46,7 +46,7 @@ export function Control({
     c.unknown && `${sampleTime(c.unknown)} unseen`,
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
   return (
     <section className="hr-tight">
       <h3>
@@ -54,7 +54,7 @@ export function Control({
       </h3>
       {!stats.side && (
         <p className="hr-meta">
-          Home · {stats.home} / Away · {stats.away}
+          Home {stats.home}, away {stats.away}
         </p>
       )}
       <GameFigures items={figures} />
@@ -64,7 +64,7 @@ export function Control({
           {sampleTime(c[side])} of {sampleTime(ratio.controlled)} controlled
           {personal ? " while visible" : ""}
           {c.unknown > 0 &&
-            ` · ${Math.floor(ratio.min)}–${Math.ceil(ratio.max)}% including unseen time`}
+            `, ${Math.floor(ratio.min)}–${Math.ceil(ratio.max)}% including unseen time`}
         </p>
       )}
     </section>

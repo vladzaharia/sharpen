@@ -104,7 +104,7 @@ function league(id: keyof typeof leagueArrival): Activity {
   return {
     kind: "game",
     title: "League game",
-    summary: "Adult league · 18+",
+    summary: "Adult league, 18+",
     action: link("League schedule", scheduleLink),
     details,
     bag: game,
@@ -157,7 +157,7 @@ const iceplex: Activities = [
   {
     kind: "drop-in",
     title: "Drop-in",
-    summary: "18+ · No checking",
+    summary: "18+, no checking",
     action: iceBook,
     bag: drop,
     arrival: iceCheck,
@@ -258,7 +258,7 @@ function snoHockey(id: SnoLocation): Activities {
     {
       kind: "game",
       title: "League game",
-      summary: "Sno-King Adult Hockey League · 18+",
+      summary: "Sno-King Adult Hockey League, 18+",
       action: link("Player handbook", sno.handbook),
       bag: game,
       arrival: snoDoor,
@@ -300,7 +300,7 @@ function snoHockey(id: SnoLocation): Activities {
     {
       kind: "stick-puck",
       title: "Stick and Puck",
-      summary: "Individual practice · Ages 3+",
+      summary: "Individual practice, ages 3+",
       action: link("Find a practice", `${sno.calendar}?event_type=13`),
       bag: practice,
       arrival: snoCheck,
@@ -551,7 +551,7 @@ const kentValley: Activities = [
   {
     kind: "stick-puck",
     title: "Stick and Puck",
-    summary: "All ages · Full gear",
+    summary: "All ages, full gear",
     action: link("Book practice", kent.tickets),
     bag: [...practiceGear, "Receipt with order number"],
     arrival:

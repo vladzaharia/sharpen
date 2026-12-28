@@ -339,7 +339,7 @@ const askers = (team) =>
   ["Ann Ray", "Ben Ode"].map((name, i) => ({
     id: `j${i}`,
     team,
-    teamName: "Blue Team",
+    teamName: "Ice Owls",
     askedAt: PINNED_NOW - i,
     name,
     avatar: null,
@@ -471,7 +471,7 @@ const rallyPages = [
     duties: [
       {
         duty: "beer",
-        holder: { personId: "p1", name: "Kim Lee" },
+        holder: { personId: "p1", name: "Hollander" },
         version: 1,
         mayEdit: true,
       },

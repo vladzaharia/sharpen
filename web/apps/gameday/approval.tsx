@@ -54,7 +54,7 @@ export function ApprovedControl({
       {current && (
         <p className="game-line">
           {approvedLine(current.by, current.at, current.scope, game.timeZone)}
-          {current.note ? ` · ${current.note}` : ""}
+          {current.note ? `, ${current.note}` : ""}
         </p>
       )}
       {open ? (

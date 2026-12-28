@@ -176,7 +176,7 @@ function Lesson({
             {replayClock(jump.at)}
             {whose && shift !== undefined && (
               <>
-                {" · "}
+                {", "}
                 <span className="hone-team-lesson__shift">
                   {`During ${whose} shift ${shift}`}
                 </span>

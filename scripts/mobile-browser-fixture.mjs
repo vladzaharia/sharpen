@@ -168,16 +168,16 @@ export async function accountControls(page, shot) {
   const blocks = `${origin}/api/people/blocks**`;
   const api = (route) =>
     route.fulfill({
-      json: { players: [], blocked: [{ id: "block-1", name: "Sam", at: 1 }] },
+      json: { players: [], blocked: [{ id: "block-1", name: "Dolo", at: 1 }] },
     });
   await page.route(blocks, api);
   try {
     await row("Blocked people").click();
     await page.getByRole("heading", { name: "Blocked people" }).waitFor();
-    await button(page, "Unblock Sam").click();
-    await page.getByRole("dialog", { name: "Unblock Sam?" }).waitFor();
+    await button(page, "Unblock Dolo").click();
+    await page.getByRole("dialog", { name: "Unblock Dolo?" }).waitFor();
     await page.keyboard.press("Escape");
-    await button(page, "Unblock Sam").waitFor();
+    await button(page, "Unblock Dolo").waitFor();
     await back.click();
     await row("Blocked people").waitFor();
   } finally {
@@ -196,7 +196,7 @@ export async function phoneFeatures(page, shot) {
   const apple = await page.evaluate(() =>
     navigator.userAgent.includes(" iOS "),
   );
-  const add = (label) => button(features, `Add widget · ${label}`);
+  const add = (label) => button(features, `Add widget, ${label}`);
   if (apple) {
     assert.equal(
       await features.getByRole("button", { name: /^Add widget/ }).count(),
@@ -562,7 +562,7 @@ async function ownMethods(page, origin) {
           csrf,
           canChange: true,
           methods: [
-            { id: "discord", label: "Discord", identity: "Sam", action: null },
+            { id: "discord", label: "Discord", identity: "Dolo", action: null },
             {
               id: "email",
               label: "Email",

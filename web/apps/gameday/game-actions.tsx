@@ -360,7 +360,7 @@ export function CancelGameDialog({
           <small>
             {[clock(game.startsAt, game.timeZone), game.rink]
               .filter(Boolean)
-              .join(" · ")}
+              .join(", ")}
           </small>
         </span>
       </div>

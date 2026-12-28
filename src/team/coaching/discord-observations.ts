@@ -117,11 +117,11 @@ export function observationAction(c: Training, action: string) {
         "scrim-note",
         "Pick an observation",
         notes.slice(from, from + 25).map((n) => ({
-          label: `${spacingCues[n.kind].title} · ${clock(n.at)}`,
+          label: `${spacingCues[n.kind].title}, ${clock(n.at)}`,
           description:
             n.number === undefined
               ? "Team"
-              : `Your positioning · Shift ${n.shift}`,
+              : `Your positioning, shift ${n.shift}`,
           value: n.key,
           default: n === item,
         })),
@@ -172,14 +172,14 @@ export function observationAction(c: Training, action: string) {
   const label =
     item.number === undefined ? "Team observation" : "Your positioning";
   const response = c.page(
-    `${label} · ${dayLabel(session.startsAt, Date.now() / 1000)}`,
+    `${label}, ${dayLabel(session.startsAt, Date.now() / 1000)}`,
     [
-      `**${cue.title}** · ${clock(item.at)}`,
+      `**${cue.title}**, ${clock(item.at)}`,
       escapeText(item.text),
-      `**Next shift** · ${escapeMarkdown(cue.cue)}`,
-      `**OnIce** · ${drill.title} · ${drill.minutes} min · ${drill.players}`,
+      `**Next shift**: ${escapeMarkdown(cue.cue)}`,
+      `**OnIce**: ${drill.title}, ${drill.minutes} min, ${drill.players}`,
       escapeMarkdown(plan.check),
-      away ? `**TrainAway** · ${away.title} · ${plan.awayFocus}` : "",
+      away ? `**TrainAway**: ${away.title}. ${plan.awayFocus}` : "",
     ],
     rows,
   );

@@ -194,7 +194,7 @@ export async function run(kinds) {
       await form.getByLabel("Place").fill("Kirkland Taproom");
       await form.getByLabel(/^Start/).fill("23:15");
       await form.getByLabel("End date").fill("2026-12-18");
-      await form.getByLabel(/^End( ·.*)?$/).fill("00:15");
+      await form.getByLabel(/^End(,.*)?$/).fill("00:15");
       await form
         .getByLabel("Game", { exact: true })
         .locator('option[value="g1"]')

@@ -144,7 +144,7 @@ export function PickExercise({
                     : [exerciseLabel(x)]),
                   whole(workload(x)),
                   whole(equipmentLabel(x.equipment)),
-                ].join(" · ")}
+                ].join(", ")}
                 action={
                   <Button
                     aria-label={`Add ${x.title}`}

@@ -53,5 +53,5 @@ export function gameOutcome(
     !timing.score && timing.label,
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 }

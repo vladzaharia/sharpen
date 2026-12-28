@@ -93,11 +93,11 @@ function run(check: (sql: SqlStorage, storage: DurableObjectStorage) => void) {
 describe("Training in the Workshop", () => {
   it("names somebody picked from another team as every screen does", () =>
     run((sql) => {
-      sql.exec("UPDATE people SET name='Kim Lee' WHERE id='t-d'");
+      sql.exec("UPDATE people SET name='Hollander' WHERE id='t-d'");
       sql.exec("UPDATE profiles SET person_id='t-d' WHERE discord_id='d'");
       const sent = { d: { nick: "kimbo" }, x: { nick: "Sam" } };
       const data = { resolved: { members: sent } };
-      expect(pickedName(sql, data, "d")).toBe("Kim Lee");
+      expect(pickedName(sql, data, "d")).toBe("Hollander");
       expect(pickedName(sql, data, "x")).toBe("Sam");
       expect(pickedName(sql, {}, "x")).toBe("<@x>");
     }));

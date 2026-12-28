@@ -240,7 +240,7 @@ describe("Findings and coaching from team film", () => {
     const only = html(p);
     expect(only).toContain(">Reviews</h1>");
     expect(only).toContain("My open ice");
-    expect(only).toContain("#0 · Blue");
+    expect(only).toContain("#0, blue");
     expect(only).toContain("Team film");
     expect(only).not.toContain('aria-label="Overall review"');
     expect(html({ ...p, staff: true })).not.toContain("My open ice");
@@ -395,8 +395,8 @@ describe("Findings and coaching from team film", () => {
     const practice = html(p);
     expect(practice).toContain("#0 and opponent");
     expect(practice).toContain("Watch 0:12");
-    expect(practice).toContain("OnIce · ");
-    expect(practice).toContain("TrainAway · ");
+    expect(practice).toContain("OnIce, ");
+    expect(practice).toContain("TrainAway, ");
     s.myColor = 11;
     older.myNumber = undefined;
     expect(spacingReview(p, rows)).toBeUndefined();
@@ -441,9 +441,9 @@ describe("Findings and coaching from team film", () => {
     };
     const screen = html(p);
     expect(screen).toContain("The wingers turn");
-    expect(screen).not.toMatch(/ · Visitors</);
+    expect(screen).not.toMatch(/, Visitors</);
     b.opponent = "Wings";
-    expect(html(p)).toMatch(/ · Wings</);
+    expect(html(p)).toMatch(/, Wings</);
     expect(screen).toContain("Watch 0:05");
     expect(screen).toContain("Three-stride launch");
     expect(screen).not.toMatch(
@@ -567,7 +567,7 @@ describe("Findings and coaching from team film", () => {
       expect(screen).toContain(">Team film</h1>");
       expect(screen).toContain('aria-label="Scrimmages"');
       expect(screen.indexOf("Jan 6")).toBeLessThan(screen.indexOf("Jan 1"));
-      expect(screen.match(/7 teaching plays · 6 highlights/g)).toHaveLength(6);
+      expect(screen.match(/7 teaching plays, 6 highlights/g)).toHaveLength(6);
       expect(screen).toContain("1–0");
       expect(screen).toContain("Watch 0:12");
       expect(screen).toContain("Game replays");
@@ -590,8 +590,8 @@ describe("Findings and coaching from team film", () => {
       expect(screen).toContain("Pass low if the lane is clear.");
       expect(screen).toContain("Watch 0:12");
       expect(screen).toContain("Practice from film");
-      expect(screen).toContain("OnIce · Low outlet");
-      expect(screen.includes("TrainAway · ")).toBe(!staff);
+      expect(screen).toContain("OnIce, Low outlet");
+      expect(screen.includes("TrainAway, ")).toBe(!staff);
       expect(screen).not.toMatch(
         /No observations|During your shift|Reviews<|<video|<iframe/,
       );
@@ -609,7 +609,7 @@ describe("Findings and coaching from team film", () => {
       p.filters = { subject: "personal", game: scrimmageKey(a.date) };
       const screen = html(p);
       if (page === "coaching")
-        expect(screen).toContain("#0 · 1:20 on ice · 2 shifts");
+        expect(screen).toContain("#0, 1:20 on ice, 2 shifts");
       else {
         expect(screen).toContain("Jersey 0");
         expect(screen).toContain("Video estimates");
@@ -638,19 +638,19 @@ describe("Findings and coaching from team film", () => {
       p.page = page;
       p.data.reviews = [recap(latest), recap(earlier)];
       const screen = html(p);
-      expect(screen).toContain("#0 · Light blue · 1:20 on ice");
-      expect(screen).toContain("#18 · Blue · 1:20 on ice");
+      expect(screen).toContain("#0, light blue, 1:20 on ice");
+      expect(screen).toContain("#18, blue, 1:20 on ice");
       if (page === "coaching") {
         expect(screen.indexOf("Team film")).toBeLessThan(
           screen.indexOf("What to try"),
         );
         expect(screen.indexOf("What to try")).toBeLessThan(
-          screen.indexOf("#0 · Light blue"),
+          screen.indexOf("#0, light blue"),
         );
       }
       expect(screen).not.toContain("Jan 11");
       if (page === "coaching")
-        expect(screen).toContain("Jan 13 · Outlet on 2030-01-13");
+        expect(screen).toContain("Jan 13, Outlet on 2030-01-13");
       else {
         expect(screen).toContain("Overall review");
         expect(screen).toContain("Recent scrimmages");
@@ -808,15 +808,15 @@ describe("Findings and coaching from team film", () => {
     p.filters = { subject: "recordings" };
     p.data.learning = undefined;
     const screen = html(p);
-    expect(screen).toContain("7 teaching plays · 6 highlights");
-    expect(screen).toContain("Replay · Sun Jan 6");
+    expect(screen).toContain("7 teaching plays, 6 highlights");
+    expect(screen).toContain("Replay, Sun Jan 6");
     expect(screen).not.toMatch(/Watch 0|During your shift|Practice from film/);
     p.jump = undefined;
-    expect(html(p)).not.toContain("Replay ·");
+    expect(html(p)).not.toContain("Replay,");
     for (const key of ["plus", "hone"] as const) {
       p.data[key] = false;
       expect(html(p).replace("<h1>Reviews</h1>", "")).not.toMatch(
-        /Overall|Watch|Team film|7 teaching plays|Replay ·|Reviews</,
+        /Overall|Watch|Team film|7 teaching plays|Replay,|Reviews</,
       );
       p.data[key] = true;
     }

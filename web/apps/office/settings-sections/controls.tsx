@@ -178,7 +178,7 @@ function Groups({
                   key={choice.value}
                   name={field.id}
                   value={choice.value}
-                  label={choice.label.split(" · ").at(-1) ?? choice.label}
+                  label={choice.label.replace(/^[^,]*, /, "")}
                   aria-label={choice.label}
                   checked={chosen.includes(choice.value)}
                   disabled={disabled}

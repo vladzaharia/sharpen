@@ -98,7 +98,7 @@ export function Resources({
       <p className="hone-scrim__story">
         {story.text}{" "}
         <small>
-          {total.plays + total.highlights > items.length && "Full replay · "}
+          {total.plays + total.highlights > items.length && "Full replay, "}
           {chapterCount(total)}
         </small>
       </p>
@@ -120,7 +120,7 @@ export function Resources({
                 )}
                 options={items.map(({ card, jump }) => ({
                   value: card.id,
-                  label: `${replayClock(jump.at)} · ${card.title}`,
+                  label: `${replayClock(jump.at)}, ${card.title}`,
                 }))}
                 onValueChange={choose}
               />
@@ -174,7 +174,7 @@ function Example({
         )}
         {card.scene && <p>{card.scene.read}</p>}
         <p>
-          {card.scene && <strong>Next time · </strong>}
+          {card.scene && <strong>Next time: </strong>}
           {card.lesson.cue}
         </p>
         {card.scene?.limit && (
@@ -220,12 +220,12 @@ function Training({
     <RowList label="Related training" cells={{ lead: true }}>
       <ListRow
         name={drill.title}
-        meta={`OnIce · ${drill.minutes} min · ${drill.players}`}
+        meta={`OnIce, ${drill.minutes} min, ${drill.players}`}
         lead={<DrillPreview x={drill} />}
         open={
           <button
             type="button"
-            aria-label={`OnIce · ${drill.title}`}
+            aria-label={`OnIce, ${drill.title}`}
             disabled={busy}
             onClick={() => open({ page: ice.i, detail: ice.detail })}
           />
@@ -238,7 +238,7 @@ function Training({
           open={
             <button
               type="button"
-              aria-label={`TrainAway · ${move.title}`}
+              aria-label={`TrainAway, ${move.title}`}
               disabled={busy}
               onClick={() => open({ page: "away", detail: move.id })}
             />

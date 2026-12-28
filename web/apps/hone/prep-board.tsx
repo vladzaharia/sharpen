@@ -342,7 +342,7 @@ function Jobs({ jobs }: { jobs: Job[] }) {
             )}
             <div>
               <strong>
-                {who.length ? who.map((p) => p.name).join(" · ") : at}
+                {who.length ? who.map((p) => p.name).join(", ") : at}
               </strong>
               <span>{say}</span>
             </div>
@@ -518,13 +518,13 @@ function Links({
   const card = opportunityFor(surface.data, subject, key, game);
   const none = subject.kind === "scout" && !finding.hits;
   const example = decisionExample(finding, game);
-  const film = example && `Game film · ${observationTime(example.clip.at)}`;
+  const film = example && `Game film, ${observationTime(example.clip.at)}`;
   return (
     <Actions>
       {example && (
         <Action
           sign={<Play />}
-          aria-label={`${film} · ${name}`}
+          aria-label={`${film}, ${name}`}
           onClick={() =>
             surface.open({
               name: "film",
@@ -540,7 +540,7 @@ function Links({
       )}
       <Action
         sign={<Film />}
-        aria-label={`Examples · ${name}`}
+        aria-label={`Examples, ${name}`}
         onClick={() => surface.open({ name: "film", subject, key, game })}
       >
         Examples
@@ -548,7 +548,7 @@ function Links({
       {!none && drill && (
         <Action
           sign={<Timer />}
-          aria-label={`Practice · ${drill.x.title}`}
+          aria-label={`Practice, ${drill.x.title}`}
           onClick={() => surface.practice(drill.i, drill.detail)}
         >
           Practice
@@ -557,7 +557,7 @@ function Links({
       {goalie && (
         <Action
           sign={<Shield />}
-          aria-label={`Goalie drill · ${goalie.x.title}`}
+          aria-label={`Goalie drill, ${goalie.x.title}`}
           onClick={() => surface.practice(goalie.i, goalie.detail)}
         >
           Goalie drill
@@ -598,7 +598,7 @@ function Habits({ items, read, choose, label }: Rows) {
               <span className="hone-prep__name">
                 {topics[finding.key].name}
                 <small>
-                  {mixed && subject.kind !== "scout" && "Our team · "}
+                  {mixed && subject.kind !== "scout" && "Our team, "}
                   {unitOf(finding.key, finding.seen)}
                 </small>
               </span>
@@ -683,7 +683,7 @@ export function Other({
       <small>
         {by ?? (
           <>
-            {ours && "Our team · "}
+            {ours && "Our team, "}
             {unitOf(finding.key, finding.seen)}
           </>
         )}

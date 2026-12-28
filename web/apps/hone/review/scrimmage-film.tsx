@@ -44,7 +44,7 @@ export function ScrimmageFilm({
           name={card.title}
           meta={[replayClock(jump.at), shift && `Shift ${shift}`]
             .filter(Boolean)
-            .join(" · ")}
+            .join(", ")}
           open={
             <button
               type="button"
@@ -59,7 +59,7 @@ export function ScrimmageFilm({
   return (
     <div className="hr-tight">
       <h2>
-        {story.score} · vs {session.opponent}
+        {story.score}, vs {session.opponent}
       </h2>
       <p>{story.text}</p>
       {item && learn && (
@@ -83,7 +83,7 @@ export function ScrimmageFilm({
       />
       {list &&
         (more.length > 3 ? (
-          <Disclosure summary={`${label} · ${plural(more.length, "clip")}`}>
+          <Disclosure summary={`${label}, ${plural(more.length, "clip")}`}>
             {list}
           </Disclosure>
         ) : (
