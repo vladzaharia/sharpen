@@ -528,6 +528,26 @@ describe("Training in the Workshop", () => {
         applyPractice(sql, user("a"), 1, { ...done, ago: -1 }),
       ).toThrow();
     }));
+  it("logs the minutes of a session with no drill finished", () =>
+    run((sql) => {
+      const none = { op: "complete", drills: [], people: 1, goalie: false };
+      const [entry] = applyPractice(sql, user("a"), 0, {
+        ...none,
+        elapsed: 390,
+      }).log;
+      expect(entry).toMatchObject({ minutes: 6, drills: [] });
+      expect(entry && entry.at - (entry.started ?? 0)).toBe(390);
+      // Under a minute, no start, a start in the future and longer than a day.
+      for (const elapsed of [59, undefined, -600, 24 * 60 * 60 + 1])
+        expect(() =>
+          applyPractice(sql, user("a"), 1, { ...none, elapsed }),
+        ).toThrow();
+      const [long] = applyPractice(sql, user("a"), 1, {
+        ...none,
+        elapsed: 24 * 60 * 60,
+      }).log;
+      expect(long?.minutes).toBe(120);
+    }));
   it("applies blocks in both directions and rechecks roles on every read", () =>
     run((sql) => {
       const a = user("a"),

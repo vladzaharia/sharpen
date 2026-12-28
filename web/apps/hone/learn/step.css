@@ -52,6 +52,22 @@
     inline-size: 100%;
     block-size: 100%;
   }
+  /* Each half is cut to a slant, which cuts a ring outside it too, and its
+     picture lies over one inside. So the ring is drawn on top, within the cut. */
+  .hone-step__twin > button:focus-visible {
+    outline: none;
+  }
+  .hone-step__twin > button:focus-visible::after {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    inset: 32px calc(var(--shear) * 2 + 4px) 32px 12px;
+    outline: 2px solid var(--focus);
+    pointer-events: none;
+  }
+  .hone-step__twin > .hone-step__ice:focus-visible::after {
+    inset: 32px 24px 32px calc(var(--shear) * 2 + 4px);
+  }
   .hone-step__twin > .hone-step__ice {
     left: calc(var(--mid) - var(--shear) + 5px);
     background: var(--hone-ice);

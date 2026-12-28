@@ -83,6 +83,7 @@ export function Place({
   paint = "plus",
   low,
   action,
+  cover,
   children,
 }: Pick<Room, "back" | "busy" | "browse"> & {
   /** A page of its own. The four lists stand under the menu's word. */
@@ -102,6 +103,8 @@ export function Place({
   low?: boolean;
   /** The one thing to do with the whole list. */
   action?: ReactNode;
+  /** It has the whole window, and its action holds the way out. */
+  cover?: boolean;
   children?: ReactNode;
 }) {
   useTop(low ? null : paint);
@@ -113,17 +116,19 @@ export function Place({
       data-tabs={tab ? "" : undefined}
     >
       <FilmStyles href={styles} />
-      <PageBack onBack={back}>
-        <button
-          type="button"
-          className="hone-workouts__back"
-          aria-label="Back"
-          disabled={busy}
-          onClick={back}
-        >
-          <ChevronLeft aria-hidden />
-        </button>
-      </PageBack>
+      {!cover && (
+        <PageBack onBack={back}>
+          <button
+            type="button"
+            className="hone-workouts__back"
+            aria-label="Back"
+            disabled={busy}
+            onClick={back}
+          >
+            <ChevronLeft aria-hidden />
+          </button>
+        </PageBack>
+      )}
       <Band
         paint={paint}
         low={low}

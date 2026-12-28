@@ -154,6 +154,25 @@
     transform: skewY(var(--cut));
     transform-origin: 0 0;
   }
+  .hone-drill-page__cue {
+    margin: 6px 0 0;
+    font: 750 var(--t-lead) / 1.2 var(--heading);
+    font-stretch: 84%;
+    text-wrap: pretty;
+  }
+  .hone-drill-page__cue > .hone-drill-page__no {
+    display: inline-flex;
+    font-weight: 900;
+    vertical-align: bottom;
+  }
+  .hone-drill-page__film:where(:not([data-paint] *)) .hone-drill-page__no {
+    color: var(--danger);
+  }
+  .hone-drill-page__mins {
+    margin-inline-start: auto;
+    padding-inline-start: 0.6em;
+    white-space: nowrap;
+  }
   .hone-drill-page__no {
     display: flex;
     align-items: center;
@@ -164,9 +183,6 @@
     inline-size: 0.95em;
     block-size: 0.95em;
     stroke-width: 4.5;
-  }
-  .hone-drill-page__film:where(:not([data-paint] *)) .hone-drill-page__no {
-    color: var(--danger);
   }
   .hone-drill-page__what {
     font: 750 var(--t-lead) / 1.15 var(--heading);
@@ -268,6 +284,7 @@
     .hone-drill-page__way {
       align-self: end;
     }
+    .hone-drill-page__named ~ .hone-drill-page__way,
     .hone-drill-page__beats,
     .hone-drill-page__tools {
       grid-column: 1 / -1;
@@ -448,6 +465,7 @@
       border: 0;
       background: var(--film);
       color: var(--film-ink);
+      --focus: var(--film-ink);
     }
     .hone-drill-page__film[data-full] > .hone-drill-page__rink {
       position: absolute;

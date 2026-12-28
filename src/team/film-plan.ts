@@ -145,7 +145,7 @@ export function filmPlan(
   const latest = history[0];
   if (!latest) return { strength: "No shifts to review yet", ...support };
   const recent = history.filter((r) => comparableFilm(r, latest)).slice(0, 3);
-  const { seconds, shifts, longest, offensive, defensive, focus } = latest;
+  const { seconds, shifts, longest, focus } = latest;
   const facts = filmFacts(latest);
   const plan = (strength: string, coaching: Coaching): Plan => ({
     strength,
@@ -187,11 +187,11 @@ export function filmPlan(
   if (zones) {
     return zones === "defensive"
       ? plan(
-          `You spent ${defensive}% of your located time in your end. Look for a chance to start the breakout.`,
+          "You spent more time in your end than theirs. Look for a chance to start the breakout.",
           breakout,
         )
       : plan(
-          `You spent ${offensive}% of your located time in their end. Build a second option after the first pass.`,
+          "You spent more time in their end than yours. Build a second option after the first pass.",
           attack,
         );
   }

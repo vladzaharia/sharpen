@@ -160,9 +160,9 @@ const byWords = (table: typeof LINK) =>
     ]),
   );
 const DRAWN_LINKS = byWords(LINK);
-// "Watch it" for more than one clip.
+// "Watch clip" for more than one clip.
 for (const words of ["Watch both", "Watch them"])
-  DRAWN_LINKS.set(words, DRAWN_LINKS.get("Watch it"));
+  DRAWN_LINKS.set(words, DRAWN_LINKS.get("Watch clip"));
 const DRAWN_PRESSES = byWords(PRESS);
 // A federation's own page wears the press's emoji, though the button is a link.
 for (const { kind, name } of BOOKS)

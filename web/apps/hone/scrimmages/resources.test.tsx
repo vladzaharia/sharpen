@@ -93,7 +93,7 @@ describe("Team film in the scrimmage report", () => {
   it("opens on the confirmed shift but keeps the full recording and picker counts separate", () => {
     const cards = examples();
     const html = markup(cards);
-    expect(html).toContain("Full replay, 1 teaching play, 3 highlights");
+    expect(html).toContain("Replay, 1 teaching play, 3 highlights");
     expect(html).toContain("Lesson 2 of 2");
     expect(html).toContain("During your shift 1");
     expect(html).toContain("Completed pass");

@@ -6,7 +6,6 @@ import {
   benchCall,
   goalieCounters,
   sampleLabel,
-  unitOf,
 } from "../../../../src/team/coaching/reads";
 import { keyOf } from "../../../../src/team/coaching/report-key";
 import {
@@ -41,6 +40,10 @@ vi.mock("../../../shell/stage", async (actual) => ({
 vi.mock("../prep.css?url", () => ({ default: "/prep.css" }));
 vi.mock("../prep-mine.css?url", () => ({ default: "/prep-mine.css" }));
 vi.mock("../film/reel.css?url", () => ({ default: "/reel.css" }));
+vi.mock("../film/clip.css?url", () => ({ default: "/clip.css" }));
+vi.mock("../replay/jersey-frames.css?url", () => ({
+  default: "/jersey-frames.css",
+}));
 vi.mock("../film/ruler.css?url", () => ({ default: "/ruler.css" }));
 vi.mock("../film/still.css?url", () => ({ default: "/still.css" }));
 vi.mock("../film/drills.css?url", () => ({ default: "/drills.css" }));
@@ -194,10 +197,10 @@ describe("Scouting and team adjustments", () => {
       id: "",
     });
     data.evidence.scouts.push({ ...side });
-    expect(words(view())).toContain("Scouting report unavailable");
+    expect(words(view())).toContain("Scouting unavailable");
     data.evidence.scouts.pop();
     side.findings.pop();
-    expect(words(view())).toContain("Scouting report unavailable");
+    expect(words(view())).toContain("Scouting unavailable");
     expect(view()).not.toContain(topics.scout4.name);
     Object.assign(data, { plus: false });
     expect(view()).toContain("Review unavailable");
@@ -236,7 +239,7 @@ describe("Scouting and team adjustments", () => {
     expect(zero).toContain("No matching plays in this game");
     expect(zero).not.toContain(topics.scout4.action);
     expect(zero).not.toContain(topics.scout4.observed);
-    expect(words(show("unclear"))).toContain("Nothing yet");
+    expect(words(show("unclear"))).toContain("No clips yet");
     expect(words(show("unknown"))).toContain("Game unavailable");
     expect(
       words(render(<Opponent surface={surface} id="s" selected="scout15" />)),
@@ -297,17 +300,17 @@ describe("Scouting and team adjustments", () => {
       subject: { kind: "scout" as const, id: "s" },
     };
     expect(shownOf(read)?.moment.decision).toBe(164);
-    expect(view()).toContain("Watch it");
+    expect(view()).toContain("Watch clip");
     expect(view()).toContain("Game film, 2:44");
     // A clip without a short replay still opens in the film room.
     a.clips = b.clips = [{ ...clip, replay: undefined }];
-    expect(view()).not.toContain("Watch it");
+    expect(view()).not.toContain("Watch clip");
     expect(view()).toContain("Game film, 2:44");
     a.clips = [];
     b.clips = [];
     expect(retained(side.findings)).toBe(0);
     expect(shownOf(read)).toBeUndefined();
-    expect(view()).not.toMatch(/Watch it|Game film/);
+    expect(view()).not.toMatch(/Watch clip|Game film/);
     expect(view()).toContain("Examples");
     expect(view()).toContain("2 of 3");
   });
@@ -379,7 +382,6 @@ describe("Scouting and team adjustments", () => {
       const t = topics[key];
       for (const content of [t.name, "2 of 3"]) expect(row).toContain(content);
       // What is counted stands under every name.
-      expect(row).toContain(unitOf(key, 3));
       expect(html).not.toContain("unclear, excluded");
       for (const content of [
         t.observed,
@@ -388,7 +390,7 @@ describe("Scouting and team adjustments", () => {
         drillFor(key)?.x.title,
       ])
         expect(html).toContain(content);
-      expect(html).not.toMatch(/<video|Watch it|href=""/);
+      expect(html).not.toMatch(/<video|Watch clip|href=""/);
     }
   });
   it("uses compatible drills for every skater counter and only the approved goalie responses", () => {

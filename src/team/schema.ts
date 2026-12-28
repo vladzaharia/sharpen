@@ -12,6 +12,7 @@ import { initRatings } from "./coaching/rating-store";
 import { initRatingsSent } from "./coaching/ratings-send";
 import { initAgain, initAgainBusy } from "./coaching/record/again";
 import { awaitOldBodies, initBodies } from "./coaching/record/bodies";
+import { initGoals } from "./coaching/record/goals";
 import { initMaking } from "./coaching/record/making";
 import {
   initNumberFixes,
@@ -2739,5 +2740,10 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
         "CREATE TABLE IF NOT EXISTS rule_vectors (hash TEXT PRIMARY KEY, vector BLOB NOT NULL)",
       );
     },
+  },
+  {
+    // The stops of a game's film that can be goals, and the score sheet's goals tied to them.
+    name: "team-0127-goal-moments",
+    run: initGoals,
   },
 ];

@@ -308,7 +308,8 @@ class _Path:
     def _solve(self) -> None:
         seen, camera, n = self.seen, self.camera, self.n
         apart = np.hypot(seen.spots[:, 0] - camera.x, seen.spots[:, 1] - camera.y)
-        self.head = _HEAD_FT / (camera.pixel * np.hypot(apart, 3.0 - camera.height))
+        pixel = camera.covers(seen.spots[:, 0], seen.spots[:, 1], 3.0)
+        self.head = _HEAD_FT / (pixel * np.hypot(apart, 3.0 - camera.height))
         off = np.sqrt(0.125 / -np.log(1 - np.clip(seen.chance, 0.02, 0.97)))
         weights = np.where(seen.chance > 0, 1 / (off * self.head[:, None]), 0)
         weights[:, 16] = 0  # The toe follows from the shaft.
@@ -616,7 +617,8 @@ def _tip(seen: Seen, camera: Camera, ankle: Floats, side: int, turn: Floats) -> 
             z = np.broadcast_to(far * up - ANKLE * along, flat.shape[:2])
             ends.append(film(camera, ankle[ok] + np.concatenate((flat, z[..., None]), 2)))
         apart = np.hypot(ankle[ok, 0] - camera.x, ankle[ok, 1] - camera.y)
-        a_foot = 1 / (camera.pixel * np.hypot(apart, camera.height))
+        pixel = camera.covers(ankle[ok, 0], ankle[ok, 1])
+        a_foot = 1 / (pixel * np.hypot(apart, camera.height))
         miss = (ends[1] - ends[0]) - (toe[ok, :2] - heel[ok, :2])
         cost = ((miss / a_foot[:, None] / 0.15) ** 2).sum(2) + (_TIPS[:, None] / 0.35) ** 2
         tip[ok] = _TIPS[np.argmin(cost, 0)]

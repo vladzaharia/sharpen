@@ -31,6 +31,7 @@ import {
   ToScale,
 } from "../../../../packages/ui/src";
 import { START_SESSION } from "../../../../src/copy";
+import { dayLabel } from "../../../../src/core/game-clock";
 import { reviewHistory } from "../../../../src/team/coaching/review-summary";
 import {
   scrimmageKey,
@@ -53,10 +54,9 @@ import { summaries } from "../../../../src/training/summary";
 import { playerPaths } from "../../../routes";
 import { plural } from "../../../team/format";
 import { scopedSearch } from "../../../workspace";
-import { clock, when } from "../data";
+import { clock, gameHead, when } from "../data";
 import { DraftSheet } from "../draft";
 import type { HomeProps } from "../hub";
-import { dayName } from "../jobs";
 import { canSave, draftOf } from "../practice/session";
 import { ReviewMatch } from "../scrimmages/match";
 import { scoring } from "../scrimmages/score";
@@ -89,7 +89,7 @@ export function prepBlock({ data, staff, go }: HomeProps): Built | undefined {
   if (!next) return;
   const line = {
     sign: <ClipboardList />,
-    name: `${dayName(next.startsAt, data.now)}, ${next.title}`,
+    name: `${dayLabel(next.startsAt, data.now)}, ${next.title}`,
     fact: staff ? "Opponent brief" : "Game prep",
   };
   return {
@@ -294,7 +294,7 @@ export function scrimmageBlock({
               <Row
                 key={s.date}
                 lead={<strong>{scoring(s).score}</strong>}
-                name={`${when(s.startsAt, Date.now() / 1000)}, ${s.opponent}`}
+                name={gameHead(when(s.startsAt, Date.now() / 1000), s.opponent)}
                 meta={
                   me
                     ? `${sessionJersey(s, me.number)}, ${clock(me.seconds)} on ice, ${plural(me.shifts, "shift")}`

@@ -20,6 +20,7 @@ type FilmAsset = {
   sightings?: 1;
   highlights?: 1;
   puck?: 1;
+  goals?: 1;
   motion?: 1;
   jersey?: number;
   color?: number;
@@ -67,4 +68,10 @@ export const AngleContext = createContext<
       clip: LoadNet;
     }
   | undefined
+>(undefined);
+
+/** Set where the player is opened to fill the screen: `back` is called when it no
+ * longer does, `whole` opens the clip in its game. */
+export const OpensWide = createContext<
+  { back: () => void; whole: boolean } | undefined
 >(undefined);

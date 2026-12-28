@@ -2,7 +2,6 @@ import { ChevronLeft } from "lucide-react";
 import { type MouseEvent, useLayoutEffect, useRef, useState } from "react";
 import { Button, Empty, IconButton } from "../../../../packages/ui/src";
 import {
-  FILM_ROOM,
   GAME_PREP,
   HEAD_TO_HEAD,
   OPPONENT_BRIEF,
@@ -97,11 +96,11 @@ function title(page: Page, staff: boolean) {
     case "team":
       return TEAM.title;
     case "film":
-      return FILM_ROOM;
+      return REVIEWS;
     case "scouting":
       return SCOUTING;
     case "opponent":
-      return "Scouting report";
+      return "Scouting";
     case "meeting":
       return "Game review";
     case "matchups":
@@ -239,20 +238,6 @@ function Workspace(props: ReviewProps & { allowed: boolean; scope: string }) {
   useLayoutEffect(() => {
     const element = root.current;
     if (!element || view.top < 0) return;
-    if (
-      view.page.name === "film" &&
-      view.page.watch &&
-      view.focus === undefined
-    ) {
-      const selected = element.querySelector<HTMLButtonElement>(
-        '.hr-dates button[aria-expanded="true"]',
-      );
-      if (selected) {
-        selected.focus({ preventScroll: true });
-        selected.scrollIntoView({ block: "start" });
-        return;
-      }
-    }
     const opener =
       view.focus !== undefined ? buttonsOf(element)[view.focus] : null;
     // A row in a folded part takes focus only with its part open again.
@@ -353,14 +338,14 @@ function Workspace(props: ReviewProps & { allowed: boolean; scope: string }) {
         ...(teamDate
           ? [
               {
-                name: "Team reviews",
+                name: REVIEWS,
                 go: () => open({ name: "team", game: teamDate }),
               },
             ]
           : team && visit
             ? [
                 {
-                  name: team === "recordings" ? "Team film" : "Team reviews",
+                  name: team === "recordings" ? "Team film" : REVIEWS,
                   go: () =>
                     visit({ page: "findings", filters: { subject: team } }),
                 },

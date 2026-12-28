@@ -17,6 +17,7 @@ import {
   Poster,
 } from "../../../../packages/ui/src";
 import { Slab } from "../../../../packages/ui/src/slab";
+import { ALL_DATES } from "../../../../src/copy";
 import { count, type DateRow } from "../../../../src/team/coaching/reads";
 import {
   type ClipMarker,
@@ -29,13 +30,14 @@ import {
 import { clubCrest } from "../../../brand";
 import { PaneContext } from "../../../shell/frame";
 import { Touches } from "../../../shell/side";
+import { Bare } from "../empty/art";
 import { momentStills } from "../film";
 import { iceStyle } from "../lesson/ice";
 import { Still } from "../replay/clips-list";
-import { Band, type Head, MINE, Rink } from "./band";
+import { Band, type Head, MINE } from "./band";
 import { observationTime } from "./model";
 
-/** The latest games that stand beside Overall. The rest are behind the filter button. */
+/** The latest games that stand beside All dates. The rest are behind the filter button. */
 const TABS = 2;
 /** Games drawn under the result. Numbers has them all. */
 const ROWS = 4;
@@ -72,7 +74,7 @@ function Games({
   const older = dates.find((d) => d.id === game && !near.includes(d));
   const shown = older ? [...near, older] : near;
   const every = [
-    ...(overall ? [{ id: "", name: "Overall", title: "" }] : []),
+    ...(overall ? [{ id: "", name: ALL_DATES, title: "" }] : []),
     ...dates.map((d) => ({ id: d.id, name: day(d.at), title: d.title })),
   ];
   return (
@@ -84,7 +86,7 @@ function Games({
         disabled={busy}
         value={game}
         options={[
-          ...(overall ? [{ value: "", label: "Overall" }] : []),
+          ...(overall ? [{ value: "", label: ALL_DATES }] : []),
           ...shown.map((d) => ({ value: d.id, label: day(d.at) })),
         ]}
         onChange={(id) => choose(id || undefined)}
@@ -240,9 +242,10 @@ function Clips({
     all.some(({ clip }) => clip.matched) &&
     all.some(({ clip }) => !clip.matched);
   const side = both ? shown : "all";
-  const list = all.filter(
-    ({ clip }) => side === "all" || clip.matched === (side === "made"),
-  );
+  const list = all
+    .filter(({ clip }) => side === "all" || clip.matched === (side === "made"))
+    // As the switch reads: the plays to improve come first.
+    .sort((a, b) => Number(a.clip.matched) - Number(b.clip.matched));
   return (
     <section className="hone-frame__clips">
       <header>
@@ -424,13 +427,7 @@ export function ReviewFrame({
           {drill(focus)}
         </section>
       )}
-      <AlsoRows
-        rows={also}
-        title={
-          head === MINE && !picker ? "Also from your film" : "Also from film"
-        }
-        busy={busy}
-      />
+      <AlsoRows rows={also} title={"Also from film"} busy={busy} />
     </div>
   );
   return (
@@ -468,7 +465,7 @@ export function ReviewFrame({
           main
         ) : (
           <Fragment>
-            <Rink />
+            <Bare of="reviews" />
             <Poster lines={empty} cap={0.16} />
             {act && (
               <Button

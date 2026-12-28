@@ -66,7 +66,8 @@ import { Touches } from "../../../shell/side";
 import { StageContext, useTop } from "../../../shell/stage";
 import { plural } from "../../../team/format";
 import { clubDates } from "../club-zone";
-import { clock } from "../data";
+import { clock, gameHead } from "../data";
+import { Bare } from "../empty/art";
 import {
   clipStill,
   DrillStill,
@@ -106,6 +107,12 @@ type Cut = {
   /** Where it stands on the film of the game, when that is kept. */
   moment?: Moment;
 };
+
+/** The word of a play that is judged, to stand beside its sign. */
+function judged({ key, c }: Pick<Cut, "key" | "c">) {
+  const word = teaching(key, c.matched);
+  return word === "Repeat" || word === "Improve" ? word : undefined;
+}
 
 /** Done as it should be, not done, or only something to look at. */
 function Mark({ cut: { key, c } }: { cut: Pick<Cut, "key" | "c"> }) {
@@ -572,14 +579,14 @@ export function Video(
           onBack={onBack}
           paint="steel"
           name={
-            plain ? `${plain.opponent}, ${day(plain.startsAt)}` : CLIPS.title
+            plain ? gameHead(day(plain.startsAt), plain.opponent) : CLIPS.title
           }
           onName={plain && open}
           side={() => (
             <Suggested data={data} staff={staff} picks={picks} go={go} />
           )}
         >
-          <Rink />
+          <Bare of="clips" />
           <Poster
             lines={
               plain
@@ -704,8 +711,8 @@ export function Video(
   const watchGame = replay && (() => go("replays", replay.id));
   const replayName =
     replay &&
-    `Watch the game, ${when(current.at)}, ${replay.opponent}${score && `, ${score}`}`;
-  const name = `${replay?.opponent ?? current.title}, ${when(current.at)}`;
+    `${WATCH_REPLAY}, ${gameHead(when(current.at), replay.opponent, score)}`;
+  const name = gameHead(when(current.at), replay?.opponent ?? current.title);
   return (
     <>
       <Page
@@ -785,6 +792,13 @@ export function Video(
                 {cuts.map((cut) => {
                   const { film: told } = words(cut);
                   const topic = topics[cut.key].name;
+                  const note = [
+                    judged(cut),
+                    told,
+                    cut.c.angle === "goalie" && "goalie view",
+                  ]
+                    .filter(Boolean)
+                    .join(", ");
                   return (
                     <ListRow
                       key={cut.id}
@@ -797,9 +811,7 @@ export function Video(
                         </strong>
                       }
                       name={topic}
-                      meta={
-                        cut.c.angle === "goalie" ? `${told}, goalie view` : told
-                      }
+                      meta={note}
                       action={
                         <span className="hone-clips__ok">
                           <Mark cut={cut} />
@@ -874,7 +886,9 @@ export function Video(
           <p className="hone-clips__said">
             <strong>
               <Mark cut={shown} />
-              {topics[shown.key].name}
+              {[judged(shown), topics[shown.key].name]
+                .filter(Boolean)
+                .join(", ")}
             </strong>
             {cuts.length > 1 && (
               <span>
@@ -933,7 +947,7 @@ export function Video(
                 onClick={watchGame}
               >
                 <Play aria-hidden />
-                Watch the game
+                {WATCH_REPLAY}
                 {score && <em>{score}</em>}
               </Button>
             )
@@ -941,7 +955,7 @@ export function Video(
           <Actions>
             {!moment && watchGame && (
               <Action sign={<Tv />} onClick={watchGame}>
-                Watch the game
+                {WATCH_REPLAY}
               </Action>
             )}
             {mine}

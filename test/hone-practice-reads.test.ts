@@ -159,8 +159,8 @@ describe("coaching from reviewed opportunities", () => {
     const second = first + 21600;
     const next = first + 86400;
     const label = recordingDates([second, next, first, next]);
-    expect(label(first)).toMatch(/^11:00\sAM, Dec 9, 2026$/);
-    expect(label(second)).toMatch(/^5:00\sPM, Dec 9, 2026$/);
+    expect(label(first)).toMatch(/^11:00\sAM, Wed Dec 9, 2026$/);
+    expect(label(second)).toMatch(/^5:00\sPM, Wed Dec 9, 2026$/);
     expect(label(next)).toBe("Thu Dec 10, 2026");
   });
 

@@ -1,5 +1,5 @@
 import { counted } from "../../copy";
-import { monthDay } from "../../core/game-clock";
+import { dayLabel } from "../../core/game-clock";
 import { playLesson } from "./lessons";
 import type {
   Position,
@@ -224,7 +224,7 @@ export function teamPattern(sessions: Scrimmage[]) {
     last,
     dates: best.length,
     range: [last, first]
-      .map((e) => monthDay(e.session.startsAt, Date.now() / 1000))
+      .map((e) => dayLabel(e.session.startsAt, Date.now() / 1000))
       .join(" – "),
   };
 }

@@ -316,7 +316,13 @@ const EventRow = memo(function EventRow({
         aria-describedby={`${key}-more`}
         onClick={() => pick(entry)}
       >
-        <Still film={{ id }} at={at} name={still} sign={sign} wide={big}>
+        <Still
+          film={{ id }}
+          at={at}
+          name={still}
+          sign={big ? undefined : sign}
+          wide={big}
+        >
           {big ? (
             <>
               {sign}
@@ -332,7 +338,7 @@ const EventRow = memo(function EventRow({
           </b>
           {entry.detail && <small>{entry.detail}</small>}
         </span>
-        {still && !big && (
+        {!big && (
           <span className="hone-events__sign" aria-hidden>
             {sign}
           </span>

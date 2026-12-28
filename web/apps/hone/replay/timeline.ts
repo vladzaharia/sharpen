@@ -3,6 +3,7 @@ import {
   replayPartLimit,
   validReplayManifest,
 } from "../../../../src/team/coaching/replay-format";
+import type { ReplayGoal } from "../../../../src/team/coaching/replay-goals";
 import type { ReplayHighlight } from "../../../../src/team/coaching/replay-highlights";
 import type { ReplayPlay } from "../../../../src/team/coaching/replay-plays";
 import type { Scrimmage } from "../../../../src/team/coaching/scrimmage-types";
@@ -17,6 +18,8 @@ export type Jump = {
   stamp?: number;
   name: string;
   detail?: string;
+  /** Set on a judged play: done right, or one to improve. */
+  made?: boolean;
   play?: ReplayPlay;
   eventId?: string;
   seekAt?: number;
@@ -94,6 +97,7 @@ export function events(
   number: string | undefined,
   plays: ReplayPlay[],
   extra: Jump[],
+  found: ReplayGoal[] = [],
 ) {
   const groups: {
     id: string;
@@ -117,6 +121,18 @@ export function events(
     });
   if (extra.length)
     groups.push({ id: "moments", name: "Key moments", items: extra });
+  // Of a league game. A scrimmage has its own, set by hand.
+  if (!session && found.length)
+    groups.push({
+      id: "goals",
+      name: "Goals",
+      items: found.map(({ at, stamp, forTeam, score }) => ({
+        ...{ at, stamp, forTeam, goal: true },
+        name: [`Goal ${forTeam ? "for" : "against"}`, score]
+          .filter(Boolean)
+          .join(", "),
+      })),
+    });
   if (session) {
     const { goals } = scoring(session);
     if (goals.length)

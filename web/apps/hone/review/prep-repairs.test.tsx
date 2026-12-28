@@ -30,6 +30,10 @@ vi.mock("../../../shell/stage", async (actual) => ({
 vi.mock("../prep.css?url", () => ({ default: "/prep.css" }));
 vi.mock("../prep-mine.css?url", () => ({ default: "/prep-mine.css" }));
 vi.mock("../film/reel.css?url", () => ({ default: "/reel.css" }));
+vi.mock("../film/clip.css?url", () => ({ default: "/clip.css" }));
+vi.mock("../replay/jersey-frames.css?url", () => ({
+  default: "/jersey-frames.css",
+}));
 vi.mock("../film/ruler.css?url", () => ({ default: "/ruler.css" }));
 vi.mock("../film/still.css?url", () => ({ default: "/still.css" }));
 vi.mock("../film/drills.css?url", () => ({ default: "/drills.css" }));
@@ -177,7 +181,7 @@ describe("Game prep choices", () => {
         <Opponent surface={surface} id="s" game="other" selected="scout1" />,
       ),
     );
-    expect(html).toContain("No observations");
+    expect(html).toContain("No clips in this game");
     expect(html).not.toContain(topics.scout7.action);
   });
   it("holds the chosen line by its skaters and says why none is shown", () => {
@@ -259,8 +263,8 @@ describe("Game prep review", () => {
     surface.data.evidence.scouts.push({ ...side, id: "t", name: "Wolves" });
     const shown = (club?: string) =>
       words(render(<Meeting surface={surface} game="one" club={club} />));
-    expect(shown("t")).toContain("Scouting report Wolves");
-    expect(shown("s")).toContain("Scouting report Seals");
+    expect(shown("t")).toContain("Scouting Wolves");
+    expect(shown("s")).toContain("Scouting Seals");
   });
 });
 

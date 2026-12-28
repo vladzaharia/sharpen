@@ -31,6 +31,10 @@ vi.mock("@tanstack/react-router", async (original) => ({
     return null;
   },
 }));
+vi.mock("../../offline/signal", async (original) => ({
+  ...(await original<typeof import("../../offline/signal")>()),
+  useSignal: () => ({ on: true }),
+}));
 vi.mock("./learn/coaching.css?url", () => ({ default: "/coaching.css" }));
 vi.mock("./review/review.css?url", () => ({ default: "/review.css" }));
 vi.mock("./practice/practice.css?url", () => ({ default: "/practice.css" }));
@@ -45,6 +49,10 @@ vi.mock("./review/finding.css?url", () => ({ default: "/finding.css" }));
 vi.mock("./review/bench.css?url", () => ({ default: "/bench.css" }));
 vi.mock("./lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
 vi.mock("./film/reel.css?url", () => ({ default: "/reel.css" }));
+vi.mock("./film/clip.css?url", () => ({ default: "/clip.css" }));
+vi.mock("./replay/jersey-frames.css?url", () => ({
+  default: "/jersey-frames.css",
+}));
 vi.mock("./film/plus.css?url", () => ({ default: "/plus.css" }));
 vi.mock("./film/still.css?url", () => ({ default: "/still.css" }));
 vi.mock("./film/ruler.css?url", () => ({ default: "/ruler.css" }));
@@ -327,7 +335,7 @@ describe("Hone navigation", () => {
         );
       }
       expect(html).toContain("New video analysis is unavailable.");
-      expect(html).toContain("No scouting reports yet");
+      expect(html).toContain("No scouting yet");
       expect(html).not.toContain("Other club");
       expect(html).not.toContain("Import reports");
       expect(html).not.toContain("Choose games");
@@ -622,9 +630,11 @@ describe("Back from a review drill", () => {
   const render = (current: ReviewProps) =>
     renderToStaticMarkup(
       <StrictMode>
-        <StageContext value={stage}>
-          <ReviewSurface {...current} />
-        </StageContext>
+        <QueryClientProvider client={new QueryClient()}>
+          <StageContext value={stage}>
+            <ReviewSurface {...current} />
+          </StageContext>
+        </QueryClientProvider>
       </StrictMode>,
     );
 
@@ -701,7 +711,7 @@ describe("Back from a review drill", () => {
     expect(resume?.history.at(-1)).toEqual({ page: player, top: 90, focus: 3 });
     expect(resume?.current.page).not.toHaveProperty("watch");
     const html = render({ ...staff, resume });
-    expect(html).toContain("Film room");
+    expect(html).toContain(">Reviews<");
     expect(html).toContain(other.name);
     expect(html).not.toMatch(/aria-expanded="true"|Loading clip|<video/);
     expect(staff.clip).not.toHaveBeenCalled();
@@ -715,7 +725,9 @@ describe("Back from a review drill", () => {
       },
       { ...staff, data: { ...staff.data, plus: false } },
     ])
-      expect(render({ ...changed, resume })).not.toMatch(/Film room|Robin/);
+      expect(render({ ...changed, resume })).not.toMatch(
+        /Teaching example|Robin/,
+      );
   });
 });
 

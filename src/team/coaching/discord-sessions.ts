@@ -260,8 +260,14 @@ function iceLine(item: PracticeLog | SharedSkate) {
       : item.people === 1 && !item.counts
         ? "alone"
         : sessionLabel(item);
-  return `${who}, ${minutes(elapsed ?? item.minutes * 60)}, ${counted(item.drills.length, "drill")}`;
+  return [who, minutes(elapsed ?? item.minutes * 60), drillCount(item.drills)]
+    .filter(Boolean)
+    .join(", ");
 }
+
+/** A session with no drill finished says its minutes alone. */
+const drillCount = (drills: number[]) =>
+  drills.length ? counted(drills.length, "drill") : "";
 
 /** A logged workout, under its own name. */
 function gymLine(item: WorkoutLog) {
@@ -351,10 +357,12 @@ export const trainingLog = (c: Training) => history(c, false, 0);
 /** The used ticket of a skate: how long it took, how many drills and the day. */
 function usedTicket(c: Training, item: PracticeLog) {
   const [big = "", word = ""] = sessionTime(item).split(" ");
-  const name = counted(item.drills.length, "drill");
+  const name = drillCount(item.drills) || "On the ice";
   return {
     face: "workout",
-    alt: `On the ice ${c.day(item.at)}, ${big} ${word}, ${name}`,
+    alt: [`On the ice ${c.day(item.at)}`, `${big} ${word}`]
+      .concat(drillCount(item.drills) || [])
+      .join(", "),
     data: {
       us: usClub(c),
       name,
@@ -427,7 +435,7 @@ function entry(c: Training, action: string) {
           ? "Remove from log?"
           : shared
             ? `${mine ? "Your" : `${escapeMarkdown(sessionLabel(item))}'s`} session, ${c.day(item.at)}`
-            : `${c.day(item.at)}: ${counted(item.drills.length, "drill")}, ${sessionTime(item)}`;
+            : `${c.day(item.at)}: ${[drillCount(item.drills), sessionTime(item)].filter(Boolean).join(", ")}`;
   const list = shared ? "shared" : "log";
   const listArg = c.arg.endsWith("_p") ? "0_p" : undefined;
   if (confirm) {
@@ -465,19 +473,23 @@ function entry(c: Training, action: string) {
           ],
         }),
     body: [
-      pick(
-        // Back from the drill returns here.
-        c.id("drill", `_${shared ? "w" : "e"}${key}`),
-        "Pick a drill",
-        item.drills.map((i, index) => {
-          const {
-            label: said,
-            value,
-            description,
-          } = plannedOption(i, stage(item, index));
-          return { label: said, value, note: description };
-        }),
-      ),
+      ...(item.drills.length
+        ? [
+            pick(
+              // Back from the drill returns here.
+              c.id("drill", `_${shared ? "w" : "e"}${key}`),
+              "Pick a drill",
+              item.drills.map((i, index) => {
+                const {
+                  label: said,
+                  value,
+                  description,
+                } = plannedOption(i, stage(item, index));
+                return { label: said, value, note: description };
+              }),
+            ),
+          ]
+        : []),
       some(
         ...(shared
           ? [

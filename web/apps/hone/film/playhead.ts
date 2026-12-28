@@ -10,8 +10,10 @@ export type FilmSource = {
   /** A clip of its own from behind the net. Otherwise `id` is a film. */
   camera?: "net";
 };
-/** No signal, not loaded, or taken away. */
-export type FilmTrouble = "signal" | "failed" | "gone";
+/** No signal, not loaded, taken away, or nothing this device can play. */
+export type FilmTrouble = "signal" | "failed" | "gone" | "format";
+/** A clip this device has no way to play. */
+export class Undecodable extends Error {}
 export type FilmState = DeckState & {
   /** Somebody asked for the film, so it may be loaded. */
   wanted: boolean;
@@ -205,6 +207,7 @@ export class Playhead {
 
 /** What went wrong, from an answer of the server or a broken connection. */
 export function troubleOf(error: unknown, online: boolean): FilmTrouble {
+  if (error instanceof Undecodable) return "format";
   const status = (error as { status?: number } | null)?.status;
   if (status === 401 || status === 403 || status === 404 || status === 410)
     return "gone";

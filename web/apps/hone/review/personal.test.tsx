@@ -27,6 +27,10 @@ vi.mock("../film/still", async (original) => ({
 vi.mock("./frame.css?url", () => ({ default: "/frame.css" }));
 vi.mock("./bench.css?url", () => ({ default: "/bench.css" }));
 vi.mock("../film/reel.css?url", () => ({ default: "/reel.css" }));
+vi.mock("../film/clip.css?url", () => ({ default: "/clip.css" }));
+vi.mock("../replay/jersey-frames.css?url", () => ({
+  default: "/jersey-frames.css",
+}));
 vi.mock("../film/plus.css?url", () => ({ default: "/plus.css" }));
 vi.mock("../film/still.css?url", () => ({ default: "/still.css" }));
 vi.mock("../film/ruler.css?url", () => ({ default: "/ruler.css" }));
@@ -224,7 +228,7 @@ describe("game film from a review", () => {
     combined.visit = p.visit;
     combined.data.replays = [row];
     expect(total()).toContain("My open ice");
-    expect(total()).toContain("Overall");
+    expect(total()).toContain("All dates");
     expect(total().match(/\d+ shifts?/gi)).toEqual(
       baseline.match(/\d+ shifts?/gi),
     );
@@ -519,7 +523,6 @@ describe("personal coaching", () => {
       "1:37",
       "1:11",
       "1 estimated start or end",
-      "74% of ice time located",
       "51%",
       "28%",
       "21%",

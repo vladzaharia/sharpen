@@ -18,7 +18,7 @@ import {
   visitHone,
   workoutsPlace,
 } from "./hone-menu.mjs";
-import { checkAutoplay, frame as replayFrame } from "./hone-replay-check.mjs";
+import { frame as replayFrame } from "./hone-replay-check.mjs";
 import { gameId } from "./hone-replay-fixture.mjs";
 
 /** @typedef {import("./hone-browser-fixture.mjs").Harness} Harness */
@@ -50,6 +50,18 @@ function controls({ page }) {
     await page.getByRole("option", { name }).click();
   };
   return { button, radio, heading, select, back, audience };
+}
+
+/** The clip drawn in its frame, at the top of the page. Returns its time line.
+ * @param {import("playwright").Page} page @param {string} film */
+async function framed(page, film) {
+  await page
+    .locator(`.hone-clip__cut[data-film="${film}"] .hone-reel__cut[data-shown]`)
+    .waitFor();
+  const time = page.getByRole("slider", { name: "Time of the clip" });
+  await time.waitFor();
+  assert.equal(await page.evaluate(() => scrollY), 0);
+  return time;
 }
 
 /** What stands beside the page: behind "Details" where there is one.
@@ -381,7 +393,10 @@ export function checkProgress(capture) {
     assert.deepEqual(wrapped, []);
     const period = page.getByRole("group", { name: "Game", exact: true });
     const chosen = period.getByRole("button", { pressed: true });
-    const every = period.getByRole("button", { name: "Overall", exact: true });
+    const every = period.getByRole("button", {
+      name: "All dates",
+      exact: true,
+    });
     const rate = page.locator(".hone-frame__rate");
     const wolves = page.locator(".hone-frame__plot-who", { hasText: "Wolves" });
     await button("Choose a game").click();
@@ -405,7 +420,7 @@ export function checkProgress(capture) {
       assert.equal(await summary.count(), 0);
       await controls(t).audience(/Hollander/);
       await overall();
-      await chosen.filter({ hasText: "Overall" }).waitFor();
+      await chosen.filter({ hasText: "All dates" }).waitFor();
     }
     await unfold(page, "Numbers");
     await dates.getByRole("button").last().click();
@@ -429,7 +444,7 @@ export function checkCoaching(capture) {
   /** @param {Harness} t @param {Traffic} traffic @param {Scenario} options */
   return async function coaching(t, traffic, { staff }) {
     const { page } = t;
-    const { button, radio, heading, back, select } = controls(t);
+    const { button, radio, heading, back } = controls(t);
     const home = "Hone+";
     const id = staff ? "rally" : "stride";
     await visitHone(page, "Reviews");
@@ -447,7 +462,7 @@ export function checkCoaching(capture) {
     });
     const summary = page.getByRole("region", { name: "Overall review" });
     const overall = async () => {
-      await chosen.filter({ hasText: "Overall" }).waitFor();
+      await chosen.filter({ hasText: "All dates" }).waitFor();
       await rate.getByText("3 of 5", { exact: true }).waitFor();
       await unfold(page, "Numbers");
       await summary.waitFor();
@@ -455,7 +470,7 @@ export function checkCoaching(capture) {
     };
     await overall();
     await capture(t, `${id}-findings`);
-    // Overall, then the games, newest first: the Falcons game is the older one.
+    // All dates, then the games, newest first: the Falcons game is the older one.
     const older = period.getByRole("button").last();
     const oneGame = async () => {
       await rate.getByText("2 of 3", { exact: true }).waitFor();
@@ -472,10 +487,12 @@ export function checkCoaching(capture) {
     );
     await unfold(page, "Follow-up");
     await button("Examples").click();
-    await heading("Film room");
+    await heading("Reviews");
     await back(title);
     await oneGame();
-    await period.getByRole("button", { name: "Overall", exact: true }).click();
+    await period
+      .getByRole("button", { name: "All dates", exact: true })
+      .click();
     await overall();
     const byGame = page
       .getByRole("list", { name: "By game" })
@@ -490,10 +507,10 @@ export function checkCoaching(capture) {
       true,
     );
     if (!staff) {
-      await button("Team reviews").click();
+      await button("Reviews").click();
       await heading("Reviews");
       await period
-        .getByRole("button", { name: "Overall", exact: true })
+        .getByRole("button", { name: "All dates", exact: true })
         .waitFor();
       await back(title);
       await overall();
@@ -506,7 +523,7 @@ export function checkCoaching(capture) {
     assert.deepEqual(traffic.clips, []);
     await unfold(page, "Follow-up");
     await button("Watch clip, On-time entries").click();
-    await page.locator('video[src^="blob:"][aria-label*="Improve"]').waitFor();
+    await framed(page, "second");
     assert.deepEqual(traffic.clips, ["second"]);
     await back(title);
     await overall();
@@ -588,16 +605,14 @@ export function checkCoaching(capture) {
       .getByRole("button", { name: /^(More like this|Watch clip)$/ })
       .click();
     if (staff) {
-      const slider = page.getByRole("slider", { name: "Game clock" });
-      await checkAutoplay(page, 33);
-      await replayFrame(page, "blue");
-      assert.equal(await slider.getAttribute("aria-valuenow"), "33");
-      assert.equal(await slider.getAttribute("aria-valuemax"), "41");
+      const time = await framed(page, gameId);
+      assert.equal(await time.getAttribute("min"), "33");
+      assert.equal(await time.getAttribute("max"), "41");
       assert.deepEqual(traffic.clips, ["second"]);
-      assert.equal(traffic.replays[0]?.id, "team-0");
-      assert.ok(traffic.replays.every((r) => r.id === "team-0"));
+      assert.ok(traffic.replays.length);
+      assert.ok(traffic.replays.every((r) => r.id === gameId));
     } else {
-      await page.locator('video[src^="blob:"][aria-label*="Repeat"]').waitFor();
+      await framed(page, "first");
       assert.deepEqual(traffic.clips, ["second", "first"]);
       assert.deepEqual(
         traffic.replays.filter((read) => read.kind === "movie"),
@@ -607,7 +622,7 @@ export function checkCoaching(capture) {
     }
     await back("Reviewed clips");
     const before = traffic.replays.length;
-    await page.getByRole("button", { name: /^Watch the game/ }).click();
+    await page.getByRole("button", { name: /^Watch replay/ }).click();
     await replayFrame(page, "blue");
     assert.equal(traffic.replays[before]?.id, gameId);
     assert.ok(traffic.replays.slice(before).every((r) => r.id === gameId));
@@ -630,9 +645,7 @@ export function checkCoaching(capture) {
       await heading("What to practice");
       await details(page);
       await button("Watch clip").click();
-      await page
-        .locator('video[src^="blob:"][aria-label*="Improve"]')
-        .waitFor();
+      await framed(page, "second");
       assert.equal(traffic.clips.at(-1), "second");
       await back("What to practice");
       // The older of the two dates has no clip left to watch.
@@ -668,7 +681,7 @@ export function checkNet(capture) {
   /** @param {Harness} t @param {Traffic} traffic @param {Scenario} options */
   return async function goaltending(t, traffic, { staff }) {
     const { page } = t;
-    const { button, radio, heading, select, back } = controls(t);
+    const { button, radio, heading, back } = controls(t);
     const id = staff ? "rally" : "stride";
     if (!staff) await setGoalie(page, true);
     await visitHone(page, staff ? "Goalie training" : "OnIce Training");
@@ -679,7 +692,7 @@ export function checkNet(capture) {
     await heading("Reviews");
     const period = page.getByRole("group", { name: "Game", exact: true });
     const chosen = period.getByRole("button", { pressed: true });
-    await chosen.filter({ hasText: "Overall" }).waitFor();
+    await chosen.filter({ hasText: "All dates" }).waitFor();
     const markers = page.locator(".hr-trend strong > :first-child");
     await unfold(page, "Follow-up");
     await heading("In net");
@@ -707,13 +720,15 @@ export function checkNet(capture) {
     await back("Reviews");
     await oneGame();
     assert.equal(await page.locator(".hr-overall").count(), 0);
-    await period.getByRole("button", { name: "Overall", exact: true }).click();
-    await chosen.filter({ hasText: "Overall" }).waitFor();
+    await period
+      .getByRole("button", { name: "All dates", exact: true })
+      .click();
+    await chosen.filter({ hasText: "All dates" }).waitFor();
     await unfold(page, "Follow-up");
     await heading("In net");
     const history = button("History, Second efforts");
     await history.press("Enter");
-    await heading("Film room");
+    await heading("Reviews");
     await button("Back").press("Enter");
     await heading("In net");
     assert.equal(
@@ -772,7 +787,7 @@ export function checkNet(capture) {
     if (staff) assert.equal(await button("TrainAway").count(), 0);
     else {
       await button("TrainAway").click();
-      await workoutsPlace(page, "Goalie workout");
+      await workoutsPlace(page);
       await counted(page, "Pick your own", 20);
       await back("Goalie training");
     }
@@ -969,7 +984,7 @@ export function checkAway(capture) {
     await setDone(page, 1, "Bodyweight squat");
     await button("Undo set 1, Bodyweight squat").waitFor();
     await capture(t, `${name}-workout`);
-    await button("Back").click();
+    await button("Close").click();
     await named(page, "Exercise", "Bodyweight squat");
     await t.context.clock.fastForward("02:00");
     await button("Resume Bodyweight squat").click();
@@ -977,7 +992,7 @@ export function checkAway(capture) {
     assert.equal(new URL(page.url()).searchParams.get("detail"), "active");
     await page.reload();
     await button("Undo set 1, Bodyweight squat").waitFor();
-    await button("Back").click();
+    await button("Close").click();
     await named(page, "Exercise", "Bodyweight squat");
     await visitHone(page, "Overview");
     await heading(home);
@@ -1123,7 +1138,7 @@ export function checkWorkout(capture) {
     await page.reload();
     await button("Resume").waitFor();
     assert.equal(await first.getAttribute("aria-label"), kept);
-    await button("Back").click();
+    await button("Close").click();
     await workoutsPlace(page);
     await button("Workout guide").click();
     await heading("Workout guide");

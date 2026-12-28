@@ -252,7 +252,7 @@ function fromFilm({
         : `${same} of ${scope}`;
     notes.push({
       heading: side === "defensive" ? "Breaking out" : "After the pass",
-      text: `In ${inWhat}, you spent more tracked time in ${where}. ${plan.after}`,
+      text: `In ${inWhat}, you spent more time in ${where}. ${plan.after}`,
     });
   } else {
     const context =

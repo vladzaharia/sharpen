@@ -302,7 +302,7 @@ describe("Rally player sheet", () => {
         [["workshop", "server", "gameday", "hone", "club"]],
       ]);
       expect(html).toContain("Contact");
-      expect(html).toContain("Lakers, Jan 6");
+      expect(html).toContain("Sun Jan 6, Lakers");
       expect(html).toContain(topics.touch.action);
       expect(html).toContain(
         "Wall receptions, <strong>1 of 3</strong> wall passes",
@@ -462,7 +462,7 @@ describe("Rally player sheet", () => {
     });
     evidence.players = [{ id: target.id, findings: [read("scout1"), finding] }];
     const html = render();
-    expect(html).toContain("Ravens, Jan 5");
+    expect(html).toContain("Sat Jan 5, Ravens");
     expect(html).toContain("2 of 4");
     expect(linked.mock.calls[0]?.[2].game).toBe("older");
     finding.games.shift();

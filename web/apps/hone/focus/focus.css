@@ -42,34 +42,6 @@
     inline-size: 100%;
   }
   /* The clip and the way to the whole replay stand on black that ends on the slant */
-  .hf-step {
-    display: flex;
-    align-items: center;
-    gap: var(--control-gap);
-    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
-    padding: 2px var(--pad-r) calc(100cqi * var(--tan) * 0.6) var(--pad);
-    background: var(--black);
-    color: var(--white);
-    font-variant-numeric: tabular-nums;
-    clip-path: polygon(
-      0 0,
-      100% 0,
-      100% calc(100% - 100cqi * var(--tan) * 0.6),
-      0 100%
-    );
-  }
-  .hf-clips {
-    display: flex;
-    align-items: center;
-    gap: var(--control-gap);
-  }
-  .hf-clips span {
-    min-inline-size: 6.5em;
-    text-align: center;
-  }
-  .hf-full {
-    margin-inline-start: auto;
-  }
   .hf-row {
     display: flex;
     align-items: center;
@@ -200,30 +172,8 @@
   .hf-watch {
     display: flex;
     flex-wrap: wrap;
-    column-gap: 22px;
-  }
-  .hf-watch button {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    min-block-size: 44px;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: inherit;
-    font: 700 1rem / 1.2 var(--body);
-    text-align: start;
-    text-decoration: underline;
-    text-decoration-thickness: 1px;
-    text-underline-offset: 4px;
-    cursor: pointer;
-  }
-  .hf-watch button:hover {
-    text-decoration-thickness: 2px;
-  }
-  .hf-watch button:disabled {
-    cursor: default;
-    opacity: 0.5;
+    gap: var(--space-sm);
+    margin-block-start: var(--space-xs);
   }
   .hf-history {
     border-block-start: 1px solid

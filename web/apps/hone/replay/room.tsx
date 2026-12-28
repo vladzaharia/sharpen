@@ -46,6 +46,7 @@ import { chaseOf, pressed } from "./chase";
 import { ClipsList } from "./clips-list";
 import { DrawKey, tenthOf, useDraw, useSendable } from "./draw";
 import drawStyles from "./draw.css?url";
+import { Drawings } from "./drawings";
 import { marked } from "./event-filter";
 import { EventsPanel } from "./events";
 import eventsStyles from "./events.css?url";
@@ -378,6 +379,13 @@ export function NoFilm({
         </div>
       </Frame>
     );
+  // Nothing plays, so there is nothing to work the film with.
+  if (view === "failed" && heading)
+    return (
+      <Frame view={view} heading={heading}>
+        <div className="hone-room__broke">{children}</div>
+      </Frame>
+    );
   return (
     <Frame view={view} heading={heading}>
       <div className="hone-room__view">
@@ -510,16 +518,23 @@ export function Room({
   useLayoutEffect(() => {
     eye.on(layer.current, () => picture.current, sheet);
   }, [eye, picture, sheet]);
-  // Somebody to send it to is all it is for.
+  // A Captain's or Alternate's Draw: it keeps its place, and works where
+  // somebody can be sent this moment.
+  const drawings = useContext(Drawings);
+  const captain = !!drawings?.staff && !!heading;
   const canDraw =
-    !!heading &&
+    captain &&
     !inked &&
     !state.ended &&
     !desk.again &&
     !net?.netOnly &&
     !desk.step &&
     !desk.witness &&
-    pictures.draws;
+    pictures.shown !== "space" &&
+    // Playing film is stopped by the press. Without a film that says where
+    // the ice lies, the drawing needs the rink from above.
+    (state.playing || pictures.draws) &&
+    (lies || pictures.shown === "above" || pictures.rises);
   const pencil = unsent(useSendable(canDraw, now));
   const draw = useDraw({
     at: drawing?.at,
@@ -537,6 +552,29 @@ export function Room({
     set(undefined);
     setDrawing({ at, keys });
   };
+  /** Pressed while the film plays: the tool opens once it stands. */
+  const [toDraw, askDraw] = useState<{ keys: boolean }>();
+  const pressDraw = (keys = false) => {
+    if (!state.playing) return startDrawing(keys);
+    desk.go(tenthOf(now), true);
+    askDraw({ keys });
+  };
+  const stopped = useEffectEvent((keys: boolean) => {
+    askDraw(undefined);
+    if (pencil) startDrawing(keys);
+  });
+  useEffect(() => {
+    if (toDraw && !state.playing) stopped(toDraw.keys);
+  }, [toDraw, state.playing]);
+  // From a player's review the tool opens by itself, once, when it can.
+  const arriving = useRef(!!drawings?.ask);
+  const arrive = useEffectEvent(() => {
+    arriving.current = false;
+    startDrawing();
+  });
+  useEffect(() => {
+    if (arriving.current && pencil && !state.playing) arrive();
+  }, [pencil, state.playing]);
   const told = useTold({ desk, eye, pictures, filmed: lies, off: inked });
   // Under the hand that draws from above, the rink stays as it is.
   const kept = inked && pictures.shown === "above";
@@ -853,7 +891,7 @@ export function Room({
           t: trails?.mine && (() => trails.turn("me")),
           h: shiftsKey && turnShifts,
           p: trails && (() => trails.turn("puck")),
-          d: pencil && (() => startDrawing(true)),
+          d: pencil && (() => pressDraw(true)),
           f: desk.fullscreen,
           Escape: open
             ? shut
@@ -1157,7 +1195,6 @@ export function Room({
           <div className="hone-draw__on" ref={layer}>
             {draw.pad ?? told.over}
           </div>
-          {pencil && <DrawKey press={() => startDrawing()} />}
           {!inked && !(desk.wide && (spatial || pictures.field)) && (
             <Score desk={desk} />
           )}
@@ -1195,6 +1232,15 @@ export function Room({
         >
           <PictureRow
             desk={desk}
+            draw={
+              captain && (
+                <DrawKey
+                  off={!inked && !pencil}
+                  open={inked}
+                  press={() => pressDraw()}
+                />
+              )
+            }
             open={open}
             set={set}
             covered={pictures.covered}

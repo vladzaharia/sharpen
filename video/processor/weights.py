@@ -21,8 +21,12 @@ PARTS = (
     "puck-judge",
     "bodies",
     "ink",
+    "board-starbucks",
+    "board-smartsheet",
+    "board-kent",
+    "board-olympic",
 )
-FILE = re.compile(r"[a-z0-9][a-z0-9-]{0,60}\.onnx")
+FILE = re.compile(r"[a-z0-9][a-z0-9-]{0,60}\.(onnx|npz)")
 SHA = re.compile(r"[0-9a-f]{64}")
 # The only parts `src/team/coaching/run-evidence.ts` accepts in a review's versions.
 # It refuses them all for one it does not know.
@@ -143,12 +147,29 @@ def check_onnx(data: bytes) -> None:
     _walk("model", view, 0)
 
 
-def check(data: bytes, size: int, digest: str) -> None:
+def check_board(data: bytes) -> None:
+    from vision import board
+
+    try:
+        board.opened(data)
+    except board.Refused as error:
+        raise Refused(*error.args) from None
+
+
+def is_board(name: str) -> bool:
+    """A rink's scoreboard: plain numbers for `vision/board.py`, and no network."""
+    return name.startswith("board-")
+
+
+def check(data: bytes, size: int, digest: str, name: str) -> None:
     if not 0 < size <= MAX_BYTES or len(data) != size:
         raise Refused("size")
     if sha256(data).hexdigest() != digest:
         raise Refused("hash")
-    check_onnx(data)
+    if is_board(name):
+        check_board(data)
+    else:
+        check_onnx(data)
 
 
 def _is_form(name: str, digest: str, size: int) -> bool:
@@ -167,7 +188,9 @@ def _is_form(name: str, digest: str, size: int) -> bool:
 def take(root: Path, body: BufferedIOBase, size: int, digest: str, name: str, file: str) -> int:
     """Keep one handed-over file, only when all of it is what it should be."""
     form = name in PARTS and file == f"{digest}.coreml" and _is_form(name, digest, size)
-    if name not in PARTS or not SHA.fullmatch(digest) or not (form or FILE.fullmatch(file)):
+    kind = FILE.fullmatch(file)
+    known = kind and (kind[1] == "npz") == is_board(name)
+    if name not in PARTS or not SHA.fullmatch(digest) or not (form or known):
         return 400
     if size > MAX_BYTES:
         return 413
@@ -180,7 +203,7 @@ def take(root: Path, body: BufferedIOBase, size: int, digest: str, name: str, fi
             if sha256(data).hexdigest() != digest:
                 raise Refused("hash")
         else:
-            check(data, size, digest)
+            check(data, size, digest, name)
         part.write_bytes(data)
         part.replace(folder / file)
         if form:
@@ -202,7 +225,7 @@ def ready(root: Path, name: str) -> Model | None:
         note = json.loads((folder / f"{name}.json").read_bytes())
         with (folder / note["file"]).open("rb") as file:
             data = file.read(MAX_BYTES + 1)
-        check(data, note["bytes"], note["sha256"])
+        check(data, note["bytes"], note["sha256"], name)
     except (OSError, ValueError, KeyError, TypeError):
         return None
     return Model(data, note["sha256"])

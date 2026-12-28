@@ -5,26 +5,24 @@ import {
   Film,
   Hash,
   History as HistoryIcon,
-  RotateCw,
   Shirt,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  type BlockProps,
-  Button,
-  IconButton,
-} from "../../../../packages/ui/src";
+import { Band, type BlockProps, IconButton } from "../../../../packages/ui/src";
 import type { KitChange } from "../../../../src/team/coaching/learning-types";
 import { PageBack } from "../../../shell/back";
+import { Failed, useFailedPaint } from "../../../shell/failed";
 import { Touches } from "../../../shell/side";
+import { useTop } from "../../../shell/stage";
 import { Styles } from "../../../shell/styles";
 import type { HubData } from "../data";
+import { FilmStyles } from "../film/styles";
 import { PlusMark } from "../mark";
 import { useWide } from "../replay/use-wide";
-import { failure, readOptions, videoKey } from "./api";
+import { readOptions, videoKey } from "./api";
 import css from "./desk.css?url";
 import { Fixtures } from "./fixtures";
-import { DeskStack, Say, Under } from "./frame";
+import { DeskStack, Field, Say, Under } from "./frame";
 import { History, inProgress } from "./history";
 import { ReplayColors } from "./replay-colors";
 import scoutCss from "./scout.css?url";
@@ -138,10 +136,10 @@ function Workspace({
           ),
         }
       : undefined;
-  return (
-    <div className="hone-video hone-desk hv-desk">
+  const top = (
+    <>
       <link rel="stylesheet" href={styles} precedence="hone-video" />
-      <Styles href={css} />
+      <FilmStyles href={css} />
       <Styles href={scoutCss} />
       <PageBack onBack={onBack} disabled={busy}>
         <IconButton
@@ -153,6 +151,18 @@ function Workspace({
           <ChevronLeft size={22} aria-hidden />
         </IconButton>
       </PageBack>
+    </>
+  );
+  if (allowed && query.error)
+    return (
+      <div className="hone-video hone-desk hv-lost">
+        {top}
+        <Unread error={query.error} retry={reload} />
+      </div>
+    );
+  return (
+    <div className="hone-video hone-desk hv-desk">
+      {top}
       <h1 ref={heading} tabIndex={-1} className="sr-only" data-spoken>
         Game film
       </h1>
@@ -175,15 +185,7 @@ function Workspace({
             />
           </Under>
         ) : (
-          <Waiting
-            error={
-              allowed && query.error
-                ? failure(query.error, "Couldn’t load game film")
-                : undefined
-            }
-            closed={!allowed}
-            retry={reload}
-          />
+          <Waiting closed={!allowed} />
         )}
       </div>
       {/* Held while the desk is read, so nothing moves or lies under the bar. */}
@@ -201,17 +203,27 @@ function Workspace({
   );
 }
 
-/** The desk before its game is known. */
-function Waiting({
-  error,
-  closed,
-  retry,
-}: {
-  error?: Error;
-  closed: boolean;
-  retry: () => void;
-}) {
-  const out = closed || !!error;
+/** The desk that could not be read: its own strip, torn. */
+function Unread({ error, retry }: { error: Error; retry: () => void }) {
+  const paint = useFailedPaint();
+  useTop(paint);
+  return (
+    <>
+      <Band paint={paint} heading="h1" sign={<PlusMark />} name="Game film" />
+      <Failed
+        under
+        scene="unread"
+        what="game film"
+        error={error}
+        retry={retry}
+        drawing={<Table form="torn" />}
+      />
+    </>
+  );
+}
+
+/** The desk before its game is known, or for a team that has none. */
+function Waiting({ closed }: { closed: boolean }) {
   return (
     <DeskStack
       open="film"
@@ -224,43 +236,31 @@ function Waiting({
           opened: { sign: <PlusMark />, name: "Game film" },
           children: (
             <>
-              <Table form={error ? "torn" : closed ? undefined : "ghost"} />
-              {out ? (
-                <div role={error && "alert"}>
-                  <Say lines={[closed ? "Not available" : "Didn’t load"]} />
-                </div>
-              ) : (
-                <>
-                  <p className="sr-only" role="status">
-                    Loading game film
-                  </p>
-                  <span className="hv-ghost" data-word aria-hidden />
-                </>
-              )}
-              <div className="hv-go">
-                {out ? (
+              <Table form={closed ? undefined : "ghost"} />
+              <Field>
+                {closed ? (
                   <>
-                    <p className="hv-note">
-                      {closed ? "Game film is unavailable." : error?.message}
-                    </p>
-                    {!closed && (
-                      <Button variant="primary" size="big" onClick={retry}>
-                        <RotateCw aria-hidden />
-                        Try again
-                      </Button>
-                    )}
+                    <Say lines={["Not available"]} />
+                    <div className="hv-go">
+                      <p className="hv-note">Game film is unavailable.</p>
+                    </div>
                   </>
                 ) : (
-                  <div className="hv-main" aria-hidden>
-                    <span className="hv-ghost" />
-                    <span className="hv-ghost" />
-                  </div>
+                  <>
+                    <p className="sr-only" role="status">
+                      Loading game film
+                    </p>
+                    <span className="hv-ghost" data-word aria-hidden />
+                    <div className="hv-go" aria-hidden>
+                      <span className="hv-ghost" />
+                    </div>
+                  </>
                 )}
-              </div>
+              </Field>
             </>
           ),
         },
-        ...(out
+        ...(closed
           ? []
           : [
               { id: "jerseys", sign: <Shirt />, name: "Jerseys" },

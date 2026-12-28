@@ -1,4 +1,4 @@
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Check, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { FilmStill } from "../film";
 import { useStills } from "../film/stills";
@@ -26,7 +26,7 @@ export function ClipsList({
   if (!list.length) return null;
   return (
     <section aria-label="Clips">
-      <h3 className="hone-room__panel-head">
+      <h3 className="hone-room__panel-head" data-named>
         Clips <span>{list.length}</span>
       </h3>
       <ol className="hone-room__rows">
@@ -47,7 +47,13 @@ export function ClipsList({
               />
               <span className="hone-room__row-words">
                 <b>{entry.name}</b>
-                {entry.detail && <small>{entry.detail}</small>}
+                {entry.detail && (
+                  <small>
+                    {entry.made === true && <Check size={14} aria-hidden />}
+                    {entry.made === false && <X size={14} aria-hidden />}{" "}
+                    {entry.detail}
+                  </small>
+                )}
               </span>
               <time>{replayClock(atEvent(entry))}</time>
             </button>

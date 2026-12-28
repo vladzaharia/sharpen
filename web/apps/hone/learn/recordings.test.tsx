@@ -44,6 +44,10 @@ vi.mock("../prep.css?url", () => ({ default: "/prep.css" }));
 vi.mock("../prep-mine.css?url", () => ({ default: "/prep-mine.css" }));
 vi.mock("../team-lesson.css?url", () => ({ default: "/team-lesson.css" }));
 vi.mock("../film/reel.css?url", () => ({ default: "/reel.css" }));
+vi.mock("../film/clip.css?url", () => ({ default: "/clip.css" }));
+vi.mock("../replay/jersey-frames.css?url", () => ({
+  default: "/jersey-frames.css",
+}));
 vi.mock("../film/ruler.css?url", () => ({ default: "/ruler.css" }));
 vi.mock("../film/still.css?url", () => ({ default: "/still.css" }));
 vi.mock("../film/plus.css?url", () => ({ default: "/plus.css" }));
@@ -224,6 +228,10 @@ function html(p: Props, start: "review" | "team" = "review") {
 /** What is read, without the markup between the words. */
 const words = (html: string) =>
   html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+
+// What a page reads as, whatever element each line of a poster stands in.
+const read = (markup: string) =>
+  markup.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
 describe("Findings and coaching from team film", () => {
   it("opens a first open ice match without requiring a separate reviewed game or counting the match as a decision", () => {
@@ -582,9 +590,7 @@ describe("Findings and coaching from team film", () => {
       expect(screen).toContain("Watch 0:12");
       expect(screen).toContain("Game replays");
       expect(screen).toContain("Wings");
-      expect(screen).not.toMatch(
-        /No observations|your shift|<video|<iframe|#0|#18/,
-      );
+      expect(screen).not.toMatch(/No clips|your shift|<video|<iframe|#0|#18/);
       expect(p.jump).not.toHaveBeenCalled();
     },
   );
@@ -596,14 +602,14 @@ describe("Findings and coaching from team film", () => {
       p.page = "coaching";
       const screen = html(p);
       expect(screen).toContain("Team film");
-      expect(screen).toContain("Look inside first.");
+      expect(read(screen).match(/Look inside first\./g)).toHaveLength(1);
       expect(screen).toContain("Pass low if the lane is clear.");
       expect(screen).toContain("Watch 0:12");
       expect(screen).toContain("Practice from film");
       expect(screen).toContain("OnIce, Low outlet");
       expect(screen.includes("TrainAway, ")).toBe(!staff);
       expect(screen).not.toMatch(
-        /No observations|During your shift|Reviews<|<video|<iframe/,
+        /No clips|During your shift|Reviews<|<video|<iframe/,
       );
     },
   );
@@ -727,11 +733,13 @@ describe("Findings and coaching from team film", () => {
     const screen = html(p);
     expect(screen).toContain("Team or player");
     expect(screen).toContain('aria-label="Scrimmages"');
-    expect(screen.replace("<h1>Reviews</h1>", "")).not.toMatch(
-      /on ice|your shift|Reviews</,
-    );
+    expect(
+      screen
+        .replace("<h1>Reviews</h1>", "")
+        .replace("<span>Reviews</span>", ""),
+    ).not.toMatch(/on ice|your shift|Reviews</);
     p.page = "coaching";
-    expect(html(p)).toContain("Look inside first.");
+    expect(read(html(p)).match(/Look inside first\./g)).toHaveLength(1);
     expect(html(p)).not.toContain("your shift");
     p.filters = { subject: "player-me" };
     expect(html(p)).toContain("Reviews");
@@ -753,7 +761,7 @@ describe("Findings and coaching from team film", () => {
     guide.cards = [card];
     const screen = html(p);
     expect(screen).toContain("Reviews");
-    expect(screen).toMatch(/Start [A-Z][^<]*</);
+    expect(screen).toMatch(/Start [A-Za-z][^<]*</);
     expect(screen).not.toMatch(
       /Outlet on 2030-01-06|Practice from film|Watch 0:12/,
     );
@@ -849,12 +857,17 @@ describe("Findings and coaching from team film", () => {
         const controls = screen.match(/<(?:button|select)\b[^>]*>/g) ?? [];
         expect(controls.length).toBeGreaterThan(0);
         if (page === "coaching") {
-          // A disabled group holds what is in it; playing a drawing saves nothing.
+          // A disabled group holds what is in it; watching a clip or a drawing
+          // saves nothing.
           const open = screen
             .replace(/<fieldset[^>]*disabled=""[^>]*>.*?<\/fieldset>/gs, "")
             .match(/<(?:button|select)\b[^>]*>/g);
           for (const control of open ?? [])
-            if (!/aria-label="Play|hone-reel|hone-ruler/.test(control))
+            if (
+              !/aria-label="(?:Play|Previous clip|Next clip)|hone-(?:clip|reel|ruler)/.test(
+                control,
+              )
+            )
               expect(control).toContain("disabled");
           continue;
         }
@@ -899,7 +912,7 @@ describe("Findings and coaching from team film", () => {
     expect(html(p)).toContain("2 of 3");
     expect(html(p)).not.toContain("7 teaching plays");
     p.page = "coaching";
-    expect(html(p)).toMatch(/Start [A-Z][^<]*</);
+    expect(html(p)).toMatch(/Start [A-Za-z][^<]*</);
     expect(html(p)).not.toContain("Look inside first.");
   });
 

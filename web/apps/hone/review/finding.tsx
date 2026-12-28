@@ -4,6 +4,7 @@ import {
   Film as FilmSign,
   Layers,
   Milestone,
+  Play as PlaySign,
   Users,
   X,
 } from "lucide-react";
@@ -11,6 +12,7 @@ import {
   type ReactNode,
   type Ref,
   useContext,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -19,8 +21,8 @@ import { Button, Menu, MenuItem, Poster } from "../../../../packages/ui/src";
 import { paintProps } from "../../../../packages/ui/src/paint";
 import { Slab } from "../../../../packages/ui/src/slab";
 import { Sweater } from "../../../../packages/ui/src/sweater";
-import { REVIEWS } from "../../../../src/copy";
-import { comparisonGames, unitOf } from "../../../../src/team/coaching/reads";
+import { ALL_DATES, REVIEWS } from "../../../../src/copy";
+import { comparisonGames } from "../../../../src/team/coaching/reads";
 import type { ReplayPlay } from "../../../../src/team/coaching/replay-plays";
 import {
   type Finding,
@@ -34,30 +36,32 @@ import { motion, type Scene } from "../../../../src/training/motion";
 import { relatedSkill } from "../../../../src/training/skills";
 import { PaneContext } from "../../../shell/frame";
 import { plural } from "../../../team/format";
+import { scrollerOf } from "../../scroller";
 import {
   DrillReel,
   DrillRuler,
   FilmMoments,
-  FilmRuler,
   FilmStill,
   momentStills,
   Playhead,
-  Reel,
   useFilm,
   useStills,
 } from "../film";
+import { Clip } from "../film/clip";
+import { usePlainClips } from "../film/plain";
 import { FilmStyles } from "../film/styles";
 import { opportunityFor } from "../learning";
 import { References, stopPlayback } from "../lesson";
 import { iceStyle } from "../lesson/ice";
 import { usePlayback } from "../lesson/playback";
-import { type Shown, shownOf } from "../prep-words";
+import { shownOf } from "../prep-words";
 import { Answer, TaughtAnswer } from "../replay/answer";
 import { type AnswerWords, answerWords } from "../replay/answer-words";
 import { stamps } from "../replay/clock";
+import { AngleContext } from "../replay/context";
 import { coachingSetup, drillFor } from "../training-choice";
 import { Band, type Head, MINE, Rink, TEAM } from "./band";
-import { History } from "./clips";
+import { clipsOf, Games, type Seen, useRecorded } from "./clips";
 import css from "./finding.css?url";
 import { sidesOf } from "./frame";
 import {
@@ -82,26 +86,12 @@ import { Beside } from "./units";
 type FilmPage = Extract<Page, { name: "film" }>;
 type Side = "film" | "do";
 type Play = NonNullable<AnswerWords["play"]>;
-type Seen = Shown & { id: string; matched: boolean };
 
 const mine = ({ kind }: Subject) => kind === "personal" || kind === "player";
 const headOf = (subject: Subject): Head => ({
   id: mine(subject) ? MINE.id : TEAM.id,
-  title: "Film room",
+  title: REVIEWS,
 });
-
-/** Every clip of a finding that can stand on the stage, the newest game first. */
-function clipsOf(finding: Finding, subject: Subject): Seen[] {
-  return finding.games.flatMap((row) =>
-    row.clips.flatMap((clip) => {
-      const shown = shownOf({
-        finding: { ...finding, games: [{ ...row, clips: [clip] }] },
-        subject,
-      });
-      return shown ? [{ ...shown, id: clip.id, matched: clip.matched }] : [];
-    }),
-  );
-}
 
 /** The play that is taught here, whether the clip on the stage needs it or not. */
 const playOf = (key: Metric, goalie: boolean) =>
@@ -132,12 +122,12 @@ function taught(play: Play, focus: string, decision: number): ReplayPlay {
 }
 
 /** A stage without film never asks for any. */
-function useNoFilm() {
+function useNoFilm(start: number, end: number, at: number) {
   return useMemo(() => {
-    const film = new Playhead({ id: "", start: 0, end: 1 });
+    const film = new Playhead({ id: "", start, end }, at);
     film.fail("gone");
     return film;
-  }, []);
+  }, [start, end, at]);
 }
 
 /** What not to do, drawn, where no film shows it. */
@@ -171,60 +161,9 @@ function Avoided({
   );
 }
 
-function Taped({
-  shown: { film: id, moment, at, vs },
-  film,
-  day,
-  hidden,
-  over,
-}: {
-  shown: Shown;
-  film: Playhead;
-  day: (at: number) => string;
-  hidden: boolean;
-  over: ReactNode;
-}) {
-  const { near, pictures } = useStills(
-    moment.clip ? momentStills({ id: moment.clip, stills: moment.stills }) : {},
-  );
-  const parts = moment.sequence && {
-    ...moment.sequence,
-    decision: moment.decision,
-  };
-  return (
-    <>
-      <div className="hone-finding__cut" ref={near} data-film={id}>
-        {/* Under the drawing the film takes no focus. */}
-        <div className="hone-finding__reel" inert={hidden}>
-          <Reel
-            film={film}
-            label={`${day(at)}, ${vs}`}
-            picture={pictures.decision ?? pictures.before}
-            bleed
-          />
-        </div>
-        {over}
-      </div>
-      {!hidden && (
-        <>
-          <FilmRuler film={film} label="Time of the clip" bleed />
-          {parts && (
-            <FilmMoments
-              film={film}
-              moment={parts}
-              times={stamps([parts.before, parts.decision, parts.after])}
-              plain
-            />
-          )}
-        </>
-      )}
-    </>
-  );
-}
-
 /** One clip of the count. It goes on the stage. */
 function Frame({
-  clip: { film, moment, at, vs, matched },
+  clip: { film, moment, at, vs, matched, item },
   finding,
   day,
   current,
@@ -260,7 +199,8 @@ function Frame({
           data-missed={(judged && !matched) || undefined}
         >
           {judged && <Sign aria-hidden />}
-          {observationTime(moment.decision)}
+          {observationTime(item.at)}
+          {judged && <b aria-hidden>{matched ? made : missed}</b>}
         </span>
         <span className="sr-only">
           , {matched ? made : missed}, {day(at)}, {vs}
@@ -462,18 +402,45 @@ function Room({
   const card = opportunityFor(data, subject, key, game);
   const pair = motion[topic.scheme];
 
-  const clips = useMemo(() => clipsOf(finding, subject), [finding, subject]);
+  const clips = useMemo(() => clipsOf(finding), [finding]);
   const [picked, pick] = useState(watch);
   const [side, turn] = useState<Side>(watch ? "film" : "do");
   const best = useMemo(() => shownOf({ finding, subject }), [finding, subject]);
-  const shown: Shown | undefined = absent
-    ? undefined
-    : (clips.find((c) => c.id === picked) ?? best);
-  const now = shown?.moment.clip;
-  const none = useNoFilm();
-  const { start = 0, end = 1, decision = 0 } = shown?.moment ?? {};
-  const tape = useFilm({ id: shown?.film ?? "", start, end }, decision);
-  const film = shown ? tape : none;
+  const chosen = clips.find((c) => c.id === picked);
+  // The clip a link names was taken away: the words stay.
+  const missing = !!page.watch && picked === page.watch && !chosen;
+  const shown =
+    chosen ??
+    (absent || missing
+      ? undefined
+      : (clips.find((c) => c.id === best?.moment.clip) ?? clips[0]));
+  const now = shown?.id;
+  const angles = useContext(AngleContext);
+  const plain = usePlainClips(clip);
+  const { start = 0, decision = 0 } = shown?.moment ?? {};
+  const length = shown?.plain ? plain.lengths[shown.id] : undefined;
+  const end = length ? start + length : (shown?.moment.end ?? 1);
+  const none = useNoFilm(start, end, decision);
+  const tape = useFilm(
+    {
+      id: shown?.film ?? "",
+      start,
+      end,
+      camera: shown?.plain || shown?.net ? "net" : undefined,
+    },
+    decision,
+  );
+  // A file that was asked to play goes on when its length is known.
+  const last = useRef({ now, tape });
+  useLayoutEffect(() => {
+    const before = last.current;
+    last.current = { now, tape };
+    if (before.now === now && before.tape !== tape && before.tape.state.playing)
+      tape.play();
+  }, [now, tape]);
+  const recorded = useRecorded(shown, key);
+  const frame = useRef<HTMLElement>(null);
+  const { near, pictures } = useStills(shown ? momentStills(shown.item) : {});
 
   const [stage, setStage] = useState<HTMLElement | null>(null);
   const [strip, setStrip] = useState<HTMLElement | null>(null);
@@ -482,7 +449,9 @@ function Room({
   const play = useMemo(() => playOf(key, !!goalie), [key, goalie]);
   const said = shown && answerWords(shown.moment, !!goalie);
   const drawn = play ? side : "film";
-  const paint = drawn === "do" ? "accent" : "steel";
+  const paint = drawn === "do" || !shown ? "accent" : "steel";
+  // A drawing asks for no film of its own.
+  const film = shown && !(shown.plain && drawn === "do") ? tape : none;
   const at = headOf(subject);
   const number = numberOf(data, subject, finding);
   const day = gameDays(history.games.map((g) => g.at));
@@ -506,18 +475,21 @@ function Room({
         ? "Next matchup"
         : subject.kind === "team"
           ? "Team adjustment"
-          : "Next shift";
+          : undefined;
   const lede = absent
     ? game
       ? "No matching plays in this game"
       : "No matching plays in these games"
-    : drawn === "do"
+    : topic.name;
+  /** Beneath the habit: which game it was in, or whose turn it is. */
+  const under =
+    drawn === "do"
       ? subject.kind === "player"
         ? `Tell ${title}`
         : response
-      : shown
-        ? `${shown.vs}, ${observationTime(shown.moment.decision)}`
-        : unitOf(key, finding.seen);
+      : shown && !game
+        ? `${day(shown.at)}, ${shown.vs}`
+        : undefined;
 
   const same = {
     film,
@@ -537,7 +509,10 @@ function Room({
   );
   const words = (
     <div className="hone-finding__tell" data-man={number ? "" : undefined}>
-      <p className="hone-finding__tell-to">{lede}</p>
+      <p className="hone-finding__tell-to">
+        {lede}
+        {!absent && under && <em>{under}</em>}
+      </p>
       {number && (
         <Sweater
           className="hone-finding__tell-man"
@@ -585,18 +560,22 @@ function Room({
   ];
   const next = pair?.drill === drill ? pair.transfer : undefined;
   const judged = !scouting && subject.kind !== "matchup" && !isRisk(key);
-  const near = history.games.slice(0, 3);
-  const games = near.some((g) => g.id === game)
-    ? near
-    : [...near.slice(0, 2), ...history.games.filter((g) => g.id === game)];
+  const newest = history.games.slice(0, 3);
+  const games = newest.some((g) => g.id === game)
+    ? newest
+    : [...newest.slice(0, 2), ...history.games.filter((g) => g.id === game)];
   const more = (
     <>
       <div className="hone-finding__go">
         {about && (
-          <Button variant="primary" size="big" onClick={go}>
-            <span>{about.title}</span>
-            <em>{about.minutes} min</em>
-          </Button>
+          <>
+            <p className="hone-finding__drill">{about.title}</p>
+            <Button variant="primary" size="big" onClick={go}>
+              <PlaySign aria-hidden />
+              <span>Start drill</span>
+              <em>{about.minutes} min</em>
+            </Button>
+          </>
         )}
         {ways.length > 0 && <Ways ways={ways} />}
       </div>
@@ -608,7 +587,7 @@ function Room({
           disabled={busy}
           value={game ?? ""}
           options={[
-            { value: "", label: "All" },
+            { value: "", label: ALL_DATES },
             ...games.map((g) => ({ value: g.id, label: day(g.at) })),
           ]}
           onChange={(id) =>
@@ -659,14 +638,57 @@ function Room({
       aria-hidden={drawn === "film" || undefined}
     />
   );
-  // The clips further down play on their own: one film at a time.
-  const pauseClips = () => {
-    for (const video of root.current?.querySelectorAll<HTMLVideoElement>(
-      ".hr-games video",
-    ) ?? [])
-      video.pause();
+  /** Another clip opens where the first one does, at the top. */
+  const show = (id: string) => {
+    pick(id);
+    turn("film");
+    if (scrollerOf(root.current)?.scrollTop)
+      scrollerOf(root.current)?.scrollTo(0, 0);
+    frame.current?.focus({ preventScroll: true });
   };
-  const first = finding.games[0];
+  const parts = shown?.moment.sequence && {
+    ...shown.moment.sequence,
+    decision,
+  };
+  const wrong =
+    !staff && own && shown?.row.seen ? report?.(shown.row.id) : undefined;
+  const place = clips.findIndex((c) => c.id === now);
+  const cut = (
+    <Clip
+      film={shown ? tape : none}
+      label={shown ? `${day(shown.at)}, ${shown.vs}` : topic.name}
+      picture={pictures.decision ?? pictures.before}
+      near={near}
+      stand={frame}
+      draws={drawn === "film" && (!!picked || shown?.plain)}
+      step={
+        shown && {
+          index: place,
+          count: clips.length,
+          go: (index) => pick(clips[index]?.id),
+        }
+      }
+      more={wrong && <MenuItem onClick={wrong}>Report a wrong jersey</MenuItem>}
+      recorded={recorded}
+      print={shown?.moment.print}
+      hidden={drawn === "do"}
+      over={over}
+    >
+      {shown && parts && (
+        <FilmMoments
+          film={tape}
+          moment={parts}
+          times={stamps([parts.before, parts.decision, parts.after])}
+          plain
+        />
+      )}
+    </Clip>
+  );
+  // What was drawn on a clip is seen at once, on its own player.
+  const told =
+    own &&
+    drawn === "film" &&
+    data.cues?.some((c) => c.drawing && c.habit === key && c.clip === now);
   return (
     <div
       className="hone-frame hone-finding"
@@ -686,22 +708,17 @@ function Room({
           </span>
         }
       >
-        <section
-          className="hone-finding__teaching"
-          {...paintProps("black")}
-          onFocusCapture={pauseClips}
-          onPointerDownCapture={pauseClips}
-        >
+        <section className="hone-finding__teaching" {...paintProps("black")}>
           <h2 className="sr-only">Teaching example</h2>
           <div className="hone-finding__ink" {...paintProps(paint)}>
-            {shown ? (
-              <Taped
-                shown={shown}
-                film={film}
-                day={day}
-                hidden={drawn === "do"}
-                over={over}
-              />
+            {shown || missing ? (
+              <AngleContext value={shown?.plain ? plain.angles : angles}>
+                {told && recorded ? (
+                  <div className="hone-finding__told">{recorded(cut)}</div>
+                ) : (
+                  cut
+                )}
+              </AngleContext>
             ) : pair ? (
               <Avoided scene={pair.avoid} hidden={drawn === "do"} over={over} />
             ) : (
@@ -720,14 +737,14 @@ function Room({
       </Band>
       <div className="hone-finding__below" {...paintProps("black")}>
         {night && <Night review={night} />}
-        <section
-          className="hone-finding__topic"
-          data-bare={clips.length ? undefined : ""}
-        >
-          <h2>
-            {topic.name} <em className="hr-count">{count(finding)}</em>
-          </h2>
-          {clips.length > 0 && (
+        {!clips.length && (
+          <p className="hr-meta">
+            {finding.seen ? "No clips left" : "No clips yet"}
+          </p>
+        )}
+        {clips.length > 1 && (
+          <section className="hone-finding__topic">
+            <h2>Clips</h2>
             <ul
               className="hone-finding__cuts"
               data-count={Math.min(clips.length, 7)}
@@ -739,24 +756,24 @@ function Room({
                   finding={finding}
                   day={day}
                   current={c.id === now}
-                  pick={() => {
-                    pick(c.id);
-                    turn("film");
-                  }}
+                  pick={() => show(c.id)}
                 />
               ))}
             </ul>
-          )}
-        </section>
-        <History
-          finding={{ ...history, games: comparisonGames(history, game) }}
-          clip={clip}
-          jump={
-            game && watch && first?.clips.some((c) => c.id === watch)
-              ? { game, clip: watch }
-              : undefined
+          </section>
+        )}
+        <Games
+          games={comparisonGames(history, game).filter((g) => g.id !== game)}
+          busy={busy}
+          open={(row) =>
+            open({
+              name: "film",
+              subject,
+              key,
+              game: row.id,
+              watch: row.clips[0]?.id,
+            })
           }
-          report={!staff && own ? report : undefined}
         />
       </div>
       {wide && (

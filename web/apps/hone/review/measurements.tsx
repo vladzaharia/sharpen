@@ -52,7 +52,12 @@ export function Measured({
       <div className="hr-spread">
         <h3>Video estimates</h3>
         {source && (
-          <ActionLink href={source} target="_blank" rel="noopener noreferrer">
+          <ActionLink
+            variant="secondary"
+            href={source}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
             Open report <ArrowUpRight size={16} aria-hidden />
           </ActionLink>
         )}
@@ -112,15 +117,10 @@ export function IceDetails({ review, facts }: { review: Recap; facts: Facts }) {
   ));
   return (
     <>
-      {(zones.length > 0 || review.located !== undefined) && (
+      {zones.length > 0 && (
         <section className="hr-tight">
           <div className="hr-spread">
             <h3>Zone time</h3>
-            <span className="hr-meta">
-              {review.located === undefined
-                ? "Located time only"
-                : `${review.located}% of ice time located`}
-            </span>
           </div>
           <GameFigures
             items={zones.map((z) => ({

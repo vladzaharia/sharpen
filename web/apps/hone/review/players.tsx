@@ -15,7 +15,7 @@ import {
   Plate,
   Poster,
 } from "../../../../packages/ui/src";
-import { PLAYER_COACHING } from "../../../../src/copy";
+import { ALL_DATES, PLAYER_COACHING } from "../../../../src/copy";
 import { clipSources } from "../../../../src/team/coaching/practice-reads";
 import { count } from "../../../../src/team/coaching/reads";
 import {
@@ -24,10 +24,11 @@ import {
   topics,
 } from "../../../../src/team/coaching/topics";
 import { viewerFirst } from "../../../../src/team/viewer-first";
+import { Bare } from "../empty/art";
 import { FilmStyles } from "../film/styles";
 import { iceStyle } from "../lesson/ice";
 import { drillFor } from "../training-choice";
-import { Band, type Head, MINE, Rink } from "./band";
+import { Band, type Head, MINE } from "./band";
 import css from "./bench.css?url";
 import {
   counter,
@@ -141,7 +142,7 @@ export function Range({
 }) {
   const day = gameDays(dates.map((d) => d.at));
   const now = dates.find((d) => d.id === game);
-  const name = now ? day(now.at) : "All games";
+  const name = now ? day(now.at) : ALL_DATES;
   if (dates.length < least) return dates[0] ? day(dates[0].at) : null;
   return (
     <Menu
@@ -156,7 +157,7 @@ export function Range({
       }
     >
       <MenuItem disabled={!game} onClick={() => choose()}>
-        All games
+        {ALL_DATES}
       </MenuItem>
       {dates.map((d) => (
         <MenuItem
@@ -218,7 +219,7 @@ export function Quiet({
   return (
     <div className="hone-frame hone-bench hone-bench--quiet" style={iceStyle}>
       <Band head={head} name={name} paint="steel" fact={fact}>
-        <Rink />
+        <Bare of="players" />
         <Poster lines={lines} cap={0.195} />
         <Ways act={act} ways={ways ?? []} />
       </Band>
@@ -297,7 +298,7 @@ export function Players({
         surface={surface}
         ways={ways}
         lines={["Film", "not found"]}
-        act={{ label: "All games", sign: Film, go: () => choose() }}
+        act={{ label: ALL_DATES, sign: Film, go: () => choose() }}
       />
     ) : (
       <Quiet

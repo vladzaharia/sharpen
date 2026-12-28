@@ -1,6 +1,7 @@
 import { ChevronDown } from "lucide-react";
 import { type ComponentProps, useState } from "react";
 import { Band, Button, Chips, ConfirmDialog } from "../../../packages/ui/src";
+import { TRAINING_TITLES } from "../../../src/copy";
 import type { PracticeLog } from "../../../src/team/coaching/practice-api";
 import { practiceGroupLabel } from "../../../src/training/practice";
 import { elapsedSeconds } from "../../../src/training/timing";
@@ -8,7 +9,6 @@ import { plural, stamp } from "../../team/format";
 import { clock } from "./away/tools";
 import { SaveWorkout } from "./health";
 import { HowFailed, HowFields, useRemark } from "./how";
-import { DimRink } from "./library-side";
 import { Cut, Strip } from "./library-strip";
 import { drillsOf, GROUPS, sessionRows } from "./library-words";
 import {
@@ -42,7 +42,11 @@ function Entry({
     session.started === undefined
       ? undefined
       : (elapsedSeconds(session, at) ?? 0);
-  const first = drills[0]?.x.title ?? plural(session.drills.length, "drill");
+  const first =
+    drills[0]?.x.title ??
+    (session.drills.length
+      ? plural(session.drills.length, "drill")
+      : TRAINING_TITLES.onice);
   return (
     <li id={`log-${id}`}>
       <details onToggle={(event) => show(event.currentTarget.open)}>
@@ -136,7 +140,8 @@ function Entry({
         >
           <p>
             {stamp(at, Date.now() / 1000)}, {lengthWords(spent ?? minutes * 60)}
-            , {plural(session.drills.length, "drill")}
+            {session.drills.length > 0 &&
+              `, ${plural(session.drills.length, "drill")}`}
           </p>
         </ConfirmDialog>
       )}
@@ -171,15 +176,17 @@ export function LogPage({
   const entries = active
     ? log.filter((s) => (s.counts ?? [s.people]).includes(active))
     : log;
+  // Before the first one here, what was logged in Rally is the log.
+  const counted = log.length > 0 ? entries : old;
   const minutes = Math.round(
-    entries.reduce(
+    counted.reduce(
       (sum, s) => sum + (elapsedSeconds(s, s.at) ?? s.minutes * 60),
       0,
     ) / 60,
   );
-  const drills = entries.reduce((sum, s) => sum + s.drills.length, 0);
+  const drills = counted.reduce((sum, s) => sum + s.drills.length, 0);
   const some = log.length > 0;
-  const runs = entries
+  const runs = counted
     .slice(0, 8)
     .reverse()
     .map((s) => {
@@ -206,18 +213,17 @@ export function LogPage({
     <>
       <Band {...head}>
         {tabs}
-        {some ? (
+        {counted.length > 0 || some ? (
           <LogTotal
             total={`${minutes} min`}
-            facts={[plural(entries.length, "session"), plural(drills, "drill")]}
+            facts={[
+              plural(counted.length, "session"),
+              ...(drills ? [plural(drills, "drill")] : []),
+            ]}
             runs={runs}
           />
         ) : (
-          <LogEmpty
-            action="Browse sessions"
-            pick={pick}
-            picture={<DimRink />}
-          />
+          <LogEmpty action="Browse sessions" pick={pick} />
         )}
       </Band>
       {!some && (

@@ -1,3 +1,4 @@
+import { REVIEWS } from "../../../../src/copy";
 import { canShareFocus } from "../../../../src/team/coaching/focus-cues";
 import type {
   Focus,
@@ -13,12 +14,21 @@ import { replayClock } from "../replay/clock";
 
 export const sources = {
   personal: "My findings",
-  team: "Team reviews",
+  team: REVIEWS,
   opponent: "Opponent",
   report: "My report",
   play: "Teaching play",
   highlight: "Highlight",
 } satisfies Record<Opportunity["source"], string>;
+
+/** Whose play it is and where it is played, where that says something. */
+export const about = (card: Opportunity) =>
+  [
+    card.source === "personal" && sources.personal,
+    card.source === "team" && "Team",
+    card.source === "opponent" && "Opponent",
+    card.role === "goalie" && "In net",
+  ].filter(Boolean);
 
 export type Selection = {
   card: Opportunity;

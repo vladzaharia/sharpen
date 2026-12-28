@@ -514,6 +514,16 @@
   }
   /* Beside the column at its narrowest, every key gives a little. */
   @media (min-width: 68.75em) {
+    /* The black under the keys runs on to the foot of the window. */
+    .hone-keys__console:is(.hone-room:not([data-full], [data-clip]) *)::after {
+      content: "";
+      position: absolute;
+      inset: 100% 0 auto;
+      height: 100dvh;
+      background: var(--film);
+      visibility: visible;
+      pointer-events: none;
+    }
     @container (max-width: 27em) {
       .hone-keys button:is(.hone-keys *) {
         min-width: 38px;

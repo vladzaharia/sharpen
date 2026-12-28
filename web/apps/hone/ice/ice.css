@@ -51,11 +51,6 @@
     position: relative;
     z-index: 1;
   }
-  .hone-ice__day {
-    font: 800 var(--t-lead) / 1 var(--heading);
-    font-stretch: 80%;
-    white-space: nowrap;
-  }
   /* In trouble nothing is painted: a red line stands where the band ends. */
   .hone-ice__trouble {
     display: flex;
@@ -82,10 +77,6 @@
     font: 900 var(--t-title) / 1 var(--heading);
     font-stretch: 74%;
   }
-  .hone-ice__trouble span {
-    font: 800 var(--t-lead) / 1 var(--heading);
-    font-stretch: 80%;
-  }
 
   .hone-ice__picture {
     --ratio: 1.9;
@@ -94,7 +85,11 @@
     flex: none;
     margin-block-start: calc(var(--rise) * -1);
   }
-  .hone-ice__poster:is([data-state="new"], [data-state="failed"])
+  .hone-ice__poster:is(
+      [data-state="new"],
+      [data-state="failed"],
+      [data-state="done"]
+    )
     .hone-ice__picture {
     --ratio: 2.5;
   }
@@ -216,8 +211,7 @@
   .hone-ice__poster[data-state="match"] .hone-ice__body {
     padding-block-start: 20px;
   }
-  .hone-ice__when,
-  .hone-ice__topic {
+  .hone-ice__when {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -238,15 +232,6 @@
     block-size: calc(18 * var(--icon));
     stroke-width: 3;
   }
-  .hone-ice__topic {
-    justify-content: flex-start;
-    font-weight: 800;
-    font-size: calc(var(--t-lead) * 1.2);
-    font-stretch: 80%;
-    transform: skewY(var(--cut));
-    transform-origin: 0 100%;
-  }
-  .hone-ice__topic span,
   .hone-ice__none {
     margin: 0;
     color: var(--dim);
@@ -254,9 +239,7 @@
   .hone-ice__figures {
     display: flex;
     flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 10px 32px;
-    max-inline-size: 30rem;
+    gap: 10px 40px;
     margin: 0;
   }
   .hone-ice__figures > div {
@@ -269,8 +252,8 @@
   }
   .hone-ice__figures dd {
     margin: 0;
-    font: 900 var(--t-title) / 1 var(--heading);
-    font-stretch: 74%;
+    font: 900 calc(var(--t-title) * 1.4) / 1 var(--heading);
+    font-stretch: 68%;
     font-variant-numeric: tabular-nums;
   }
   .hone-ice__body .list-row .hone-still {
@@ -413,20 +396,44 @@
     display: grid;
     gap: 10px;
   }
+  .hone-ice__reviewed:not(:only-child) {
+    margin-inline-start: 8px;
+    vertical-align: -4px;
+  }
   /* The mark of a session with film. */
   .hone-ice__reviewed {
     inline-size: 20px;
     block-size: 20px;
     color: var(--dim);
   }
+  /* The first is the large one, until all three have room beside each other. */
   .hone-ice__jumps {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
-    max-inline-size: 30rem;
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+  .hone-ice__jumps > li:first-child:nth-last-child(odd) {
+    grid-column: 1 / -1;
+  }
+  @container (min-width: 36rem) {
+    .hone-ice__jumps {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .hone-ice__jumps > li:first-child:nth-last-child(3) {
+      grid-column: auto;
+    }
+    .hone-ice__jumps > li:only-child {
+      grid-column: span 2;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .hone-ice__body > .hone-ice__jumps > li {
+      animation: hone-ice-hop 360ms var(--ease) backwards;
+      animation-delay: calc(80ms + 50ms * var(--i, 0));
+    }
   }
   .hone-ice__jumps button {
     inline-size: 100%;
@@ -443,18 +450,20 @@
   .hone-ice__jumps .hone-still {
     --still: 100%;
   }
+  /* The button goes under the name before a word of it has to break. */
   .hone-ice__mine {
-    display: grid;
-    grid-template-columns: 76px minmax(0, 1fr) auto;
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 12px;
     margin-block-end: 8px;
   }
   .hone-ice__mine > .ui-sweater {
-    --sweater: 100%;
+    --sweater: 76px;
   }
   .hone-ice__mine > div {
     display: grid;
+    flex: 1 1 6.5rem;
   }
   .hone-ice__mine span {
     color: var(--dim);
@@ -479,7 +488,7 @@
   .hone-ice__foot:not(:has(> :not(:empty))) {
     display: none;
   }
-  .hone-ice__foot .button--primary:not(:disabled) {
+  .hone-ice__actions .button--primary:not(:disabled) {
     --button: var(--accent);
     --button-ink: var(--on-accent);
   }

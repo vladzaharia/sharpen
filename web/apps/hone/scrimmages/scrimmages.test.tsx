@@ -48,6 +48,10 @@ vi.mock("../replay/rink.css?url", () => ({ default: "/rink.css" }));
 vi.mock("../prep.css?url", () => ({ default: "/prep.css" }));
 vi.mock("../prep-mine.css?url", () => ({ default: "/prep-mine.css" }));
 vi.mock("../film/reel.css?url", () => ({ default: "/reel.css" }));
+vi.mock("../film/clip.css?url", () => ({ default: "/clip.css" }));
+vi.mock("../replay/jersey-frames.css?url", () => ({
+  default: "/jersey-frames.css",
+}));
 vi.mock("../film/plus.css?url", () => ({ default: "/plus.css" }));
 vi.mock("../../../shell/side", () => ({
   Task: ({ title, children }: { title: string; children: ReactNode }) => (
@@ -254,7 +258,7 @@ describe("Scrimmage reports", () => {
       /On the ice 1:29 .*Shifts 2 Average 0:45 Longest 0:49 Goals while on 1–0/,
     );
     expect(text).toContain("1 start or end is estimated");
-    expect(text).toContain("76% seen on film");
+    expect(text).not.toContain("seen on film");
     expect(text).toMatch(/25 % Their end .*45 % Our end/);
     expect(html).toContain('aria-label="#0, 1:08"');
     expect(html.match(/aria-label="Watch shift /g)).toHaveLength(2);

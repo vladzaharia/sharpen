@@ -36,7 +36,7 @@ import {
   UPLOAD_GOALIE_CLIP,
   YOUR_CREDITS,
 } from "../../../../src/copy";
-import { dayAndTime, length, shortDay } from "../../../../src/core/game-clock";
+import { dayAndTime, length } from "../../../../src/core/game-clock";
 import { gameSheet } from "../../../../src/core/rink-guides";
 import { features } from "../../../../src/credits/catalog";
 import { longSession } from "../../../../src/team/coaching/budget-pricing";
@@ -52,7 +52,6 @@ import { eventVenue } from "../../../rinks/place";
 import { Choose, CostSheet, type CostSheetProps } from "../cost-sheet";
 import { FilmStill, plusPaint } from "../film";
 import { PlusMark } from "../mark";
-import { broken } from "../replay/answer";
 import { replayClock } from "../replay/clock";
 import {
   approval,
@@ -123,8 +122,8 @@ function Picture({
       ? "dim"
       : undefined;
   const at =
-    jerseys(event).find((p) => p.mine)?.at ??
     iceHighlights(event)[0]?.example?.start ??
+    jerseys(event).find((p) => p.mine)?.at ??
     jerseys(event)[0]?.at ??
     0;
   return (
@@ -204,8 +203,8 @@ function Jumps({
   if (!replay) return null;
   return (
     <ul className="hone-ice__jumps" aria-label={jerseyName(print)}>
-      {iceJumps(print, event.endsAt - event.startsAt).map((at) => (
-        <li key={at}>
+      {iceJumps(print, event.endsAt - event.startsAt).map((at, index) => (
+        <li key={at} style={{ "--i": index } as CSSProperties}>
           <button
             type="button"
             disabled={busy}
@@ -295,11 +294,42 @@ export function Session(props: Details) {
     !mine && !!event.version && prints.some((p) => !p.taken) && shown;
   const highlights = already ? [] : iceHighlights(event);
   const best = state === "done" ? highlights[0] : undefined;
+  // Every row has its picture, or none has.
+  const pictured = highlights.every((h) => h.example)
+    ? event.replay
+    : undefined;
   const attended = went(event, now);
   const price = features[event.kind === "drop-in" ? "dropIn" : "stickPuck"];
 
-  const day = shortDay(event.startsAt);
   const watch = event.replay && !already;
+  // Under an answer the way to the film stands with it, not at the foot.
+  const answered = state === "done" && !requestable;
+  const film = (
+    <>
+      {event.goalieCamera && !already && (
+        <Button
+          variant={requestable || matchable || watch ? undefined : "primary"}
+          disabled={busy}
+          onClick={props.camera}
+        >
+          <Upload aria-hidden />
+          {event.goalieCamera === "upload"
+            ? UPLOAD_GOALIE_CLIP
+            : "Goalie clips"}
+        </Button>
+      )}
+      {watch && (
+        <Button
+          variant={matchable || requestable ? undefined : "primary"}
+          disabled={busy}
+          onClick={() => props.play()}
+        >
+          <Play aria-hidden />
+          Watch replay
+        </Button>
+      )}
+    </>
+  );
   const sweaters = shown && (
     <>
       <Rail
@@ -324,31 +354,24 @@ export function Session(props: Details) {
       {trouble ? (
         <div className="hone-ice__trouble">
           <h2>{kind}</h2>
-          <span>{day}</span>
         </div>
       ) : (
-        <Band
-          paint={plusPaint}
-          sign={<PlusMark />}
-          name={kind}
-          heading="h2"
-          action={<span className="hone-ice__day">{day}</span>}
-        />
+        <Band paint={plusPaint} sign={<PlusMark />} name={kind} heading="h2" />
       )}
       {!asks && <Picture event={event} state={state} />}
       <div className="hone-ice__body">
         <div className="hone-ice__state" key={lines.join()}>
           <Poster
-            lines={best ? broken(best.name) : lines}
-            cap={best ? 0.2 : caps[stands.state]}
-            width={lines.length > 1 ? 1 : 0.86}
+            lede={best?.name}
+            lines={
+              best ? [best.example?.total ?? `Session ${lines[0]}`] : lines
+            }
+            cap={caps[stands.state]}
+            width={best || lines.length > 1 ? 1 : 0.86}
           />
         </div>
-        {best && (
-          <p className="hone-ice__topic">
-            {best.example?.total ?? `Session ${lines[0]}`}
-          </p>
-        )}
+        {mine && <Jumps {...props} print={mine} />}
+        {answered && <div className="hone-ice__actions">{film}</div>}
         {asks && sweaters}
         <p className="hone-ice__when">
           <b>{dayAndTime(event.startsAt, now)}</b>
@@ -370,27 +393,33 @@ export function Session(props: Details) {
           <Group name="Session review">
             <RowList
               label="Session review"
-              cells={{ lead: highlights.some((h) => h.example), fact: true }}
+              cells={{ lead: !!pictured, fact: true }}
             >
               {highlights.map(({ key, name, total, example }) => (
                 <ListRow
                   key={key}
                   lead={
-                    example &&
-                    event.replay && (
+                    pictured && (
                       <FilmStill
-                        film={{ id: event.replay }}
-                        at={example.start}
+                        film={{ id: pictured }}
+                        at={example?.start ?? 0}
                         draws
                         follows
                       >
-                        {replayClock(example.start)}
+                        {replayClock(example?.start ?? 0)}
                       </FilmStill>
                     )
                   }
                   name={name}
                   meta={example ? total : undefined}
-                  fact={<b>{example?.total ?? total}</b>}
+                  fact={
+                    <>
+                      <b>{example?.total ?? total}</b>
+                      {example && (
+                        <Play className="hone-ice__reviewed" aria-hidden />
+                      )}
+                    </>
+                  }
                   open={
                     example && (
                       <button
@@ -431,7 +460,6 @@ export function Session(props: Details) {
                 </Button>
               )}
             </div>
-            <Jumps {...props} print={mine} />
           </Group>
         )}
         <RowList
@@ -565,30 +593,7 @@ export function Session(props: Details) {
               Open session
             </Button>
           )}
-          {event.goalieCamera && !already && (
-            <Button
-              variant={
-                requestable || matchable || watch ? undefined : "primary"
-              }
-              disabled={busy}
-              onClick={props.camera}
-            >
-              <Upload aria-hidden />
-              {event.goalieCamera === "upload"
-                ? UPLOAD_GOALIE_CLIP
-                : "Goalie clips"}
-            </Button>
-          )}
-          {watch && (
-            <Button
-              variant={matchable || requestable ? undefined : "primary"}
-              disabled={busy}
-              onClick={() => props.play()}
-            >
-              <Play aria-hidden />
-              Watch replay
-            </Button>
-          )}
+          {!answered && film}
         </div>
       </Foot>
     </div>

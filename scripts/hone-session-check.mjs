@@ -48,11 +48,24 @@ export async function checkSessions({ page }, traffic, { staff, tier }) {
     if (await shut.count()) await shut.click();
     return found;
   };
+  const leave = async () => {
+    await button("End session").click();
+    await page
+      .getByRole("dialog", { name: "End session?" })
+      .getByRole("button", {
+        name: staff ? "End session" : "Leave without logging",
+      })
+      .click();
+  };
   const drill = await block("drill");
-  const hero = await drill.locator(".ui-strip__name").textContent();
-  assert.ok(hero);
-  await drill.getByRole("button", { name: /^(Start|Time) drill$/ }).click();
-  await heading(hero);
+  // Start runs the drill at once, and the way out leads back to the home.
+  await drill.getByRole("button", { name: /^Start drill/ }).click();
+  await heading("Drill 1 of 1");
+  await leave();
+  await block("drill");
+  // A drill under it opens its page, where the group is chosen.
+  await rows("More drills").first().click();
+  await button("Back").waitFor();
   assert.equal(await radio(paired ? "Pair" : "Solo").isChecked(), true);
   await button("Back").click();
 
@@ -115,13 +128,7 @@ export async function checkSessions({ page }, traffic, { staff, tier }) {
   await button("Next").click();
   await heading("Drill 2 of 3");
   await page.getByText(drills[1], { exact: true }).first().waitFor();
-  await button("End session").click();
-  await page
-    .getByRole("dialog", { name: "End session?" })
-    .getByRole("button", {
-      name: staff ? "End session" : "Leave without logging",
-    })
-    .click();
+  await leave();
   await heading(title);
   await button("Back").click();
   await heading(staff ? "Goalie training" : "OnIce Training");

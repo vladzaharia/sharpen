@@ -29,6 +29,10 @@ vi.mock("./lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
 vi.mock("./replay/rink.css?url", () => ({ default: "/rink.css" }));
 vi.mock("./replay/answer.css?url", () => ({ default: "/answer.css" }));
 vi.mock("./film/reel.css?url", () => ({ default: "/reel.css" }));
+vi.mock("./film/clip.css?url", () => ({ default: "/clip.css" }));
+vi.mock("./replay/jersey-frames.css?url", () => ({
+  default: "/jersey-frames.css",
+}));
 vi.mock("./film/ruler.css?url", () => ({ default: "/ruler.css" }));
 vi.mock("./film/still.css?url", () => ({ default: "/still.css" }));
 vi.mock("./film/drills.css?url", () => ({ default: "/drills.css" }));
@@ -234,7 +238,7 @@ describe("a player's game prep", () => {
       personal: { id: card.id, since: now, baseline },
     };
     props.data.evidence?.team.push(read("support"));
-    expect(render(props)).toContain("Team cues");
+    expect(render(props)).toContain("Bench cues");
     render(props, "scout4");
     click("Practice from film");
     expect(props.learn).toHaveBeenCalledWith(card.id);

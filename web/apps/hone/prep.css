@@ -105,12 +105,6 @@
   .hone-prep__stage[data-side="film"] {
     pointer-events: none;
   }
-  .hone-prep__film .hone-reel__play {
-    display: none;
-  }
-  .hone-prep__reel {
-    display: contents;
-  }
   .hone-prep__facts {
     display: flex;
     flex-wrap: wrap;
@@ -1264,6 +1258,14 @@
     border-radius: 6px;
     font-size: 1.0625rem;
     font-weight: 900;
+  }
+  /* Every number of a line is the same plate; the ones the call is for are lit. */
+  .hone-prep__plates .hone-prep__numbers > b {
+    --plate: color-mix(in srgb, var(--block) 16%, var(--ink));
+    background: var(--plate);
+  }
+  .hone-prep__plates .hone-prep__numbers > b[data-on] {
+    background: var(--block);
   }
   .hone-prep__numbers > b[data-on] {
     background: var(--block);

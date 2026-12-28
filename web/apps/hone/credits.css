@@ -677,6 +677,13 @@
   .hone-credits[data-beside] .hone-credits__band {
     --band-top: 0px;
   }
+  /* A phone on its side: the sheet's head is level there, and so is what stands under it. */
+  @container layer-screen (height < 22rem) {
+    .hone-credits[data-beside]:where(.shell-side--sheet *) {
+      --cut: 0;
+      --tan: 0;
+    }
+  }
   /* With no room above, the paint still holds the name's lean. */
   .hone-credits[data-beside] .hone-credits__left {
     display: flow-root;

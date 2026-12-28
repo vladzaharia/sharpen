@@ -73,7 +73,7 @@ export function checkGoalie(capture) {
       if (t.size[0] === "desktop") {
         await visitHone(page, "TrainAway Training");
         await heading("TrainAway Training");
-        await page.getByText("Goalie workout", { exact: true }).waitFor();
+        await page.locator(".hone-workouts__said").first().waitFor();
         await skillPlan();
         await stream("Stance and recovery").waitFor();
         assert.equal(await add.count(), 0);
@@ -126,7 +126,7 @@ export function checkGoalie(capture) {
       if (t.size[0] === "desktop") {
         await visitHone(page, "TrainAway Training");
         await heading("TrainAway Training");
-        await page.getByText("A good first one", { exact: true }).waitFor();
+        await page.locator(".hone-workouts__said").waitFor();
       }
       const quick = await openAccount(page);
       const goalies = quick.getByRole("switch", {
@@ -271,6 +271,11 @@ export function checkGoalie(capture) {
       .getByRole("button", { name: /^Improve, [^,]+, 0:37$/ })
       .first()
       .click();
+    // The clip's own frame shows the goalie's camera. The large player has the angles.
+    await page
+      .locator(".hone-finding .hone-clip")
+      .getByRole("button", { name: "Full screen" })
+      .click();
     const movie = page.getByLabel("Behind the net", { exact: true });
     await movie.waitFor();
     await angleIs(page, "Goalie view");
@@ -304,7 +309,7 @@ export function checkGoalie(capture) {
       );
     });
     near(await seconds(page), 35.25);
-    assert.deepEqual(traffic.clips, ["first", "first"]);
+    assert.deepEqual(traffic.clips, ["first", "first", "first"]);
     // The goalie view hides the rink film. A press on the clip still plays it.
     await movie.click();
     await page.waitForFunction(() => {
@@ -362,7 +367,7 @@ export function checkGoalie(capture) {
       await pausedFrame(dragged + 1);
       assert.equal(await watch.evaluate((stop) => stop()), false);
       await watch.dispose();
-      assert.deepEqual(traffic.clips, ["first", "first"]);
+      assert.deepEqual(traffic.clips, ["first", "first", "first"]);
       await chooseSpeed(page, "¼×");
       const playback = page.getByRole("group", {
         name: "Playback",
@@ -380,8 +385,15 @@ export function checkGoalie(capture) {
         .click();
       await pausedFrame();
     }
-    await button("Watch in the game").click();
-    await button("Watch in the game").waitFor({ state: "detached" });
+    // The clip opens out to its whole game from its own frame.
+    await button("Exit full screen").click();
+    await movie.waitFor({ state: "detached" });
+    await page
+      .locator(".hone-clip")
+      .getByRole("button", { name: "More", exact: true })
+      .click();
+    await page.getByRole("menuitem", { name: "Watch in the game" }).click();
+    await movie.waitFor();
     await button("Play the picture").focus();
     await page.keyboard.press("l");
     await movie.waitFor({ state: "detached" });
