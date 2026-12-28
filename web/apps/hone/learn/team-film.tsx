@@ -71,7 +71,10 @@ export function Example({
   date,
   title = "Team film",
   playerNumber,
+  said,
 }: {
+  /** What the page already says large above; it is not said again here. */
+  said?: string;
   playerNumber?: number;
   title?: string;
   date?: number;
@@ -98,10 +101,12 @@ export function Example({
           {card.title}
         </h3>
         {card.scene && <p>{card.scene.read}</p>}
-        <p>
-          {card.scene && <strong>Next time: </strong>}
-          {card.lesson.cue}
-        </p>
+        {card.lesson.cue !== said && (
+          <p>
+            {card.scene && <strong>Next time: </strong>}
+            {card.lesson.cue}
+          </p>
+        )}
         {card.scene?.limit && (
           <p className="hp-meta hr-meta">{card.scene.limit}</p>
         )}

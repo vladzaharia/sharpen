@@ -237,7 +237,10 @@ export function Recordings({
   history,
   reviews,
   review,
+  said,
 }: {
+  /** The cue the page heads with. */
+  said?: string;
   props: FilmProps;
   session?: Scrimmage;
   history?: Scrimmage[];
@@ -322,6 +325,7 @@ export function Recordings({
             <Practice lesson={lesson} props={props} />
             {selected && (
               <Example
+                said={said}
                 item={selected.item}
                 staff={props.staff}
                 jump={props.jump}
@@ -336,6 +340,7 @@ export function Recordings({
       ) : selected ? (
         <div className="hp-columns hl-recordings hl-coaching">
           <Example
+            said={said}
             item={selected.item}
             staff={props.staff}
             jump={props.jump}

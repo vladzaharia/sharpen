@@ -45,7 +45,12 @@ export function FilmCoaching({
   const below = (
     <div {...paintProps("black")} className="hl-ground">
       <div className="hone-practice hone-learn">
-        <Recordings {...recordings} props={props} session={session} />
+        <Recordings
+          {...recordings}
+          props={props}
+          session={session}
+          said={card?.lesson.cue}
+        />
       </div>
     </div>
   );
