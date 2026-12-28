@@ -101,7 +101,7 @@ export function draftSummary(draft: DraftInsights) {
     draft.open ? `${draft.open} open` : null,
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 }
 
 function vacancies(slots: string[]) {
@@ -122,7 +122,7 @@ function factsFor(line: DraftLine) {
   const facts = vacancies(line.vacancies);
   if (line.rotation) {
     const [start, finish] = line.rotation;
-    facts.push(`${start} to start · ${finish} to finish`);
+    facts.push(`${start} to start, ${finish} to finish`);
   }
   if (line.connected)
     facts.push(
@@ -140,8 +140,8 @@ function factsFor(line: DraftLine) {
   if (line.first)
     facts.push(
       line.first === 1
-        ? "1 in a preferred position"
-        : `${line.first} in preferred positions`,
+        ? "1 plays where they prefer"
+        : `${line.first} play where they prefer`,
     );
   if (isSkaterSlot(line.slot) && line.filled) facts.push("No fixed positions");
   if (slotKind(line.slot) === "goal" && line.filled && !line.vacancies.length)

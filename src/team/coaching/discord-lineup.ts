@@ -281,15 +281,15 @@ export function lineup(c: Training) {
   for (const [i, { title, facts }] of reasons.entries()) {
     const seen = enhanced ? draft.lines?.[i]?.connected : undefined;
     if (seen && !replay) replay = connectedLink(c, title, seen);
-    const reason = [
-      `**${title}**`,
+    const said = [
       seen?.slots.every((s) => names?.has(s))
         ? escapeMarkdown(groupLabel(seen.slots, names))
         : "",
       ...facts.slice(0, seen ? 4 : 2),
     ]
       .filter(Boolean)
-      .join(" · ");
+      .join(", ");
+    const reason = `**${title}**: ${said}`;
     if (reason.length + 1 > room) {
       full = true;
       continue;
