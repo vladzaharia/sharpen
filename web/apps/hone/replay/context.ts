@@ -69,5 +69,8 @@ export const AngleContext = createContext<
   | undefined
 >(undefined);
 
-/** Set where the player is opened to fill the screen. Called when it no longer does. */
-export const OpensWide = createContext<(() => void) | undefined>(undefined);
+/** Set where the player is opened to fill the screen: `back` is called when it no
+ * longer does, `whole` opens the clip in its game. */
+export const OpensWide = createContext<
+  { back: () => void; whole: boolean } | undefined
+>(undefined);

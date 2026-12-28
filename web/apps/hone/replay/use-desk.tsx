@@ -194,7 +194,7 @@ export function useDesk({
   const screen = useFullScreen(room);
   const left = useContext(OpensWide);
   const enter = useEffectEvent(() => left && screen.expand(true));
-  const close = useEffectEvent(() => left?.());
+  const close = useEffectEvent(() => left?.back());
   const filled = useRef(false);
   useEffect(() => enter(), []);
   useEffect(() => {
@@ -202,7 +202,7 @@ export function useDesk({
     filled.current = screen.wide;
   }, [screen.wide]);
   const [rate, speed] = useState(bookmark?.rate ?? "1");
-  const [extended, context] = useState(false);
+  const [extended, context] = useState(!!left?.whole);
   const [inspection, inspect] = useState<{ id: string; time: number }>();
   const fromStart = !!bookmark?.study && !bookmark.paused;
   const [study, open] = useState<Study | undefined>(() => {
@@ -717,6 +717,7 @@ export function useDesk({
     held.current = undefined;
     d.speed(pace);
     if (from) d.cue(range?.start ?? 0, range?.end, rejoin(from, then, range));
+    else if (clip && extended) d.seek(clip.start);
     else if (clip) d.cue(clip.start, clip.end);
     else if (resume)
       d.cue(resume.start, resume.end, fromStart ? resume.start : at);

@@ -711,7 +711,7 @@ async function clips(t, traffic) {
     (from) =>
       Number(
         document
-          .querySelector('.hone-clip [role="slider"]')
+          .querySelector('.hone-clip input[type="range"]')
           ?.getAttribute("aria-valuenow"),
       ) !== from,
     start,
@@ -849,7 +849,7 @@ async function staffReview(t, traffic) {
     .locator('.hone-finding__strip button:last-child[aria-current="step"]')
     .waitFor();
   if (t.size[0] === "desktop") await capture(t, "counter");
-  await page.getByRole("button", { name: /^Catch in stride/ }).click();
+  await page.getByRole("button", { name: /^Start drill/ }).click();
   await heading(page, "Catch in stride");
   assert.deepEqual(traffic.clips, []);
   await page.goto(home);

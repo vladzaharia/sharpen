@@ -134,21 +134,31 @@ export function Clip({
 }) {
   const frame = useRef<HTMLDivElement>(null);
   const { wide, fullscreen, expand } = useFullScreen(frame);
-  const [whole, enlarge] = useState(false);
+  const [large, enlarge] = useState<"clip" | "game">();
   const [slow, slowly] = useState(false);
   const gone = useFilmValue(film, (state) => state.trouble === "gone");
   useEffect(() => film.speed(slow ? 0.5 : 1), [film, slow]);
   const back = useCallback(() => {
-    enlarge(false);
+    enlarge(undefined);
     frame.current
       ?.querySelector<HTMLElement>("[data-full] > button:last-child")
       ?.focus({ preventScroll: true });
   }, []);
+  const enter = (what: "clip" | "game") => {
+    film.pause();
+    enlarge(what);
+  };
+  const [inClip, inGame] = useMemo(
+    () => [
+      { back, whole: false },
+      { back, whole: true },
+    ],
+    [back],
+  );
   const open = () => {
     if (full) return full();
     if (!recorded || wide) return fullscreen();
-    film.pause();
-    enlarge(true);
+    enter("clip");
   };
   const speed = slow ? "Normal speed" : "Half speed";
   return (
@@ -209,6 +219,11 @@ export function Clip({
                 }
               >
                 <MenuItem onClick={() => slowly(!slow)}>{speed}</MenuItem>
+                {recorded && (
+                  <MenuItem onClick={() => enter("game")}>
+                    Watch in the game
+                  </MenuItem>
+                )}
                 {more}
               </Menu>
             )}
@@ -233,13 +248,13 @@ export function Clip({
           {children}
         </>
       )}
-      {whole && recorded && (
+      {large && recorded && (
         <div className="hone-clip__whole">
-          <OpensWide value={back}>
+          <OpensWide value={large === "game" ? inGame : inClip}>
             {recorded(
               <Instead
                 go={() => {
-                  enlarge(false);
+                  enlarge(undefined);
                   expand(true);
                 }}
               />,

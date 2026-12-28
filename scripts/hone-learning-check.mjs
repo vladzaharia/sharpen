@@ -347,9 +347,7 @@ export function checkLearning(capture) {
         )
         .first()
         .waitFor();
-      await page.waitForFunction(
-        () => !!document.querySelector(".hone-clip [role=slider]"),
-      );
+      await page.getByRole("slider", { name: "Time of the clip" }).waitFor();
       assert.ok(traffic.clips.every((id) => id === "first"));
       await button("Back").click();
       await heading(focus);
@@ -511,8 +509,17 @@ export function checkLearning(capture) {
       );
       await link.click();
       await heading("Film room");
-      await page.getByRole("slider", { name: "Game clock" }).waitFor();
-      assert.ok(traffic.replays.some((r) => r.id === "team-0"));
+      // The clip plays from its game's own film, and only its stretch of it.
+      const time = page.getByRole("slider", { name: "Time of the clip" });
+      await time.waitFor();
+      assert.deepEqual(
+        await time.evaluate((e) => [e.min, e.max].map(Number)),
+        [33, 41],
+      );
+      const { film } = await page
+        .locator(".hone-clip__cut")
+        .evaluate((e) => ({ film: e.dataset.film }));
+      assert.ok(film && traffic.replays.some((r) => r.id === film), film);
 
       await page.goto(url("/team/players"));
       // A player is a page of its own, opened from the sweaters.
