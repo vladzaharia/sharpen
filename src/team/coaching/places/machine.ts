@@ -12,6 +12,8 @@ export const awayAfter = 12 * hour;
 const failuresKept = 10;
 /** How long the program's port is taken before the operators hear of it. */
 const portHeld = 15 * 60_000;
+/** A courier not heard for this long was not seen to have the port taken meanwhile. */
+const courierSilent = 5 * 60_000;
 /** How long the old key opens once the new one is used. */
 const changing = hour;
 /** Between the tries of a message that did not go out, the last one from then on. */
@@ -117,6 +119,7 @@ export class MachineNotes {
   }
   async note(state: string, report: Report | undefined, origin: string) {
     const at = Date.now();
+    const before = this.#storage.kv.get<Last>("machine");
     this.#storage.kv.put<Last>("machine", { at, state, origin, report });
     if (report?.why === "walls" || report?.last?.ended === "walls") {
       const job = JSON.stringify(report.last);
@@ -138,6 +141,7 @@ export class MachineNotes {
       const held = this.#storage.kv.get<{ since: number; told?: true }>(
         "port",
       ) ?? { since: at };
+      if (!before || at - before.at >= courierSilent) held.since = at;
       if (!held.told && at - held.since >= portHeld) {
         held.told = true;
         this.#owe("port");

@@ -270,6 +270,7 @@ CALLS = [
     "calls-asked",
     "calls-before-begin",
     "ended",
+    "ended-delivered",
     "ended-foreign-pass",
     "refused-foreign-pass",
     "refused-foreign-runner",
@@ -435,6 +436,7 @@ class Examples(Case):
                 status = fixture(name)["answer"]["status"]
                 if status in (404, 410):
                     self.assertEqual((job.stopped.is_set(), job.why), (True, None))
+                    self.assertEqual(job.delivered, name == "ended-delivered")
                 elif status == 409:
                     self.assertEqual((job.stopped.is_set(), job.why), (True, "program"))
                 else:
@@ -582,7 +584,7 @@ class Leased(Case):
             if self.calls:
                 body = {"calls": self.calls.pop(0), "drop": []}
                 return 200, {}, json.dumps(body).encode()
-            return reply_of("ended") if len(self.answered()) >= 2 else (204, {}, b"")
+            return reply_of("ended-delivered") if len(self.answered()) >= 2 else (204, {}, b"")
         if method == "GET":
             return reply_of("call-body")
         return 204, {}, b""
@@ -640,7 +642,7 @@ class Jobs(Leased):
             if method == "GET" and path.rsplit("/", 1)[1] in bodies:
                 return bodies[path.rsplit("/", 1)[1]]
             if "calls?have=" in path and not self.calls:
-                return reply_of("ended") if len(self.answered()) == 4 else (204, {}, b"")
+                return reply_of("ended-delivered") if len(self.answered()) == 4 else (204, {}, b"")
             return self.route(seen)
 
         def program(seen):
@@ -1067,6 +1069,14 @@ class GivesWay(Leased):
         driver.join()
         self.assertEqual((seen, self.ends()), ([True, True], ["stopped"]))
         self.assert_clean()
+
+    def test_a_lease_taken_away_delivered_nothing(self) -> None:
+        self.app.route = lambda seen: (
+            reply_of("ended") if "calls?have=" in seen[1] else self.route(seen)
+        )
+        self.courier.shorts = 2
+        self.courier.ask()
+        self.assertEqual((self.courier.last["ended"], self.courier.shorts), ("silent", 2))
 
     def test_ten_minutes_without_an_answer(self) -> None:
         def silent(request):
@@ -1582,7 +1592,10 @@ class Room(unittest.TestCase):
             mock.patch.object(
                 machine,
                 "os",
-                SimpleNamespace(stat=lambda p: SimpleNamespace(st_dev=self.volumes[p.name])),
+                SimpleNamespace(
+                    stat=lambda p: SimpleNamespace(st_dev=self.volumes[p.name]),
+                    walk=lambda _: (),  # Nothing in the job's folder.
+                ),
             ),
         ):
             patched.start()
@@ -1625,10 +1638,22 @@ class Room(unittest.TestCase):
         for held, own in ((settings.GAME_MEMORY, True), (settings.GAME_MEMORY - 1, False)):
             self.found = calm(available=settings.LOW_MEMORY - 1, ours=held)
             self.assertEqual((during().sign, during().own), ("end", own))
-        # A full disk is nobody's in particular.
+        # A full disk is the job's own only when its folder holds what a game may.
         self.found = calm(ours=settings.GAME_MEMORY)
         self.disks["home"] = settings.DISK_JOB - 1
-        self.assertEqual((during().sign, during().own), ("end", False))
+        for held, own in ((settings.GAME_DISK, True), (settings.GAME_DISK - 1, False)):
+            with mock.patch.object(machine, "size", return_value=held):
+                self.assertEqual((during().sign, during().own), ("end", own))
+
+    def test_what_a_folder_takes(self) -> None:
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(machine, "os", os):
+            inner = Path(folder) / "tmp"
+            inner.mkdir()
+            (inner / "film").write_bytes(b"x" * 100_000)
+            held = machine.size(Path(folder))
+            os.link(inner / "film", Path(folder) / "again")
+            self.assertGreaterEqual(held, 100_000)
+            self.assertEqual(machine.size(Path(folder)), held)
 
     def test_during_a_job(self) -> None:
         during = self.machine.watch(lambda: self.clock)
