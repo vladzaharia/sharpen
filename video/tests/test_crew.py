@@ -359,21 +359,23 @@ with patch.object(t.crew, "size", return_value=2), patch.object(t.crew, "_begin"
 
 
 # A scrimmage between two bare nets. Three views of a post, a second apart, prove it from
-# the fifth second on, and the pause in the film makes everybody learn it again.
+# the fifth second on, and the pause in the film makes everybody learn it again. After it the
+# right net has no crossbar at first: only the left posts are proven before the film ends.
 LEARNED, STRETCH = 20, 23
 # Contacts with the ice in what _frame() draws, and what a finder makes of each post.
 POSTS = ((117, 135), (177, 111))
 
 
 def red_at(i: int) -> int:
-    return 1300 - 32 * i + 700 * (i >= STRETCH)  # In front of the left net at last.
+    return 1300 - 32 * i + 880 * (i >= STRETCH)  # In front of the left net before the pause.
 
 
 def scrimmage(i: int) -> Image:
     image = np.full((1920, 3840, 3), 190, np.uint8)
     image[:700] = 45
     for end, (x, y) in enumerate(END_CROPS):
-        image[y : y + 200, x : x + 320] = (_frame()[:, ::-1] if end else _frame())[:, :, None]
+        crop = _frame(omit=1) if end and STRETCH <= i < STRETCH + 5 else _frame()
+        image[y : y + 200, x : x + 320] = (crop[:, ::-1] if end else crop)[:, :, None]
     image[770:970, red_at(i) : red_at(i) + 90] = 19, 43, 162
     image[1100:1360, 1900 + 40 * i : 2010 + 40 * i] = 150, 60, 20
     return image
@@ -470,19 +472,23 @@ class PostTests(Searches):
 
     def search(self, *args: object) -> object:
         self.left.clear()
+        self.ends.hints.clear()
         self.alone.reset_mock()
-        return super().search(*args), list(self.left)
+        return super().search(*args), list(self.left), list(self.ends.hints)
 
     def test_helpers_tell_the_same_of_a_film_with_bare_posts(self) -> None:
         one = self.search(1)
         with self.subTest("The posts are learned late, forgotten at the pause, learned again"):
             learned = [i % STRETCH >= LEARNED for i in range(2 * STRETCH)]
             self.assertEqual([n > 0 for n in one[1]], learned)
+        # Two of four at last. A helper measured everybody, and all but the four: neither fits.
+        some = one[1][STRETCH + LEARNED :]
+        self.assertEqual(some, [2] * (STRETCH - LEARNED))
         for helpers in (2, 3):
             with self.subTest(helpers=helpers):
                 self.assertEqual(self.search(helpers, begin_among_posts), one)
                 self.assertEqual(self.told, [True] * 2 * STRETCH)
-                self.assertEqual(self.alone.call_count, 0)
+                self.assertEqual(self.alone.call_count, len(some))
         with self.subTest("Nobody measured just the people who are left"):
             self.assertEqual(self.search(2, begin_among_posts_and_suspect_none), one)
             self.assertEqual(self.told, [True] * 2 * STRETCH)
@@ -492,6 +498,28 @@ class PostTests(Searches):
                 self.assertEqual(self.search(2, bad), one)
                 self.assertIn(True, self.told)
                 self.assertFalse(any(self.told[self.told.index(False) :]))
+
+    def test_helpers_change_no_hint_of_a_speck_at_the_net(self) -> None:
+        self.path = self.path.with_name("speck.mp4")
+        x, y = END_CROPS[0][0] + 138, END_CROPS[0][1] + 140
+        specks = ",".join(
+            f"drawbox={x + 2 * k}:{y - 4 * k}:3:3:0x464646:fill:enable='eq(n,{60 + k})'"
+            for k in range(7)
+        )
+        subprocess.run(
+            [
+                *("ffmpeg", "-nostdin", "-v", "error", "-f", "rawvideo", "-pix_fmt", "bgr24"),
+                *("-video_size", "3840x1920", "-framerate", "30", "-i", "pipe:0"),
+                *("-vf", f"format=yuv420p,loop=131:1,{specks}", "-c:v", "libx264"),
+                *("-preset", "ultrafast", "-qp", "0", "-threads:v", "2", str(self.path)),
+            ],
+            input=scrimmage(0).tobytes(),
+            check=True,
+        )
+        one = self.search(1)
+        self.assertEqual(len(one[2]), 1)
+        self.assertEqual(self.search(2, begin_among_posts), one)
+        self.assertEqual(self.told, [True] * 22)
 
 
 class ApartTests(unittest.TestCase):
