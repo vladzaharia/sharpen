@@ -736,9 +736,14 @@ class CameraTests(Offline):
         self, found: dict[int, Rink | None], planes: frozenset[int], **job: Any
     ) -> dict[int, Rink]:
         def of(
-            source: int, until: float, plane: bool, made: tuple[Rink, ...], stop: float
+            source: int,
+            until: float,
+            plane: bool,
+            made: tuple[Rink, ...],
+            stop: float,
+            kept: list[Rink],
         ) -> Rink | None:
-            self.asked.append((source, plane, [r.sheet_id for r in made]))
+            self.asked.append((source, plane, [r.sheet_id for r in (*kept, *made)]))
             self.stops.append((until - stop, stop - monotonic()))
             return found[source]
 
@@ -788,9 +793,60 @@ class CameraTests(Offline):
         self.rinks(found, frozenset(), rink=kept.write())
         first = ["found-0.2"]
         self.assertEqual([told for *_, told in self.asked], [first, [*first, "found-0.1"]])
-        for broken in ("", "{}", "[" * 9000, '{"kind":"rink-map"}'):
+        long, odd = kept.write() + " " * 16384, _turned(kept, sheet_id="found-a b").write()
+        for broken in ("", "{}", "[" * 9000, '{"kind":"rink-map"}', long, odd):
             self.rinks(found, frozenset(), rink=broken)
             self.assertEqual([told for *_, told in self.asked], [[], ["found-0.1"]])
+
+    def drawn(self, kept: Rink, fresh: Rink, finds: Any) -> tuple[dict[int, Rink], Any, Any]:
+        """A film whose kept map does not fit: its rinks, the map it leaves, what was looked for."""
+        film = SimpleNamespace(
+            panorama=SimpleNamespace(native=CANVAS),
+            duration_ms=1000,
+            local=[],
+            index=0,
+            path="film",
+        )
+        self.probe.side_effect = lambda *_, **__: film
+        job = {"feeds": [], "rink": kept.write()}
+        with (
+            patch("processor.game_record._run", return_value=b""),
+            patch("processor.game_record.clear_picture"),
+            patch("processor.game_record.maps", return_value=[]),
+            patch("processor.game_record.find", side_effect=finds) as find,
+            patch("processor.game_record.discover", return_value=(fresh, None)),
+        ):
+            rinks = game_record.find_rinks(job, [{}] * 2, {0, 1}, frozenset(), monotonic() + 60)
+        head = {"rink": {"id": rinks[0].sheet_id}}
+        return rinks, game_record._new_map(job, head, rinks.values()), find
+
+    def test_a_kept_map_that_does_not_fit_gives_way_to_a_drawing_much_like_it(self) -> None:
+        kept, fresh = _turned(_rink(), 0.0001, sheet_id="found-old"), _rink()
+        nothing = lambda *_: None
+        rinks, left, find = self.drawn(kept, fresh, nothing)
+        self.assertEqual(rinks[0].camera, fresh.camera)
+        self.assertEqual(read(left["rink"]), rinks[0])
+        # The other half hour is the same camera, and the old map is asked no more.
+        self.assertIs(rinks[1], rinks[0])
+        self.assertEqual(
+            [[m.sheet_id for m in c.args[1]] for c in find.call_args_list],
+            [[], ["found-old"], [], [rinks[0].sheet_id]],
+        )
+
+    def test_a_kept_map_that_breaks_the_search_is_as_none(self) -> None:
+        def breaks(_: Any, known: list[Rink], *__: Any) -> None:
+            if any(m.sheet_id == "found-old" for m in known):
+                raise ArithmeticError
+
+        rinks, left, _ = self.drawn(_turned(_rink(), 0.1, sheet_id="found-old"), _rink(), breaks)
+        self.assertEqual([r.camera for r in rinks.values()], [_rink().camera] * 2)
+        self.assertEqual(read(left["rink"]), rinks[0])
+
+    def test_a_kept_map_of_another_picture_shape_is_replaced(self) -> None:
+        kept = _turned(_rink((3840, 960)), sheet_id="found-old")
+        rinks, left, find = self.drawn(kept, _rink(), lambda *_: None)
+        self.assertEqual(read(left["rink"]), rinks[0])
+        self.assertNotIn(kept, [m for c in find.call_args_list for m in c.args[1]])
 
     def test_only_a_map_drawn_from_the_recording_is_handed_out(self) -> None:
         new, other = (_turned(_rink(), by, sheet_id=f"found-{by}") for by in (0.1, 0.2))

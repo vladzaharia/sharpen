@@ -6,6 +6,7 @@ Nothing here may end a paid review, and nothing is logged but a fixed word.
 from __future__ import annotations
 
 import hashlib
+import re
 import shutil
 import sys
 from collections.abc import Callable, Collection, Iterable, Sequence
@@ -30,6 +31,7 @@ from vision.rinks import find, maps
 from vision.shape import CANVAS
 from vision.sweater import Worn
 
+from .contract import RINK_BYTES
 from .director import Hints
 
 # Rink search and record together, for a film of up to half an hour. 75 minutes of
@@ -45,6 +47,7 @@ MAX_FILM = 90 * 60
 _PICTURES = 12  # A clear picture needs nine.
 _PICTURE_SECONDS = 15
 _FOUND = "found-"  # The names of sheets the program mapped itself.
+_KEPT = re.compile(r"found-[A-Za-z0-9._-]{1,99}")
 _SAME_TURN = 0.004  # Radians, about 5 pixels.
 
 
@@ -58,14 +61,13 @@ def seconds(job: Record) -> float:
 
 def rink_of(
     source: Source, until: float, plane: bool = False, made: Collection[Rink] = (),
-    stop: float | None = None,
+    stop: float | None = None, kept: Collection[Rink] = (),
 ) -> Rink | None:  # fmt: skip
     """The map of the sheet this film shows, from a few frames, or None.
 
-    plane: the film passes the fixed ice plane. made: the sheet's kept map and those found
-    in this job so far.
+    plane: the film passes the fixed ice plane. made: the maps found in this job so far.
     stop: when a new sheet or a turned camera is given up, so that the record keeps time
-    for itself.
+    for itself. kept: the map an earlier film of the sheet left.
     """
     if source.panorama is None:
         return None
@@ -105,10 +107,16 @@ def rink_of(
         if rink is None and not plane:
             frames.clear()
             # Each sheet once: two of its cameras fit as well, and then neither is told.
-            sheets = {m.sheet_id: m for m in made if m.sheet_id.startswith(_FOUND)}
-            own = _shaped(sheets.values(), high)
-            rink = find(picture, own, check) if own else None
+            sheets = {m.sheet_id: m for m in (*kept, *made) if m.sheet_id.startswith(_FOUND)}
+            try:
+                own = _shaped(sheets.values(), high)
+                rink = find(picture, own, check) if own else None
+            except TimeoutError:
+                raise
+            except Exception:  # noqa: BLE001, S110 - a kept map from outside may be anything
+                pass
             if rink is None:
+                # Never held against the kept map: it did not fit, and would stay for good.
                 rink = _new_rink(picture, check, made)
         if rink is not None:
             rink = rink.onto(CANVAS[1])
@@ -166,11 +174,14 @@ def _new_rink(picture: Image, check: Callable[[], None], made: Collection[Rink])
 
 
 def _kept(job: Record) -> list[Rink]:
-    """The map an earlier film of this sheet left. One that cannot be read is none."""
+    """The map an earlier film of this sheet left. One that is too long, cannot be read or
+    has a name no record can hold is none."""
+    text = job.get("rink", "")
     try:
-        return [read(job["rink"])] if "rink" in job else []
+        rink = read(text) if len(text) <= RINK_BYTES else None
     except ValueError:
         return []
+    return [rink] if rink and _KEPT.fullmatch(rink.sheet_id) else []
 
 
 def _new_map(job: Record, head: Record, rinks: Collection[Rink]) -> Record:
@@ -209,6 +220,9 @@ def find_rinks(
         if left <= 0:
             break
         try:
+            made = tuple(found.values())
+            # Drawn again from this film, the sheet has two maps: the kept one gives way.
+            kept = [k for k in kept if not any(alike(m, k) for m in made)]
             source = probe(
                 i,
                 inputs[i],
@@ -216,7 +230,7 @@ def find_rinks(
                 ordered=i >= len(job["feeds"]),
                 timeout=min(20, ceil(left)),
             )
-            rink = rink_of(source, until, i in planes, (*kept, *found.values()), stop)
+            rink = rink_of(source, until, i in planes, made, stop, kept)
         except Exception:  # noqa: BLE001, S112 - the search never ends a review
             continue
         if rink is not None:

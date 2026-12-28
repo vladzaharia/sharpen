@@ -82,7 +82,7 @@ def decode(body: bytes) -> Record:
 SHEET_MOST = {"skaters": 30, "goalies": 4}  # Numbers of one team on a game sheet.
 ORDER_BYTES = 512 * 1024
 FILM_BYTES = 64 * 1024**2
-RINK_BYTES = 16 * 1024  # A kept map has about three.
+RINK_BYTES = 16 * 1024  # A kept map has about three. A longer one is none.
 MAP_BYTES = 512 * 1024
 MAX_PIECES = 1024
 MAX_SECONDS = 14400
@@ -269,14 +269,10 @@ def validate(job: Record) -> Scope:
             ),
             "invalid_sheets",
         )
-    # The kept map of the recording's sheet. Whether it is one, and still fits, the film says.
+    # The kept map of the recording's sheet. One that cannot be used is no map, and no
+    # reason to refuse a job: `game_record` decides.
     if "rink" in job:
-        require(
-            isinstance(job["rink"], str)
-            and len(job["rink"]) <= RINK_BYTES
-            and isinstance(recording, dict),
-            "invalid_rink",
-        )
+        require(isinstance(job["rink"], str), "invalid_rink")
     if scope.colors:
         colors = job["jerseyColors"]
         require(

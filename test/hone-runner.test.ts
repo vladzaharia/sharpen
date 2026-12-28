@@ -1000,6 +1000,15 @@ describe("the map of a rink's sheet", () => {
     },
   );
 
+  it("that is longer than the program takes reads as none", async () => {
+    await keepRink(film, recording, rink);
+    const [{ key }] = (await film.list({ prefix: "rinks/" })).objects;
+    await film.put(key, "x".repeat(16384));
+    expect(await keptRink(film, recording)).toHaveLength(16384);
+    await film.put(key, "x".repeat(16385));
+    expect(await keptRink(film, recording)).toBeUndefined();
+  });
+
   it("that the store loses or cannot take holds nobody up", async () => {
     const down = {
       get: () => Promise.reject(new Error("down")),

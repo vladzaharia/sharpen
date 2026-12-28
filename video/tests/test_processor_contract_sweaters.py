@@ -28,14 +28,15 @@ class SweaterContractTests(unittest.TestCase):
         # `test_processor` holds that the program says this in `/status`.
         self.assertLessEqual(SHEETED["status"].items(), EMPTY.items())
 
-    def test_a_kept_map_comes_with_a_recording_and_has_an_end(self) -> None:
+    def test_no_kept_map_is_a_reason_to_refuse_a_job(self) -> None:
         job = {k: v for k, v in SHEETED["job"].items() if k != "fetch"}
-        validate({**job, "rink": "not a map"})  # Whether it is one, only the search asks.
         sent = {k: v for k, v in job.items() if k != "recording"} | {"downloads": 0}
-        for wrong in ({**job, "rink": "x" * 16385}, {**job, "rink": {}}, {**sent, "feeds": [FEED]}):
-            with self.subTest(rink=str(wrong["rink"])[:9]), self.assertRaises(JobError) as no:
-                validate(wrong)
-            self.assertEqual(no.exception.code, "invalid_rink")
+        for text in ("not a map", "", "x" * 16385):  # Whether it is one, only the search asks.
+            validate({**job, "rink": text})
+        validate({**sent, "feeds": [FEED]})
+        with self.assertRaises(JobError) as no:
+            validate({**job, "rink": {}})
+        self.assertEqual(no.exception.code, "invalid_rink")
 
     def test_palette_is_optional_for_legacy_sessions_and_never_defaults(self) -> None:
         for kind in ("practice", "scrimmage"):
