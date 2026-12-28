@@ -94,12 +94,18 @@ export function FullScreenButton({
   wide,
   onClick,
   className,
+  preview,
 }: {
+  preview?: boolean;
   wide: boolean;
   onClick(): void;
   className: string;
 }) {
-  const label = wide ? "Exit full screen" : "Full screen";
+  const label = wide
+    ? "Exit full screen"
+    : preview
+      ? "3D full screen"
+      : "Full screen";
   const Icon = wide ? Minimize : Maximize;
   return (
     <button
@@ -109,7 +115,8 @@ export function FullScreenButton({
       title={label}
       onClick={onClick}
     >
-      <Icon aria-hidden />
+      <Icon aria-hidden size={preview ? 18 : undefined} />
+      {preview && "3D"}
     </button>
   );
 }

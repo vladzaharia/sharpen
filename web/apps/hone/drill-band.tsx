@@ -44,7 +44,11 @@ export function useDrillFilm(pair: Pair) {
   const [slow, setSlow] = useState(false);
   const [path, setPath] = useState(true);
   const spatial = useMemo(
-    () => !!scriptFor(pair.show) && !!scriptFor(pair.avoid),
+    () =>
+      (typeof document === "undefined" ||
+        typeof WebGL2RenderingContext !== "undefined") &&
+      !!scriptFor(pair.show) &&
+      !!scriptFor(pair.avoid),
     [pair],
   );
   const scene = pair[way];
@@ -71,18 +75,60 @@ export function useDrillFilm(pair: Pair) {
 }
 type Film = ReturnType<typeof useDrillFilm>;
 
+/** Small boards keep their own layout and clock. Only load the Playbook
+ * renderer after a press, and only for a complete pair of movements. */
+export function DrillPreview({
+  drill: { pair, title },
+  board = false,
+}: {
+  drill: { pair: Pair; title: string };
+  board?: boolean;
+}) {
+  const film = useDrillFilm(pair);
+  if (film.spatial)
+    return (
+      <DrillFilm
+        film={film}
+        name={title}
+        bleed
+        preview={board ? "board" : "reel"}
+      />
+    );
+  return (
+    <>
+      <DrillReel
+        scene={film.scene}
+        playback={film.playback}
+        path={board}
+        bleed
+        plays
+      />
+      {!board && (
+        <DrillRuler
+          scene={film.scene}
+          playback={film.playback}
+          label={title}
+          bleed
+        />
+      )}
+    </>
+  );
+}
+
 /** The ice, its time, the head with the two ways and the three moments. The
  * drill page, the pane and a running session all show a drill with this. */
 export function DrillFilm({
   film,
   name,
   bleed,
+  preview,
   children,
 }: {
   film: Film;
   name: string;
   /** Runs on to the edges of its page or sheet. */
   bleed?: boolean;
+  preview?: "board" | "reel";
   /** What one can do with it, after its moments. */
   children?: ReactNode;
 }) {
@@ -91,6 +137,11 @@ export function DrillFilm({
   const [shown, setShown] = useState(false);
   const frame = useRef<HTMLDivElement>(null);
   const { wide, fullscreen, expand } = useFullScreen(frame);
+  const small = !!preview && !wide;
+  // A compact board's caption always describes the recommended play.
+  useLayoutEffect(() => {
+    if (small && wrong) turn("show");
+  }, [small, wrong, turn]);
   const hold = useContext(HoldPane);
   const pane = useContext(PaneContext);
   useLayoutEffect(() => {
@@ -103,7 +154,7 @@ export function DrillFilm({
   return (
     <div
       ref={frame}
-      className="hone-drill-page__film"
+      className={small ? "hone-drill-page__preview" : "hone-drill-page__film"}
       data-full={wide || undefined}
       data-bleed={bleed || undefined}
       data-wrong={wrong || undefined}
@@ -115,7 +166,7 @@ export function DrillFilm({
           scene={scene}
           playback={playback}
           three={
-            film.spatial && view === "three"
+            film.spatial && (preview ? wide : view === "three")
               ? {
                   other: film.other,
                   onShown: setShown,
@@ -126,18 +177,20 @@ export function DrillFilm({
                 }
               : undefined
           }
-          path={path}
+          path={small ? preview === "board" : path}
           wrong={wrong}
           bleed={bleed}
           plays
         />
         <div className="hone-drill-page__playback">
-          <DrillRuler
-            scene={scene}
-            playback={playback}
-            label={`${name}, time`}
-            bleed={bleed && !wide}
-          />
+          {(!small || preview !== "board") && (
+            <DrillRuler
+              scene={scene}
+              playback={playback}
+              label={small ? name : `${name}, time`}
+              bleed={bleed && !wide}
+            />
+          )}
           {wide && (
             <>
               <button
@@ -161,58 +214,61 @@ export function DrillFilm({
             </>
           )}
         </div>
-        {!wide && (
+        {!wide && !preview && (
           <Legend scene={scene} colors={shown ? lessonColors : undefined} />
         )}
-        {(shown || wide) && (
+        {(small || shown || wide) && (
           <FullScreenButton
+            preview={small}
             className="hone-drill-page__full"
             wide={wide}
             onClick={fullscreen}
           />
         )}
       </div>
-      <div className="hone-drill-page__act">
-        {!wide && (
-          <h2 className="hone-drill-page__point">
-            {wrong ? (
-              <>
-                <span className="hone-drill-page__no">
-                  <X aria-hidden /> {NOT_THIS}
-                </span>
-                <span className="hone-drill-page__what">{title}</span>
-              </>
-            ) : (
-              title
-            )}
-          </h2>
-        )}
-        <div className="hone-drill-page__way">
-          <Slab
-            label="Which way"
-            options={[
-              { value: "show", label: "Do this" },
-              { value: "avoid", label: NOT_THIS },
-            ]}
-            value={way}
-            onChange={turn}
-          />
-          {film.spatial && !wide && (
-            <Slab
-              label="Rink view"
-              lead
-              options={[
-                { value: "above", label: "From above" },
-                { value: "three", label: "3D" },
-              ]}
-              value={view}
-              onChange={setView}
-            />
+      {!small && (
+        <div className="hone-drill-page__act">
+          {!wide && (
+            <h2 className="hone-drill-page__point">
+              {wrong ? (
+                <>
+                  <span className="hone-drill-page__no">
+                    <X aria-hidden /> {NOT_THIS}
+                  </span>
+                  <span className="hone-drill-page__what">{title}</span>
+                </>
+              ) : (
+                title
+              )}
+            </h2>
           )}
+          <div className="hone-drill-page__way">
+            <Slab
+              label="Which way"
+              options={[
+                { value: "show", label: "Do this" },
+                { value: "avoid", label: NOT_THIS },
+              ]}
+              value={way}
+              onChange={turn}
+            />
+            {film.spatial && !wide && (
+              <Slab
+                label="Rink view"
+                lead
+                options={[
+                  { value: "above", label: "From above" },
+                  { value: "three", label: "3D" },
+                ]}
+                value={view}
+                onChange={setView}
+              />
+            )}
+          </div>
+          <Beats film={film} wide={wide} />
+          {!wide && children}
         </div>
-        <Beats film={film} wide={wide} />
-        {!wide && children}
-      </div>
+      )}
     </div>
   );
 }

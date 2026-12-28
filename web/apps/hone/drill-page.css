@@ -87,6 +87,25 @@
     border-radius: 50%;
     z-index: 21;
   }
+  .hone-drill-page__preview {
+    position: relative;
+    min-inline-size: 0;
+  }
+  .hone-drill-page__preview > .hone-drill-page__rink,
+  .hone-drill-page__preview .hone-drill-page__playback {
+    display: contents;
+  }
+  .hone-drill-page__preview .hone-drill-page__full {
+    inset: 22px 0 auto auto;
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+    inline-size: 70px;
+    border-radius: var(--radius);
+    cursor: pointer;
+    font: 800 1rem / 1 var(--heading);
+    font-stretch: 82%;
+  }
   .hone-drill-page__film .ice-view__reset {
     inset-inline-end: 60px;
     block-size: 44px;
