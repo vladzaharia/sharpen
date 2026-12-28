@@ -423,7 +423,9 @@ export class Timeline {
           .toArray()
           .map((row) => plain(row as Row));
       const kv: Record<string, unknown> = {};
-      for (const [key, value] of state.storage.kv.list()) kv[key] = value;
+      // The last minute's send times say nothing that `lastSent` does not.
+      for (const [key, value] of state.storage.kv.list())
+        if (!key.startsWith("recent")) kv[key] = value;
       return {
         kv,
         queue: all(
