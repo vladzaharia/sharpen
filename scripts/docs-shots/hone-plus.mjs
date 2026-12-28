@@ -26,6 +26,9 @@ import {
   wanted,
 } from "./common.mjs";
 
+const northshore = fileURLToPath(
+  new URL("../../test/fixtures/media/crest-northshore.png", import.meta.url),
+);
 const crest = fileURLToPath(
   new URL("../../test/fixtures/media/crest-ice-owls.png", import.meta.url),
 );
@@ -47,7 +50,12 @@ const guideNames = (page) =>
       const text = (await answer.text())
         .replaceAll("Blue Team", "Ice Owls")
         .replaceAll("Kraken Community Iceplex", "Paper Lake Arena")
-        .replaceAll(/\b(?:Wolves|Ice Hogs)\b/g, "Northshore");
+        .replaceAll(/\b(?:Wolves|Ice Hogs)\b/g, "Northshore")
+        // The checks' opponent has an orange square for a crest.
+        .replaceAll(
+          /data:image\/svg[^"]*d97706[^"]*/g,
+          "/team-logos/north.png",
+        );
       return new Response(status === 204 ? null : text, { status, headers });
     };
   });
@@ -67,6 +75,10 @@ async function scene(browser, kind, name, options, visit) {
   const t = await open([kind, width, height], undefined, { engine: sharp });
   try {
     await guideNames(t.page);
+    // The next opponent's crest in the menu.
+    await t.page.route("**/team-logos/**", (route) =>
+      route.fulfill({ path: northshore }),
+    );
     await mockHone(t, origin, { tier: "plus", drawn: true, ...options });
     await t.page.goto(options.staff ? url() : playerUrl(origin));
     const photo = await visit(t.page);
@@ -90,6 +102,52 @@ async function openGame(page) {
 
 const watch = (page, name) =>
   button(page.getByRole("navigation", { name: "Ways to watch" }), name).click();
+
+const drawing = {
+  at: 20.4,
+  on: "ice",
+  shapes: [
+    { kind: "arrow", from: [118, 18], to: [146, 30] },
+    { kind: "circle", at: [152, 34], r: 7 },
+  ],
+};
+
+function replayOf(path, guild) {
+  const address = new URL(path, origin);
+  for (const [name, value] of [
+    ["guild", guild],
+    ["section", "replays"],
+    ["game", gameId],
+    ["team", "t1"],
+  ])
+    address.searchParams.set(name, value);
+  return address.href;
+}
+
+/** An arrow and a circle, drawn by hand on the paused film. */
+async function draws(page) {
+  await page.getByRole("slider").first().waitFor();
+  await page.keyboard.press("k");
+  for (let i = 0; i < 4; i++) await page.keyboard.press("l");
+  await button(page, "Draw").click();
+  const pad = await page.locator(".hone-draw").boundingBox();
+  const drag = async (from, to) => {
+    const at = ([x, y]) => [pad.x + pad.width * x, pad.y + pad.height * y];
+    await page.mouse.move(...at(from));
+    await page.mouse.down();
+    await page.mouse.move(...at(to), { steps: 6 });
+    await page.mouse.up();
+  };
+  const said = page.locator("[data-drawn-said]");
+  // Ink is taken once the picture stands, a moment after the last step.
+  for (let i = 0; i < 40 && !(await said.textContent())?.trim(); i++) {
+    await drag([0.35, 0.7], [0.6, 0.6]);
+    await page.waitForTimeout(200);
+  }
+  await button(page, "Circle").click();
+  await drag([0.68, 0.56], [0.75, 0.59]);
+  await said.filter({ hasText: "Circle drawn" }).waitFor({ state: "attached" });
+}
 
 /** The checks' skaters stand still. Here each of them turns his own circle. */
 async function everybodySkates(page) {
@@ -225,6 +283,41 @@ export async function run(browser) {
     },
     everybodySkates,
   );
+  // A Captain draws on a paused film and sends it, and the player's film stops there.
+  for (const kind of ["phone", "desktop"])
+    await scene(
+      browser,
+      kind,
+      "drawing",
+      { staff: true, record: true, behind: true, sends: true },
+      async (page) => {
+        await page.goto(
+          replayOf("/apps/gameday/team/hone", "100000000000000002"),
+        );
+        await draws(page);
+        if (kind === "phone") return;
+        await button(page, "Send clip").click();
+        const players = page.locator(".hone-clip-send__players label");
+        await players.first().click();
+        await page.waitForTimeout(800);
+      },
+    );
+  await scene(
+    browser,
+    "phone",
+    "from-captain",
+    { record: true, behind: true, sends: drawing },
+    async (page) => {
+      await openGame(page);
+      await page.locator(".hone-cues .hone-clip-send__still").click();
+      await page
+        .locator(".hone-draw__plate")
+        .filter({ hasText: "Dunlop" })
+        .waitFor();
+      // The last shape is on the ice too.
+      await page.waitForTimeout(2500);
+    },
+  );
   // One moment answered with No, turned to the better play on the rink.
   await scene(browser, "phone", "answer", {}, answered);
   // Six reviewed games.
@@ -279,10 +372,7 @@ export async function run(browser) {
       });
       await visitHone(page, "Overview");
       await button(page, "Manage film").click();
-      await button(
-        page,
-        kind === "phone" ? "Set the sheet" : "Check video",
-      ).waitFor();
+      await button(page, "Set the sheet").waitFor();
     });
   // Two scouted games of the next opponent.
   for (const kind of ["desktop", "phone"])
