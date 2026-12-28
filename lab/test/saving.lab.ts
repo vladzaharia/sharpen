@@ -652,14 +652,23 @@ describe("a camera whose clock is not ours", () => {
     ["a hole of a minute", FOUR(0, 570), HALF_PAST(630, 1770)],
     ["31 s filmed twice", FOUR(0, 610), HALF_PAST(579)],
     ["a minute filmed twice", FOUR(0, 630), HALF_PAST(570)],
-  ])("refuses %s between two pieces, whichever came first", async (_, a, b) => {
+  ])("keeps the paid pieces with %s, and is not done", async (_, a, b) => {
     for (const [first, second] of [
       [a, b],
       [b, a],
     ] as const) {
       const film = await begun(SESSION);
-      expect(await answers(film, [first, second])).toEqual([have, outside]);
-      expect(await inBucket()).toHaveLength(1);
+      expect(await answers(film, [first, second, FIVE(), LAST()])).toEqual([
+        have,
+        have,
+        have,
+        have,
+      ]);
+      expect(await saving().done(film)).toEqual({
+        state: "refused",
+        why: "apart",
+      });
+      expect(await inBucket()).toHaveLength(4);
       await reset();
     }
   });

@@ -622,17 +622,6 @@ export class HoneLab extends DurableObject<Env> {
       return { state: "have" as const };
     if (found.state === "saved") return refused("saved");
     if (!covers(kept, wanted)) return refused("short");
-    // Each end is within the clock's error; together with the piece beside it, it has to be too.
-    const apart = stored.some((one) => {
-      const offset = one.piece_offset ?? 0;
-      return (
-        (one.piece_at === wanted.at - 1800 &&
-          !joins(offset + (one.piece_length ?? 0), wanted.offset)) ||
-        (one.piece_at === wanted.at + 1800 &&
-          !joins(wanted.offset + wanted.length, offset))
-      );
-    });
-    if (apart) return refused("outside");
     // An upload of this half hour that broke off is replaced.
     for (const old of this.sql
       .exec<FileRow>(
@@ -739,7 +728,7 @@ export class HoneLab extends DurableObject<Env> {
     }
   }
 
-  /** Saved once every half hour of the kept time is stored and read back. */
+  /** Saved once every half hour of the kept time is stored and read back, and each joins the next. */
   async done(input: unknown) {
     const film = filmAt(input);
     const found = await this.still(film);
@@ -760,6 +749,18 @@ export class HoneLab extends DurableObject<Env> {
         ),
     );
     if (missing) return refused("incomplete");
+    // Judged only here: a piece that was paid for is kept, also beside a hole.
+    const apart = stored.some((one, n) => {
+      const before = stored[n - 1];
+      return (
+        before &&
+        !joins(
+          (before.piece_offset ?? 0) + (before.piece_length ?? 0),
+          one.piece_offset ?? 0,
+        )
+      );
+    });
+    if (apart) return refused("apart");
     for (const open of this.sql
       .exec<FileRow>(
         `SELECT * FROM files WHERE film_id = ? AND stored_at IS NULL`,

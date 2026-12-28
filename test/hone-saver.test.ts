@@ -91,6 +91,8 @@ function world() {
       | undefined,
     uploads: new Map<string, { film: FilmAt; piece: Piece; bytes: number }>(),
     partFails: 0,
+    /** The store finds that the pieces do not join. */
+    apart: false,
     // LiveBarn.
     balance: 10_000,
     bought: [] as string[],
@@ -312,6 +314,7 @@ function world() {
       return { state: "have" as const };
     },
     async done(film: FilmAt) {
+      if (w.apart) return { state: "refused" as const, why: "apart" };
       w.saved.add(nameOf(film));
       return { state: "saved" as const };
     },
@@ -1142,6 +1145,17 @@ describe("the store and the container", () => {
     m.w.refuse = undefined;
     await m.night(NEXT);
     expect(m.w.bought).toHaveLength(1);
+  });
+
+  it("buys nothing again for a film whose half hours do not join", async () => {
+    expectLogs("film_save_stopped");
+    m.w.apart = true;
+    await m.night(NIGHT);
+    expect(await m.states()).toEqual(["failed"]);
+    expect((await m.month()).last?.why).toBe("apart");
+    await m.night(NEXT);
+    expect(m.w.bought).toHaveLength(3);
+    once(m);
   });
 
   it("stops the film of somebody who is left out, and goes on with the others", async () => {

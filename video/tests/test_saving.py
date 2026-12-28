@@ -20,12 +20,13 @@ from typing import ClassVar
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
-from test_processor import Local
-
-from livebarn import Block, LiveBarnError, Quote, Recording
+from livebarn import Block, LiveBarnError, Quote, Recording, plan_blocks
+from livebarn.catalog import Location, select
 from processor import saving
 from processor.server import Server
 from reviewer.contract import Record
+from test_livebarn import source
+from test_processor import Local
 
 # What the app's runner and this server say to each other, in order. The app's own test reads the same file.
 TALKS = json.loads((Path(__file__).parents[2] / "test/fixtures/save/talks.json").read_bytes())
@@ -274,6 +275,22 @@ class Job(unittest.TestCase):
         # From 16:20, or the first whole picture after it, to the recording's end 14.7 seconds before 16:30.
         self.assertEqual(piece["at"], at("16:00"))
         self.assertAlmostEqual(piece["offset"] + piece["length"], 600 - 14.7, delta=2)
+
+    def test_a_camera_that_broke_off_is_not_bought(self) -> None:
+        # The camera stopped 45 s before 20:30. The store would refuse its piece as too short.
+        def quote(venue, surface, start, end, *, view):
+            listed = source(1, "2027-01-10T20:00:00-08:00")
+            listed |= {"surfaceId": surface, "duration": 1_755_000}
+            location = Location(venue, surface, "America/Los_Angeles")
+            media = select([listed], location, 5, plan_blocks(start, end))
+            blocks = tuple(m.block for m in media)
+            return Quote(venue, surface, view, blocks, 500, start, end, 8_000_000)
+
+        self.barn.quote = quote
+        result = self.run_job(order(half("20:00", GAME)))
+        self.assertEqual((self.barn.bought, self.barn.charged_minutes), ([], 0))
+        self.assertEqual(self.states(result), ["skipped"])
+        self.assertEqual(result["halves"][0]["error"], "not_ready")
 
     def test_what_the_runner_reads_at_each_step(self) -> None:
         during: dict[str, list[str]] = {}

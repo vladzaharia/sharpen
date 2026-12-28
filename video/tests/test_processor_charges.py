@@ -126,6 +126,27 @@ class ChargeTests(Offline):
                         _authorize(job, 1 << 30, gate, handed[:count]), (client, quote)
                     )
 
+    def test_a_camera_that_stopped_inside_a_half_hour_is_asked_again(self) -> None:
+        # A game to 23:45. The second recording ends 20 s before that.
+        start, end = map(milliseconds, ("2026-06-30T23:00", "2026-06-30T23:45"))
+        listed = evening(("06-30T23:00:00", 1800.0), ("06-30T23:30:00", 880.0))
+
+        def quote(venue, surface, since, until, *, view):
+            location = Location(1, 12, "America/Los_Angeles")
+            media = select(listed, location, 5, plan_blocks(since, until))
+            return Quote(42, 56, "pano", tuple(m.block for m in media), 60, since, until)
+
+        client, gate = MagicMock(), MagicMock()
+        client.quote.side_effect = quote
+        job = recording(startsAt=start // 1000, endsAt=end // 1000, downloads=2)
+        with (
+            patch("processor.media.sign_in"),
+            patch("processor.media.LiveBarn", return_value=client),
+            self.assertRaisesRegex(LiveBarnError, "not_ready"),
+        ):
+            _authorize(job, 1 << 30, gate, [])
+        gate.request_recording.assert_not_called()
+
     def test_malformed_or_unfunded_requests_never_acquire_or_dispatch(self) -> None:
         for job in (
             recording(maxClips=0),
