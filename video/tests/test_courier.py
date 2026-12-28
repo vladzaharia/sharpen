@@ -604,7 +604,9 @@ class Jobs(Leased):
     """Whole jobs, from the ask to the end."""
 
     def test_a_job_until_the_lease_is_gone(self) -> None:
+        self.courier.shorts = 2
         self.assertEqual(self.courier.ask(), 0)
+        self.assertEqual((self.courier.last["ended"], self.courier.shorts), ("app", 0))
         asked = self.walls.programs[0].asked
         put = next(seen for seen in asked if seen[0] == "PUT")
         self.assertEqual(put[3], b"weights")
@@ -725,9 +727,15 @@ class Jobs(Leased):
 
     def test_no_job_is_asked_for_while_the_port_is_taken(self) -> None:
         taken = self.taken_port()
-        self.assertEqual(self.asked(), ("busy", "unclean"))
+        self.assertEqual(self.asked(), ("busy", "port"))
         taken.close()
         self.assertEqual(self.asked(), ("free", "none"))
+
+    def test_the_port_is_looked_at_without_ending_anything(self) -> None:
+        self.taken_port()
+        self.walls.sweep = mock.Mock(side_effect=AssertionError)
+        self.assertFalse(self.courier.port_free())
+        self.walls.sweep.assert_not_called()
 
     def test_after_the_machines_own_trouble_it_rests(self) -> None:
         def broken(*_) -> None:
@@ -765,7 +773,7 @@ class Jobs(Leased):
 
         self.walls.sweep, self.courier.link.sleep = swept, waiting
         self.lease_of_an_hour()
-        self.assertEqual(self.ends(), ["busy"])
+        self.assertEqual(self.ends(), ["stopped"])
         self.assertLess(self.slept.count(1), settings.PORT_WAIT)
         self.assertNotIn("port_busy", self.said.getvalue())
 
@@ -960,6 +968,12 @@ class GivesWay(Leased):
         self.assertEqual(self.walls.paused, [True, True, True, False, False])
         self.assertEqual(working, [True, False, False, False, True])
 
+    def test_only_what_the_job_ran_out_of_counts_against_the_film(self) -> None:
+        for own, why in ((True, "busy"), (False, "stopped")):
+            one = self.job()
+            one.look(lambda own=own: machine.Seen("end", None, own))
+            self.assertEqual(one.why, why)
+
     def test_more_in_an_answer_changes_nothing_here(self) -> None:
         extra = {"version": "9", "hash": "0" * 64, "host": "other.test", "address": "192.0.2.1"}
         headers = {f"X-{name.title()}": value for name, value in extra.items()}
@@ -1001,7 +1015,7 @@ class GivesWay(Leased):
         self.courier.run_lease(
             VALUES["lease"], VALUES["pass"], VALUES["package"], self.home, self.clock + 60
         )
-        self.assertEqual((self.walls.programs, self.ends()), ([], ["busy"]))
+        self.assertEqual((self.walls.programs, self.ends()), ([], ["stopped"]))
 
     def test_a_watch_that_does_not_start_still_ends_and_cleans(self) -> None:
         with mock.patch.object(threading.Thread, "start", autospec=True) as start:
@@ -1051,7 +1065,7 @@ class GivesWay(Leased):
         self.courier.link.sleep = lambda _: time.sleep(0.002)  # The clock stands.
         self.courier.ask()
         driver.join()
-        self.assertEqual((seen, self.ends()), ([True, True], ["busy"]))
+        self.assertEqual((seen, self.ends()), ([True, True], ["stopped"]))
         self.assert_clean()
 
     def test_ten_minutes_without_an_answer(self) -> None:
@@ -1064,8 +1078,11 @@ class GivesWay(Leased):
 
         self.app.route = silent
         self.courier.link.sleep = lambda _: time.sleep(0.002)
+        self.courier.shorts = 2
         self.courier.ask()
         self.assertEqual(self.ends(), [])  # The app gave the lease away long ago.
+        # Nothing came of it, so what went wrong before still counts.
+        self.assertEqual((self.courier.last["ended"], self.courier.shorts), ("silent", 2))
         self.assertIn("app_silent", self.said.getvalue())
         self.assert_clean()
 
@@ -1222,7 +1239,7 @@ class GivesWay(Leased):
         self.courier.stops = (word,)
         self.on_calls = lambda: word.write_text("none")
         self.courier.ask()
-        self.assertEqual(self.ends(), ["busy"])
+        self.assertEqual(self.ends(), ["stopped"])
         self.assertTrue(locks.held(self.courier.locks, locks.GAME))
         self.assert_clean()
 
@@ -1602,6 +1619,16 @@ class Room(unittest.TestCase):
         self.assertEqual(during().sign, "end")
         self.disks = {"home": 10 * GB - 1, "jobs": 12 * GB}
         self.assertEqual(during().sign, "end")
+
+    def test_who_ran_out_of_memory(self) -> None:
+        during = self.machine.watch(lambda: self.clock)
+        for held, own in ((settings.GAME_MEMORY, True), (settings.GAME_MEMORY - 1, False)):
+            self.found = calm(available=settings.LOW_MEMORY - 1, ours=held)
+            self.assertEqual((during().sign, during().own), ("end", own))
+        # A full disk is nobody's in particular.
+        self.found = calm(ours=settings.GAME_MEMORY)
+        self.disks["home"] = settings.DISK_JOB - 1
+        self.assertEqual((during().sign, during().own), ("end", False))
 
     def test_during_a_job(self) -> None:
         during = self.machine.watch(lambda: self.clock)

@@ -90,13 +90,12 @@ class Courier:
         return max((stop_word(path) for path in self.stops), key=order.index, default="all")
 
     def port_free(self) -> bool:
-        """Whether the program could listen. What still holds the port may be a leftover of ours."""
+        """Whether the program could listen. Nothing is ended here: a test of ours may be running."""
         with socket.socket() as trying:
             trying.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             try:
                 trying.bind(self.local)
             except OSError:
-                self.sweep()
                 return False
         return True
 
@@ -201,10 +200,10 @@ class Courier:
         clean = not self.dirty or self.cleanup()
         package = self.packages.reported()
         why = "test" if not held else "unclean" if not clean or self.dirty else "none"
-        if why == "none" and self.now() < self.rests_until:
+        if why == "none" and not self.port_free():
+            why = "port"
+        elif why == "none" and self.now() < self.rests_until:
             why = self.rest_why
-        elif why == "none" and not self.port_free():
-            why = "unclean"
         state = self.machine.state() if why == "none" else "busy"
         if self.word() == "none":
             state = "busy"
@@ -276,14 +275,15 @@ class Courier:
             self.release()
             job.tell_end()
             film, took, _, others = job.numbers()
-            ended = job.why if job.why in report.WORDS["ended"] else "app"
+            # `app`: it has what it asked for. Without that word of its own, the job was cut off.
+            ended = job.why or ("app" if job.delivered else "silent")
             if job.short:  # It asks again at once, and says busy until it has rested.
                 self.shorts += 1
                 self.rest_why = job.short
                 self.rests_until = self.now() + settings.SHORT_REST
                 if self.shorts >= settings.SHORT_IN_A_ROW:
                     ended = "stuck"
-            elif job.why is None:
+            elif job.delivered:
                 self.shorts = 0
             self.last = {
                 "film": report.number(film, "film", report.LAST),

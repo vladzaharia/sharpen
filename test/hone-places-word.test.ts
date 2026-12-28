@@ -187,9 +187,35 @@ describe("what the courier says and hears", () => {
     vi.setSystemTime(Date.now() + 25 * 3600_000);
     await ask(ended("stuck"));
     expect(await told()).toEqual(["short"]);
+    // A job that was cut off delivered nothing, and clears nothing.
+    vi.setSystemTime(Date.now() + 25 * 3600_000);
+    await ask(ended("silent"));
+    await ask(ended("stuck"));
+    expect(await told()).toEqual(["short"]);
     await ask(ended("app"));
     await ask(ended("stuck"));
     expect(await told()).toEqual(["short", "short"]);
+  });
+
+  it("tells of a port that stays taken, once", async () => {
+    const taken = { ...good, why: "port" };
+    await ask(taken);
+    later(15 * 60_000 - 1);
+    await ask(taken);
+    expect(await told()).toEqual([]);
+    later(1);
+    await ask(taken);
+    await deliver();
+    later(3600_000);
+    await ask(taken);
+    expect(await told()).toEqual(["port"]);
+    // Free again, and taken anew: another quarter of an hour.
+    await ask({ ...good, why: "none" });
+    await ask(taken);
+    expect(await told()).toEqual(["port"]);
+    later(15 * 60_000);
+    await ask(taken);
+    expect(await told()).toEqual(["port", "port"]);
   });
 
   it("tells of walls once for each job", async () => {

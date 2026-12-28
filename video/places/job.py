@@ -111,6 +111,7 @@ class Job:
         self.until = until
         self.why: str | None = None
         self.short: str | None = None  # What this machine ran out of, as the report says it.
+        self.begun = self.delivered = False  # Delivered: the app closed a job it had begun.
         self.stopped = threading.Event()
         self.running = threading.Event()
         self.running.set()
@@ -176,7 +177,7 @@ class Job:
             log("app_silent")
             self.stop(None)
         elif self.courier.word() == "none":
-            self.stop("busy")
+            self.stop("stopped")
         elif seen:
             found = seen()
             if found.others is not None:
@@ -184,7 +185,8 @@ class Job:
                 self.looks += 1
             if found.sign == "end":
                 log("machine_full")
-                self.stop("busy")
+                # `busy` counts against the film: only what its own job ran out of.
+                self.stop("busy" if found.own else "stopped")
             elif self.started:
                 on = self.wanted if found.sign is None else found.sign == "pause"
                 if on is not None:
@@ -262,6 +264,8 @@ class Job:
     def refused(self, status: int) -> None:
         """An answer that leaves nothing to go on with. 404 and 410: the lease is not ours."""
         log("lease_refused", status)
+        if status in (404, 410) and self.begun and not self.stopped.is_set():
+            self.delivered = True
         self.stop(None if status in (404, 410) else "program")
 
     def run(self, package: str, program: Path) -> None:
@@ -305,7 +309,7 @@ class Job:
                     raise
             if spent():
                 log("port_busy")
-                self.short = "unclean"
+                self.short = "port"
                 self.stop("busy")
             else:
                 self.courier.sweep()  # An earlier program of ours may still be ending.
@@ -340,6 +344,7 @@ class Job:
             self.refused(reply.status)
             return False
         self.until = until / 1000
+        self.begun = True
         return True
 
     def serve(self, process: Process) -> None:
