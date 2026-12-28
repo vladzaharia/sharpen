@@ -359,9 +359,8 @@ export async function commitAgain(
     return row?.run && JSON.parse(row.run).made === made ? row : undefined;
   };
   // Under the numbers it began with: if others came meanwhile, the film is due for those.
-  const settle = (why?: AgainEnd) =>
+  const settle = (why?: AgainEnd, row = mine()) =>
     storage.transactionSync(() => {
-      const row = mine();
       if (!row) return;
       const tries = row.tries + (why === "failed" ? 1 : 0);
       const waits = why === "stopped" || (why === "failed" && tries < maxTries);
@@ -407,6 +406,8 @@ export async function commitAgain(
       );
     case "switch": {
       const { revision, closed, rows } = update;
+      // The switch writes the film's line anew, and this row goes with the old one.
+      const row = mine();
       const answer = await alone(storage, () =>
         switchFilm(
           storage,
@@ -417,7 +418,7 @@ export async function commitAgain(
         ),
       );
       if ("refused" in answer) return answer;
-      settle();
+      settle(undefined, row);
       return { done: true };
     }
     case "end":
