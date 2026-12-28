@@ -268,6 +268,10 @@ function retryAfter(header: string | null) {
   return Number.isFinite(wait) ? Math.max(wait, 0) : undefined;
 }
 
+/** Said for a save that Sharpen has taken and not finished; the same press asks again. */
+export const STILL_SAVING =
+  "The change is still saving. Try again in a moment.";
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -285,9 +289,14 @@ export class ApiError extends Error {
   ) {
     super(message);
   }
-  /** Sharpen's own words though the answer is a 5xx: the same press can be tried again. */
+  /** The one 5xx that is said in words: this page's own sentence, never the answer's. */
   get written() {
-    return this.status === 503 && this.code === "still-saving" && !this.foreign;
+    return (
+      this.status === 503 &&
+      this.code === "still-saving" &&
+      !this.foreign &&
+      this.message === STILL_SAVING
+    );
   }
 }
 
@@ -372,8 +381,13 @@ export async function request(
       }>()
       .catch(() => null);
     if (body?.code === "update-app") void showUpdatePage();
+    // "basic" is the browser's own word that the answer came from this very origin.
+    const stillSaving =
+      response.status === 503 &&
+      response.type === "basic" &&
+      body?.code === "still-saving";
     throw new ApiError(
-      body?.error || "Request failed.",
+      stillSaving ? STILL_SAVING : body?.error || "Request failed.",
       response.status,
       retryAfter(response.headers.get("Retry-After")),
       body?.field,

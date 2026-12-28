@@ -775,6 +775,7 @@ function Replace({
       confirm={stale ? "Refresh" : "Replace ring"}
       cancel="Keep ring"
       busy={busy}
+      error={stale ?? error}
       onClose={close}
       onConfirm={() =>
         stale
@@ -802,9 +803,6 @@ function Replace({
           <span>cycles, new</span>
         </p>
       </div>
-      {(stale || error) && (
-        <Refusal error={stale ? null : error}>{stale}</Refusal>
-      )}
     </ConfirmDialog>
   );
 }

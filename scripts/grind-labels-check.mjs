@@ -162,7 +162,7 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
     assert.equal(writes.length, 0);
     await count.fill("3");
     await submit.click();
-    await batch.getByText(asSaid("Try creating the batch again.")).waitFor();
+    await batch.getByText(asSaid("Sharpen is down.")).waitFor();
     assert.equal(await count.inputValue(), "3");
     await by("button", "Try again", batch).click();
     await page.waitForURL((u) => u.searchParams.get("batch") === "winter");

@@ -531,6 +531,7 @@ function Decide({
       }
       cancel="Keep it"
       busy={resolve.isPending}
+      error={stale ? refusal : resolve.error}
       onClose={close}
       onConfirm={() => void settle()}
     >
@@ -556,7 +557,6 @@ function Decide({
         </div>
       )}
       {records}
-      {refusal && <Refusal error={resolve.error}>{refusal}</Refusal>}
     </ConfirmDialog>
   );
 }

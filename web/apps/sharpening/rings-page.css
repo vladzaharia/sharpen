@@ -403,6 +403,9 @@
     gap: 8px;
     inline-size: 100%;
   }
+  .grind-rings-page__save > .refusal {
+    padding-block-end: 10px;
+  }
   .grind-rings-page__save {
     inline-size: 100%;
   }

@@ -808,7 +808,7 @@ try {
     const record = (label = "Record usage") =>
       usage.getByRole("button", { name: label, exact: true }).click();
     const attempt = await written(record);
-    await usage.getByText(asSaid("Usage is still saving.")).waitFor();
+    await usage.getByText(asSaid("The change is still saving.")).waitFor();
     await assertSubmittedError(usage);
     assert.equal(attempt.uses, 2);
     assert.equal(attempt.cyclesPerBlade, 6);

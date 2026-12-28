@@ -191,11 +191,14 @@ export async function checkGrindStock({
   await by("button", "Record usage").click();
   await fill();
   action((route) =>
-    route.fulfill({ status: 503, json: { error: "Still saving." } }),
+    route.fulfill({
+      status: 503,
+      json: { error: "Still saving.", code: "still-saving" },
+    }),
   );
   await record.press("Enter");
   // Read out: the refusal takes the focus, and the button to press again is next.
-  await said.getByText(asSaid("Still saving.")).waitFor();
+  await said.getByText(asSaid("The change is still saving.")).waitFor();
   await said.and(page.locator(":focus")).waitFor();
   const again = by("button", "Try again", usage);
   await page.keyboard.press("Tab");
@@ -221,7 +224,10 @@ export async function checkGrindStock({
   const held = Promise.withResolvers();
   action(async (route) => {
     await held.promise;
-    return route.fulfill({ status: 503, json: { error: "Still saving." } });
+    return route.fulfill({
+      status: 503,
+      json: { error: "Still saving.", code: "still-saving" },
+    });
   });
   const confirm = by("button", "Replace ring", replace);
   const sent = writes.length;
@@ -231,7 +237,10 @@ export async function checkGrindStock({
   // Not the mouse: in WebKit its press takes the focus off any button.
   await confirm.dispatchEvent("click");
   held.resolve();
-  await replace.getByRole("alert").getByText(asSaid("Still saving.")).waitFor();
+  await replace
+    .getByRole("alert")
+    .getByText(asSaid("The change is still saving."))
+    .waitFor();
   assert.equal(writes.length, sent + 1);
   // The refusal takes the focus, and the question's button can be pressed again.
   await replace.getByRole("alert").and(page.locator(":focus")).waitFor();

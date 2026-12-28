@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { Refusal, SignInWay } from "../packages/ui/src/states";
 import { OfficePane } from "../web/apps/office/parts/office-pane";
-import { ApiError } from "../web/client";
+import { ApiError, STILL_SAVING } from "../web/client";
 
 // A side is drawn in a portal, which static markup leaves out: only its foot is read here.
 vi.mock("../web/shell/side", () => ({
@@ -48,29 +48,33 @@ describe("a refused press", () => {
 });
 
 describe("a save that Sharpen itself has not finished", () => {
-  const words = "The ring change is still saving. Refresh in a moment.";
-  const late = (foreign?: boolean) =>
-    new ApiError(
-      words,
-      503,
-      undefined,
-      undefined,
-      "still-saving",
-      undefined,
-      foreign,
-    );
+  const late = ({
+    words = STILL_SAVING,
+    status = 503,
+    code = "still-saving",
+    foreign = false,
+  }) =>
+    new ApiError(words, status, undefined, undefined, code, undefined, foreign);
 
-  it("says its own sentence", () => {
-    expect(said(<Refusal error={late()} />)).toContain(words);
-    expect(said(<Refusal error={late()}>{words}</Refusal>)).toContain(words);
+  it("is said in the page's own sentence", () => {
+    for (const given of [undefined, STILL_SAVING])
+      expect(said(<Refusal error={late({})}>{given}</Refusal>)).toContain(
+        STILL_SAVING,
+      );
   });
 
-  it("stays silent for a 503 of anybody else", () => {
-    for (const error of [late(true), new ApiError(words, 503)]) {
-      const html = said(<Refusal error={error} />);
-      expect(html).toContain("Sharpen is down");
-      expect(html).not.toContain(words);
-    }
+  it.each([
+    { status: 500 },
+    { status: 502 },
+    { code: "still-saving-too" },
+    { code: "" },
+    { foreign: true },
+    { words: "D1_ERROR: no such table" },
+  ])("stays silent where one thing differs: %o", (other) => {
+    const error = late(other);
+    const html = said(<Refusal error={error} />);
+    expect(html).toContain("Sharpen is down");
+    expect(html).not.toContain(error.message);
   });
 });
 

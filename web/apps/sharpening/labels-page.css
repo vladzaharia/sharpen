@@ -389,6 +389,9 @@
   .grind-labels-page__foot {
     inline-size: 100%;
   }
+  .grind-labels-page__foot > .refusal {
+    padding-block-end: 10px;
+  }
   .grind-labels-page__mat .grind-rings-page__unread {
     background: var(--ground);
     margin-inline: 0;

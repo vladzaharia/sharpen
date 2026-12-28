@@ -491,7 +491,11 @@ function growUpwards(footer: HTMLElement) {
           footer.scrollIntoView({ block: "nearest", behavior: "instant" });
       });
     });
-    if (getComputedStyle(viewport).alignItems !== "center") return;
+    // A question stands in the middle by itself, also where sheets stand at the edge.
+    const { alignSelf } = getComputedStyle(layer);
+    const stands =
+      alignSelf === "auto" ? getComputedStyle(viewport).alignItems : alignSelf;
+    if (stands !== "center") return;
     const half = (layer.offsetHeight - height) / 2;
     layer.style.top = `${-Math.min(half, layer.offsetTop)}px`;
   });
@@ -749,7 +753,8 @@ export function ConfirmDialog({
   busy?: boolean;
   /** The action cannot run yet; it keeps its label. */
   disabled?: boolean;
-  error?: Error | null;
+  /** What was thrown, or the page's own words for it. */
+  error?: Error | string | null;
   initialFocus?: RefObject<HTMLElement | null>;
 }) {
   const safe = useRef<HTMLButtonElement>(null);
@@ -763,7 +768,11 @@ export function ConfirmDialog({
       initialFocus={initialFocus ?? safe}
       footer={
         <>
-          {error && <Refusal error={error} />}
+          {typeof error === "string" ? (
+            <Refusal>{error}</Refusal>
+          ) : (
+            error && <Refusal error={error} />
+          )}
           {cancel !== null && (
             <Button ref={safe} onClick={onClose} disabled={busy}>
               {cancel}

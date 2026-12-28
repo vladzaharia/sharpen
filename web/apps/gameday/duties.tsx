@@ -23,6 +23,7 @@ import type {
 } from "../../../src/team/gameday-bench";
 import { get } from "../../client";
 import { Task } from "../../shell/side";
+import { toastHeld } from "../../sign-in-again";
 import { Button, toast } from "../../ui";
 import { SHARED } from "../page-actions";
 import { useOfflineQueue } from "../queue";
@@ -120,7 +121,7 @@ export function useDutyQueue(session: QueueSession) {
         void client.invalidateQueries({ queryKey: key });
       },
       onHold(_op, error) {
-        toast((error as Error).message || DUTY_FAILED, "error");
+        toastHeld(error, (error as Error).message || DUTY_FAILED);
       },
     },
     session.ready,
