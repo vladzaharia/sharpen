@@ -228,7 +228,7 @@ function prepare(
     .exec<{ total: number; files: number; mine: number; own: number }>(
       `SELECT coalesce(sum(bytes),0) total,count(*) files,
         coalesce(sum(bytes) FILTER (WHERE owner=?3),0) mine,count(*) FILTER (WHERE owner=?3) own
-       FROM hone_uploads WHERE team_id=?1 AND (created>=?2 OR (held='waiting' AND created>=?4))`,
+       FROM hone_uploads WHERE team_id=?1 AND (created>=?2 OR (held='waiting' AND completed IS NOT NULL AND created>=?4))`,
       teamId,
       cutoff,
       userId,

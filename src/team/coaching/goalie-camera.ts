@@ -139,7 +139,9 @@ function eligiblePlayer(
 export function playerCameraGame(sql: Sql, a: CoachingActor, id: string) {
   cameraPermission(sql, a);
   if (a.staff || !a.personId) return;
-  const game = games(sql, a).find((g) => g.id === id);
+  const game = games(sql, a, undefined, undefined, true).find(
+    (g) => g.id === id,
+  );
   if (game && eligiblePlayer(sql, a, game, a.personId)) return game;
 }
 
@@ -153,7 +155,7 @@ export function cameraDates(sql: Sql, who: CoachingActor, env?: Runtime) {
     !allowances(sql, who, env).upload
   )
     return [];
-  return games(sql, who);
+  return games(sql, who, undefined, undefined, !who.staff);
 }
 
 export function cameraOptions(
@@ -513,12 +515,13 @@ export function cameraRequest(
   };
 }
 
+/** What waits for a Captain, or with `owner` also what was refused them, newest first. */
 function heldRows(sql: Sql, teamId: string, since: number, owner?: string) {
   return sql
     .exec<{ id: string; held: string; created: number; camera: string }>(
       `SELECT id,held,created,goalie_camera camera FROM hone_uploads
-       WHERE team_id=?1 AND (?2 IS NULL OR owner=?2) AND held IN ('waiting','no')
-         AND completed IS NOT NULL AND created>=?3 ORDER BY created,id LIMIT 24`,
+       WHERE team_id=?1 AND (?2 IS NULL OR owner=?2) AND (held='waiting' OR (held='no' AND ?2 IS NOT NULL))
+         AND completed IS NOT NULL AND created>=?3 ORDER BY created DESC,id LIMIT 24`,
       teamId,
       owner ?? null,
       since,
@@ -539,7 +542,24 @@ export function goalieAsks(sql: Sql, a: CoachingActor) {
     a.userId,
     rows.map((row) => row.camera.personId),
   );
+  const left = Math.max(
+    0,
+    creditBalance(sql, { teamId: a.teamId, userId: null }, a.now).available,
+  );
+  const { name: team } = sql
+    .exec<{ name: string }>("SELECT name FROM teams WHERE id=?", a.teamId)
+    .one();
   return rows.flatMap(({ id, camera }) => {
+    // A game that is gone is not asked about.
+    const [game] = sql
+      .exec<{ kind: string; opponent: string; startsAt: number }>(
+        `SELECT kind,opponent,starts_at startsAt FROM games
+         WHERE id=? AND team_id=? AND archived_at IS NULL AND status IN ('final','scheduled')`,
+        camera.gameId,
+        a.teamId,
+      )
+      .toArray();
+    if (!game) return [];
     const [person] = sql
       .exec<{ name: string }>(
         "SELECT name FROM people WHERE id=?",
@@ -548,11 +568,6 @@ export function goalieAsks(sql: Sql, a: CoachingActor) {
       .toArray();
     if (!person || !seen.has(camera.personId)) return [];
     const credits = goalieVideoCredits(camera.seconds);
-    const balance = creditBalance(
-      sql,
-      { teamId: a.teamId, userId: null },
-      a.now,
-    );
     return [
       {
         id,
@@ -560,7 +575,10 @@ export function goalieAsks(sql: Sql, a: CoachingActor) {
         number: camera.number,
         seconds: camera.seconds,
         credits,
-        left: Math.max(0, balance.available),
+        left,
+        team,
+        game: game.opponent.trim() ? `vs ${gameTitle(game)}` : gameTitle(game),
+        startsAt: game.startsAt,
       },
     ];
   });

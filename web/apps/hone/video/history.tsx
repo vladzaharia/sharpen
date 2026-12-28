@@ -11,6 +11,7 @@ import {
   toast,
 } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
+import { dayLabel } from "../../../../src/core/game-clock";
 import {
   printKey,
   printLabel,
@@ -52,6 +53,8 @@ function Summary({ job }: { job: VideoJob }) {
 }
 
 /** Where an analysis is read, once it can be. */
+const day = (at: number) => dayLabel(at, Date.now() / 1000);
+
 export function placeOfJob(job: VideoJob, data: Desk["data"]) {
   if (job.replayOnly && data.replays?.some((r) => r.id === `game-${job.id}`))
     return { section: "replays" as const, game: `game-${job.id}` };
@@ -90,6 +93,7 @@ export function History({ desk }: { desk: Desk }) {
   const corrections = data.corrections ?? [];
   const asks = desk.options.asks ?? [];
   const [asked, ask] = useState<(typeof asks)[number]>();
+  const gone = !!asked && !asks.some((a) => a.id === asked.id);
   function open(job: VideoJob) {
     const place = placeOfJob(job, data);
     if (!place) return;
@@ -145,6 +149,8 @@ export function History({ desk }: { desk: Desk }) {
       refresh();
     } catch (e) {
       fail(failure(e, "Couldn’t save your answer. Try again."));
+      // Somebody else may have answered: the row and the question follow.
+      refresh();
     } finally {
       lock(false);
       sending.current = false;
@@ -175,6 +181,7 @@ export function History({ desk }: { desk: Desk }) {
   }
   return (
     <>
+      {gone && error && <Failure error={error} />}
       {!!asks.length && (
         <section className="hv-stack">
           <h2>To answer</h2>
@@ -184,7 +191,7 @@ export function History({ desk }: { desk: Desk }) {
                 key={a.id}
                 item={a.id}
                 name={`${a.name}, in goal`}
-                meta={minutes(a.seconds)}
+                meta={`${a.game}, ${day(a.startsAt)}, ${minutes(a.seconds)}`}
                 action={
                   <Button
                     disabled={busy}
@@ -254,7 +261,7 @@ export function History({ desk }: { desk: Desk }) {
           <Empty>No reviews yet</Empty>
         )}
       </section>
-      {asked && (
+      {asked && !gone && (
         <Modal
           paint={plusPaint}
           title={`Was ${asked.name} in goal?`}
@@ -291,6 +298,12 @@ export function History({ desk }: { desk: Desk }) {
             </>
           }
         >
+          <p>
+            {asked.game.startsWith("vs ")
+              ? `${asked.team} ${asked.game}`
+              : asked.game}
+            , {day(asked.startsAt)}
+          </p>
           <p>
             {minutes(asked.seconds)},{" "}
             {asked.credits === 1

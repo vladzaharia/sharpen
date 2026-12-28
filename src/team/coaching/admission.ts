@@ -502,6 +502,22 @@ export function answerGoalie(
   const { startsAt, endsAt, held, staff, ...asked } = JSON.parse(
     row.camera,
   ) as Camera;
+  // A start corrected while the clip waited moves the offset, so the clip keeps its real time.
+  const [game] = sql
+    .exec<{ startsAt: number; endsAt: number }>(
+      "SELECT starts_at startsAt,ends_at endsAt FROM games WHERE id=? AND team_id=?",
+      asked.gameId,
+      a.teamId,
+    )
+    .toArray();
+  if (game) {
+    asked.offset += startsAt - game.startsAt;
+    expectVideo(
+      asked.offset >= 0 &&
+        asked.offset + asked.seconds <= game.endsAt - game.startsAt,
+      "This session changed. Choose the clip again.",
+    );
+  }
   const camera = cameraInput(storage, a, asked);
   // The order is the Captain's from here, and its file is read like a new one.
   sql.exec(

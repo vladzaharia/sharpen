@@ -410,6 +410,9 @@ export function checkHeld(capture) {
       seconds: 221,
       credits: 1,
       left: 3,
+      team: "Ice Owls",
+      game: "vs Bears",
+      startsAt: 1_795_000_000,
     };
     const game = {
       id: "held-game",
@@ -421,7 +424,11 @@ export function checkHeld(capture) {
       side: "home",
     };
     const meters = { downloads: 0, downloadMinutes: 0, footageMinutes: 0 };
-    let asks = [ask, { ...ask, id: "short", name: "Tinordi", left: 0 }];
+    let asks = [
+      ask,
+      { ...ask, id: "short", name: "Tinordi", left: 0 },
+      { ...ask, id: "taken", name: "Shoresy" },
+    ];
     /** @type {unknown[]} */
     const answers = [];
     await page.route(/\/api\/gameday\/hone\/video(\?|$)/, (route) => {
@@ -429,6 +436,12 @@ export function checkHeld(capture) {
         const body = route.request().postDataJSON();
         answers.push(body);
         asks = asks.filter((a) => a.id !== body.id);
+        // Another Captain was first with this one.
+        if (body.id === "taken")
+          return route.fulfill({
+            status: 400,
+            json: { error: "This clip was already answered." },
+          });
         return route.fulfill({ json: { ok: true } });
       }
       return route.fulfill({
@@ -480,19 +493,26 @@ export function checkHeld(capture) {
       await capture(t, "held-asks");
       await button("Answer").first().click();
       await page.getByRole("dialog").waitFor();
+      await page.getByText(/^Ice Owls vs Bears, /).waitFor();
       await capture(t, "held-question");
       await button("Yes, analyze").click();
       await page.getByText("Clip is being analyzed").waitFor();
       await capture(t, "held-yes");
-      await button("Answer").click();
+      await button("Answer").first().click();
       await page.getByRole("link", { name: "Credits", exact: true }).waitFor();
       await page.getByText("1 team credit, none left").waitFor();
       await capture(t, "held-short");
       await button("No").click();
       await page.getByText("Tinordi will see you said no").waitFor();
+      await button("Answer").click();
+      await button("Yes, analyze").click();
+      await page.getByText("This clip was already answered.").waitFor();
+      await page.getByRole("dialog").waitFor({ state: "hidden" });
+      assert.equal(await page.getByText("Shoresy, in goal").count(), 0);
+      await capture(t, "held-taken");
       assert.deepEqual(
         answers.map((a) => /** @type {{yes:boolean}} */ (a).yes),
-        [true, false],
+        [true, false, true],
       );
     } else {
       const url = new URL(page.url());

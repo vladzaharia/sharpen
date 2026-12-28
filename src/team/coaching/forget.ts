@@ -235,13 +235,21 @@ export function forgetFilm(sql: Sql, personId: string, now: number) {
       forgetNumber(sql, link);
     }
   }
-  if (tables.has("hone_uploads"))
+  if (tables.has("hone_uploads")) {
+    // A clip that waits for a Captain is theirs alone: its file goes.
+    sql.exec(
+      `INSERT INTO hone_replay_cleanup(team_id,kind,target)
+          SELECT team_id,'own',id||':held' FROM hone_uploads WHERE held IN ('waiting','no') AND ${LINKED.hone_uploads}
+          ON CONFLICT(team_id,kind,target) DO UPDATE SET leased=0,next_attempt=0`,
+      people,
+    );
     sql.exec(
       `UPDATE hone_uploads SET goalie_camera=json_remove(goalie_camera,'$.personId','$.number'),
         held=iif(held='waiting','no',held)
         WHERE ${LINKED.hone_uploads}`,
       people,
     );
+  }
   // Kept answers name sweaters, and are worked out again from who is left.
   if (tables.has("hone_advice")) sql.exec("UPDATE hone_advice SET told=NULL");
   for (const [table, where] of OWN)

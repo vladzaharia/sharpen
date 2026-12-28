@@ -110,6 +110,9 @@ describe("Rally analysis history", () => {
             seconds: 221,
             credits: 1,
             left: 3,
+            team: "Ice Owls",
+            game: "vs Bears",
+            startsAt: Date.UTC(2026, 11, 22, 20) / 1000,
           },
         ],
       },
@@ -117,7 +120,8 @@ describe("Rally analysis history", () => {
     const html = renderToStaticMarkup(<History desk={desk} />);
     expect(html).toContain("To answer");
     expect(html).toContain("Gaffney, in goal");
-    expect(html).toContain("4 min");
+    // The year is named too when the game is far from the clock of the run.
+    expect(html).toMatch(/vs Bears, Tue Dec 22(, 2026)?, 4 min/);
     expect(html).toContain(">Answer<");
   });
 });

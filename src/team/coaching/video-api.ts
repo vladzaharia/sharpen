@@ -233,6 +233,10 @@ export type VideoOptions = VideoUsage & {
     credits: number;
     /** Team credits there are now. */
     left: number;
+    team: string;
+    /** "vs Bears", or "Practice". */
+    game: string;
+    startsAt: number;
   }[];
 };
 export type CameraSession = Pick<
