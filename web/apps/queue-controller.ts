@@ -113,6 +113,7 @@ export function createQueue<R>(deps: QueueDeps<R>) {
   let rejected = 0;
   let sending: string | null = null;
   let held: string | null = null;
+  let missed: unknown;
   let running = false;
   let again = false;
   let disposed = false;
@@ -303,6 +304,7 @@ export function createQueue<R>(deps: QueueDeps<R>) {
             sending = null;
             const outcome = classify(error);
             if (outcome !== "drop") {
+              missed = error;
               if (outcome === "hold") {
                 held = op.opId;
                 if (holdFor !== op.opId) {
@@ -339,6 +341,7 @@ export function createQueue<R>(deps: QueueDeps<R>) {
           // The operation stays "on the wire" until it is out of the store, so a rewrite cannot land in between.
           // Read again first: another tab may have chained a change to it while it was on the wire.
           await pending().catch(() => undefined);
+          missed = undefined;
           await answered(op, result);
           waiters.get(op.opId)?.resolve(result);
           await store.remove(name, op.opId);
@@ -411,6 +414,8 @@ export function createQueue<R>(deps: QueueDeps<R>) {
     replay,
     /** The queued operations, in order, including ones still being stored. */
     ops: all,
+    /** What last kept a send from being answered, until one is. */
+    missed: () => missed,
     /** The operation on the wire now, if any. */
     sending: () => sending,
     /** True while a rewrite of this operation cannot be lost: made here and never sent. */

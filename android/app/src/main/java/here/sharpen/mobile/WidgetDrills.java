@@ -55,10 +55,8 @@ final class WidgetDrills {
     static Bitmap diagram(AssetManager assets, String key) {
         if (!key.matches("[a-z][0-9]{1,3}")) return null;
         try (InputStream input = assets.open("drills/" + key + ".webp")) {
-            // One shared bitmap for every size, including hosts with a small RemoteViews budget.
-            BitmapFactory.Options options = new BitmapFactory.Options();
-            options.inSampleSize = 2;
-            return BitmapFactory.decodeStream(input, null, options);
+            // Read whole, as a board stands as wide as the card; what a face sends is cut to its own size.
+            return BitmapFactory.decodeStream(input);
         } catch (IOException unavailable) {
             return null;
         }

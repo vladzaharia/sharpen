@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RotateCw, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
+import { refusalWords } from "../../../packages/ui/src/states";
 import { couldntLoad, FILM_AUTO, HONE_PLUS } from "../../../src/copy";
 import { monthAndYear } from "../../../src/core/game-clock";
 import { filmAutoCost } from "../../../src/credits/catalog";
@@ -127,13 +128,7 @@ function useHoneSettings({ guild, team, plus }: Scope, view: View) {
     },
     onError: async (error) => {
       if (denied(error)) return;
-      toast(
-        error instanceof ApiError
-          ? error.message
-          : "Couldn’t save ranking sources.",
-        "error",
-        feedback,
-      );
+      toast(refusalWords(error), "error", feedback);
       await query.refetch();
     },
   });

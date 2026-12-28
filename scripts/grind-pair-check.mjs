@@ -338,10 +338,14 @@ async function rink(browser, width) {
         () => document.documentElement.scrollWidth <= innerWidth,
       );
       assert(wide, "the page is wider than the screen");
-      const box = await scope.boundingBox();
       const size = page.viewportSize();
+      // It may still be rising to its place.
+      await page.waitForFunction(
+        ([node, height]) => node.getBoundingClientRect().bottom <= height + 1,
+        [await scope.elementHandle(), size.height],
+      );
+      const box = await scope.boundingBox();
       assert(box.x >= 0 && box.x + box.width <= size.width + 1);
-      assert(box.y + box.height <= size.height + 1);
     },
     shot: (name) =>
       process.env.SHARPEN_SCREENSHOTS &&

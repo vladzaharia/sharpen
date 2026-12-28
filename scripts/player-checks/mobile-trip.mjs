@@ -920,7 +920,7 @@ async function privateReplies(t) {
   await page.goto(url(""));
   await command(page, "sync");
   await page.getByRole("main").getByText("In", { exact: true }).first().click();
-  await busy.getByText(/Thu, Dec 10, 6:15 PM – 9:20 PM/).waitFor();
+  await busy.getByText(/Thu Dec 10, 6:15–9:20\sPM/).waitFor();
   assert.ok((await busy.textContent()).includes("Northshore"));
   await snap(t, "home-conflict");
   await button(busy, "Cancel").click();

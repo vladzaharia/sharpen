@@ -407,13 +407,13 @@ async function asking(browser, origin) {
   await poster(/No team\s*yet/);
   assert.deepEqual(sent.at(-1), { action: "take-back", id: "j1" });
 
-  for (const [status, error] of [
+  for (const [status, error, said = error] of [
     [403, "Try again tomorrow."],
-    [500, "Couldn’t save that."],
+    [500, "Couldn’t save that.", "Sharpen is down"],
   ]) {
     refusal = { status, json: { error } };
     await ask.first().click();
-    await page.getByText(asSaid(error)).first().waitFor();
+    await page.getByText(asSaid(said)).first().waitFor();
     await poster(/No team\s*yet/);
     assert.equal(await ask.first().isEnabled(), true, `${error} can retry`);
   }

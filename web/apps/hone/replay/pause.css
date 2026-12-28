@@ -1,0 +1,83 @@
+@layer screens {
+  .hone-pause {
+    position: absolute;
+    inset: 0 auto auto 0;
+    /* As large as the film, which leaves the rest to the net beside or below. */
+    width: var(--film-wide, 100%);
+    height: var(--film-high, 100%);
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .hone-pause__slant,
+  .hone-pause__seam {
+    position: absolute;
+    height: var(--r);
+    visibility: hidden;
+  }
+  /* What the slanted seam between film and net takes of the film. */
+  .hone-pause__seam {
+    height: 0;
+  }
+  .hone-pause__seam:is(.hone-glass__stage[data-angle="both"] *) {
+    height: var(--r);
+  }
+  @media (min-width: 68.75em) {
+    .hone-pause__seam:is(.hone-glass__stage[data-angle="both"] *) {
+      width: var(--lean2);
+      height: 0;
+    }
+  }
+  .hone-pause__can {
+    position: absolute;
+    top: 0;
+    left: 0;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    pointer-events: none;
+  }
+  .hone-pause__can:focus-visible {
+    outline: 3px solid var(--hone);
+    box-shadow: inset 0 0 0 2px var(--black);
+  }
+  /* The feet, on the line they measure. */
+  .hone-pause__plate {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 90;
+    pointer-events: none;
+  }
+  .hone-pause__plate > span {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 100%;
+    background: var(--black);
+    color: var(--white);
+    clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
+    font: 800 1.1875rem / 1 var(--heading);
+    font-stretch: 82%;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .hone-pause__plate small {
+    font: inherit;
+    font-size: 0.9375rem;
+  }
+  .hone-pause__plate svg {
+    width: 17px;
+    height: 15px;
+    fill: none;
+    stroke: var(--film-red);
+    stroke-width: 1.4;
+  }
+  .hone-pause__plate[data-to="me"] > span {
+    background: var(--hone);
+    color: var(--hone-ink);
+  }
+}

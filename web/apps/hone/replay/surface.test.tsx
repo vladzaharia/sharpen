@@ -499,6 +499,23 @@ function nativeDecoder() {
 describe("Auto camera continuity on the mounted surface", () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  it("keeps who stood there while the next picture comes, and forgets it with the pause", () => {
+    const { surface, settings } = controls();
+    const pause = {
+      lay: vi.fn(() => []),
+      hits: vi.fn(() => false),
+      seen: vi.fn(),
+      waits: vi.fn(),
+    };
+    surface.configure({ ...settings, pause });
+    pause.seen.mockClear();
+    surface.clear();
+    expect(pause.waits).toHaveBeenCalled();
+    expect(pause.seen).not.toHaveBeenCalled();
+    surface.configure(settings);
+    expect(pause.seen).toHaveBeenCalledExactlyOnceWith();
+  });
+
   it("draws the puck inside the letterbox of a wide panorama", () => {
     const panel = controls();
     Object.assign(panel.video, { videoHeight: 960 });

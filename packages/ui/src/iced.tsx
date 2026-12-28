@@ -210,6 +210,12 @@ function Spot({
       <span
         className={`ui-iced__who${also("rink-name")}`}
         title={name ?? undefined}
+        style={
+          {
+            "--letters": shown.length + tail.length,
+            "--signs": Number(state === "late") + Number(!!letter),
+          } as CSSProperties
+        }
       >
         {state === "late" && <Clock3 aria-hidden />}
         <span className="ui-iced__words">

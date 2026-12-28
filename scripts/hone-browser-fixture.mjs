@@ -55,7 +55,7 @@ const { changeRiver } = await import("../src/team/coaching/rivers.ts");
 const rink = fileURLToPath(
   new URL("./fixtures/breakout.webm", import.meta.url),
 );
-/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, skating?:boolean, scouting?:boolean, figures?:NonNullable<NonNullable<import("../src/team/coaching/view").HoneData["evidence"]>["skating"]>, openIce?:boolean, legacyLogs?:boolean, learning?:boolean, goalie?:boolean, starter?:boolean, progress?:boolean, jerseyFrames?: boolean, underway?: boolean, clipless?: boolean, ends?: boolean, record?: boolean | number, rates?: boolean, done?: string[], focus?: string, scenario?: "day" | "final" | "quiet-ice"}} Scenario */
+/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, skating?:boolean, scouting?:boolean, figures?:NonNullable<NonNullable<import("../src/team/coaching/view").HoneData["evidence"]>["skating"]>, openIce?:boolean, legacyLogs?:boolean, learning?:boolean, goalie?:boolean, starter?:boolean, progress?:boolean, jerseyFrames?: boolean, underway?: boolean, clipless?: boolean, ends?: boolean, record?: boolean | number, rates?: boolean, done?: string[], focus?: string, behind?: boolean, scenario?: "day" | "final" | "quiet-ice"}} Scenario */
 /** @typedef {Awaited<ReturnType<typeof import("./gameday-harness.mjs").open>>} Harness */
 /** @typedef {import("../src/team/coaching/view").HoneData & {guildId:string, csrf:string}} Hub */
 /** @typedef {import("../src/team/coaching/practice-api").PracticeChange} Change */
@@ -596,6 +596,7 @@ export async function mockHone(
     rates,
     done,
     focus,
+    behind,
     theme = "app",
     scenario = "day",
   },
@@ -1309,6 +1310,24 @@ export async function mockHone(
     );
   // Other API paths fall back to the app harness, which also mocks unknown calls.
   film?.dress(data, saves, alone);
+  // The net's camera has the first minute of the first film.
+  const reel = behind && data.replays?.[0];
+  const about = reel && data.evidence?.personal[0]?.games[0];
+  if (about)
+    Object.assign(about, {
+      id: reel.game,
+      at: reel.startsAt,
+      clips: [
+        {
+          id: "first",
+          at: 4,
+          angle: "goalie",
+          matched: true,
+          score: 94,
+          net: { start: 0, end: 60 },
+        },
+      ],
+    });
   // Which way the viewer's team shoots: asked until it is answered.
   if (ends) data.filmSides = {};
   // Safari keeps a sent file's bytes from the check, so the page says how many
