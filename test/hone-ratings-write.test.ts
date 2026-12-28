@@ -354,6 +354,35 @@ describe("The written review", () => {
       expect(rows(sql)).toEqual([]);
     }));
 
+  it.each(["older", "game"])(
+    "goes with the film %s, though the older one had expired when more was said",
+    (gone) =>
+      run((sql) => {
+        const day = 86_400;
+        film(sql, "older", seen, 5);
+        const { key } = written(honeView(sql, player));
+        press(sql, player, key, { verdict: "down", comment: "Why?" });
+        // Past the older film's 180 days, and not yet past the other's.
+        const later = { ...player, now: now + 176 * day };
+        const today = written(honeView(sql, later));
+        const more = { verdict: "down", reason: "notUseful" } as const;
+        expect(press(sql, later, today.key, more)).toEqual({
+          rating: { ...more, noted: true },
+        });
+        expect(sql.exec("SELECT films FROM hone_ratings").one()).toEqual({
+          films: '["film-game","film-older"]',
+        });
+        withdraw(
+          sql,
+          {
+            ...{ ...captain, manager: true, timeZone: "UTC" },
+          } as unknown as Parameters<typeof withdraw>[1],
+          gone,
+        );
+        expect(rows(sql)).toEqual([]);
+      }),
+  );
+
   it("is one of a goalie and another of a skater", () =>
     run((sql) => {
       const data = honeView(sql, player);

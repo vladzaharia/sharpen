@@ -157,7 +157,7 @@ export function prep(c: Training) {
     }
     rows.push(
       row(
-        button(`tm:game:${next.id}:manage`, "Who's in"),
+        button(`tm:game:${next.id}:manage`, "Who’s in"),
         ...(plus && draft ? [c.button("why-lines", "Why these lines")] : []),
         ...(opponent
           ? [c.button("scout", "Scouting", keyOf(opponent.id))]

@@ -368,7 +368,7 @@ describe("Private Discord lineup decisions", () => {
     expect(plain.links).toEqual([]);
     expect(plain.drill).toBeUndefined();
     expect(plain.controls.map((b) => b.label)).toEqual([
-      "Who's in",
+      "Who’s in",
       "Group ice",
     ]);
     await db((sql) => {
@@ -524,7 +524,7 @@ describe("Private Discord lineup decisions", () => {
       tab: "lineup",
     });
     expect(page.controls.map((c) => c.label)).toEqual(
-      expect.arrayContaining(["Group ice", "Who's in", "Open lineup"]),
+      expect.arrayContaining(["Group ice", "Who’s in", "Open lineup"]),
     );
     expect(page.drill?.options).toEqual(
       expect.arrayContaining([
@@ -734,7 +734,7 @@ describe("Private Discord lineup decisions", () => {
     expect(controls.map((c) => c.label)).toEqual(
       expect.arrayContaining([
         "Open lineup",
-        "Who's in",
+        "Who’s in",
         "Group ice",
         "Watch skaters on line 1",
         "One forechecker",
@@ -768,7 +768,7 @@ describe("Private Discord lineup decisions", () => {
       });
     }
     // `projected` fails on a page that ends in "… more".
-    expect(projected(data).controls.map((c) => c.label)).toContain("Who's in");
+    expect(projected(data).controls.map((c) => c.label)).toContain("Who’s in");
   });
 
   it("offers only the opponent's published scouting marker, never the unpublished pressure key", async () => {

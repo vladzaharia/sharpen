@@ -1,6 +1,6 @@
 import postcss from "postcss";
 import { renderToStaticMarkup as html } from "react-dom/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { REASONS, type Reason } from "../../../src/team/coaching/rating-types";
 import { ApiError } from "../../client";
 import {
@@ -8,6 +8,7 @@ import {
   awaySide,
   type Change,
   createRatings,
+  forgetDrafts,
   Question,
   Rate,
   type Rating,
@@ -65,7 +66,9 @@ const later = () => vi.advanceTimersByTimeAsync(0);
 function at(value?: Rating, key = "play:a") {
   const store = createRatings();
   store.at(key);
-  const see = (seen = value, on = key) => store.read(on, seen);
+  // One read stays the same one until a test names another.
+  const see = (seen = value, on = key, from: unknown = "first") =>
+    store.read(on, seen, from);
   see();
   return { store, see, host: server() };
 }
@@ -167,7 +170,21 @@ describe("A thumb", () => {
     await later();
     await host.answer();
     expect(see(undefined).rating).toEqual({ verdict: "up" });
-    expect(see({ verdict: "down" }).rating).toEqual({ verdict: "down" });
+    const down = { verdict: "down" } as const;
+    expect(see(down, "play:a", "second").rating).toEqual(down);
+  });
+
+  it("is gone once the page reads that it was taken back elsewhere", async () => {
+    const { store, see, host } = at();
+    store.thumb("play:a", "up", host.send);
+    await later();
+    await host.answer();
+    expect(see(undefined, "play:a", "second").rating).toBeUndefined();
+    // A read that comes during a write does not hide it.
+    store.thumb("play:a", "down", host.send);
+    expect(see(undefined, "play:a", "third").rating).toEqual({
+      verdict: "down",
+    });
   });
 });
 
@@ -237,6 +254,8 @@ describe("A reason", () => {
             rating={{ verdict: "down" }}
             on
             saving={false}
+            words=""
+            onWords={() => {}}
             onReason={() => {}}
             onSave={() => {}}
             onClose={() => {}}
@@ -307,6 +326,228 @@ describe("A comment", () => {
   });
 });
 
+describe("A session that is over", () => {
+  const over = new ApiError("Sign in first.", 401);
+  const open = vi.fn();
+  beforeEach(() => {
+    open.mockClear();
+    said.clear.mockClear();
+    vi.stubGlobal("open", open);
+    vi.stubGlobal("window", globalThis);
+    vi.stubGlobal("location", new URL("https://hone.sharpen.here/g/1?team=t"));
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("leads to sign in, and the words wait in the question", async () => {
+    const { store, see, host } = at({ verdict: "down" });
+    store.thumb("play:a", "up", host.send);
+    await later();
+    await host.answer();
+    store.type("Good clip");
+    store.comment("play:a", see().words, host.send);
+    await later();
+    await host.answer(over);
+    const [words, tone, { scope, action }] = said.toast.mock.lastCall ?? [];
+    expect([words, tone, action.label]).toEqual([
+      "Session expired",
+      "error",
+      "Sign in",
+    ]);
+    // The press on the notice is one outside the popover.
+    store.close();
+    action.run();
+    expect(open).toHaveBeenCalledOnce();
+    const [to, where] = open.mock.lastCall ?? [];
+    expect(decodeURIComponent(String(to))).toBe(
+      "https://auth.sharpen.here/?next=/g/1?team=t",
+    );
+    expect(where).toBe("_blank");
+    expect(see()).toMatchObject({ open: true, words: "Good clip" });
+    said.clear.mockClear();
+    dispatchEvent(new Event("focus"));
+    expect(said.clear).toHaveBeenCalledWith(scope);
+  });
+
+  it("keeps the words of a thumb that was not saved for its next tap", async () => {
+    const { store, see, host } = at();
+    store.thumb("play:a", "down", host.send);
+    store.type("Not my line");
+    await later();
+    await host.answer(over);
+    expect(see()).toMatchObject({ open: false, rating: undefined });
+    said.toast.mock.lastCall?.[2].action.run();
+    expect(see().open).toBe(false);
+    store.thumb("play:a", "down", host.send);
+    expect(see()).toMatchObject({ open: true, words: "Not my line" });
+  });
+});
+
+describe("A review that gets other words", () => {
+  const [old, next] = ["1", "2"].map((n) => `review:review:all.me.skater.${n}`);
+  const asking = async (words: string) => {
+    const page = at(undefined, old);
+    page.store.thumb(old as string, "down", page.host.send);
+    await later();
+    await page.host.answer();
+    page.store.type(words);
+    return page;
+  };
+
+  it("leaves the question open with the words about the old one", async () => {
+    const { store, see, host } = await asking("Wrong shift");
+    // Before the page has said so and after, so it is never taken down between.
+    expect(see(undefined, next)).toMatchObject({ open: true, about: old });
+    store.at(next as string);
+    expect(see(undefined, next)).toMatchObject({
+      ...{ open: true, about: old, words: "Wrong shift" },
+      ...{ rating: undefined, asked: { verdict: "down" } },
+    });
+    // A thumb on the new one takes them along.
+    store.thumb(next as string, "down", host.send);
+    expect(see(undefined, next)).toMatchObject({
+      ...{ open: true, about: next, words: "Wrong shift" },
+    });
+  });
+
+  it("closes a question nobody wrote in", async () => {
+    const { store, see } = await asking("  ");
+    store.at(next as string);
+    expect(see(undefined, next)).toMatchObject({ open: false, words: "" });
+  });
+
+  it("says so when the server no longer has the old one, and keeps the words", async () => {
+    const { store, see, host } = await asking("Wrong shift");
+    store.comment(old as string, "Wrong shift", host.send);
+    await later();
+    await host.answer(new ApiError("Unavailable.", 404));
+    const [words, , options] = said.toast.mock.lastCall ?? [];
+    expect(words).toBe("This review has changed. Rate it again");
+    // The same write can never be taken.
+    expect(options.action).toBeUndefined();
+    expect(see(undefined, old)).toMatchObject({
+      ...{ open: true, saving: false, words: "Wrong shift" },
+    });
+  });
+
+  it("closes once a comment that was under way is saved", async () => {
+    const { store, see, host } = await asking("Wrong shift");
+    store.comment(old as string, "Wrong shift", host.send);
+    store.at(next as string);
+    expect(see(undefined, next)).toMatchObject({ open: true, saving: true });
+    await later();
+    await host.answer();
+    expect(see(undefined, next)).toMatchObject({ open: false, words: "" });
+  });
+
+  it("drops the saved words from a question a thumb has moved on", async () => {
+    const { store, see, host } = await asking("Wrong shift");
+    store.comment(old as string, "Wrong shift", host.send);
+    store.at(next as string);
+    see(undefined, next);
+    store.thumb(next as string, "down", host.send);
+    await later();
+    await host.answer();
+    await later();
+    await host.answer();
+    expect(see(undefined, next)).toMatchObject({
+      ...{ open: true, about: next, words: "" },
+    });
+  });
+
+  it("does not hold for the words about a play", async () => {
+    const { store, see, host } = at();
+    store.thumb("play:a", "down", host.send);
+    store.type("Wrong shift");
+    store.at("play:b");
+    expect(see(undefined, "play:b")).toMatchObject({ open: false, words: "" });
+  });
+});
+
+describe("Words typed and not saved", () => {
+  /** The same answer on a page drawn anew. */
+  const again = (reader: string, key: string, value?: Rating) => {
+    const store = createRatings(reader);
+    store.at(key);
+    store.read(key, value, "new");
+    store.show();
+    return store.read(key, value, "new");
+  };
+  const typed = async (reader: string, key = "play:a") => {
+    const store = createRatings(reader);
+    const host = server();
+    store.at(key);
+    store.read(key, undefined, "first");
+    store.thumb(key, "down", host.send);
+    await later();
+    await host.answer();
+    store.type("Wrong shift");
+    return { store, host };
+  };
+  const down: Rating = { verdict: "down" };
+
+  it("are found again by their reader alone", async () => {
+    await typed("g:p1");
+    expect(again("g:p2", "play:a", down)).toMatchObject({ words: "" });
+    expect(again("g:p1", "play:a", down)).toMatchObject({
+      ...{ open: true, words: "Wrong shift", asked: down },
+    });
+  });
+
+  it("are asked about only once their thumbs are on screen", async () => {
+    await typed("g:p9");
+    const store = createRatings("g:p9");
+    store.at("play:a");
+    expect(store.read("play:a", down, "new")).toMatchObject({
+      ...{ open: false, unseen: true },
+    });
+    store.show();
+    expect(store.read("play:a", down, "new").open).toBe(true);
+  });
+
+  it("go when another reader of the server comes", async () => {
+    await typed("g:p3");
+    forgetDrafts("other", "other:p4");
+    expect(again("g:p3", "play:a", down).words).toBe("Wrong shift");
+    forgetDrafts("g", "g:p4");
+    expect(again("g:p3", "play:a", down).words).toBe("");
+  });
+
+  it("go when the question is dismissed, not when the screen turns", async () => {
+    const { store } = await typed("g:p5");
+    store.close(false);
+    expect(again("g:p5", "play:a", down).words).toBe("Wrong shift");
+    store.thumb("play:a", "down", async () => true);
+    store.thumb("play:a", "down", async () => true);
+    store.type("Wrong shift");
+    store.close();
+    expect(again("g:p5", "play:a", down).words).toBe("");
+  });
+
+  it("go once they are saved, also after the page has gone", async () => {
+    const { store, host } = await typed("g:p6");
+    store.comment("play:a", "Wrong shift", host.send);
+    await later();
+    await host.answer();
+    expect(again("g:p6", "play:a", down).words).toBe("");
+  });
+
+  it("stay through a refused save", async () => {
+    const { store, host } = await typed("g:p7");
+    store.comment("play:a", "Wrong shift", host.send);
+    await later();
+    await host.answer(new ApiError("Sign in first.", 401));
+    expect(again("g:p7", "play:a", down).words).toBe("Wrong shift");
+  });
+
+  it("wait for a thumb where the review has changed meanwhile", async () => {
+    const [old, next] = ["1", "2"].map((n) => `review:review:all.me.x.${n}`);
+    await typed("g:p8", old);
+    expect(again("g:p8", next as string)).toMatchObject({
+      ...{ open: true, about: old, words: "Wrong shift", asked: down },
+    });
+  });
+});
+
 describe("Another answer in the same place", () => {
   it("closes the popover and shows its own state", async () => {
     const { store, see, host } = at();
@@ -337,7 +578,9 @@ describe("Another answer in the same place", () => {
 describe("What is drawn", () => {
   const send = async () => true;
   const thumbs = (value?: Rating) =>
-    html(<Rate kind="play" subject="a" value={value} send={send} />);
+    html(
+      <Rate kind="play" subject="a" value={value} read="first" send={send} />,
+    );
 
   it("is two named thumbs that say which is chosen", () => {
     const page = thumbs({ verdict: "down" });
@@ -363,6 +606,8 @@ describe("What is drawn", () => {
         rating={{ verdict }}
         on
         saving={false}
+        words=""
+        onWords={() => {}}
         onReason={() => {}}
         onSave={() => {}}
         onClose={() => {}}
@@ -385,6 +630,28 @@ describe("What is drawn", () => {
     const page = question("down");
     expect(page).toMatch(/<textarea[^>]*maxLength="300"/i);
     expect(page).toMatch(/<button[^>]*disabled=""[^>]*>Save</);
+  });
+
+  it("leaves words about a review that has changed only to copy", () => {
+    for (const bar of [true, false]) {
+      const page = question("down", {
+        ...{ bar, changed: true, words: "Wrong shift" },
+      });
+      expect(page).toMatch(/<textarea[^>]*readOnly=""[^>]*>Wrong shift</i);
+      expect(page).toMatch(
+        /<p(?![^>]*sr-only)[^>]*>This review has changed\. Rate it again</,
+      );
+      expect(page).toMatch(/<button[^>]*disabled=""[^>]*>Save</);
+      expect(page).not.toContain("ui-chips");
+    }
+  });
+
+  it("offers no reason for a changed review while words are saved", () => {
+    const page = question("down", {
+      ...{ changed: true, saving: true, words: "Wrong shift" },
+    });
+    expect(page).not.toContain("ui-chips");
+    expect(page).not.toContain("This review has changed");
   });
 
   it("is a bar on a phone that dims nothing and holds nobody", () => {

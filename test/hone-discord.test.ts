@@ -1710,7 +1710,7 @@ describe("Private scouting", () => {
     });
     const changed = await click(bench, captain);
     expect(changed.text).toContain("Game changed");
-    expect(changed.has("Who's in")).toBe(false);
+    expect(changed.has("Who’s in")).toBe(false);
     const currentClub = await click(`${staff}-scout`, captain);
     expect(currentClub.url("Full scouting").searchParams.get("detail")).toBe(
       `${keyOf(clubKey("Ice Owls"))}.scout1`,
@@ -2255,7 +2255,7 @@ describe("Review and game prep", () => {
     await seed();
     await db(film);
     const page = await click(staff, captain);
-    expect(page.id("Who's in")).toBe("tm:game:upcoming:manage");
+    expect(page.id("Who’s in")).toBe("tm:game:upcoming:manage");
     const prep = await click(page.id("Bench cues"), alternate);
     expect(prep.text).toContain("Wide entries");
     expect(prep.text).toContain(
