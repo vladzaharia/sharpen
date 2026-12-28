@@ -353,7 +353,7 @@ describe("I went, in Discord", () => {
     expect(words(said)).toContain("You went");
     expect(await rows()).toHaveLength(1);
     const back = await handled(press(`sp:off:${tag}`, MAYA));
-    expect(words(back)).toContain("You didn't go");
+    expect(words(back)).toContain("You didn’t go");
     expect(await rows()).toEqual([]);
   });
 
@@ -411,7 +411,7 @@ describe("I went, in Discord", () => {
     );
     now(session.startsAt + 120);
     expect(words(await handled(press(PAST, MAYA, [])))).toContain(
-      "You didn't go",
+      "You didn’t go",
     );
     expect(await rows()).toEqual([]);
   });

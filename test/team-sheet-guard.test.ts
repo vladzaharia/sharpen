@@ -195,7 +195,7 @@ describe("an uploaded game sheet", () => {
       ];
       const result = upload(ctx, ctx.home, sheet);
       expect(result.warnings).toContain(
-        "Sam Ray: already on the other team's sheet",
+        "Sam Ray: already on the other team’s sheet",
       );
       upload(ctx, ctx.home, sheet);
       upload(ctx, ctx.home, [...sheet, "goal,3,1:00,Ann Lee"]);

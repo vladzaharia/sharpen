@@ -810,7 +810,7 @@ export function takeDuty(
 ) {
   const game = findGame(sql, gameId);
   if (!who.onTeam(game.team_id, who.personId))
-    throw new InputError("Only this team's players can take its duties.");
+    throw new InputError("Only this team’s players can take its duties.");
   if (!open(game, now)) throw new InputError("This game has started.");
   if (!dutiesOn(sql, game.team_id).includes(duty))
     throw new InputError("That duty is not on for this team.");

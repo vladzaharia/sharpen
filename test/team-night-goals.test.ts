@@ -298,7 +298,7 @@ describe("goals said on the night", () => {
     await inServer((_, sql) => stat(sql, "name:bo", "bo", 2));
     expect(await save(THREE)).toHaveProperty(
       "error",
-      "The league's goals are in.",
+      "The league’s goals are in.",
     );
   });
 

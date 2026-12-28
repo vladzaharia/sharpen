@@ -179,7 +179,7 @@ const STATUS_LABEL = {
   "update-failed": "Update failed",
   stale: "Stale",
   "no-roles": "No roles",
-  "cant-post": "Can't post",
+  "cant-post": "Can’t post",
   unregistered: "Unregistered",
   paused: "Paused",
   "module-broken": "Module broken",

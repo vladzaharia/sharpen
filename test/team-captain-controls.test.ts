@@ -458,7 +458,7 @@ describe("captain controls", () => {
           ),
         ),
       );
-      expect(shown).toContain("Can't do pucks");
+      expect(shown).toContain("Can’t do pucks");
       expect(shown).toContain("pucks are on you");
       expect(shown).toContain(`tm:dm:${guildId}:du:g1:cant-pucks`);
       expect(shown).toContain(`${textEmoji("duty_pucks")} **`);

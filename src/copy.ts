@@ -547,7 +547,7 @@ export const joinOption = (name: string, account: boolean, games: number) =>
     .filter(Boolean)
     .join(" · ");
 export const joinReplaced = (keep: string, replaced: number) =>
-  `${counted(replaced, "record")} for a game both have: ${keep}'s stays, except a served suspension game or an accepted sub request.`;
+  `${counted(replaced, "record")} for a game both have: ${keep}’s stays, except a served suspension game or an accepted sub request.`;
 export const playerRemoved = (name: string) => `${name} removed`;
 /** A goal whose scorer was not said. */
 export const NOBODY_NAMED = "Nobody named";
@@ -1049,7 +1049,7 @@ export const heldChoiceTitle = (
     ? `Which player is ${name}?`
     : field === "origin"
       ? `Which team did ${name} play for?`
-      : `Which suspension is ${name}'s?`;
+      : `Which suspension is ${name}’s?`;
 /** What a league change is about, by its kind (a Captain or Alternate decides these two). */
 export const LEAGUE_CHANGE_WHAT = {
   result: "Result",
@@ -2255,7 +2255,7 @@ export const captainWords = {
         : `All ${max} goalie spots are taken`,
   haveNets: (names: string, count: number, day: string) =>
     `${names} ${count === 1 ? "has the net" : "have the nets"} on ${day}`,
-  takeTitle: (who: string, when: string) => `${who}'s answer for ${when}`,
+  takeTitle: (who: string, when: string) => `${who}’s answer for ${when}`,
   takeAnswer: "Answer",
   late: "Late",
   takeAbout: (who: string) => `${who} gets a line that you did this`,
@@ -2497,7 +2497,7 @@ export const suspMayMiss = (who: string, day: string | undefined) =>
   `${who} may miss ${day ?? "a game"}. Has the league decided?`;
 export const SUSP_NOTHING_POSTED = "The league has not posted anything";
 export const suspAppealDue = (who: string, day: string) =>
-  `${who}'s appeal is due ${day}. Has it gone out?`;
+  `${who}’s appeal is due ${day}. Has it gone out?`;
 export const suspPlayed = (who: string, day: string) =>
   `${who} played on ${day} while suspended`;
 export const SUSP_MAY_LOSE = "The league may count it as a loss";

@@ -110,7 +110,7 @@ const scene = (
   }),
 });
 const no = async (bench: Bench) => {
-  await bench.press("Can't", "Gaffney");
+  await bench.press("Can’t", "Gaffney");
   await bench.alarm();
 };
 
@@ -147,7 +147,7 @@ export default [
     two,
     /Ice Owls: Belchior is in goal/,
     async (bench) => {
-      await bench.press("I'm in", "Belchior");
+      await bench.press("I’m in", "Belchior");
       await bench.alarm();
     },
   ),
@@ -161,7 +161,7 @@ export default [
     skaters,
     /Ask both|Ask them/,
     async (bench) => {
-      await bench.press("Can't", "Braden");
+      await bench.press("Can’t", "Braden");
       await bench.alarm();
     },
   ),

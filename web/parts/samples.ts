@@ -69,7 +69,7 @@ export const samples: Partial<
           "warn",
         ],
         ["icon:calendar-clock", "Reserve a slot", "Sat 11:40 AM", "sharpening"],
-        ["icon:car", "Tonight's trip", "Leave 8:30 PM", "travel times drive"],
+        ["icon:car", "Tonight’s trip", "Leave 8:30 PM", "travel times drive"],
         ["icon:package", "Pack my bag", "9 to pack", "gear list"],
         ["icon:map", "Iceplex", "Rink 2, Room 3", "rink guide locker room"],
       ],
@@ -97,7 +97,7 @@ export const samples: Partial<
     main: "Find player",
     entries: list({
       sharpening: [
-        ["icon:calendar-clock", "Tonight's session", "2 to go", "bench queue"],
+        ["icon:calendar-clock", "Tonight’s session", "2 to go", "bench queue"],
         ["icon:search", "Find player", "", "code scan image"],
         ["icon:user-plus", "Walk-in", "", "add pair"],
         ["icon:inbox", "Hollow requests", "3", "approve decline", "warn"],

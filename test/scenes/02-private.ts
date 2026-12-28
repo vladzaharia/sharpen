@@ -77,7 +77,7 @@ const scenes: Scene[] = [
     title: "A yes settles the evening",
     ...stored(sub, async (b) => {
       await elsewhere(b);
-      return b.press("I'm in", "Gaffney");
+      return b.press("I’m in", "Gaffney");
     }),
   },
   {

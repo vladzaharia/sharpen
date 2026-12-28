@@ -26,7 +26,7 @@ export const PARTS = [
 export type GamePart = (typeof PARTS)[number];
 
 const WORDS: Record<GamePart, string> = {
-  roll: "Who's in",
+  roll: "Who’s in",
   lines: "Lines",
   subs: "Subs",
   duties: "Duties",

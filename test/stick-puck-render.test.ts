@@ -182,7 +182,7 @@ describe("one arena's post", () => {
       const week = { ...arenaWeek("everett", 0), status };
       const message = all(week);
       expectRich(message);
-      expect(said(week)).toContain("Couldn't be read: Everett Community Ice");
+      expect(said(week)).toContain("Couldn’t be read: Everett Community Ice");
       expect(said(week)).not.toContain("**Mon");
       expect(ids(message)).toEqual([]);
       expect(json(message)).toContain(week.rink.url);

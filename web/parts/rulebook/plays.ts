@@ -552,7 +552,7 @@ export const PLAYS: Record<PlayName, Play> = {
     cam: [-101, -30, 62, 60],
     seconds: 0,
     cases: [
-      { name: "Area", zone: { box: [-99, -22, 30, 44], name: "Goalie's ice" } },
+      { name: "Area", zone: { box: [-99, -22, 30, 44], name: "Goalie’s ice" } },
     ],
   },
 };

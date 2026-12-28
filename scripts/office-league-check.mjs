@@ -50,7 +50,7 @@ export async function checkLeagueControls({
     if (uploads.length === 1)
       return route.fulfill({
         status: 400,
-        json: { error: "That file isn't a roster.", field: "file" },
+        json: { error: "That file isn’t a roster.", field: "file" },
       });
     return route.fulfill({
       json: {
@@ -187,7 +187,7 @@ export async function checkLeagueControls({
       buffer: Buffer.from("name\nAda"),
     });
     await submit.click();
-    await form.getByText(asSaid("That file isn't a roster.")).waitFor();
+    await form.getByText(asSaid("That file isn’t a roster.")).waitFor();
     await screenshot("league-upload-error");
     await submit.click();
     // The file is shown before anything is added.

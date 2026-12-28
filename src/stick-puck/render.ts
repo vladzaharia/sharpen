@@ -357,7 +357,7 @@ const NOTHING = "Nothing this week";
 const WENT_HERE = "Went this week";
 /** Why a rink has no card. */
 function quiet(week: ArenaWeek, times: IceTime[]) {
-  if (!loaded(week)) return "Couldn't be read";
+  if (!loaded(week)) return "Couldn’t be read";
   if (times.some(({ started }) => !started)) return FULL;
   const { listedTo } = week.status;
   const end = addDays(week.monday, 6);

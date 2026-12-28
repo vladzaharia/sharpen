@@ -652,7 +652,7 @@ const checks = {
     await typed.getByText(/12-character/).waitFor();
     assert.equal(await typed.getByRole("textbox").inputValue(), "abc");
   },
-  async "a walk-in's hollows are asked before the first record"(t) {
+  async "a walk-in’s hollows are asked before the first record"(t) {
     const pair = await t.label("alex", "Walk-in");
     const main = t.by("button", "Sharpened", pair);
     await main.waitFor();

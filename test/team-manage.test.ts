@@ -712,7 +712,7 @@ describe("After tab", () => {
           form(early, { goalsFor: "1", goalsAgainst: "0", decidedIn: "REG" }),
         ),
       ),
-    ).toContain("hasn't started");
+    ).toContain("hasn’t started");
     const id = await game(nowSeconds() - 3600);
     expect(
       text(

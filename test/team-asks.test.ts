@@ -274,7 +274,7 @@ describe("asks, at the same moment", () => {
         .one().message;
     });
     expect(other).toContain("You are in goal for the Ice Owls then");
-    expect(other).toContain("Can't");
+    expect(other).toContain("Can’t");
     expect(await inGame("h1")).toEqual([]);
   });
 

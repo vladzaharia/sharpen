@@ -333,7 +333,7 @@ describe("lineup draft", () => {
       `rebuild-confirm:${revision}`,
     ]) {
       const body = await send(click(`tm:game:${g}:${old}`));
-      expect(body).toContain(`"label":"Who's in"`);
+      expect(body).toContain(`"label":"Who’s in"`);
       expect(body).not.toMatch(
         /"label":"Lineup"|Publish lineup|Rebuild lineup|Update lineup/,
       );
@@ -1038,12 +1038,12 @@ describe("lineup publish", () => {
     for (const words of [text(movedUpMessage(row, guildId, absent))]) {
       expect(words).toContain("No published spot");
       expect(words).not.toContain(textEmoji("roster_scratch"));
-      expect(words).not.toContain("You're out of the lineup");
+      expect(words).not.toContain("You’re out of the lineup");
     }
     // A lineup change naming an actual removal keeps its own wording.
     expect(
       text(lineupChangedMessage(row, guildId, undefined, null, true)),
-    ).toContain("You're out of the lineup");
+    ).toContain("You’re out of the lineup");
   });
 });
 

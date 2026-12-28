@@ -126,7 +126,7 @@ function captainPosts(core: Core, at: number, names: Record<string, string>) {
     },
     "cant-post": {
       title: `Could not post · ${vs}`,
-      lines: ["The Who's in card could not be posted in the team channel"],
+      lines: ["The Who’s in card could not be posted in the team channel"],
     },
     "sheet-differs": sheetAlertText("Mendoza", "no_show", "sheet-played"),
     "access-request": {

@@ -424,7 +424,7 @@ describe("player flows in Discord", () => {
         member: { user: { id: userId }, roles: [], permissions: "32" },
       }),
     );
-    const button = text(response).match(/"style":(\d),"label":"Yes, it's new"/);
+    const button = text(response).match(/"style":(\d),"label":"Yes, it’s new"/);
     expect(button?.[1]).toBe("3");
   });
   it("lets a player change a reservation from any channel instead of dead-ending, once per delivery", async () => {

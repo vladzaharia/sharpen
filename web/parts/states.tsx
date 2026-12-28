@@ -29,7 +29,7 @@ export const states: States = {
   "Failure above content": () => (
     <>
       <Failure
-        error="Couldn't load your season."
+        error="Couldn’t load your season."
         retry={nothing}
         since="5:20 PM"
       />
