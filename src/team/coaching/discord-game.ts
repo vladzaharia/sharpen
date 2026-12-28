@@ -227,7 +227,9 @@ function clips(games: EvidenceGame[]) {
     for (const clip of game.clips)
       if (clip.matched) matches++;
       else other++;
-  if (!matches && !other) return "No clips yet";
+  // Clips are kept for a while, the counts stay.
+  if (!matches && !other)
+    return games.some((game) => game.seen) ? "No clips left" : "No clips yet";
   return [
     matches ? counted(matches, "matching clip") : "No matching clips",
     other && counted(other, "other look"),

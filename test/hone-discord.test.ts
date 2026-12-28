@@ -1653,7 +1653,7 @@ describe("Private scouting", () => {
     });
     const expired = await choose(page, "Pick a game", captain, keyOf("past"));
     expect(expired.text).toContain("1 of 2");
-    expect(expired.text).toContain("No clips yet");
+    expect(expired.text).toContain("No clips left");
     expect(expired.has("Full scouting")).toBe(true);
     expect(expired.text).not.toContain("other look");
     expect(outbound).not.toHaveBeenCalled();
