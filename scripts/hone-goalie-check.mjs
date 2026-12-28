@@ -472,9 +472,10 @@ export function checkHeld(capture) {
     if (staff) {
       await openDoor(page, "Manage film");
       const row = page.getByText("Gaffney, in goal", { exact: true });
-      await page.locator(".hv-fixtures").waitFor();
-      if (!(await row.isVisible()))
-        await page.getByRole("button", { name: /Analysis history/ }).click();
+      // A wide window has the history open beside the page; a narrow one opens it.
+      const history = page.getByRole("button", { name: /Analysis history/ });
+      await row.or(history).first().waitFor();
+      if (!(await row.isVisible())) await history.click();
       await row.waitFor();
       await capture(t, "held-asks");
       await button("Answer").first().click();
