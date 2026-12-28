@@ -6,7 +6,9 @@ import {
   useContext,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { Crest } from "../../../../packages/ui/src/crest";
@@ -40,9 +42,12 @@ import { useAsked } from "./asked";
 import { useAwake } from "./awake";
 import { chaseOf, pressed } from "./chase";
 import { ClipsList } from "./clips-list";
+import { DrawKey, tenthOf, useDraw, useSendable } from "./draw";
+import drawStyles from "./draw.css?url";
 import { marked } from "./event-filter";
 import { EventsPanel } from "./events";
 import eventsStyles from "./events.css?url";
+import { makeEye } from "./eye";
 import figuresStyles from "./figures.css?url";
 import { AllFiguresSide, FilmNumbers, useFilmNumbers } from "./film-numbers";
 import { GameLine } from "./game-line";
@@ -91,6 +96,7 @@ import standStyles from "./stand.css?url";
 import { ReviewStops } from "./stops";
 import { FilmStrip } from "./strip";
 import { shiftsNow } from "./tap-visit";
+import { useTold } from "./told";
 import { lineOf } from "./trails";
 import { TrailsPanel } from "./trails-key";
 import type { Desk } from "./use-desk";
@@ -160,6 +166,7 @@ const sheets = [
   stillStyles,
   worldStyles,
   pauseStyles,
+  drawStyles,
   passingStyles,
   spaceStyles,
 ];
@@ -201,6 +208,8 @@ export function Frame({
   side = "film",
   ice,
   onKeyDown,
+  drawing,
+  stopped,
 }: {
   view: View;
   /** Which side of an answer stands. */
@@ -212,6 +221,10 @@ export function Frame({
   room?: RefObject<HTMLElement | null>;
   desk?: Desk;
   onKeyDown?: (event: React.KeyboardEvent) => void;
+  /** The picture is drawn on, and the rest of the page waits. */
+  drawing?: boolean;
+  /** The film stopped at something drawn for the reader. */
+  stopped?: boolean;
 }) {
   const [choosing, choose] = useState(false);
   const goals = desk?.session?.goals;
@@ -241,6 +254,8 @@ export function Frame({
       data-ice={ice}
       data-playing={desk?.state.playing || undefined}
       data-off={desk ? undefined : ""}
+      data-drawing={drawing || undefined}
+      data-stopped={stopped || undefined}
       data-drawn={(view === "answer" && side === "do") || undefined}
       onKeyDown={onKeyDown}
     >
@@ -446,7 +461,17 @@ export function Room({
   const [who, choose] = useState<Chosen>();
   const tap = useIsYou(desk, !!heading && own);
   const [open, set] = useState<Opened>();
+  // The second of the film somebody draws on.
+  const [drawing, setDrawing] = useState<{ at: number; keys: boolean }>();
+  const [filmed, setFilmed] = useState(true);
+  const inked = !!drawing;
+  const [eye] = useState(makeEye);
   const pictures = usePictures({
+    drawing: useMemo(
+      () => (inked ? { film: filmed } : undefined),
+      [inked, filmed],
+    ),
+    overhead: eye.above,
     passingOpen: open === "passing",
     id: heading ? desk.id : "",
     recorded,
@@ -470,6 +495,42 @@ export function Room({
     asked: desk.part && tap.question,
     answers: tap.answered,
   });
+  const lies = !!index.lens && pictures.filmed;
+  if (pictures.sheet && lies !== filmed) setFilmed(lies);
+  const layer = useRef<HTMLDivElement>(null);
+  const { sheet } = pictures;
+  const { picture } = desk;
+  useLayoutEffect(() => {
+    eye.on(layer.current, () => picture.current, sheet);
+  }, [eye, picture, sheet]);
+  // Somebody to send it to is all it is for.
+  const canDraw =
+    !!heading &&
+    !inked &&
+    !state.ended &&
+    !desk.again &&
+    !net?.netOnly &&
+    !desk.step &&
+    !desk.witness &&
+    pictures.draws;
+  const receivers = useSendable(canDraw, now);
+  const draw = useDraw({
+    at: drawing?.at,
+    keys: !!drawing?.keys,
+    close: () => setDrawing(undefined),
+    desk,
+    eye,
+    small: pictures.small,
+  });
+  const startDrawing = (keys = false) => {
+    const at = tenthOf(now);
+    // Beside the moment both sides stop at, by up to a twentieth of a second.
+    if (Math.abs(now - at) > 0.001) desk.go(at, true);
+    if (!lies && pictures.shown === "film") pictures.pick("above");
+    set(undefined);
+    setDrawing({ at, keys });
+  };
+  const told = useTold({ desk, eye, pictures, filmed: lies, off: inked });
   const { ask, names: ours } = useNames(desk.id, pictures.offered);
   const nameOf = useCallback(
     (one: Pick<Chosen, "number"> & { side?: "a" | "b" }) =>
@@ -717,7 +778,9 @@ export function Room({
     preventDefault(): void;
   }) {
     const { key, target } = event;
-    if (event.defaultPrevented || event.ctrlKey || event.metaKey) return;
+    if (event.defaultPrevented) return;
+    if (inked) return draw.typed(event);
+    if (event.ctrlKey || event.metaKey) return;
     if (event.altKey || !(target instanceof Element)) return;
     // Escape leaves Settings from its radios and switches too. An open picker
     // keeps its own Escape.
@@ -778,6 +841,7 @@ export function Room({
           t: trails?.mine && (() => trails.turn("me")),
           h: shiftsKey && turnShifts,
           p: trails && (() => trails.turn("puck")),
+          d: !!receivers.length && (() => startDrawing(true)),
           f: desk.fullscreen,
           Escape: open
             ? shut
@@ -1042,11 +1106,13 @@ export function Room({
       side={asked.side}
       ice={spatial ? (drawn ? "lesson" : "replay") : undefined}
       onKeyDown={typed}
+      drawing={inked}
+      stopped={told.stopped}
     >
       <div className="hone-room__view" {...glass.view}>
         <div className="hone-room__picture">
           <NameOf value={nameOf}>
-            <div inert={pictures.covered}>
+            <div inert={pictures.covered || inked}>
               <Stage
                 desk={desk}
                 covered={pictures.covered}
@@ -1057,24 +1123,33 @@ export function Room({
                 trails={pictures.lines}
                 pause={pictures.pause}
                 chase={pictures.chase}
+                eye={inked || told.shows ? eye.film : undefined}
                 choose={pictures.layers && people ? find : undefined}
               />
             </div>
             {pictures.beneath && (
-              <div className="hone-room__over">{pictures.beneath}</div>
+              <div className="hone-room__over" inert={inked}>
+                {pictures.beneath}
+              </div>
             )}
             {pictures.over && (
               <div
                 className="hone-room__over"
-                inert={pictures.pending}
+                inert={pictures.pending || inked}
                 style={pictures.pending ? { visibility: "hidden" } : undefined}
               >
                 {pictures.over}
               </div>
             )}
           </NameOf>
-          {!(desk.wide && (spatial || pictures.field)) && <Score desk={desk} />}
-          {reel && (
+          <div className="hone-draw__on" ref={layer}>
+            {draw.pad ?? told.over}
+          </div>
+          {!!receivers.length && <DrawKey press={() => startDrawing()} />}
+          {!inked && !(desk.wide && (spatial || pictures.field)) && (
+            <Score desk={desk} />
+          )}
+          {reel && !inked && (
             <ShiftsOver
               reel={reel}
               replay={() => desk.hopShift(0, true)}
@@ -1082,6 +1157,8 @@ export function Room({
             />
           )}
         </div>
+        {told.play}
+        {told.said}
         <p className="sr-only" role="status">
           {reelSaid(reel)}
         </p>
@@ -1129,6 +1206,7 @@ export function Room({
           </PictureRow>
           <div className="hone-room__timing" inert={open === "passing"}>
             <FilmStrip
+              marks={told.marks}
               again={desk.again}
               range={range}
               now={now}
@@ -1259,6 +1337,7 @@ export function Room({
               </div>
             </div>
           )}
+          {draw.tools}
           {unmarked && <Missed what="Highlights" retry={unmarked} />}
         </div>
         {view === "answer" && (
@@ -1302,7 +1381,12 @@ export function Room({
       <div className="hone-room__block-body">
         {aside &&
           !desk.wide &&
-          pictures.beside(laid && way === "heat", desk.beside)}
+          pictures.beside(
+            laid && way === "heat",
+            desk.beside,
+            draw.shapes ?? told.shapes,
+          )}
+        {told.card}
         {open === "settings" && (
           <Knobs
             desk={desk}
@@ -1323,7 +1407,8 @@ export function Room({
           />
         )}
       </div>
-      {heading && (
+      {draw.sheet}
+      {heading && !inked && (
         <MiniBar
           desk={desk}
           under={desk.box}

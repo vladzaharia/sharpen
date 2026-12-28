@@ -130,7 +130,7 @@
     display: grid;
     min-inline-size: 0;
     margin: 0;
-    padding: 0;
+    padding: var(--cue-pad, 0);
     list-style: none;
   }
   .hone-cues > li {
@@ -175,10 +175,46 @@
   }
   .hone-cues .hone-clip-send__still {
     flex: none;
-    inline-size: 40%;
+    inline-size: var(--cue-still, 40%);
     padding: 0;
     border: 0;
     background: none;
     cursor: pointer;
+  }
+  /* A phone on its side: a page at the right thumb, the picture beside the names. */
+  @media (orientation: landscape) and (max-height: 30em) {
+    .sheet-viewport:has(> .hone-clip-send--over) {
+      padding: 0;
+      align-items: stretch;
+      justify-content: flex-end;
+    }
+    .sheet.hone-clip-send--over {
+      --cut: 0deg;
+      --tan: 0;
+      inline-size: min(100%, 660px);
+      max-inline-size: none;
+      block-size: 100%;
+      max-block-size: none;
+      margin: 0;
+    }
+    .hone-clip-send--over .hone-clip-send__sheet {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      align-items: start;
+    }
+    .hone-clip-send--over .hone-clip-send__still {
+      grid-row: 1 / span 3;
+      inline-size: 100%;
+      margin-inline: 0;
+    }
+    .hone-clip-send--over .layer-footer {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 200px;
+      align-items: center;
+      padding-block: 10px;
+    }
+    .hone-clip-send--over .layer-footer > :last-child {
+      grid-column: 2;
+      min-block-size: 48px;
+    }
   }
 }

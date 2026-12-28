@@ -1,0 +1,409 @@
+@layer screens {
+  .hone-draw__key {
+    position: absolute;
+    right: 12px;
+    bottom: calc(var(--r) + 12px);
+    z-index: 6;
+    display: grid;
+    place-items: center;
+    width: 48px;
+    min-width: 0;
+    height: 48px;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: var(--black);
+    box-shadow: none;
+    color: var(--film-ink);
+    clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+    outline-offset: -6px;
+    cursor: pointer;
+  }
+  .hone-draw__key svg {
+    width: 22px;
+    height: 22px;
+  }
+  @media (hover: hover) {
+    .hone-draw__key:hover {
+      color: var(--hone);
+    }
+  }
+  /* Everything is measured from this box: it is as large as the picture. */
+  .hone-draw__on {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    pointer-events: none;
+    clip-path: polygon(0 var(--r), 100% 0, 100% calc(100% - var(--r)), 0 100%);
+  }
+  .hone-draw__on:is(.hone-room[data-full] *) {
+    clip-path: none;
+  }
+  .hone-draw {
+    position: absolute;
+    inset: 0;
+    cursor: crosshair;
+    pointer-events: auto;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    outline-offset: -6px;
+  }
+  .hone-draw[aria-disabled] {
+    cursor: default;
+  }
+  .hone-draw:focus-visible {
+    outline: 3px solid var(--hone);
+  }
+  .hone-draw__ink {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  .hone-draw__small {
+    fill: var(--film-mark);
+    stroke: var(--film-mark-edge);
+    stroke-width: 1.8;
+    stroke-linejoin: round;
+    paint-order: stroke;
+  }
+  .hone-draw__loupe {
+    position: absolute;
+    top: calc(var(--r) + 10px);
+    left: 12px;
+    z-index: 2;
+    width: 112px;
+    height: 112px;
+    overflow: hidden;
+    border: 4px solid var(--film-ink);
+    border-radius: 50%;
+    background: var(--black);
+    box-sizing: content-box;
+    margin: -4px;
+    pointer-events: none;
+  }
+  .hone-draw__loupe[data-right] {
+    right: 12px;
+    left: auto;
+  }
+  .hone-draw__loupe > canvas,
+  .hone-draw__loupe-rink {
+    position: absolute;
+    inset: 0;
+    width: 112px;
+    height: 112px;
+  }
+  .hone-draw__loupe-rink {
+    transform-origin: 0 0;
+  }
+  .hone-draw__plate {
+    position: absolute;
+    right: 12px;
+    bottom: calc(var(--r) + 12px);
+    z-index: 1;
+    margin: 0;
+    padding: 8px 12px;
+    background: var(--film-ink);
+    color: var(--black);
+    font: 800 1.0625rem / 1.1 var(--heading);
+    font-stretch: 84%;
+    clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+  }
+  @media (min-width: 48em) and (min-height: 30em) {
+    .hone-draw__key {
+      right: 20px;
+      bottom: calc(var(--r) + 20px);
+      width: 52px;
+      height: 52px;
+    }
+    .hone-draw__plate {
+      right: 20px;
+      bottom: calc(var(--r) + 20px);
+    }
+  }
+
+  /* As high as the rows of the console it stands in for. */
+  .hone-draw__tools {
+    position: absolute;
+    inset: 48px 0 0;
+    z-index: 2;
+    display: grid;
+    grid-template: minmax(0, 1fr) 48px 48px / repeat(6, minmax(0, 1fr));
+    gap: 8px;
+    padding: 10px var(--pad) 12px;
+    container-type: inline-size;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .hone-draw__bar {
+    display: contents;
+  }
+  .hone-draw__bar button {
+    display: inline-flex;
+    grid-column: span 3;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-width: 0;
+    height: auto;
+    min-height: 0;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 0;
+    background: var(--film-key);
+    box-shadow: none;
+    color: var(--film-ink);
+    font: 800 1.0625rem / 1.1 var(--heading);
+    font-stretch: 84%;
+    white-space: nowrap;
+    clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+    outline-offset: -5px;
+    cursor: pointer;
+  }
+  .hone-draw__bar button:focus-visible {
+    outline: 3px solid var(--hone);
+  }
+  .hone-draw__bar button svg {
+    flex: none;
+    width: 20px;
+    height: 20px;
+  }
+  .hone-draw__bar .hone-draw__kind {
+    --mark: var(--film-mark);
+    flex-direction: column;
+    grid-column: span 2;
+    gap: 2px;
+    clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+  }
+  .hone-draw__bar .hone-draw__kind svg {
+    width: 66px;
+    height: 44px;
+    fill: none;
+    stroke: var(--mark);
+    stroke-width: 4.4;
+    stroke-linecap: butt;
+  }
+  .hone-draw__kind .hone-draw__fill {
+    fill: var(--mark);
+    stroke-width: 1;
+  }
+  .hone-draw__kind .hone-draw__edge {
+    display: none;
+  }
+  .hone-draw__bar .hone-draw__kind[aria-pressed="true"] {
+    background: var(--film-ink);
+    color: var(--black);
+  }
+  .hone-draw__bar .hone-draw__kind[aria-pressed="true"]:focus-visible {
+    outline-color: var(--black);
+  }
+  .hone-draw__kind[aria-pressed="true"] .hone-draw__edge {
+    display: inline;
+    stroke: var(--film-mark-edge);
+    stroke-width: 9.5;
+  }
+  .hone-draw__kind[aria-pressed="true"] .hone-draw__edge .hone-draw__fill {
+    fill: var(--film-mark-edge);
+    stroke-width: 6;
+  }
+  .hone-draw__bar .hone-draw__send {
+    background: var(--hone);
+    color: var(--hone-ink);
+  }
+  .hone-draw__bar .hone-draw__send:focus-visible {
+    outline-color: var(--hone-ink);
+  }
+  .hone-draw__bar button[aria-disabled] {
+    --mark: var(--film-off);
+    background: var(--film-empty);
+    color: var(--film-off);
+    cursor: default;
+  }
+  .hone-draw__bar button[aria-disabled] .hone-draw__edge {
+    display: none;
+  }
+  @media (hover: hover) {
+    .hone-draw__bar
+      button:not(
+        [aria-disabled],
+        [aria-pressed="true"],
+        .hone-draw__send
+      ):hover {
+      color: var(--hone);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .hone-draw__bar button {
+      transition: scale 0.12s;
+    }
+    .hone-draw__bar button:not([aria-disabled]):active {
+      scale: 0.97;
+    }
+  }
+  @container (max-width: 350px) {
+    .hone-draw__bar .hone-draw__kind svg {
+      width: 52px;
+      height: 36px;
+    }
+  }
+  @media (forced-colors: active) {
+    .hone-draw__bar button {
+      border: 1px solid ButtonText;
+    }
+    .hone-draw__bar button[aria-pressed="true"] {
+      border-width: 4px;
+    }
+    .hone-draw__bar button[aria-disabled] {
+      border-color: GrayText;
+      color: GrayText;
+    }
+  }
+  @media (min-width: 48em) and (min-height: 30em) {
+    .hone-draw__tools {
+      grid-template:
+        repeat(2, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr))
+        repeat(2, minmax(0, 1.05fr));
+      gap: 10px;
+      padding: 14px var(--pad) 16px;
+    }
+    .hone-draw__bar button {
+      flex-direction: column;
+      grid-column: auto;
+      gap: 6px;
+      padding: 0 2px;
+    }
+    .hone-draw__bar .hone-draw__kind {
+      grid-row: 1 / 3;
+      grid-column: auto;
+    }
+    .hone-draw__bar .hone-draw__kind svg {
+      width: 96px;
+      height: 64px;
+    }
+  }
+
+  /* Turned, or full screen on its side: the tools stand at the left thumb and the
+     keys at the right one, and the picture between them. */
+  .hone-draw__goon {
+    display: none;
+  }
+  @media (orientation: landscape) and (max-height: 30em) {
+    .hone-draw__goon:is(.hone-room[data-full] *) {
+      position: absolute;
+      top: calc(50% - 28px);
+      left: var(--pad);
+      z-index: 8;
+      display: grid;
+      place-items: center;
+      width: 56px;
+      min-width: 0;
+      height: 56px;
+      min-height: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      background: var(--hone);
+      box-shadow: none;
+      color: var(--hone-ink);
+      cursor: pointer;
+    }
+    .hone-draw__goon svg {
+      width: 24px;
+      height: 24px;
+      fill: currentColor;
+    }
+    .hone-draw__goon:focus-visible {
+      outline: 3px solid var(--film-ink);
+      outline-offset: -5px;
+    }
+  }
+
+  .hone-draw__sent.hone-draw__plate:is(.hone-room[data-full] *) {
+    inset-block: 12px auto;
+    z-index: 31;
+  }
+  @media (orientation: landscape) {
+    .hone-draw__key:is(.hone-room[data-full] *) {
+      right: var(--pad);
+      bottom: 112px;
+    }
+    .hone-draw__loupe:is(.hone-room[data-full] *) {
+      top: 60px;
+    }
+    .hone-draw__plate:is(.hone-room[data-full] *) {
+      right: auto;
+      bottom: 12px;
+      left: 50%;
+      translate: -50%;
+    }
+    .hone-draw__tools:is(
+      .hone-room[data-full] .hone-room__view > .hone-keys__console > *
+    ) {
+      inset: 0;
+      z-index: 3;
+      display: block;
+      padding: 0;
+      background: none;
+      pointer-events: none;
+    }
+    .hone-draw__bar:is(.hone-room[data-full] *) button {
+      position: absolute;
+      top: calc(50% + var(--at));
+      right: calc(var(--pad) - 12px);
+      flex-direction: column;
+      gap: 5px;
+      width: 64px;
+      height: 60px;
+      padding: 0;
+      background: var(--film-key);
+      font-size: 0.8125rem;
+      clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+      pointer-events: auto;
+    }
+    .hone-draw__bar:is(.hone-room[data-full] *) .hone-draw__kind {
+      right: auto;
+      left: calc(var(--pad) - 12px);
+      gap: 6px;
+      height: 84px;
+      font-size: 0.9375rem;
+    }
+    .hone-draw__bar:is(.hone-room[data-full] *) .hone-draw__kind svg {
+      width: 42px;
+      height: 28px;
+    }
+    .hone-draw__bar:is(.hone-room[data-full] *) button[aria-pressed="true"] {
+      background: var(--film-ink);
+    }
+    .hone-draw__bar:is(.hone-room[data-full] *) button[aria-disabled] {
+      background: var(--film-empty);
+    }
+    .hone-draw__bar:is(.hone-room[data-full] *) .hone-draw__send {
+      background: var(--hone);
+    }
+    .hone-draw__bar:is(.hone-room[data-full] *) button:nth-child(1) {
+      --at: -134px;
+    }
+    .hone-draw__bar:is(.hone-room[data-full] *) button:nth-child(2) {
+      --at: -42px;
+    }
+    .hone-draw__bar:is(.hone-room[data-full] *) button:nth-child(3) {
+      --at: 50px;
+    }
+    .hone-draw__bar:is(.hone-room[data-full] *) button:nth-child(4) {
+      --at: -134px;
+    }
+    .hone-draw__bar:is(.hone-room[data-full] *) button:nth-child(5) {
+      --at: -66px;
+    }
+    .hone-draw__bar:is(.hone-room[data-full] *) button:nth-child(6) {
+      --at: 2px;
+    }
+    .hone-draw__bar:is(.hone-room[data-full] *) button:nth-child(7) {
+      --at: 70px;
+    }
+  }
+}

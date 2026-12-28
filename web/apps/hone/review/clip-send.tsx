@@ -220,15 +220,18 @@ export function SendDrawing({
   players,
   drawing,
   children,
+  over,
   onClose,
   onSent,
 }: {
-  surface: Surface;
+  surface: Pick<Surface, "data" | "tell" | "busy">;
   players: Sendable[];
   drawing: Drawing;
   children: ReactNode;
+  /** The film fills the screen: the sheet stands over it, never beside it. */
+  over?: boolean;
   onClose: () => void;
-  onSent: () => void;
+  onSent: (said: string) => void;
 }) {
   const [first] = players;
   const key = clipKey(
@@ -288,13 +291,12 @@ export function SendDrawing({
     if (missed) return;
     keepClipWords(key);
     const [only] = players.filter((p) => sent.includes(p.player));
-    toast(
+    const said =
       sent.length === 1 && only
         ? `Sent to ${only.name}`
-        : `Sent to ${sent.length} players`,
-      "success",
-    );
-    onSent();
+        : `Sent to ${sent.length} players`;
+    if (!over) toast(said, "success");
+    onSent(said);
   }
 
   return (
@@ -304,6 +306,7 @@ export function SendDrawing({
       onClose={onClose}
       busy={busy}
       unsaved={false}
+      className={over ? "hone-clip-send--over" : undefined}
       footer={
         <>
           {!online ? (
@@ -385,7 +388,7 @@ export function SendDrawing({
 }
 
 type CuesProps = {
-  surface: Surface;
+  surface: Pick<Surface, "data" | "guild">;
   findings: Finding[];
   /** Only this game's, on the page of one game. */
   game?: string;

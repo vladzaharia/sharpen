@@ -1230,4 +1230,72 @@
       --pad: max(16px, 10px + var(--notch));
     }
   }
+
+  /* The page behind it waits, and says so. */
+  .hone-room[data-drawing] .hone-room__name,
+  .hone-room[data-drawing] .hone-room__block-body > :not(.hone-world__beside) {
+    opacity: 0.4;
+  }
+  .hone-room[data-drawing]
+    .hone-keys__console
+    > :not(.hone-room__pictures, .hone-draw__tools, .hone-angles__slot) {
+    visibility: hidden;
+  }
+  /* A sheet over a film that fills the screen stands above its view. */
+  .hone-room[data-full] :is(.scrim, .sheet-viewport, .modal-viewport) {
+    z-index: 40;
+  }
+
+  /* What was sent stands above the ways: the still, and the words beside it. */
+  .hone-room__block-body > .hone-cues {
+    --cue-pad: 14px var(--pad) 16px;
+
+    border-bottom: 1px solid var(--rule);
+  }
+  .hone-room__block-body > .hone-cues > li {
+    gap: 14px;
+  }
+  @media (min-width: 48em) {
+    .hone-room__block-body > .hone-cues {
+      --cue-still: 200px;
+    }
+  }
+  @media (min-width: 68.75em) {
+    .hone-room__block-body > .hone-cues {
+      --cue-pad: 0 0 16px;
+      --cue-still: 100%;
+    }
+    .hone-room__block-body > .hone-cues > li {
+      flex-direction: column;
+      align-items: stretch;
+    }
+  }
+  @media (orientation: landscape) {
+    .hone-room__view:is(.hone-room[data-full][data-drawing] > *) {
+      --rail: calc(var(--pad) + 60px);
+      --wide: min(100vw - 2 * var(--rail), 100dvh * 16 / 9);
+      --pic: calc(var(--wide) * 9 / 16);
+    }
+    .hone-room__picture:is(.hone-room[data-full][data-drawing] *) {
+      position: absolute;
+      inset: 0;
+      width: var(--wide);
+      height: var(--pic);
+      margin: auto;
+    }
+    .hone-room__over:is(.hone-room[data-full][data-drawing] *) {
+      bottom: 0;
+    }
+    .hone-room__over:is(.hone-room[data-full][data-drawing] *)
+      > :is(.hone-space, .hone-world) {
+      inset: 0;
+    }
+    .hone-room__over:is(.hone-room[data-full][data-drawing] *)::after {
+      content: none;
+    }
+    .hone-room__pictures:is(.hone-room[data-full][data-drawing] *) {
+      margin-inline: 60px;
+      pointer-events: auto;
+    }
+  }
 }
