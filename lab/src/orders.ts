@@ -12,6 +12,8 @@ export const READING_NEEDS = 45 * minute;
 export const CUTS = 2;
 /** Failed this often with one film program, a film rests until there is another. */
 export const TRIES = 3;
+/** Not to be read in so many nights in a row, a head counts as missing. */
+export const HEAD_NIGHTS = 5;
 
 /** A whole file handed to the film program by `PUT /give/<file>`. */
 export type Given = {

@@ -655,6 +655,12 @@ export class Rounds {
     if (!LAB_TEACH.program || !base || !this.open(part)) return null;
     if (rows.some(({ state }) => state === "open" || state === "passed"))
       return null;
+    // Nothing begins, and no exam set is left behind, on what is not known yet.
+    if (
+      part === "numbers" &&
+      films.some(({ numbers, sided }) => numbers !== "teach" && sided === null)
+    )
+      return null;
     const taught = listOf(base.taught);
     const had = [
       ...taught,

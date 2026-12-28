@@ -31,6 +31,7 @@ import { type Ask, MAX_BYTES as MAX_ANSWER, readDay } from "./calendar";
 import { keyHash } from "./doors";
 import type { Env } from "./index";
 import {
+  HEAD_NIGHTS,
   type Idle,
   lessonsOrder,
   type Made,
@@ -257,6 +258,8 @@ export type Learned = {
       }
     | { what: "review"; part: Part }
     | { what: "games"; needed: number }
+    /** So many exam and choosing games count as without a head, since the bucket did not give it for days. */
+    | { what: "heads"; missing: number }
   )[];
   /** Since when film has waited with none read. Null while nothing waits. A film that failed too often does not. */
   stuck: number | null;
@@ -464,6 +467,9 @@ export class HoneLab extends DurableObject<Env> {
       this.sql.exec(`ALTER TABLE files ADD COLUMN name TEXT`);
     // The form of a lesson, or the network of a second reading (rounds.ts).
     this.addColumn("files", "made_by", "TEXT");
+    // In how many nights in a row a head could not be read, and the last of them.
+    this.addColumn("files", "missed", "INTEGER NOT NULL DEFAULT 0");
+    this.addColumn("files", "missed_night", "TEXT");
     // The version of the record a reading was made with.
     this.addColumn("readings", "made", "TEXT");
     this.addColumn("readings", "quiet", "INTEGER NOT NULL DEFAULT 0");
@@ -1782,8 +1788,8 @@ export class HoneLab extends DurableObject<Env> {
   /** The league films as the rounds see them. */
   private shelf(): Film[] {
     const files = this.sql
-      .exec<Film["files"][number] & { film_id: string }>(
-        `SELECT film_id, id, kind, name, bytes, sha256, made_by FROM files
+      .exec<Film["files"][number] & { film_id: string; missed: number }>(
+        `SELECT film_id, id, kind, name, bytes, sha256, made_by, missed FROM files
          WHERE kind IN ('kept', 'lesson', 'record') AND stored_at IS NOT NULL ORDER BY name`,
       )
       .toArray();
@@ -1808,7 +1814,10 @@ export class HoneLab extends DurableObject<Env> {
         read: row.read_at !== null,
         rests: row.read_at === null && row.tries >= TRIES,
         made: row.made,
-        sided: head ? (this.sided.get(head.id) ?? null) : false,
+        sided:
+          head && head.missed < HEAD_NIGHTS
+            ? (this.sided.get(head.id) ?? null)
+            : false,
         ...(home &&
           away && {
             dressed: {
@@ -1823,9 +1832,10 @@ export class HoneLab extends DurableObject<Env> {
 
   /**
    * Looks into the heads of the exam and choosing games: whether the record tells the two teams apart. The head as it was
-   * kept says it, never a second reading with a candidate. One that cannot be read now is looked at again next time.
+   * kept says it, never a second reading with a candidate. One that cannot be read now is looked at again next time, and
+   * a night in which it was needed is counted.
    */
-  private async lookForSides() {
+  private async lookForSides(night?: string) {
     const heads = this.sql
       .exec<{ id: string; key: string }>(
         `SELECT id, film_id || '/' || id AS key FROM files JOIN sides USING (film_id)
@@ -1837,8 +1847,18 @@ export class HoneLab extends DurableObject<Env> {
       try {
         const head = await this.env.FILMS.get(key);
         this.sided.set(id, hasSides((await head?.text()) ?? ""));
+        this.sql.exec(
+          `UPDATE files SET missed = 0, missed_night = NULL WHERE id = ? AND missed > 0`,
+          id,
+        );
       } catch {
         console.error("bucket_failed");
+        if (night)
+          this.sql.exec(
+            `UPDATE files SET missed = missed + 1, missed_night = ?1 WHERE id = ?2 AND missed_night IS NOT ?1`,
+            night,
+            id,
+          );
       }
     }
   }
@@ -1871,7 +1891,7 @@ export class HoneLab extends DurableObject<Env> {
       night.until,
     );
     await this.clear();
-    await this.lookForSides();
+    await this.lookForSides(night.day);
     const runner = this.env.LAB_RUNNERS.newUniqueId().toString();
     const idle = this.ctx.storage.transactionSync(() =>
       this.plan(night, now, runner),
@@ -2340,6 +2360,11 @@ export class HoneLab extends DurableObject<Env> {
         `SELECT max(read_at) AS read FROM readings`,
       )
       .one();
+    const { missing } = this.sql
+      .exec<{ missing: number }>(
+        `SELECT count(*) AS missing FROM files WHERE missed >= ${HEAD_NIGHTS}`,
+      )
+      .one();
     const since = kv.get<number>("reading_since") ?? 0;
     return {
       night: night
@@ -2350,7 +2375,10 @@ export class HoneLab extends DurableObject<Env> {
             teaching: this.rounds.teaching(night.day),
           }
         : null,
-      exceptions: this.rounds.exceptions(),
+      exceptions: [
+        ...this.rounds.exceptions(),
+        ...(missing ? [{ what: "heads" as const, missing }] : []),
+      ],
       stuck: waiting.length
         ? Math.max(since, read ?? 0, Math.min(...waiting))
         : null,

@@ -132,10 +132,12 @@ async function read(game: string, day: string, sides = SIDES as object) {
   );
 }
 /** A game that has this side in a part by its number alone. */
-const gameOf = (side: string, part: "numbers" | "puck" = "numbers") =>
+const gameOf = (side: string, part: "numbers" | "puck" = "numbers", nth = 0) =>
   [...Array(100).keys()]
     .map((n) => String(410_000 + n))
-    .find((one) => sidesOf(one, "2026-12-08")?.[part] === side) as string;
+    .filter((one) => sidesOf(one, "2026-12-08")?.[part] === side)[
+    nth
+  ] as string;
 const begins = (more: object = {}) =>
   call("nets", {
     part: "numbers",
@@ -664,6 +666,33 @@ describe("the two sides of a record", () => {
   /** The store as it starts again: it knows no head. */
   const restarted = () =>
     runInDurableObject(lab(), (_, state) => state.abort()).catch(() => {});
+  /** The store starts again, and the bucket does not give the head of this game until it is mended. */
+  const headless = async (game: string) => {
+    await restarted();
+    const get = env.FILMS.get.bind(env.FILMS);
+    const [head] = await sql(
+      `SELECT film_id || '/' || id AS key FROM files WHERE film_id = ? AND name = 'head.json'`,
+      films[game] ?? "",
+    );
+    let broken = true;
+    await runInDurableObject(lab(), (store) => {
+      const its = store as unknown as { env: typeof env };
+      const FILMS = {
+        get: async (key: string) => {
+          if (broken && key === head?.key) throw new Error("get: (10001)");
+          return get(key);
+        },
+        put: env.FILMS.put.bind(env.FILMS),
+        head: env.FILMS.head.bind(env.FILMS),
+        delete: env.FILMS.delete.bind(env.FILMS),
+      };
+      its.env = { ...its.env, FILMS } as unknown as typeof env;
+    });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    return () => {
+      broken = false;
+    };
+  };
 
   it("are asked of a game before it is set aside or chosen", async () => {
     const [choose, day] = [gameOf("choose"), "2026-12-08"];
@@ -780,26 +809,7 @@ describe("the two sides of a record", () => {
     await ready();
     await examined();
     const film = await saved(Number(later), "2026-12-08");
-    await restarted();
-    const get = env.FILMS.get.bind(env.FILMS);
-    const [head] = await sql(
-      `SELECT film_id || '/' || id AS key FROM files WHERE film_id = ? AND name = 'head.json'`,
-      films[oldest] ?? "",
-    );
-    let broken = true;
-    await runInDurableObject(lab(), (store) => {
-      const its = store as unknown as { env: typeof env };
-      const FILMS = {
-        get: async (key: string) => {
-          if (broken && key === head?.key) throw new Error("get: (10001)");
-          return get(key);
-        },
-        put: env.FILMS.put.bind(env.FILMS),
-        head: env.FILMS.head.bind(env.FILMS),
-      };
-      its.env = { ...its.env, FILMS } as unknown as typeof env;
-    });
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    const mend = await headless(oldest);
     // A film is read all the same.
     await anew();
     expect(await rows("readings")).toContainEqual(
@@ -808,8 +818,68 @@ describe("the two sides of a record", () => {
     // The round is neither closed nor goes on.
     await idle();
     expect(await round()).toMatchObject({ state: "open", wait: "exam" });
-    broken = false;
+    mend();
     expect(await second()).toMatchObject({ keep: ["record"] });
+  });
+
+  it("begin no round and leave no set behind while a head cannot be read", async () => {
+    await ready();
+    await read(later, "2026-12-08");
+    await read(gameOf("exam", "numbers", 1), "2026-12-08");
+    await begins({ used: [{ games: EXAM, night: "2026-12-28" }] });
+    const before = await rows("rounds");
+    const mend = await headless(oldest);
+    await idle();
+    expect(await rows("rounds")).toEqual(before);
+    expect((await learned()).exceptions).toEqual([NO_PUCK]);
+    mend();
+    const { round: name } = await turn({ state: "goes on" });
+    expect(await rows("rounds")).toContainEqual(
+      expect.objectContaining({ name, aside: JSON.stringify(EXAM) }),
+    );
+  });
+
+  it("count as missing when a head cannot be read in five nights in a row", async () => {
+    await ready();
+    await turn({ state: "goes on" }, { "state-1": "state one" });
+    await headless(oldest);
+    for (const n of [1, 2, 3, 4]) {
+      vi.setSystemTime(NOW + n * DAY);
+      // However often it is asked for, a night counts once, and a look by day not at all.
+      await idle();
+      await idle();
+      await learned();
+      expect(await round()).toMatchObject({ state: "open" });
+    }
+    expect((await learned()).exceptions).toEqual([NO_PUCK]);
+    // What was counted outlives a new start.
+    const mend = await headless(oldest);
+    vi.setSystemTime(NOW + 5 * DAY);
+    await idle();
+    expect(await round()).toMatchObject({ state: "closed", exam: null });
+    expect((await learned()).exceptions).toEqual([
+      { what: "games", needed: 1 },
+      NO_PUCK,
+      { what: "heads", missing: 1 },
+    ]);
+    mend();
+    expect((await learned()).exceptions).toEqual([NO_PUCK]);
+    expect((await turn({ state: "goes on" })).round).toBe("numbers-2");
+  });
+
+  it("count the nights without a head anew once it was read", async () => {
+    await ready();
+    await turn({ state: "goes on" }, { "state-1": "state one" });
+    for (const from of [1, 5]) {
+      const mend = await headless(oldest);
+      for (const n of [0, 1, 2, 3]) {
+        vi.setSystemTime(NOW + (from + n) * DAY);
+        await idle();
+      }
+      mend();
+      await learned();
+    }
+    expect(await round()).toMatchObject({ state: "open" });
   });
 
   it("are looked up without gathering the films once for each head", async () => {
