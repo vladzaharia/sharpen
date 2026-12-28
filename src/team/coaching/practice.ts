@@ -34,7 +34,7 @@ import type {
   Remark,
   SharedSkate,
 } from "./practice-api";
-import { stepFor } from "./step-card";
+import { changeRiver, knownSteps } from "./rivers";
 import { recordStrength } from "./strength";
 import { type TeamNumber, teamNumbers } from "./team-numbers";
 import type { CoachingActor } from "./view";
@@ -51,6 +51,9 @@ type StoredPlan = IceSetup & {
 type Stored = {
   position?: PracticeState["position"];
   goals?: PracticeState["goals"];
+  steps?: PracticeState["steps"];
+  /** A focus that Done cleared, for "Not done". */
+  left?: PracticeState["goals"];
   otherPlan?: StoredPlan | null;
   otherWorkout?: NonNullable<PracticeState["strength"]>["plan"];
   strength?: PracticeState["strength"];
@@ -526,10 +529,8 @@ export function practiceState(
     };
   const roster = available(sql, a, numberFor ?? teamNumbers(sql, a.teamId));
   const sessions = shared(sql, a, roster);
-  const { revision, favorites, plan, log, strength, position, goals } = read(
-    sql,
-    a,
-  );
+  const { revision, favorites, plan, log, strength, position, goals, steps } =
+    read(sql, a);
   const personal = !a.staff && lineupSettings(sql, a.teamId).honePlusEnabled;
   const usual = personal && a.personId && playerKind(sql, a.personId, a.teamId);
   return {
@@ -540,6 +541,7 @@ export function practiceState(
     ...(personal && strength && { strength }),
     ...(personal && position && { position }),
     ...(personal && goals && { goals }),
+    ...(personal && steps && { steps: knownSteps(steps) }),
     ...(usual && { usual }),
     roster: viewerFirst([...roster.values()], (p) => p.id === a.personId),
     self: roster.get(a.personId ?? "") ?? null,
@@ -812,6 +814,8 @@ export function applyPractice(
   );
   switch (change.op) {
     case "goal":
+    case "step":
+    case "start":
     case "position": {
       const { position } = change;
       check(
@@ -820,19 +824,9 @@ export function applyPractice(
           (position === "skater" || position === "goalie"),
         "Training view unavailable.",
       );
-      if (change.op === "goal") {
-        const { skill } = change;
-        // Nothing goes back to the suggested step. Skills saved before there
-        // were steps still count.
-        check(
-          skill === "" ||
-            stepFor(position, skill) ||
-            startingSkills(position).some((o) => o.skill.id === skill),
-          "Choose a step.",
-        );
-        const goals = { ...state.goals };
-        delete goals[position];
-        state.goals = skill ? { ...goals, [position]: skill } : goals;
+      if (change.op !== "position") {
+        const legacy = startingSkills(position).map((o) => o.skill.id);
+        Object.assign(state, changeRiver(state, change, a.now, legacy));
         break;
       }
       // Keep the two plans independently. A workout that is already running,
@@ -1097,6 +1091,8 @@ export function applyPractice(
     strength,
     position,
     goals,
+    steps,
+    left,
     otherPlan,
     otherWorkout,
   } = state;
@@ -1112,6 +1108,8 @@ export function applyPractice(
       strength,
       position,
       goals,
+      steps,
+      left,
       otherPlan,
       otherWorkout,
     }),

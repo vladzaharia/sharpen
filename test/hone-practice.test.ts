@@ -91,6 +91,41 @@ function run(check: (sql: SqlStorage, storage: DurableObjectStorage) => void) {
   });
 }
 describe("Training in the Workshop", () => {
+  it("keeps a player's done steps and focus, and refuses a stale write", () =>
+    run((sql) => {
+      grant(sql, "a", "player");
+      sql.exec(
+        "INSERT INTO team_hone(team_id,enabled,plus_enabled,plus_granted) VALUES('t',1,1,1)",
+      );
+      const actor = user("a");
+      const done = {
+        op: "step",
+        position: "skater",
+        skill: "short-shifts",
+        done: true,
+      };
+      expect(applyPractice(sql, actor, 0, done)).toMatchObject({
+        revision: 1,
+        steps: { "short-shifts": actor.now },
+      });
+      expect(() => applyPractice(sql, actor, 0, done)).toThrow(
+        "Your plan changed.",
+      );
+      expect(applyPractice(sql, actor, 1, done).steps).toEqual({
+        "short-shifts": actor.now,
+      });
+      const started = applyPractice(sql, actor, 2, {
+        op: "start",
+        position: "skater",
+        skill: "quick-turn-up",
+      });
+      expect(started.goals).toEqual({ skater: "quick-turn-up" });
+      expect(Object.keys(started.steps ?? {}).length).toBeGreaterThan(3);
+      grant(sql, "c", "captain");
+      expect(() => applyPractice(sql, user("c", true), 0, done)).toThrow(
+        "Use Stride for personal training.",
+      );
+    }));
   it("names somebody picked from another team as every screen does", () =>
     run((sql) => {
       sql.exec("UPDATE people SET name='Hollander' WHERE id='t-d'");

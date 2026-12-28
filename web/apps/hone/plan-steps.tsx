@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { Chips, Group } from "../../../packages/ui/src";
 import { STEPS } from "../../../src/copy";
+import { rivers } from "../../../src/team/coaching/rivers";
 import {
   type StepDrill,
   stepDrills,
-  stepGroups,
 } from "../../../src/team/coaching/step-card";
 import type { Place, Step } from "../../../src/team/coaching/steps";
 import { Task } from "../../shell/side";
@@ -55,10 +55,10 @@ export function StepsTask({
           value={[place]}
           onChange={([next]) => next && show(next)}
         />
-        {stepGroups(place).map(({ name, steps }) => (
-          <Group key={name} name={name}>
+        {rivers(place, {}).map(({ id, name, steps }) => (
+          <Group key={id} name={name}>
             <ul className="hone-library__rows" aria-label={name}>
-              {steps.map((step) => {
+              {steps.map(({ step }) => {
                 const choice = planDrill(step, plan);
                 const { i, x } = choice;
                 return (

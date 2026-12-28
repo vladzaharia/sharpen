@@ -400,9 +400,10 @@ function fail(
     row.id,
   );
   log(core, row, failed ? "failed" : "retry", { error, attempts }, now);
-  // A picture or a probe that cannot be fetched never pages the team.
+  // A picture, a probe or a past game's sheet that cannot be fetched never pages the team.
   if (
     failed &&
+    row.kind !== "sheet-backfill" &&
     row.kind !== "logo" &&
     row.kind !== "preview" &&
     row.kind !== "season-probe"
