@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { stepsFor } from "../../../src/team/coaching/next-step";
 import type { IcePlan } from "../../../src/team/coaching/practice-api";
+import { rivers } from "../../../src/team/coaching/rivers";
 import { stepDrills } from "../../../src/team/coaching/step-card";
 import { StageContext } from "../../shell/stage";
 import { LogPage } from "./library-log";
@@ -206,7 +207,9 @@ describe("Steps for a team", () => {
       />,
     );
     for (const { name } of stepsFor("forward")) expect(page).toContain(name);
-    expect(page).not.toContain("Post play");
+    for (const { name } of rivers("forward", {})) expect(page).toContain(name);
+    for (const { name } of rivers("goalie", {}))
+      expect(page).not.toContain(`aria-label="${name}"`);
     for (const { name } of roster) expect(page).not.toContain(name);
   });
 });

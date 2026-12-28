@@ -498,7 +498,8 @@ describe("The piece being answered", () => {
     const [goal] = partsOf(suggested.data).controls.filter((c) =>
       String(c.custom_id).includes("-goal:"),
     );
-    await send(press(String(goal?.custom_id), "first-touch"));
+    const asked = await send(press(String(goal?.custom_id), "first-touch"));
+    await click(asked, "Start here");
     const open = () => send(press(`${personal}-develop:skater`));
     const first = await open();
     const [onIce] = first.text.match(/\*\*On ice:\*\*.*/) ?? [];
