@@ -34,6 +34,7 @@ import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
 import { useWorkspace } from "../../../workspace";
 import { type HubData, honeQuery, clock as length } from "../../hone/data";
+import { StartWords } from "../../hone/drill-band";
 import { HoneLink } from "../../hone/entry";
 import { HoneMark } from "../../hone/mark";
 import { Beside } from "./beside";
@@ -201,11 +202,7 @@ export const drillLook = ({ x, Picture }: LeadDrill): Look => ({
       </span>
     ),
   },
-  opened: {
-    sign: <Route aria-hidden />,
-    name: x.skill,
-    fact: `${x.minutes} min`,
-  },
+  opened: { sign: <Route aria-hidden />, name: x.skill },
 });
 
 /** The title on two lines that are about as long. */
@@ -297,8 +294,9 @@ export function DrillBody({
           team={team}
           section={i}
           detail={detail}
+          run={i}
         >
-          <Play aria-hidden /> Start drill
+          <StartWords minutes={x.minutes} />
         </HoneLink>
         <Actions>
           <HoneLink
