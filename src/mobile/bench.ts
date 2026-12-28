@@ -59,7 +59,7 @@ export function benchSheets(
           : "Open";
       });
       return [
-        shortText(`${slotTitle(first.slot)} · ${names.join(" · ")}`, 500),
+        shortText(`${slotTitle(first.slot)}, ${names.join(", ")}`, 500),
       ];
     });
     if (bench.length)
