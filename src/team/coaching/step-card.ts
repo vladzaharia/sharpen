@@ -38,8 +38,8 @@ export function stepCard(
 ) {
   const { practice, rate, now, timeZone = "America/Los_Angeles" } = data;
   const place = stepPlace(data, role);
-  const { at, focus } = standingAt(place, practice.goals?.[role]);
   const done = practice.steps ?? {};
+  const { at, focus } = standingAt(place, practice.goals?.[role], done);
   const next = suggested(at, done);
   // Every step is done and none is picked: there is no step to show.
   if (!focus && !next) return;

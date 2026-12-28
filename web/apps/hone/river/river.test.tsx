@@ -5,7 +5,7 @@ import shared from "../../../../packages/ui/src/tokens.css?raw";
 import { stepList } from "../../../../src/team/coaching/steps";
 import plus from "../film/plus.css?raw";
 import { StepMain } from "../learn/step";
-import { nextUp, stepsOf } from "./moves";
+import { nextUp, stepsOf, useKept } from "./moves";
 import { River } from "./river";
 import css from "./river.css?raw";
 
@@ -229,4 +229,30 @@ describe("the names on the ice", () => {
     ])
       expect(contrast(ink, ground)).toBeGreaterThanOrEqual(4.5);
   });
+});
+
+let seen: string | undefined;
+let pressed = false;
+function Done({ current }: { current: string }) {
+  const at = useKept({
+    current,
+    find: () => ({ row: { state: "done" } }) as never,
+    finish: async () => true,
+  });
+  if (!pressed) {
+    pressed = true;
+    void at.finish("short-shifts");
+  }
+  seen = at.kept;
+  return null;
+}
+
+it("does not keep a done step that is the one they are on", () => {
+  const kept = (current: string) => {
+    pressed = false;
+    renderToStaticMarkup(<Done current={current} />);
+    return seen;
+  };
+  expect(kept("covered-change")).toBe("short-shifts");
+  expect(kept("short-shifts")).toBeUndefined();
 });

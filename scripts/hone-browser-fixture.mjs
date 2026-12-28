@@ -357,7 +357,11 @@ function rated(rate, { subject, verdict, reason, comment }) {
 
 /** @param {Hub} data @param {Write} body @param {boolean} staff */
 function save(data, body, staff) {
-  const { practice } = data;
+  // What is stored holds more than what a page is sent: the focus Done cleared.
+  const practice =
+    /** @type {Hub["practice"] & {left?: Hub["practice"]["goals"]}} */ (
+      data.practice
+    );
   assert.equal(body.team, data.team);
   assert.ok(body.requestId);
   if (body.action === "focus" || body.action === "study-colors")

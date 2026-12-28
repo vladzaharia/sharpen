@@ -56,7 +56,7 @@ import { useWide } from "../replay/use-wide";
 import { type Head, Rink } from "../review/band";
 import { coachingSetup } from "../training-choice";
 import { COACHING, DrillPlay, Frame, SKILL_PLAN } from "./frame";
-import { StepDrills, StepHome, useStep } from "./step";
+import { PlanAction, StepDrills, StepHome, useStep } from "./step";
 import type { Props } from "./types";
 
 export type Selection = ReturnType<typeof sample> & {
@@ -597,7 +597,12 @@ export function FirstDrill({
         {...page}
         props={props}
         says={none}
-        action={<Actions>{onward}</Actions>}
+        action={
+          <Actions>
+            <PlanAction go={go} busy={busy} />
+            {onward}
+          </Actions>
+        }
       />
     );
   const drills = (

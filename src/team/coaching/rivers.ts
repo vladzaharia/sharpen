@@ -177,19 +177,36 @@ export function namedStep(
     : undefined;
 }
 
+/** The one skater place a step is for, if it is for one only. */
+function onlyAt(step?: Step): Place | undefined {
+  if (!step) return;
+  const at = (["forward", "defense"] as const).filter(
+    (place) => step.order[place] !== undefined,
+  );
+  return at.length === 1 ? at[0] : undefined;
+}
+
 /** Where a player stands for their steps, and the focus that shows there.
  * `place` is what the lineup or the player says. A focus that place lacks
  * stays saved and waits for them to be back. With no place known, a skater is
- * with the skaters who have their focus, else with the forwards. */
+ * where their focus puts them, else where the step done last does, else with
+ * the forwards. */
 export function standingAt(
   place: Place | undefined,
   saved: string | undefined,
+  done: Done = {},
   list = stepList,
 ): { at: Place; focus?: Step } {
   const named = namedStep(saved, place === "goalie", list);
-  const at =
-    place ??
-    (named && named.order.forward === undefined ? "defense" : "forward");
+  const lately = () => {
+    const last = Math.max(...Object.values(done).map((at) => at ?? 0));
+    // Start here marks several at once.
+    return list.steps
+      .filter((step) => done[step.id] === last)
+      .map(onlyAt)
+      .find(Boolean);
+  };
+  const at = place ?? onlyAt(named) ?? lately() ?? "forward";
   return { at, ...(named?.order[at] !== undefined && { focus: named }) };
 }
 

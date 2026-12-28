@@ -220,7 +220,8 @@ function Ice({
           done={done}
         />
       </svg>
-      <ol ref={list} aria-label={stream.name}>
+      {/* biome-ignore lint/a11y/noRedundantRoles: Safari drops the role where the list has no markers. */}
+      <ol ref={list} role="list" aria-label={stream.name}>
         {plan.rows.map((row) => {
           const { step, state } = row;
           const here = isCurrent(row, current);
@@ -444,7 +445,8 @@ export function River({
   return (
     <div className="hone-river">
       <FilmStyles href={css} />
-      <ul ref={list}>
+      {/* biome-ignore lint/a11y/noRedundantRoles: Safari drops the role where the list has no markers. */}
+      <ul ref={list} role="list">
         {ordered.map((stream) => {
           const stands = open.includes(stream.id);
           return (

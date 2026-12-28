@@ -172,7 +172,7 @@ describe("changing the focus and what is done", () => {
   });
   it("shows a focus only where the known place has it", () => {
     const shown = (place: Place | undefined, saved?: string) => {
-      const { at, focus } = standingAt(place, saved, list);
+      const { at, focus } = standingAt(place, saved, {}, list);
       return [at, focus?.id];
     };
     expect(shown("forward", "snow")).toEqual(["forward", "snow"]);
@@ -180,7 +180,7 @@ describe("changing the focus and what is done", () => {
     expect(shown("forward", "snow")).toEqual(["forward", "snow"]);
     // A saved starting skill names the step that took it over.
     expect(shown("defense", "starts")).toEqual(["defense", "stand"]);
-    // No place known: the skaters who have the focus, else the forwards.
+    // No place known: where the focus puts them, else the forwards.
     expect(shown(undefined, "snow")).toEqual(["forward", "snow"]);
     expect(shown(undefined, "stand")).toEqual(["forward", "stand"]);
     expect(shown(undefined)).toEqual(["forward", undefined]);
@@ -188,8 +188,31 @@ describe("changing the focus and what is done", () => {
       ...list,
       steps: [step("gap", "stops", 8, [], ["defense"])],
     };
-    expect(standingAt(undefined, "gap", back).at).toBe("defense");
-    expect(standingAt("forward", "gap", back)).toEqual({ at: "forward" });
+    expect(standingAt(undefined, "gap", {}, back).at).toBe("defense");
+    expect(standingAt("forward", "gap", {}, back)).toEqual({ at: "forward" });
+  });
+  it("goes by the step done last where nothing else says the place", () => {
+    const sides = {
+      ...list,
+      steps: [
+        ...list.steps,
+        step("gap", "stops", 8, [], ["defense"]),
+        step("high", "stops", 9, [], ["forward"]),
+      ],
+    };
+    const at = (done: Done, saved?: string, place?: Place) =>
+      standingAt(place, saved, done, sides).at;
+    expect(at({ gap: 1 })).toBe("defense");
+    expect(at({ gap: 1, high: 2 })).toBe("forward");
+    expect(at({ high: 1, gap: 2 })).toBe("defense");
+    // A step for both places says nothing.
+    expect(at({ gap: 1, stand: 2 })).toBe("forward");
+    // Marked at once, as Start here does.
+    expect(at({ stand: 2, gap: 2 })).toBe("defense");
+    // A focus for both does not say either; one for one place does.
+    expect(at({ gap: 1 }, "stand")).toBe("defense");
+    expect(at({ gap: 1 }, "high")).toBe("forward");
+    expect(at({ gap: 1 }, undefined, "forward")).toBe("forward");
   });
   it("gives the focus back when Done is taken back", () => {
     const done = change(

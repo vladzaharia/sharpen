@@ -16,11 +16,12 @@ type Props = Pick<HomeProps, "data" | "send">;
 /** The player's streams, the step they are on, and what they can do with one.
  * They are on the step they picked, else on the one that comes next. */
 export function stepsOf({ data, send }: Props, role: Position) {
+  const done = data.practice.steps ?? {};
   const { at, focus } = standingAt(
     stepPlace(data, role),
     data.practice.goals?.[role],
+    done,
   );
-  const done = data.practice.steps ?? {};
   const next = suggested(at, done)?.id;
   const current = focus?.id ?? next;
   const streams = rivers(at, done, current);
@@ -116,10 +117,15 @@ export function nextUp({ streams, current }: Steps, after: string) {
 
 /** The step that was just done stays where it is until the next one is chosen,
  * or until it is taken back. */
-export function useKept({ find, finish }: Steps) {
+export function useKept({
+  current,
+  find,
+  finish,
+}: Pick<Steps, "current" | "find" | "finish">) {
   const [id, keep] = useState<string>();
   return {
-    kept: find(id)?.row.state === "done" ? id : undefined,
+    // A step done before that is picked again stands as it is.
+    kept: id !== current && find(id)?.row.state === "done" ? id : undefined,
     async finish(step: string) {
       // Kept before the answer, so that nothing else comes up in between.
       keep(step);

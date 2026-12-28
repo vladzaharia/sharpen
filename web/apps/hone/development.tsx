@@ -1,5 +1,11 @@
 import { ArrowRight, ChevronLeft } from "lucide-react";
-import { type ReactNode, type RefObject, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { Action, Actions, Foot, IconButton } from "../../../packages/ui/src";
 import { trainingPosition } from "../../../src/team/coaching/practice-reads";
 import { exercise } from "../../../src/training/away/session";
@@ -42,6 +48,8 @@ export function SkillPlan({
   const steps = stepsOf(props, role);
   const { kept, finish, leave } = useKept(steps);
   const [pressed, press] = useState<string>();
+  // The next step was chosen at the side, which starts over with it.
+  const follow = useRef(false);
   // Theirs stands open on arrival. Later nothing opens or closes by itself.
   const [first] = useState(() => {
     const here = steps.find(steps.current)?.stream.id;
@@ -126,9 +134,11 @@ export function SkillPlan({
               id={at.row.step.id}
               kept={kept}
               onward={() => {
+                follow.current = true;
                 leave();
                 close();
               }}
+              follow={follow}
               main={main}
             />
           </Touches>
@@ -154,6 +164,7 @@ function StepSide({
   id,
   kept,
   onward,
+  follow,
   main,
   data,
   go,
@@ -163,8 +174,20 @@ function StepSide({
   id: string;
   kept?: string;
   onward: () => void;
+  follow?: RefObject<boolean>;
   main?: ReactNode;
 }) {
+  // The pressed button went with the side before: the keyboard goes on here.
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (busy || !follow?.current) return;
+    follow.current = false;
+    const at = document.activeElement;
+    if (!at || at === document.body)
+      box.current
+        ?.querySelector<HTMLElement>("button:not(:disabled)")
+        ?.focus({ preventScroll: true });
+  }, [busy, follow]);
   const [time, move] = useState(0);
   const [playing] = useState(
     () => !globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
@@ -173,7 +196,7 @@ function StepSide({
   if (!card) return null;
   const away = exercise(card.exercise.id);
   return (
-    <div className="hone-step" data-side="">
+    <div ref={box} className="hone-step" data-side="">
       <FilmStyles href={workouts} />
       <StepTwin
         card={card}

@@ -57,9 +57,9 @@ type Role = "skater" | "goalie";
 const SUGGESTED = "suggested";
 
 /** The place the player's steps are read at, and what they have marked done.
- * With no place in a lineup, the step in hand says which. */
+ * With no place in a lineup, the step in hand or the one done last says which. */
 const standing = (c: Training, role: Role, id = c.practice.goals?.[role]) => ({
-  at: standingAt(stepPlace(c.data, role), id).at,
+  at: standingAt(stepPlace(c.data, role), id, c.practice.steps).at,
   done: c.practice.steps ?? {},
 });
 

@@ -413,10 +413,15 @@ function Suggested({
   picks: ReturnType<typeof lessons>;
 }) {
   const role = trainingPosition(data, staff);
-  const { at } = standingAt(stepPlace(data, role), data.practice.goals?.[role]);
+  const done = data.practice.steps ?? {};
+  const { at } = standingAt(
+    stepPlace(data, role),
+    data.practice.goals?.[role],
+    done,
+  );
   const setups = picks.length
     ? picks.map(({ setup }) => setup)
-    : rivers(at, data.practice.steps ?? {})
+    : rivers(at, done)
         .flatMap(({ next }) => (next ? stepDrills(next).slice(0, 1) : []))
         .map(({ i, x }) => ({
           i,

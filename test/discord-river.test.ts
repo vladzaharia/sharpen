@@ -321,6 +321,23 @@ describe("the streams of steps in Discord", () => {
     expect(has(page, "Start here")).toBe(true);
   });
 
+  it("stays with the defense after Done with no lineup place", async () => {
+    await choose(
+      await send("tm:me:t:train-develop:skater"),
+      "Pick a step",
+      "short-shifts",
+    );
+    await focusOn("across-to-partner");
+    const asked = await click(
+      await send("tm:me:t:train-develop:skater"),
+      "Start here",
+    );
+    await click(await click(asked, "Start here"), "Done");
+    expect((await stored()).goals).toEqual({});
+    const page = await send("tm:me:t:train-develop:skater");
+    expect(values(page, "Stream")).toEqual(skater.defense.streams);
+  });
+
   it("marks done once, and not from a message out of date", async () => {
     let page = await send("tm:me:t:train-develop:skater");
     page = await choose(page, "Pick a step", "short-shifts");

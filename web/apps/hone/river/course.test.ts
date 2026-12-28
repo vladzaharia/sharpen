@@ -10,7 +10,7 @@ const streams = places.flatMap((place) =>
 
 test("every step has a row of its own, under what it builds on", () => {
   for (const { stream } of streams) {
-    const { rows, lanes } = course(stream);
+    const { rows, lanes, joined } = course(stream);
     expect(rows.map((row) => row.step.id).sort()).toEqual(
       stream.steps.map((row) => row.step.id).sort(),
     );
@@ -20,6 +20,14 @@ test("every step has a row of its own, under what it builds on", () => {
       for (const id of row.step.after ?? [])
         if (at.has(id)) expect(at.get(id)).toBeLessThan(i);
         else expect(row.from).toContain(id);
+      // Every step before it here has its line, up or joining.
+      expect(
+        [row.up, ...row.joins]
+          .flatMap((n) => (n === undefined ? [] : [rows[n]?.step.id]))
+          .sort(),
+      ).toEqual((row.step.after ?? []).filter((id) => at.has(id)).sort());
+      // A line that joins runs outside, where no step stands.
+      if (joined) expect(row.lane).toBeLessThan(lanes - 1);
     });
   }
 });
