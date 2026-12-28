@@ -177,6 +177,9 @@ export function nextSet(used: string[][], stock: string[]): string[] | null {
   return free.length >= rules.set ? free.slice(0, rules.set).sort() : null;
 }
 
+/** So many games of one side are missing for a round. */
+type Lack = { side: Side; needed: number };
+
 /** The bars by the words of the teaching program. */
 const BARS: Record<
   string,
@@ -577,7 +580,7 @@ export class Rounds {
     }
     for (const part of PARTS) {
       const due = this.due(part, films);
-      if (!due || "needed" in due) continue;
+      if (!due || "lacks" in due) continue;
       if (left < TURN_NEEDS) late = true;
       else {
         const next = goOn(this.row(this.begun(part, due, now, pack)));
@@ -638,8 +641,8 @@ export class Rounds {
     return "turn";
   }
 
-  /** The games of the round that is due, how many games with both sides it still needs, or null. */
-  private due(part: Part, films: Film[]): Due | { needed: number } | null {
+  /** The games of the round that is due, which games it still lacks, or null. */
+  private due(part: Part, films: Film[]): Due | { lacks: Lack[] } | null {
     const base = this.base(part);
     const rows = this.rows(part);
     if (!LAB_TEACH.program || !base || !this.open(part)) return null;
@@ -681,8 +684,22 @@ export class Rounds {
         room -= bytesOf(files);
         return true;
       });
-    if (part === "puck" && !choose.length) return null;
-    if (teach.filter(isNew).length < rules.new) return null;
+    const aside = part === "numbers" ? this.nextSet(part, films) : null;
+    const lacks: Lack[] = [
+      { side: "teach", needed: rules.new - teach.filter(isNew).length },
+      { side: "choose", needed: choose.length ? 0 : 1 },
+      {
+        side: "exam",
+        needed: this.nextSet(part, films) ? 0 : this.lacking(part, films),
+      },
+    ];
+    // A round of the puck begins without an exam set, one of the numbers does not.
+    if (
+      lacks.some(
+        (l) => l.needed > 0 && (part === "numbers" || l.side !== "exam"),
+      )
+    )
+      return { lacks: lacks.filter(({ needed }) => needed > 0) };
     // A round that stopped or found nothing is not tried again with the same.
     const last = rows.findLast(({ state }) => state !== "closed");
     if (last?.program === LAB_TEACH.program && last.base === base.onnx) {
@@ -694,12 +711,6 @@ export class Rounds {
       )
         return null;
     }
-    const aside = part === "numbers" ? this.nextSet(part, films) : null;
-    if (part === "numbers" && !(aside && choose.length))
-      return {
-        needed:
-          (aside ? 0 : this.lacking(part, films)) + (choose.length ? 0 : 1),
-      };
     const numbers = (list: Film[]) => list.map(({ game }) => game).sort();
     return { base, teach: numbers(teach), choose: numbers(choose), aside };
   }
@@ -1303,8 +1314,12 @@ export class Rounds {
         return [{ what: "failed", part, bar: null }];
       const due = this.due(part, films);
       const lacks =
-        due && "needed" in due
-          ? [{ what: "games" as const, needed: due.needed }]
+        due && "lacks" in due
+          ? due.lacks.map((lack) => ({
+              what: "games" as const,
+              part,
+              ...lack,
+            }))
           : [];
       switch (last?.state) {
         case "failed":
@@ -1316,7 +1331,8 @@ export class Rounds {
         case "open": {
           if (last.wait !== "night" || this.nextSet(part, films, last))
             return [];
-          return [{ what: "games", needed: this.lacking(part, films, last) }];
+          const needed = this.lacking(part, films, last);
+          return [{ what: "games", part, side: "exam", needed }];
         }
       }
       return lacks;

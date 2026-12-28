@@ -44,13 +44,16 @@ ORDER: Record = {
     "feeds": [],
     "saved": [],
     "recording": {"venue": "1", "surface": "2", "view": "pano"},
-    "whole": {
-        "file": 0,
-        "name": "../film",
-        "bytes": len(FILM),
-        "sha256": sha256(FILM).hexdigest(),
-        "offset": 0,
-    },
+    "whole": [
+        {
+            "file": 0,
+            "name": "../film",
+            "bytes": len(FILM),
+            "sha256": sha256(FILM).hexdigest(),
+            "offset": 0,
+            "seconds": 1800,
+        }
+    ],
     "keep": ["numbers", "puck"],
 }
 
@@ -61,7 +64,9 @@ class OrderTests(unittest.TestCase):
             validate({**ORDER, "keep": keep})
 
     def test_what_it_may_not_say(self) -> None:
-        whole = ORDER["whole"]
+        whole = ORDER["whole"][0]
+        nine = [{**whole, "file": n, "offset": n * 1800} for n in range(9)]
+        validate({**ORDER, "whole": nine[:8]})
         for change in (
             {"sheets": []},
             {"keep": []},
@@ -73,9 +78,15 @@ class OrderTests(unittest.TestCase):
             {"recording": {"view": "pano", "path": "../x"}},
             {"weights": {"other": {"sha256": "a" * 64}}},
             {"weights": {"puck": {"sha256": "../x"}}},
-            {"whole": {**whole, "bytes": 8_000_000_001}},
-            {"whole": {**whole, "path": "/etc/passwd"}},
-            {"whole": {**whole, "file": -1}},
+            {"whole": whole},
+            {"whole": []},
+            {"whole": nine},
+            {"whole": [whole, whole]},
+            {"whole": [{**whole, "bytes": 8_000_000_001}]},
+            {"whole": [{**nine[n], "bytes": 4_000_000_001} for n in (0, 1)]},
+            {"whole": [{**whole, "path": "/etc/passwd"}]},
+            {"whole": [{**whole, "file": -1}]},
+            {"whole": [{**whole, "seconds": -1}]},
         ):
             with self.subTest(change=change), self.assertRaises(JobError):
                 validate({**ORDER, **change})
@@ -86,9 +97,34 @@ class OrderTests(unittest.TestCase):
         gate = Mock()
         gate.whole.return_value = Path("/job/raw/whole")
         usage = Usage()
-        inputs = processor._given(ORDER, gate, usage)
+        inputs = processor._given(ORDER, Path("/job/raw"), gate, usage)
         self.assertEqual(inputs, [{"path": "/job/raw/whole", "angle": "rink", "offset": 0}])
         self.assertTrue(usage.committed)
+
+    def test_three_pieces_are_joined_at_their_offsets(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "raw").mkdir()
+            paths = [root / "raw" / f"whole-{n}" for n in range(3)]
+            for path in paths:
+                path.write_bytes(FILM)
+            gate = Mock()
+            gate.whole.side_effect = lambda file: paths[file]
+            offsets = (-30, 1770, 3575)
+            pieces = [
+                {**ORDER["whole"][0], "file": n, "offset": at} for n, at in enumerate(offsets)
+            ]
+            job = {**ORDER, "whole": pieces}
+            with patch.object(processor.shutil, "disk_usage") as disk:
+                disk.return_value = SimpleNamespace(free=len(FILM))
+                with self.assertRaisesRegex(JobError, "whole_disk"):
+                    processor._given(job, root / "raw", gate, Usage())
+            with patch.object(processor, "join") as join:
+                inputs = processor._given(job, root / "raw", gate, Usage())
+            joined = root / "raw" / "rink.mp4"
+            join.assert_called_once_with(list(zip(paths, offsets, strict=True)), joined, 0)
+            self.assertEqual(inputs, [{"path": str(joined), "angle": "rink", "offset": -30}])
+            self.assertFalse(any(path.exists() for path in paths))
 
     def test_the_networks_a_second_reading_names(self) -> None:
         job = {**ORDER, "weights": {"puck": {"sha256": "a" * 64}}}
@@ -267,7 +303,7 @@ class GiveTests(unittest.TestCase):
         self.read: list[bytes] = []
 
         def candidates(job: Any, scope: Any, raw: Any, work: Any, usage: Any, gate: Any, *_: Any):
-            (given,) = processor._given(job, gate, usage)
+            (given,) = processor._given(job, raw, gate, usage)
             self.read.append(Path(given["path"]).read_bytes())
             return {"status": "full"}, [], None
 
@@ -312,7 +348,7 @@ class GiveTests(unittest.TestCase):
     def give(
         self, at: int, data: bytes, last: bool = False, file: int = 0, sha: str | None = None
     ) -> int:
-        said = {"X_Hone_At": str(at), "X_Hone_Object": sha or ORDER["whole"]["sha256"]}
+        said = {"X_Hone_At": str(at), "X_Hone_Object": sha or ORDER["whole"][0]["sha256"]}
         if last:
             said["X_Hone_Last"] = "1"
         return self.call("PUT", f"/give/{file}", data, **said)[0]
@@ -344,6 +380,11 @@ class GiveTests(unittest.TestCase):
             self.assertEqual(self.call("GET", f"/made/{name}")[0], 404)
         self.assertEqual(list(self.root.glob("raw/*")), [])
 
+    def test_a_ninth_piece_is_refused(self) -> None:
+        for file in range(8):
+            self.assertEqual(self.give(0, FILM, last=True, file=file), 204)
+        self.assertEqual(self.give(0, FILM, last=True, file=8), 413)
+
     def test_an_order_that_says_another_size_is_refused(self) -> None:
         self.assertEqual(self.give(0, FILM[:-1], last=True, sha=sha256(FILM[:-1]).hexdigest()), 204)
         self.assertEqual(self.run_order(), 400)
@@ -370,7 +411,7 @@ class GiveTests(unittest.TestCase):
 
     def test_a_short_piece_is_sent_again(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
-            whole = serving.Whole(Path(folder) / "whole", 0, ORDER["whole"]["sha256"])
+            whole = serving.Whole(Path(folder) / "whole", 0, ORDER["whole"][0]["sha256"])
             self.assertEqual(whole.put(0, len(FILM), True, io.BytesIO(FILM[:9])), 400)
             self.assertEqual(whole.put(0, len(FILM), True, io.BytesIO(FILM)), 204)
             self.assertEqual(whole.path.read_bytes(), FILM)

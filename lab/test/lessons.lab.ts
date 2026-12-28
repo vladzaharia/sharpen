@@ -91,7 +91,15 @@ describe("a reading", () => {
       kind: "game",
       recordOnly: true,
       endsAt: 4500,
-      whole: { file: 0, bytes: FILM.length, sha256: await sha(FILM) },
+      whole: [
+        {
+          file: 0,
+          bytes: FILM.length,
+          sha256: await sha(FILM),
+          offset: 0,
+          seconds: 4500,
+        },
+      ],
       keep: ["numbers", "puck"],
     });
     // Nobody is named in an order, also no team.
@@ -367,15 +375,12 @@ describe("a reading", () => {
     ).toMatchObject([{ film_id: next }]);
   });
 
-  it("gives way when its film is wanted for scouting before it began", async () => {
+  it("gives way when its film loses its side before it began", async () => {
     const first = await saved(1, "2026-12-08");
     const next = await saved(2, "2026-12-09");
     const courier = await taken();
     await runInDurableObject(lab(), (_, state) => {
-      state.storage.sql.exec(
-        `UPDATE films SET purpose = 'scouting' WHERE id = ?`,
-        first,
-      );
+      state.storage.sql.exec(`DELETE FROM sides WHERE film_id = ?`, first);
     });
     await idle();
     await courier.over();
@@ -430,17 +435,26 @@ describe("a reading", () => {
 
   it("is of league film alone, each for its own side", async () => {
     const film = await saved(1);
-    for (const purpose of ["scouting", "test"]) {
-      await runInDurableObject(lab(), (_, state) => {
-        state.storage.sql.exec(
-          `UPDATE films SET purpose = ? WHERE id = ?`,
-          purpose,
-          film,
-        );
+    const run = (query: string, ...values: string[]) =>
+      runInDurableObject(lab(), (_, state) => {
+        state.storage.sql.exec(query, ...values);
       });
-      await idle();
-    }
+    // Another side's purpose, then one for scouting that has no side.
+    const [side] = await rows("sides");
+    await run(`UPDATE films SET purpose = 'test' WHERE id = ?`, film);
+    await idle();
+    await run(`UPDATE films SET purpose = 'scouting' WHERE id = ?`, film);
+    await run(`DELETE FROM sides WHERE film_id = ?`, film);
+    await idle();
     expect(await rows("readings")).toEqual([]);
+    // With its side again, a film for scouting teaches as well.
+    await run(
+      `INSERT INTO sides (film_id, numbers, puck) VALUES (?, ?, ?)`,
+      film,
+      side?.numbers as string,
+      side?.puck as string,
+    );
+    await taken();
   });
 });
 
