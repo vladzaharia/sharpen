@@ -1,0 +1,532 @@
+import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import record from "../../video/record-versions.json";
+import manifest from "../../video/weights.json";
+import { taught } from "../src/doors";
+import type { TeachOrder } from "../src/orders";
+import { nextSet } from "../src/rounds";
+import {
+  at,
+  bytesOf,
+  call,
+  env,
+  HOUR,
+  idle,
+  inBucket,
+  KEY,
+  lab,
+  learned,
+  MINI,
+  NOW,
+  Program,
+  rows,
+  saved,
+  sha,
+  taken,
+  told,
+} from "./machine";
+
+const DAY = 24 * HOUR;
+const TAUGHT = "t".repeat(43);
+const TEACH = ["399135", "399881", "400258"];
+const CHOOSE = "398911";
+const EXAM = ["397507", "399331"];
+const LIVE = manifest.numbers.live;
+const NET = "1".repeat(64);
+const OPEN = "2".repeat(64);
+const CANDIDATE = bytesOf("a network that was taught");
+const BARS = {
+  "cuts answered +10": true,
+  "sure time +2": true,
+  "off the roster not higher": true,
+  "hidden looks agree": true,
+  "the open exam": true,
+};
+
+/** The film program, with everything a round needs of a game. */
+class Reader extends Program {
+  constructor() {
+    super();
+    for (const name of ["head.json", "crops.jsonl", "numbers.json"])
+      this.files[name] = bytesOf(`${name} of a drawn game`);
+    for (const name of ["record.tar", "solver.json", "periods.json"])
+      this.files[name] = bytesOf(`${name} of a drawn game`);
+  }
+}
+/** The teaching program: it says what the test tells it to. */
+class Teacher extends Program {
+  turn?: TeachOrder;
+  gifts: string[] = [];
+  override files: Record<string, Uint8Array> = {};
+  override answer(
+    one: Parameters<Program["answer"]>[0],
+    body: Uint8Array,
+  ): [number, Uint8Array] {
+    if (one.path === "/status" && !this.order)
+      return [200, bytesOf('{"state":"empty"}')];
+    if (one.path.startsWith("/give/")) {
+      this.gifts.push(one.path);
+      return [204, new Uint8Array()];
+    }
+    const answer = super.answer(one, body);
+    this.turn = this.order as unknown as TeachOrder;
+    return answer;
+  }
+  async says(said: object, files: Record<string, string> = {}) {
+    for (const [name, text] of Object.entries(files))
+      this.files[name] = bytesOf(text);
+    const { status } = this;
+    await this.finish();
+    this.status = { ...this.status, said };
+    return status;
+  }
+}
+
+const sql = (query: string, ...values: unknown[]) =>
+  runInDurableObject(lab(), (_, state) =>
+    state.storage.sql.exec(query, ...values).toArray(),
+  );
+const round = async (n = 0) => (await rows("rounds"))[n] ?? {};
+const free = async () => !(await rows("turns")).length;
+const networks = async () =>
+  (await env.HONE_WEIGHTS.list()).objects.map(({ key }) => key).sort();
+const door = (path: string, init?: RequestInit) => at(path, init, TAUGHT);
+
+const films: Record<string, string> = {};
+/** A saved game that was read, with the numbers that dressed. */
+async function read(game: string, day: string) {
+  const film = await saved(Number(game), day);
+  films[game] = film;
+  const team = { skaters: [7, 9], goalies: [1] };
+  await sql(
+    `INSERT INTO dressed (film_id, numbers) VALUES (?, ?)`,
+    film,
+    JSON.stringify({ home: team, away: team }),
+  );
+  // As its reading leaves it (lessons.lab.ts).
+  await sql(
+    `INSERT INTO readings (film_id, package, tries, cuts, night, began, until, read_at, made) VALUES (?1, 'x', 0, 0, '2036-01-09', ?2, ?2, ?2, ?3)`,
+    film,
+    NOW,
+    record.made,
+  );
+  const { files } = new Reader();
+  await Promise.all(
+    Object.entries(files).map(async ([name, bytes]) => {
+      const id = crypto.randomUUID();
+      await sql(
+        `INSERT INTO files (id, film_id, kind, place, bytes, sha256, name, stored_at) VALUES (?, ?, 'kept', 'bucket', ?, ?, ?, ?)`,
+        id,
+        film,
+        bytes.length,
+        await sha(bytes),
+        name,
+        NOW,
+      );
+      await env.FILMS.put(`${film}/${id}`, bytes);
+    }),
+  );
+}
+const begins = () =>
+  call("nets", {
+    part: "numbers",
+    net: NET,
+    onnx: LIVE,
+    taught: [],
+    open: OPEN,
+  });
+async function ready() {
+  for (const [n, game] of [...TEACH, CHOOSE, ...EXAM].entries())
+    await read(game, `2026-12-0${n + 1}`);
+  for (const key of [LIVE, `nets/${NET}`, `sets/numbers/${OPEN}`])
+    await env.HONE_WEIGHTS.put(key, "x");
+  expect((await begins()).status).toBe(200);
+}
+/** One turn: the program is given its order, and answers. */
+async function turn(
+  said: object | null,
+  files: Record<string, string> = {},
+): Promise<TeachOrder> {
+  const program = new Teacher();
+  const courier = await taken(program);
+  expect(courier.handed).toMatchObject({ kind: "teach" });
+  expect((await courier.begin()).status).toBe(200);
+  await courier.until(() => !!program.turn);
+  if (said) await program.says(said, files);
+  else program.status = { state: "failed", error: "broken" };
+  await courier.until(free);
+  return program.turn as TeachOrder;
+}
+/** A second reading, with the candidate. */
+async function second() {
+  const courier = await taken(new Reader());
+  expect(courier.handed).not.toHaveProperty("kind");
+  await courier.begin();
+  await courier.program.finish();
+  await courier.until(free);
+  return courier.program.order;
+}
+const lessons = Object.fromEntries(
+  [...TEACH, CHOOSE].map((game) => [`lesson-${game}.tar`, `lesson ${game}`]),
+);
+const laid = { "numbers-reader.onnx": new TextDecoder().decode(CANDIDATE) };
+const wants = async (state: string, games: string[]) => ({
+  state,
+  wants: { games, candidate: await sha(CANDIDATE) },
+});
+/** A round that passed, as its last turn leaves it. */
+async function passed() {
+  const [onnx, net] = [await sha(CANDIDATE), "4".repeat(64)];
+  await env.HONE_WEIGHTS.put(onnx, CANDIDATE);
+  await env.HONE_WEIGHTS.put(`nets/${net}`, "x");
+  await sql(
+    `INSERT INTO rounds (name, part, n, state, began, ended, base, base_net, program, judge, package, teach, choose,
+       taught_on, onnx, onnx_bytes, onnx_at, net, net_bytes, net_at, exam, exam_night, counted)
+     VALUES ('numbers-1', 'numbers', 1, 'passed', ?1, ?1, ?2, ?3, 'program-1', 'j', 'x', ?4, ?5,
+       ?4, ?6, ?7, ?1, ?8, 1, ?1, ?9, '2036-01-10', ?10)`,
+    NOW,
+    LIVE,
+    NET,
+    JSON.stringify(TEACH),
+    JSON.stringify([CHOOSE]),
+    onnx,
+    CANDIDATE.length,
+    net,
+    JSON.stringify(EXAM),
+    JSON.stringify({ before: {}, after: {}, bars: BARS }),
+  );
+}
+
+describe("whose turn an exam is", () => {
+  it("is the last set until it was used three times, then the oldest free games", () => {
+    const stock = ["5", "4", "3", "2", "1"];
+    expect(nextSet([], stock)).toEqual(["4", "5"]);
+    const set = ["4", "5"];
+    expect(nextSet([set], stock)).toEqual(set);
+    expect(nextSet([set, set, set], stock)).toEqual(["2", "3"]);
+    // One of its games was taken out.
+    expect(nextSet([set], ["5", "3", "2"])).toEqual(["2", "3"]);
+    expect(nextSet([["2", "3"]], ["3", "1"])).toBeNull();
+  });
+});
+
+describe("a round of teaching", () => {
+  beforeEach(ready);
+
+  // Every step of a round one after the other, so it may take long.
+  it("goes from the first turn to a candidate that waits for its review", async () => {
+    const first = await turn(await wants("wants reading", [CHOOSE]), {
+      ...lessons,
+      ...laid,
+      "state-1": "state one",
+    });
+    expect(first).toMatchObject({
+      v: 1,
+      round: "numbers-1",
+      part: "numbers",
+      do: "round",
+      night: "2036-01-10",
+      until: new Date(NOW + 100 * 60_000).toISOString(),
+      base: { net: { sha256: NET }, onnx: { sha256: LIVE }, taught: [] },
+      open: { sha256: OPEN },
+      history: [{ round: "numbers-1", games: [], base: NET }],
+      lessons: [],
+    });
+    expect(first.stock.map(({ game }) => game).sort()).toEqual(EXAM);
+    expect(first.games.map(({ game, side }) => [game, side])).toEqual([
+      ...TEACH.map((game) => [game, "teach"]),
+      [CHOOSE, "choose"],
+    ]);
+    expect(first.games.at(-1)?.dressed).toEqual({
+      home: [7, 9, 1],
+      away: [7, 9, 1],
+    });
+    // The exam stays closed, and nobody is told of a team.
+    expect(first).not.toHaveProperty("exam");
+    expect(JSON.stringify(first)).not.toMatch(/Shoresy|Hanson/);
+
+    const again = await second();
+    expect(again).toMatchObject({
+      keep: ["record"],
+      weights: { numbers: { sha256: await sha(CANDIDATE) } },
+    });
+    const next = await turn(await wants("wants exam", EXAM));
+    expect(next.state?.name).toBe("state-1");
+    expect(next.lessons.map(({ name }) => name).sort()).toEqual(
+      Object.keys(lessons).sort(),
+    );
+    const choose = next.games.at(-1);
+    expect(choose?.again?.map(({ name }) => name)).toEqual([
+      "record.tar",
+      "solver.json",
+    ]);
+    // The exam is written before one of its games is handed out.
+    expect(await round()).toMatchObject({
+      exam: JSON.stringify(EXAM),
+      exam_night: "2036-01-10",
+    });
+    await second();
+    await second();
+    const last = await turn(
+      {
+        state: "passed",
+        before: { answered: 41.5, line: "words are not kept" },
+        after: { answered: 60 },
+        bars: BARS,
+        taught_on: TEACH,
+      },
+      {
+        "numbers-reader.safetensors": "the same in teaching form",
+        "package.json": "{}",
+      },
+    );
+    expect(last.exam?.games.map(({ game }) => game)).toEqual(EXAM);
+    const onnx = await sha(CANDIDATE);
+    expect(await round()).toMatchObject({
+      state: "passed",
+      onnx,
+      taught_on: JSON.stringify(TEACH),
+      counted: JSON.stringify({
+        before: { answered: 41.5 },
+        after: { answered: 60 },
+        bars: BARS,
+      }),
+    });
+    expect(await networks()).toContain(onnx);
+    expect(await inBucket("rounds/")).toEqual([]);
+    expect(told.at(-1)).toEqual({
+      event: "round_over",
+      part: "numbers",
+      passed: true,
+      failed_bar: null,
+    });
+    expect((await learned()).exceptions).toEqual([
+      { what: "review", part: "numbers" },
+    ]);
+    // Nothing is taught while it waits.
+    await idle();
+  }, 30_000);
+
+  it("goes on from its last state on the next night, and keeps two", async () => {
+    for (const n of [1, 2, 3]) {
+      const order = await turn(
+        { state: "goes on" },
+        { ...lessons, [`state-${n}`]: `state ${n}` },
+      );
+      expect(order.state?.name).toBe(n > 1 ? `state-${n - 1}` : undefined);
+      vi.setSystemTime(NOW + n * DAY);
+    }
+    expect(await inBucket("rounds/")).toEqual([
+      "rounds/numbers-1/state-2",
+      "rounds/numbers-1/state-3",
+    ]);
+    expect(await rows("rounds")).toHaveLength(1);
+  });
+
+  it("keeps the lessons and the state of a turn that is cut short", async () => {
+    const program = new Teacher();
+    const courier = await taken(program);
+    await courier.begin();
+    await courier.until(() => !!program.turn);
+    const [name, state] = [`lesson-${TEACH[0]}.tar`, "state-1"];
+    const made = async (one: string) => {
+      program.files[one] = bytesOf(one);
+      const bytes = bytesOf(one);
+      return { name: one, bytes: bytes.length, sha256: await sha(bytes) };
+    };
+    program.status = {
+      state: "running",
+      step: "Teaching, run 1.",
+      done: 1,
+      of: 9,
+      files: [await made(name)],
+      checkpoint: await made(state),
+    };
+    const stored = async () =>
+      (await rows("files")).some(
+        ({ kind, stored_at }) => kind === "lesson" && stored_at,
+      ) && (await rows("states")).some(({ stored_at }) => stored_at);
+    await courier.until(stored);
+    await courier.end("busy");
+    await courier.until(free);
+    expect(await round()).toMatchObject({ state: "open", same: 0, done: 1 });
+    // The cuts of a game that is a lesson are not needed any more.
+    const kept = (await rows("files")).filter(
+      ({ film_id, kind }) =>
+        film_id === films[TEACH[0] as string] && kind === "kept",
+    );
+    expect(kept.map(({ name }) => name)).not.toContain("numbers-0.tar");
+    const order = await turn({ state: "goes on" }, { "state-2": "two" });
+    expect(order.state?.name).toBe(state);
+    expect(order.lessons.map(({ name }) => name)).toEqual([name]);
+  });
+
+  it("stops when it breaks three times the same way, and says so", async () => {
+    await turn(null);
+    await turn(null);
+    await idle();
+    vi.setSystemTime(NOW + DAY);
+    await turn(null);
+    expect(await round()).toMatchObject({ state: "stopped", word: "broken" });
+    expect((await learned()).exceptions).toEqual([
+      { what: "failed", part: "numbers", bar: null },
+    ]);
+    vi.setSystemTime(NOW + 2 * DAY);
+    await idle();
+  });
+
+  it("stops after three nights in which it silenced the machine", async () => {
+    for (const n of [1, 2, 3]) {
+      const program = new Teacher();
+      const courier = await taken(program);
+      await courier.begin();
+      vi.setSystemTime(Date.now() + HOUR / 4);
+      await courier.until(free);
+      expect(await round()).toMatchObject({
+        state: n < 3 ? "open" : "stopped",
+      });
+      vi.setSystemTime(NOW + n * DAY);
+    }
+    await idle();
+  });
+
+  it.each([
+    ["no answer", {}],
+    ["no state to go on from", { state: "goes on" }],
+    ["a game that it was not given", { state: "failed", taught_on: ["1"] }],
+    ["an exam that is not due", { state: "wants exam", games: TEACH }],
+    ["a candidate without an exam", { state: "passed", bars: BARS }],
+  ])(
+    "does not believe %s",
+    async (_, { games, ...said }: { games?: string[]; state?: string }) => {
+      await turn(games ? await wants("wants exam", games) : said, laid);
+      expect(await round()).toMatchObject({
+        state: "open",
+        same: 1,
+        exam: null,
+      });
+    },
+  );
+
+  it("keeps the numbers of one that failed, and lets its networks go", async () => {
+    const bars = { ...BARS, "the open exam": false };
+    const said = { state: "failed", after: { open: 12 }, bars };
+    await turn({ ...said, taught_on: TEACH }, laid);
+    expect(await round()).toMatchObject({ state: "failed" });
+    expect(told.at(-1)).toMatchObject({ passed: false, failed_bar: "open" });
+    expect(await networks()).not.toContain(await sha(CANDIDATE));
+    // Its games have taught, so no other is due.
+    await idle();
+  });
+
+  it("ends in the same moment as a game of it is taken out", async () => {
+    await turn({ state: "goes on" }, { ...laid, "state-1": "state one" });
+    const program = new Teacher();
+    const courier = await taken(program);
+    await courier.begin();
+    await courier.until(() => !!program.turn);
+    const film = films[TEACH[1] as string] as string;
+    await call("remove", { film, reason: "person_asked" });
+    expect(await round()).toMatchObject({ state: "withdrawn" });
+    await program.says({ state: "goes on" }, { "state-2": "late" });
+    await courier.until(free);
+    await runDurableObjectAlarm(lab());
+    expect(await round()).toMatchObject({ state: "withdrawn" });
+    expect(await inBucket("rounds/")).toEqual([]);
+    expect(await inBucket(film)).toEqual([]);
+    expect(await networks()).toEqual(
+      [LIVE, `nets/${NET}`, `sets/numbers/${OPEN}`].sort(),
+    );
+    expect(await rows("leaving")).toEqual([]);
+  });
+
+  it("starts from no network that has seen a game taken out", async () => {
+    await sql(`UPDATE nets SET taught = '["5"]'`);
+    await runInDurableObject(lab(), (_, state) => state.abort()).catch(
+      () => {},
+    );
+    const film = await saved(5, "2026-12-09");
+    await call("remove", { film, reason: "person_asked" });
+    expect(await rows("nets")).toMatchObject([{ marked: NOW }]);
+    expect((await learned()).exceptions).toEqual([
+      { what: "failed", part: "numbers", bar: null },
+    ]);
+    await idle();
+  });
+
+  it("is not due before its network and its open exam are laid down", async () => {
+    await sql(`DELETE FROM nets`);
+    await idle();
+    await env.HONE_WEIGHTS.delete(`nets/${NET}`);
+    expect((await begins()).status).toBe(404);
+    expect(await rows("rounds")).toEqual([]);
+  });
+});
+
+describe("the doors of the weekly review", () => {
+  it("open with their own key alone, and are shut while it is not set", async () => {
+    for (const key of [KEY, MINI, "t".repeat(42)])
+      expect((await at("taught", {}, key)).status).toBe(404);
+    expect((await door("taught")).status).toBe(204);
+    expect((await door("work", { method: "POST", body: "{}" })).status).toBe(
+      404,
+    );
+    const request = new Request("https://lab.test/taught", {
+      headers: { Authorization: `Bearer ${TAUGHT}` },
+    });
+    const without = { ...env, LAB_TAUGHT_KEY_HASH: undefined };
+    expect((await taught(request, without)).status).toBe(404);
+  });
+
+  it("give out the candidate, take one form for it, and hear that it was refused", async () => {
+    await ready();
+    await passed();
+    const onnx = await sha(CANDIDATE);
+    const about = await (await door("taught")).json();
+    expect(about).toMatchObject({
+      part: "numbers",
+      base: LIVE,
+      sha256: onnx,
+      bytes: CANDIDATE.length,
+      games: 3,
+      bars: BARS,
+      form: null,
+    });
+    // How many games, and never which.
+    expect(JSON.stringify(about)).not.toMatch(/399135|400258|397507/);
+    expect(await (await door(`taught/${onnx}`)).bytes()).toEqual(CANDIDATE);
+    expect((await door(`taught/${LIVE}`)).status).toBe(404);
+
+    const form = bytesOf("the same for the chip");
+    const lay = async (name: string, body = form) =>
+      (await door(`taught/${onnx}/form/${name}`, { method: "PUT", body }))
+        .status;
+    const name = await sha(form);
+    expect(await lay(name, bytesOf("something else"))).toBe(422);
+    expect(await lay(name)).toBe(200);
+    expect(await lay(name)).toBe(200);
+    expect(await lay("3".repeat(64))).toBe(409);
+    expect(await (await door("taught")).json()).toMatchObject({
+      form: { sha256: name, bytes: form.length },
+    });
+    expect(await networks()).toContain(name);
+
+    const refuse = () => door(`taught/${onnx}/refused`, { method: "POST" });
+    expect((await refuse()).status).toBe(200);
+    expect((await refuse()).status).toBe(200);
+    expect((await door("taught")).status).toBe(204);
+    expect(await lay(name)).toBe(404);
+    expect(await networks()).not.toContain(onnx);
+    expect(await networks()).not.toContain(name);
+    expect(await round()).toMatchObject({ state: "refused" });
+  });
+
+  it("lose the candidate when a game it was taught on is taken out", async () => {
+    await ready();
+    await passed();
+    const film = films[TEACH[0] as string] as string;
+    await call("remove", { film, reason: "person_asked" });
+    expect((await door("taught")).status).toBe(204);
+    expect(await networks()).not.toContain(await sha(CANDIDATE));
+  });
+});

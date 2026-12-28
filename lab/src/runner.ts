@@ -17,9 +17,22 @@ import {
   handover,
   handWeights,
   liveWeights,
+  type Weight,
 } from "../../src/team/coaching/weights";
 import type { Env } from "./index";
-import type { LessonsOrder, Made } from "./orders";
+import {
+  type Gift,
+  type LessonsOrder,
+  type Made,
+  type Net,
+  type Said,
+  type Spot,
+  saidOf,
+  type TeachOrder,
+  type Told,
+  toldOf,
+} from "./orders";
+import { PARTS } from "./rules";
 
 // One try at one order, by a lease of the app's own kind. An object has one try, so a late message never meets another.
 // Every step may be cut off and run again. The index hears of the end before the machine does.
@@ -41,33 +54,42 @@ const keptFor = 15 * 60 * second;
 /** The most bytes in one call to the film program. A test sets it lower. */
 export const most = { given: 100_000_000 };
 const MAX_MADE = 256 * 1024 ** 2;
-const MAX_FILES = 50;
+/** A round makes a lesson of each of its games. */
+const MAX_FILES = { film: 50, teach: 200 };
+/** A state is fetched this often while it teaches, and at the end. */
+const stateEvery = 5 * 60 * second;
 
 export type Job = {
-  /** The film's folder and the file in it. */
-  film: string;
-  file: string;
-  order: LessonsOrder;
+  /** What is handed over before the order, one after the other. */
+  gifts: Gift[];
   until: number;
-};
+} & (
+  | { kind: "film"; order: LessonsOrder }
+  | { kind: "teach"; order: TeachOrder }
+);
 /** Fixed words. `cut` says nothing of the film: the machine was wanted, was gone, or the night was over. */
 export type End =
-  | { end: "done"; files: string[] }
+  | { end: "done"; said?: Said | null }
   | { end: "failed"; why: string }
   | { end: "cut"; why: string };
 type Work = {
   job: Job;
   stage: "read" | "take" | "gone";
   n?: number;
-  /** Bytes of the film handed over. */
+  /** So many gifts are handed over, and so many bytes of the next. */
+  gift: number;
   sent: number;
   weights?: Handover;
   begins: number;
   made: Made[];
-  /** The kept files, in the order of `made`. */
-  files: string[];
+  /** Those that are done with, by name and hash. */
+  taken: string[];
   /** Every file a write was begun for. */
-  begun: string[];
+  begun: Spot[];
+  told?: Told;
+  said?: Said | null;
+  /** When it was last asked for a state. */
+  stateAt?: number;
   fails: number;
   end?: End;
 };
@@ -78,8 +100,9 @@ class Over extends Error {}
 const itsFault = new Set(["program", "again", "time"]);
 function endOf(lease: Lease, job: Job): End {
   const why = lease.ended?.why ?? "start";
-  // The end of the night is not the film's.
-  const night = why === "time" && lease.until === job.until;
+  // The end of the night is not the film's. A turn of teaching ends itself before its time.
+  const night =
+    why === "time" && lease.until === job.until && job.kind === "film";
   return itsFault.has(why) && !night && !lease.paused
     ? { end: "failed", why }
     : { end: "cut", why: night ? "night" : why };
@@ -92,10 +115,13 @@ const partFile = {
   puck: /^puck\.npz$/,
 };
 
+const nameOf = ({ name, sha256 }: Made) => `${name}:${sha256}`;
+const isState = ({ name }: Made) => name.startsWith("state-");
+
 /** The list of what was made, with something of every part that was asked for, or null. */
-function madeOf(files: unknown, keep: LessonsOrder["keep"]): Made[] | null {
-  if (!Array.isArray(files) || !files.length || files.length > MAX_FILES)
-    return null;
+function madeOf(files: unknown, { kind, order }: Job): Made[] | null {
+  if (!Array.isArray(files) || files.length > MAX_FILES[kind]) return null;
+  const keep = kind === "film" ? (order as LessonsOrder).keep : [];
   const fits = files.every(
     (file: Partial<Made> | null) =>
       typeof file?.name === "string" &&
@@ -113,6 +139,17 @@ function madeOf(files: unknown, keep: LessonsOrder["keep"]): Made[] | null {
   return fits && whole && names.size === files.length
     ? files.map(({ name, bytes, sha256 }) => ({ name, bytes, sha256 }))
     : null;
+}
+
+/** The networks of a reading. A candidate takes the place of the one that is online. */
+function weightsOf({ weights }: LessonsOrder): Weight[] {
+  const live = [...liveWeights("review"), ...liveWeights("bodies")];
+  return live.map((weight) => {
+    const net = PARTS.flatMap((part): Net[] =>
+      part === weight.part ? [weights?.[part]].flatMap((one) => one ?? []) : [],
+    )[0];
+    return net ? { part: weight.part, file: weight.file, ...net } : weight;
+  });
 }
 
 export class LabRunner extends DurableObject<Env> implements LeaseRunner {
@@ -136,7 +173,11 @@ export class LabRunner extends DurableObject<Env> implements LeaseRunner {
   /** The index sends it until the try is over. A known one goes on. */
   async start(job: Job): Promise<void> {
     if (this.work()) return;
-    const { recording } = job.order;
+    // The teaching program opens no film.
+    const recording =
+      job.kind === "film"
+        ? job.order.recording
+        : { venue: "none", surface: "none", view: "pano" as const };
     await this.leases.open(
       "own",
       { request: { recording, feeds: [] } },
@@ -146,10 +187,11 @@ export class LabRunner extends DurableObject<Env> implements LeaseRunner {
           job,
           stage: "read",
           n: this.leases.current()?.n,
+          gift: 0,
           sent: 0,
           begins: 0,
           made: [],
-          files: [],
+          taken: [],
           begun: [],
           fails: 0,
         }),
@@ -157,8 +199,12 @@ export class LabRunner extends DurableObject<Env> implements LeaseRunner {
     await this.ctx.storage.setAlarm(Date.now() + 1);
   }
 
-  hand(place: "own"): Handed | null {
-    return this.leases.hand(place);
+  /** `kind` picks the program the machine starts. Without it, it is the film program. */
+  hand(place: "own"): (Handed & { kind?: "teach" }) | null {
+    const handed = this.leases.hand(place);
+    return handed && this.work()?.job.kind === "teach"
+      ? { ...handed, kind: "teach" }
+      : handed;
   }
   lease(n: number, hash: string, message: Message): Promise<Answer> {
     return this.leases.answer(n, hash, message);
@@ -184,10 +230,7 @@ export class LabRunner extends DurableObject<Env> implements LeaseRunner {
       await storage.setAlarm(Date.now() + watch);
       // A write that a restart cut off may have landed since.
       if (work.begun.length)
-        await this.env.HONE_LAB.getByName("lab").sweep(
-          work.job.film,
-          work.begun,
-        );
+        await this.env.HONE_LAB.getByName("lab").sweep(work.begun);
       await storage.deleteAll();
       await storage.deleteAlarm();
       return;
@@ -255,16 +298,27 @@ export class LabRunner extends DurableObject<Env> implements LeaseRunner {
     const status = await reply.json<Record<string, unknown>>();
     switch (status.state) {
       case "empty":
-        if (status.protocol !== filmProtocol || status.asks !== asksVersion)
+        if (
+          work.job.kind === "film" &&
+          (status.protocol !== filmProtocol || status.asks !== asksVersion)
+        )
           return this.end(work, { end: "cut", why: "package" });
         return this.give(work, ask);
       case "running":
-        return this.next(work, lookEvery);
+        return work.job.kind === "film"
+          ? this.next(work, lookEvery)
+          : this.look(
+              { ...work, told: toldOf(status) ?? work.told },
+              status,
+              ask,
+            );
       case "complete": {
-        const made = madeOf(status.files, work.job.order.keep);
-        return made
-          ? this.next({ ...work, stage: "take", made })
-          : this.end(work, { end: "failed", why: "files" });
+        const made = madeOf(status.files, work.job);
+        if (!made) return this.end(work, { end: "failed", why: "files" });
+        // The state goes first: the round goes on from it, whatever else is lost.
+        made.sort((a, b) => Number(isState(b)) - Number(isState(a)));
+        const said = saidOf(status.said);
+        return this.next({ ...work, stage: "take", made, said });
       }
       case "failed":
         return this.end(work, { end: "failed", why: wordOf(status.error) });
@@ -272,11 +326,30 @@ export class LabRunner extends DurableObject<Env> implements LeaseRunner {
     throw new Error("The film program did not answer");
   }
 
-  /** The film in pieces one after the other, then the networks, then the order. */
+  /** What a turn has made so far: one file a step, a state only now and then. */
+  private async look(work: Work, status: Record<string, unknown>, ask: Asks) {
+    const now = Date.now();
+    const isDue = now >= (work.stateAt ?? 0) + stateEvery;
+    const { files = [], checkpoint } = status;
+    const lessons = madeOf(files, work.job) ?? [];
+    const states = isDue && checkpoint ? madeOf([checkpoint], work.job) : null;
+    const made = [...(states ?? []), ...lessons].find(
+      (one) => !work.taken.includes(nameOf(one)),
+    );
+    if (!made) return this.next(work, lookEvery);
+    return this.bring(
+      isState(made) ? { ...work, stateAt: now } : work,
+      made,
+      ask,
+    );
+  }
+
+  /** The gifts in pieces one after the other, then the networks of a reading, then the order. */
   private async give(work: Work, ask: Asks) {
     const { job, sent } = work;
-    const { file, bytes, sha256 } = job.order.whole;
-    if (sent < bytes) {
+    const gift = job.gifts[work.gift];
+    if (gift) {
+      const { file, bytes, sha256 } = gift.given;
       const length = Math.min(most.given, bytes - sent);
       const last = sent + length === bytes;
       const reply = await ask(`/give/${file}`, {
@@ -287,26 +360,32 @@ export class LabRunner extends DurableObject<Env> implements LeaseRunner {
           "X-Hone-At": String(sent),
           ...(last && { "X-Hone-Last": "1" }),
         },
-        body: this.range(`${job.film}/${job.file}`, sent, length),
+        body: this.range(gift, sent, length),
         signal: this.limit(fileWait(length)),
       });
       await reply.body?.cancel();
       if (!reply.ok) throw new Error("A piece did not arrive");
-      return this.next({ ...work, sent: sent + length });
+      return this.next(
+        last
+          ? { ...work, gift: work.gift + 1, sent: 0 }
+          : { ...work, sent: sent + length },
+      );
     }
     const weights = work.weights ?? handover((job.until - Date.now()) / 2);
     const state = { ...work, weights };
-    const more = await handWeights(
-      this.env.HONE_WEIGHTS,
-      ask,
-      weights,
-      () => {
-        if (this.work()?.end) throw new Over();
-        this.save(state);
-      },
-      [...liveWeights("review"), ...liveWeights("bodies")],
-      true,
-    );
+    const more =
+      job.kind === "film" &&
+      (await handWeights(
+        this.env.HONE_WEIGHTS,
+        ask,
+        weights,
+        () => {
+          if (this.work()?.end) throw new Over();
+          this.save(state);
+        },
+        weightsOf(job.order),
+        true,
+      ));
     if (more) return this.next(state);
     if (work.begins >= maxBegins)
       return this.end(work, { end: "failed", why: "begins" });
@@ -326,30 +405,47 @@ export class LabRunner extends DurableObject<Env> implements LeaseRunner {
       .catch((): { error?: unknown } => ({}));
     return this.end(work, { end: "failed", why: wordOf(said.error) });
   }
-  private range(key: string, offset: number, length: number): Put {
+  private bucket({ net }: Spot) {
+    return net ? this.env.HONE_WEIGHTS : this.env.FILMS;
+  }
+  private range(spot: Spot, offset: number, length: number): Put {
     return {
       length,
       open: async () => {
-        const part = await this.env.FILMS.get(key, {
+        const part = await this.bucket(spot).get(spot.key, {
           range: { offset, length },
         });
-        if (!part) throw new Error("The film is gone");
+        if (!part) throw new Error("A gift is gone");
         return part.body;
       },
     };
   }
 
-  /** One file a step. It is listed before its first byte is written, and counts once the bucket has checked its hash. */
   private async take(work: Work, ask: Asks) {
-    const made = work.made[work.files.length];
-    if (!made) return this.end(work, { end: "done", files: work.files });
+    const made = work.made.find((one) => !work.taken.includes(nameOf(one)));
+    if (made) return this.bring(work, made, ask);
+    return this.end(work, {
+      end: "done",
+      ...(work.job.kind === "teach" && { said: work.said ?? null }),
+    });
+  }
+
+  /** One file a step. It is listed before its first byte is written, and counts once the bucket has checked its hash. */
+  private async bring(work: Work, made: Made, ask: Asks) {
     const lab = this.env.HONE_LAB.getByName("lab");
     const id = this.ctx.id.toString();
     const listed = await lab.keep(id, made);
     if (!listed) return this.end(work, { end: "cut", why: "stopped" });
-    const begun = [...new Set([...work.begun, listed.file])];
-    const taken = { ...work, begun, files: [...work.files, listed.file] };
-    if (listed.stored) return this.next(taken);
+    if (listed === "wrong")
+      return this.end(work, { end: "failed", why: "files" });
+    const done = { ...work, taken: [...work.taken, nameOf(made)] };
+    if (listed === "skip") return this.next(done);
+    const { stored, ...spot } = listed;
+    const begun = work.begun.some(({ key }) => key === spot.key)
+      ? work.begun
+      : [...work.begun, spot];
+    const taken = { ...done, begun };
+    if (stored) return this.next(taken);
     this.save({ ...work, begun });
     const reply = await ask(`/made/${made.name}`, {
       signal: this.limit(fileWait(made.bytes)),
@@ -360,15 +456,13 @@ export class LabRunner extends DurableObject<Env> implements LeaseRunner {
       throw new Error("A file did not come");
     }
     // The answer has a fixed length, and breaks off with the lease or the limit.
-    const put = this.env.FILMS.put(
-      `${work.job.film}/${listed.file}`,
-      reply.body,
-      { sha256: made.sha256 },
-    );
+    const put = this.bucket(spot).put(spot.key, reply.body, {
+      sha256: made.sha256,
+    });
     this.keeping = Promise.allSettled([put]);
     await put;
-    if (!(await lab.kept(id, listed.file)))
-      return this.end(work, { end: "cut", why: "stopped" });
+    if (!(await lab.kept(id, spot)))
+      return this.end({ ...work, begun }, { end: "cut", why: "stopped" });
     return this.next(taken);
   }
 
@@ -376,7 +470,11 @@ export class LabRunner extends DurableObject<Env> implements LeaseRunner {
   private async close(work: Work, end: End) {
     await this.leases.settle();
     await this.keeping;
-    await this.env.HONE_LAB.getByName("lab").over(this.ctx.id.toString(), end);
+    await this.env.HONE_LAB.getByName("lab").over(
+      this.ctx.id.toString(),
+      end,
+      work.told,
+    );
     this.leases.end(end.end === "done" ? "done" : "stopped");
     await this.leases.settle();
     this.save({ ...work, stage: "gone" });

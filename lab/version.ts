@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
 
 // What the store takes in from outside its folder. Its build refuses a file that is missing here.
 export const taken = [
@@ -21,17 +22,44 @@ export const taken = [
   "src/team/coaching/replay-print.ts",
   "src/team/coaching/topics.json",
   "src/team/coaching/weights.ts",
+  "video/record-versions.json",
   "video/teach/rules.json",
   "video/weights.json",
 ];
 
+/** What a round is made with. Another version of any of it is another program, and an open round ends. */
+const teaching = ["round.py", "rules.py", "rules.json", "judge.py", "parts"];
+const git = (...args: string[]) =>
+  execFileSync("git", args, {
+    cwd: `${import.meta.dirname}/..`,
+    encoding: "utf8",
+  });
+
+/** The teaching program of this release, empty while there is none, and the form of its lessons in each part. */
+export function teach() {
+  const forms = Object.fromEntries(
+    ["numbers", "puck"].map((part) => {
+      const path = `${import.meta.dirname}/../video/teach/parts/${part}.py`;
+      if (!existsSync(path)) return [part, 0];
+      const [, form] =
+        /^FORM[^=\n]*= *(\d+)/m.exec(readFileSync(path, "utf8")) ?? [];
+      if (!form) throw new Error(`No FORM in ${path}`);
+      return [part, Number(form)];
+    }),
+  );
+  const paths = teaching.map((path) => `video/teach/${path}`);
+  const whole = Object.values(forms).every(Boolean);
+  const listed = whole ? git("ls-tree", "-r", "HEAD", ...paths) : "";
+  return {
+    program: listed && createHash("sha256").update(listed).digest("hex"),
+    forms,
+  };
+}
+
 // One name for all that decides how the store works: its folder, what it takes in, and the film program.
 export function version() {
-  const trees = execFileSync(
-    "git",
-    ["rev-parse", ...["lab", ...taken].map((path) => `HEAD:${path}`)],
-    { cwd: import.meta.dirname, encoding: "utf8" },
-  );
+  const paths = ["lab", "video/teach", ...taken];
+  const trees = git("rev-parse", ...paths.map((path) => `HEAD:${path}`));
   return createHash("sha256")
     .update(trees + (process.env.HONE_PACKAGE || ""))
     .digest("hex");
