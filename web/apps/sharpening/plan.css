@@ -414,11 +414,16 @@
       flex: none;
     }
   }
+  @container shell-main (width > 960px) {
+    /* The account button stands over this corner at the end of the page. */
+    .grind-plan__face .grind-sessions__rack {
+      padding-inline-end: 64px;
+    }
+  }
   @container plan (width > 960px) {
     /* The account button stands over this corner, also of the days scrolled
        under it. */
-    .grind-plan__cal,
-    .grind-plan__face .grind-sessions__rack {
+    .grind-plan__cal {
       padding-inline-end: 52px;
     }
     .grind-plan__form {
