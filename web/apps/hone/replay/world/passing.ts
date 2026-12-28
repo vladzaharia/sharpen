@@ -247,5 +247,5 @@ export function initials(one: Skater, peers: readonly Skater[]) {
   );
   return tied.length <= 1
     ? label
-    : label + " · " + (tied.findIndex((p) => p.id === one.id) + 1);
+    : label + ", " + (tied.findIndex((p) => p.id === one.id) + 1);
 }

@@ -112,7 +112,7 @@ const cases = {
         server(
           first,
           "North Shore",
-          "Ice Owls vs Wolves · Tonight 10:15 PM",
+          "Ice Owls vs Wolves, Tonight 10:15 PM",
           true,
         ),
         server(second, "Harbor Hockey", "Ice Owls"),
@@ -1432,7 +1432,7 @@ async function checkChooser(size, viewport) {
     ...server(
       second,
       "Harbor Hockey",
-      "Ice Owls vs Fog Hawks · Tonight 9:30 PM",
+      "Ice Owls vs Fog Hawks, Tonight 9:30 PM",
     ),
     identity: { name: "Hollander", number: "24" },
   };

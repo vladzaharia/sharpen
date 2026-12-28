@@ -59,20 +59,20 @@ describe("Seattle guide selection", () => {
     ["KCI Smrt", "iceplex", 2],
     ["Iceplex, Rink 2", "iceplex", 2],
     ["KCI VMFH", "iceplex", 3],
-    ["Kraken Community Iceplex · Rink 3", "iceplex", 3],
+    ["Kraken Community Iceplex, Rink 3", "iceplex", 3],
     ["KCI", "iceplex", undefined],
     ["Sno-King Kirkland", "kirkland", 1],
     ["Sno-King Renton Large", "renton", 1],
     ["Renton Small Ice", "renton", 2],
     ["Sno-King Renton", "renton", undefined],
-    ["Snoqualmie · Rink B", "snoqualmie", 2],
+    ["Snoqualmie, Rink B", "snoqualmie", 2],
     ["Sno-King Snoqualmie A", "snoqualmie", 1],
     ["LIC", "lynnwood", 1],
     ["OVA", "olympicview", 1],
     ["EVT COMM", "everett", 1],
     ["ANGEL", "angel", 1],
     ["Everett Community Ice Rink, Main Rink", "angel", 1],
-    ["Angel of the Winds Arena · Community Rink", "everett", 1],
+    ["Angel of the Winds Arena, Community Rink", "everett", 1],
     ["SHOW", "showare", 1],
     ["KVIC", "kent-valley", 1],
   ] as const)(
@@ -119,10 +119,10 @@ describe("Seattle guide selection", () => {
       null,
     ])
       expect(eventRinkGuide(place), place ?? "missing").toBeUndefined();
-    expect(eventRinkGuide("KCI · 32 Bar & Grill")?.id).toBe("iceplex");
-    expect(eventRinkGuide("Renton · Small Ice")?.id).toBe("renton");
+    expect(eventRinkGuide("KCI, 32 Bar & Grill")?.id).toBe("iceplex");
+    expect(eventRinkGuide("Renton, Small Ice")?.id).toBe("renton");
     expect(eventRinkGuide("Snoqualmie Rink B")?.id).toBe("snoqualmie");
-    expect(eventRinkGuide("Sno-King Kirkland · Lobby")?.id).toBe("kirkland");
+    expect(eventRinkGuide("Sno-King Kirkland, Lobby")?.id).toBe("kirkland");
     expect(eventRinkGuide("Everett Main Rink")?.id).toBe("angel");
   });
 

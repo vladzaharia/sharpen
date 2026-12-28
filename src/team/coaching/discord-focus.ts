@@ -55,7 +55,7 @@ const sources = {
 };
 
 function when(c: Training, game: HoneGame) {
-  return `${textEmoji("game")} ${escapeMarkdown(game.title)} · ${c.when(game.startsAt)}`;
+  return `${textEmoji("game")} ${escapeMarkdown(game.title)}, ${c.when(game.startsAt)}`;
 }
 
 function context(card: Opportunity) {
@@ -63,7 +63,7 @@ function context(card: Opportunity) {
   const role = card.role === "goalie" ? "Goalie" : "Skater";
   return [sources[card.source], role, first?.session]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 }
 
 function times(s: LearningSample) {
@@ -87,12 +87,12 @@ function example(
   key: Opportunity["key"],
 ) {
   return [
-    `**${label}** ${escapeMarkdown(s.title)} · ${c.when(s.startsAt)}`,
+    `**${label}** ${escapeMarkdown(s.title)}, ${c.when(s.startsAt)}`,
     times(s),
     s.count && `${count(s.count)}${key ? ` ${unitOf(key, s.count.seen)}` : ""}`,
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 }
 
 // A select or paging button always names an actual card. A newly processed
@@ -117,7 +117,7 @@ function choices(
         sample && times(sample),
       ]
         .filter(Boolean)
-        .join(" · "),
+        .join(", "),
       value: item === card && selected ? sampleRef(c, item, selected) : item.id,
       default: item === card,
     };
@@ -169,7 +169,7 @@ function confirm(c: Training) {
     id ? "Share game focus?" : "Clear game focus?",
     [
       when(c, next),
-      `**${escapeMarkdown(card.title)}** · ${context(card)}`,
+      `**${escapeMarkdown(card.title)}**, ${context(card)}`,
       escapeMarkdown(card.lesson.cue),
       id
         ? learning.team
@@ -207,13 +207,13 @@ function lessons(
     c.open("Animated lesson", { drill: ice.i, group: ice.detail }),
   ];
   lines.push(
-    `**${drill.title}** · ${groupLabel(ice.count, ice.net)}`,
+    `**${drill.title}**, ${groupLabel(ice.count, ice.net)}`,
     escapeMarkdown(target),
   );
   if (start) {
     const solo = previewDrill(start.i, start);
     check(solo, unavailable);
-    lines.push(`**Solo · ${solo.title}**`, escapeMarkdown(start.cue));
+    lines.push(`**Solo: ${solo.title}**`, escapeMarkdown(start.cue));
     practice.push(
       c.button("drill", "Practice solo", drillValue(start.i, solo)),
     );
@@ -223,7 +223,7 @@ function lessons(
     const activity = exerciseIds[away];
     const move = activity && exercise(activity);
     check(move, unavailable);
-    lines.push(`**${move.title}** · ${awayFocus}`);
+    lines.push(`**${move.title}**, ${awayFocus}`);
     if (!c.otherPosition)
       practice.push(c.button("away-show", "TrainAway", move.id));
     links.push(
@@ -254,7 +254,7 @@ function progress(
   check(baseline, unavailable);
   const topic = card.key && topics[card.key];
   lines.push(
-    `**${escapeMarkdown(card.title)}** · ${context(card)}`,
+    `**${escapeMarkdown(card.title)}**, ${context(card)}`,
     escapeMarkdown(card.lesson.cue),
     topic ? `**Counted** ${topic.observed}` : "",
     example(c, focus ? "Starting point" : "Example", baseline, card.key),
@@ -272,7 +272,7 @@ function progress(
   if (privateView && focus?.practice) {
     const { ice, away, solo } = focus.practice;
     lines.push(
-      `Since ${c.day(focus.since)} · ${counted(ice, "OnIce session")}${solo !== undefined ? ` · ${counted(solo, "solo rehearsal")}` : ""} · ${counted(away, "TrainAway workout")}`,
+      `Since ${c.day(focus.since)}, ${counted(ice, "OnIce session")}${solo !== undefined ? `, ${counted(solo, "solo rehearsal")}` : ""}, ${counted(away, "TrainAway workout")}`,
     );
   }
 }
@@ -336,7 +336,7 @@ export function gameCues(c: Training, game: string) {
   let preferred: Opportunity["key"];
   for (const { name, title, cue } of cues) {
     if (shown.has(cue)) continue;
-    lines.push(`**${name}** · ${escapeMarkdown(title)}`, escapeMarkdown(cue));
+    lines.push(`**${name}**, ${escapeMarkdown(title)}`, escapeMarkdown(cue));
     shown.add(cue);
   }
   if (learning && next?.id === game) {

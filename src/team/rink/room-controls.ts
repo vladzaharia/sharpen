@@ -63,7 +63,7 @@ export function privatePlaceLine(game: Game, room?: TeamRoom) {
         ? `Shared by ${escapeMarkdown(room.reportedBy || "a teammate")}`
         : "Team schedule";
   const label = escapeMarkdown(lockerRoomName(room.label));
-  return [rink, `${textEmoji("locker")} **${label}** · ${source}`]
+  return [rink, `${textEmoji("locker")} **${label}**, ${source}`]
     .filter(Boolean)
     .join("\n");
 }

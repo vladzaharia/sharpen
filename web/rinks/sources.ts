@@ -78,10 +78,10 @@ const everett: Group[] = [
         "https://www.krakencommunityiceplex.com/hockey/adult-hockey/",
       ],
       ["League rules", `${guidelinesLink}#page=7`],
-      ["League listing · Community Rink", arenaLink(18)],
+      ["League listing, Community Rink", arenaLink(18)],
       ["Ice schedule", everettLinks.calendar],
       ["Stick and Puck check-in", everettLinks.practice],
-      ["League listing · Main Rink", arenaLink(19)],
+      ["League listing, Main Rink", arenaLink(19)],
       [
         "Community calendar",
         "https://www.angelofthewindsarena.com/everett-community-ice-rink/ice-rink-calendar",

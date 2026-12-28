@@ -1605,7 +1605,7 @@ function cantDoIt(context: TeamContext) {
         sentence({
           mark,
           say: title,
-          note: `${textEmoji("game")} ${gameName(game)} · ${WHEN(game)}`,
+          note: `${textEmoji("game")} ${gameName(game)}, ${WHEN(game)}`,
           more: rowsOfFour(dmRows()),
         }),
       ).data,

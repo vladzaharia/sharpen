@@ -80,7 +80,7 @@ const otherClub = {
 const club = { guildId, name: server.name, icon: null };
 const teams = [{ id: "t1", name: "Ice Owls", logo: null, color: "#2f6fed" }];
 const game = {
-  context: "Ice Owls vs Northshore · Tonight 9:30 PM",
+  context: "Ice Owls vs Northshore, Tonight 9:30 PM",
   today: true,
 };
 const grants = {

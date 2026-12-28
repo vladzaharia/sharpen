@@ -47,7 +47,7 @@ function hub(c: Training, picker: MessageRows) {
   const group = position ? (goalie ? "g" : "s") : "";
   if (next)
     lines.push(
-      `${textEmoji("game")} ${escapeMarkdown(next.title)} · ${c.when(next.startsAt)}`,
+      `${textEmoji("game")} ${escapeMarkdown(next.title)}, ${c.when(next.startsAt)}`,
     );
   if (draft) lines.push(draftSummary(draft));
   const plan = practice.plan;
@@ -68,12 +68,12 @@ function hub(c: Training, picker: MessageRows) {
         !c.staff && sample?.shift && `During shift ${sample.shift}`,
       ]
         .filter(Boolean)
-        .join(" · "),
+        .join(", "),
     );
   }
   lines.push(
     plan
-      ? `${plan.minutes} min · ${counted(plan.drills.length, "drill")} · ${counted(plan.people, "player")}`
+      ? `${plan.minutes} min, ${counted(plan.drills.length, "drill")}, ${counted(plan.people, "player")}`
       : "No session planned",
   );
   const rows: MessageRows = [

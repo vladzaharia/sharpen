@@ -77,7 +77,7 @@ function Reference({ link, primary }: { link: Resource; primary?: boolean }) {
         <span>
           <strong>{topic}</strong>
           <small>
-            {video && "YouTube · "}
+            {video && "YouTube, "}
             {source}
           </small>
         </span>
@@ -106,7 +106,7 @@ export function VideoShortcut(selection: Selection) {
       href={video.url}
       target="_blank"
       rel="noopener noreferrer"
-      aria-label={`Watch${jump} · ${video.topic} on YouTube`}
+      aria-label={`Watch${jump}, ${video.topic} on YouTube`}
       onClick={stopPlayback}
     >
       <LessonStyles />

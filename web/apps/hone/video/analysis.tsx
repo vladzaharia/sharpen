@@ -79,7 +79,7 @@ export function ReviewAnalysis({
             : "Start scouting?"
       }
       fact={
-        one && !more.length ? `${one.name} · ${levels[level]}` : levels[level]
+        one && !more.length ? `${one.name}, ${levels[level]}` : levels[level]
       }
       cost={sum("credits")}
       payer={review.payer}

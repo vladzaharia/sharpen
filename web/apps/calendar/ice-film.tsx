@@ -28,7 +28,7 @@ export function IceFilmLink({
   return (
     <ListRow
       lead={<HoneMark plus size={24} />}
-      name={`Open ice${multiple ? ` · ${team.name}` : ""}`}
+      name={`Open ice${multiple ? `, ${team.name}` : ""}`}
       open={
         <HoneLink team={team.id} section="ice" detail={q.data} staff={staff}>
           {null}

@@ -157,9 +157,7 @@ export async function checkTeamEditors({
     const choose = add.getByRole("combobox", { name: "Team", exact: true });
     assert.ok(await button(add, "Add team").isDisabled());
     await choose.click();
-    await page
-      .getByRole("option", { name: "Ice Owls · North · Winter" })
-      .click();
+    await page.getByRole("option", { name: "Ice Owls, North, Winter" }).click();
     assert.ok(await button(add, "Add team").isEnabled());
     await close(add);
     await page.waitForURL((url) => !url.searchParams.has("action"));

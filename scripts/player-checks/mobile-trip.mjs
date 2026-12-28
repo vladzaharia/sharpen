@@ -324,7 +324,7 @@ async function trip(t, platform) {
   await snap(t, "summary");
   await pane(page, async () => {
     await button(page, "Add to calendar").waitFor();
-    await list(page).getByText("Duty · Pucks", { exact: true }).waitFor();
+    await list(page).getByText("Duty, Pucks", { exact: true }).waitFor();
     await list(page)
       .getByRole("listitem")
       .filter({ has: button(page, "Arrive") })
@@ -479,7 +479,7 @@ async function trip(t, platform) {
     { id: base.id, leave: base.start - 80 * 60000 },
   );
   await button(page, "Drive time").click();
-  await button(task(page, "Drive time"), /^Use usual drive · 30 min/).click();
+  await button(task(page, "Drive time"), /^Use usual drive, 30 min/).click();
   await task(page, "Drive time").waitFor({ state: "detached" });
   await time(page, "Leave", "6:00 PM");
   // Location is explicitly requested and optional. Failure leaves manual entry usable.
@@ -762,7 +762,7 @@ async function bagAndRink(t) {
     agenda.scope,
   );
   assert.deepEqual(Object.keys(JSON.parse(saved)), [
-    digest(base.id, base.start, "Jersey · dark"),
+    digest(base.id, base.start, "Jersey, dark"),
   ]);
   const puck = item("Pucks");
   await puck.click();
@@ -920,7 +920,7 @@ async function privateReplies(t) {
   await page.goto(url(""));
   await command(page, "sync");
   await page.getByRole("main").getByText("In", { exact: true }).first().click();
-  await busy.getByText(/Thu, Dec 10 · 6:15 PM – 9:20 PM/).waitFor();
+  await busy.getByText(/Thu, Dec 10, 6:15 PM – 9:20 PM/).waitFor();
   assert.ok((await busy.textContent()).includes("Northshore"));
   await snap(t, "home-conflict");
   await button(busy, "Cancel").click();

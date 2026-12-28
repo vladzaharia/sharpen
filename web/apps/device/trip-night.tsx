@@ -109,7 +109,7 @@ export function TripPane({
                 plan.end > now &&
                 !!plan.duties?.length && (
                   <small>
-                    {dutyHeading(plan.duties.length)} · {plan.duties.join(", ")}
+                    {dutyHeading(plan.duties.length)}: {plan.duties.join(", ")}
                   </small>
                 )}
             </div>

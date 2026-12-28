@@ -761,7 +761,7 @@ describe("Discord coaching recordings", () => {
       (o) => o.source === "team" && o.key === "support",
     );
     expect.assert(card);
-    expect(page.text).toContain("Team · Skater");
+    expect(page.text).toContain("Team, Skater");
     expect(page.text).toContain("1 of 1");
     expect(page.text).toContain("0:23");
     expect(page.text).not.toMatch(/0:13|0:45|0:55|Reviews/);
@@ -1078,7 +1078,7 @@ describe("Discord game cues", () => {
     expect(review.has("Not my number")).toBe(false);
     expect(review.has("Game recap")).toBe(false);
     const saved = await click(review.id("My focus"));
-    expect(saved.text).toContain("Team · Skater");
+    expect(saved.text).toContain("Team, Skater");
     expect(saved.text).toContain("0:22");
     expect(saved.text).not.toContain("0:45");
     link(saved, "Animated lesson", "1", "3s");
@@ -1612,7 +1612,7 @@ describe("Focus examples", () => {
       );
     });
     expect((await open()).text).toContain(
-      "1 OnIce session · 1 TrainAway workout",
+      "1 OnIce session, 1 TrainAway workout",
     );
     for (const other of [await open(peer), await open(captain, true)])
       expect(other.text).not.toMatch(/OnIce session|TrainAway workout/);

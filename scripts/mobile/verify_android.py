@@ -327,7 +327,7 @@ def main():
     print(f"Verified Android {args.version} (build {build}) on GitHub and Pages")
     for app in apk.APPS:
         channel = "Google Play" if app in args.play else "direct"
-        print(f"{app.title()} · {channel} update feed and F-Droid")
+        print(f"{app.title()}, {channel} update feed and F-Droid")
     print(checksums, end="")
 
 

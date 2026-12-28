@@ -297,7 +297,7 @@ function NoGame({ surface, after }: { surface: Surface; after: boolean }) {
               other.score ? result(other.score) : "",
             ]
               .filter(Boolean)
-              .join(" · ")}
+              .join(", ")}
             open={
               <button
                 type="button"

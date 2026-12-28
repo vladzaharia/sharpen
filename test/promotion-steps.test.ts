@@ -206,7 +206,7 @@ it.each(["Android", "iPhone"] as const)(
       const links = channels(apps, edition, phone);
       const body = widgetCaption("North Shore", links, phone);
       expect(body).toContain(
-        `North Shore · Next game widgets · ${apple ? "iPhone preview" : "Android"}`,
+        `North Shore, Next game widgets, ${apple ? "iPhone preview" : "Android"}`,
       );
       expect(body).toContain("Roll call");
       expect(body.match(/^https:\/\/\S+$/gm)).toEqual([
@@ -224,7 +224,7 @@ it.each(["Android", "iPhone"] as const)(
       expect(body.includes("install TestFlight first")).toBe(
         apple && edition !== "generic" && edition !== "stores",
       );
-      expect(body).not.toContain("Rally · TestFlight");
+      expect(body).not.toContain("Rally, TestFlight");
       expect(widgetCaption("@everyone", links, phone)).not.toContain(
         "@everyone",
       );

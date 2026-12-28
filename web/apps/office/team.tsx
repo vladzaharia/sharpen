@@ -362,7 +362,7 @@ function Team({
         rows={data.history.map((row) => ({
           key: String(row.id),
           name: row.what,
-          under: [`${row.who} · ${when(row.at / 1000, data.timeZone)}`],
+          under: [`${row.who}, ${when(row.at / 1000, data.timeZone)}`],
         }))}
       />
     ),

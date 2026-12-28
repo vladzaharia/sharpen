@@ -55,7 +55,7 @@ const raised = (
         kind,
         teamId: TEAM,
         gameId: "northshore",
-        title: `${title} · vs Northshore`,
+        title: `${title}, vs Northshore`,
         lines,
         mention: false,
         now,

@@ -21,7 +21,7 @@ export async function run(h, size) {
     });
     await waitlist(t);
     assert.deepEqual(await names(t).allTextContents(), ["Dolo", "Dunlop"]);
-    await t.page.getByText("Defense · ").first().waitFor();
+    await t.page.getByText("Defense, ").first().waitFor();
     await noOverflow(t, "waitlist");
     await shot(t, "waitlist");
     // The first cannot move up, the last cannot move down.

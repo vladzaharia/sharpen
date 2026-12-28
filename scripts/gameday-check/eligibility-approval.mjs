@@ -42,7 +42,7 @@ export async function run(h, size) {
     assert.equal(sent.personId, "p5");
     assert.equal(sent.scope, "game");
     assert.equal(sent.note, "Spare");
-    await sheet.getByText(/Approved by Hollander · .* · Spare/).waitFor();
+    await sheet.getByText(/Approved by Hollander, .*, Spare/).waitFor();
     assert.equal(
       await sheet.getByRole("button", { name: "Approve" }).count(),
       0,
@@ -109,7 +109,7 @@ export async function run(h, size) {
       .click();
     const sheet = layer(t, "Conway");
     await sheet
-      .getByText(/Approved by Hollander · .* · rest of season · Spare/)
+      .getByText(/Approved by Hollander, .*, rest of season, Spare/)
       .waitFor();
     await noOverflow(t, "approval-roll");
     await shot(t, "approval-roll");

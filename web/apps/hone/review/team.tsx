@@ -213,14 +213,14 @@ export function Team({
             <ListRow
               key={card.id}
               item={card.id}
-              name={`${replayClock(jump.at)} · ${card.title}`}
+              name={`${replayClock(jump.at)}, ${card.title}`}
               meta={card.scene?.read}
               open={
                 visit && (
                   <button
                     type="button"
                     disabled={busy}
-                    aria-label={`Watch ${replayClock(jump.at)} · ${card.title}`}
+                    aria-label={`Watch ${replayClock(jump.at)}, ${card.title}`}
                     onClick={() => visit(learningVisit(jump, card.id))}
                   />
                 )
@@ -264,7 +264,7 @@ export function Team({
             <ListRow
               key={row.game}
               item={row.game}
-              name={`${clubDay(row.at)} · ${row.title}`}
+              name={`${clubDay(row.at)}, ${row.title}`}
               meta={row.note}
             />
           ))}
@@ -404,8 +404,8 @@ function TeamDrill({
           <div>
             <h2>{drill.x.title}</h2>
             <p>
-              {whole && group && "Group drill · "}
-              {drill.x.minutes} min · {drill.x.players}
+              {whole && group && "Group drill, "}
+              {drill.x.minutes} min, {drill.x.players}
             </p>
           </div>
           <DrillPreview className="hone-frame__drill-map" x={drill.x} />
@@ -416,7 +416,7 @@ function TeamDrill({
       </p>
       {drill && (
         <p className="hone-frame__drill-target">
-          <strong>Target</strong> · {drill.x.target}
+          <strong>Target</strong>: {drill.x.target}
         </p>
       )}
       <div className="hone-frame__drill-go">
@@ -460,7 +460,7 @@ function ByGame({
         <ListRow
           key={g.id}
           item={g.id}
-          name={`${when(g.at)} · vs ${g.title}`}
+          name={`${when(g.at)}, vs ${g.title}`}
           meta={[
             g.seen > 0 ? count(g) : "No observations",
             g.id === data.last?.id &&
@@ -468,7 +468,7 @@ function ByGame({
               result(data.last.score),
           ]
             .filter(Boolean)
-            .join(" · ")}
+            .join(", ")}
           fact={g.seen > 0 && <Ticks hits={g.hits} seen={g.seen} />}
           open={
             <button
@@ -513,7 +513,7 @@ function Scrimmages({
         <ListRow
           key={s.date}
           item={s.date}
-          name={`${clubDay(s.startsAt)} · vs ${s.opponent}`}
+          name={`${clubDay(s.startsAt)}, vs ${s.opponent}`}
           lead={<strong>{scoring(s).score}</strong>}
           open={
             <button

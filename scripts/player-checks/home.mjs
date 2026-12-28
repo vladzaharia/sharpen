@@ -469,7 +469,7 @@ async function newcomer(browser, origin) {
     },
   });
   await page.getByRole("button", { name: "Register" }).waitFor();
-  await page.getByText("Ice Owls · Winter 2027").waitFor();
+  await page.getByText("Ice Owls, Winter 2027").waitFor();
   await context.close();
 }
 

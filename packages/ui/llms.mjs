@@ -23,7 +23,7 @@ export function componentLinks(key, examples) {
   const path = articlePath(key);
   return [...topics(examples)].map(
     ([name, demos]) =>
-      `- [${name}](${url(`${path}#${name}`)}) · ${demos.map(({ title }) => title).join(", ")}`,
+      `- [${name}](${url(`${path}#${name}`)}), ${demos.map(({ title }) => title).join(", ")}`,
   );
 }
 

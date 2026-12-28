@@ -59,7 +59,7 @@ export const gameName = `${new Intl.DateTimeFormat("en-US", {
   timeZone: "America/Los_Angeles",
 })
   .format(final.startsAt * 1000)
-  .replace(",", "")} · ${final.opponent}`;
+  .replace(",", "")}, ${final.opponent}`;
 export const teamColor = "#ffca46";
 export const teamKits = {
   home: { primary: "#043254", secondary: "#e7d7b2" },
@@ -823,7 +823,7 @@ export async function mockHone(
       id: "game-10000000-0000-4000-8000-000000000002",
       game: "ice-10000000-0000-4000-8000-000000000002",
       kind: "practice",
-      opponent: "Stick and Puck · Paper Lake Arena",
+      opponent: "Stick and Puck, Paper Lake Arena",
       sessionId: "a".repeat(32),
       myNumber: 85,
       myColor: 14,
@@ -834,7 +834,7 @@ export async function mockHone(
       id: "game-10000000-0000-4000-8000-000000000007",
       game: "ice-10000000-0000-4000-8000-000000000007",
       kind: "scrimmage",
-      opponent: "Drop-in · Blue Lake Arena",
+      opponent: "Drop-in, Blue Lake Arena",
       sessionId: "f".repeat(32),
       going: true,
       startsAt: now - 144000,

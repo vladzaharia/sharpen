@@ -183,7 +183,7 @@ describe("iceTimes", () => {
           lockerRooms: session.lockerRooms,
           state: now < main.startsAt ? "open" : "started",
         });
-        expect(visit?.title).toBe(`${visit?.kindName} · ${name}`);
+        expect(visit?.title).toBe(`${visit?.kindName}, ${name}`);
       }
     }
   });

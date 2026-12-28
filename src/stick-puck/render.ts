@@ -117,7 +117,7 @@ export function dropInSpotsLabel(
       : GOALIES_FULL
     : null;
   if (!spots && !goalies) return null;
-  return [skaters, goalie].filter(Boolean).join(" · ");
+  return [skaters, goalie].filter(Boolean).join(", ");
 }
 
 /** A post covers only one kind. Another session can start on a different

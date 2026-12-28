@@ -187,7 +187,7 @@ export function preview(i: number, group?: Group) {
 }
 
 export function label(person: PracticePerson) {
-  return person.number ? `${person.name} · #${person.number}` : person.name;
+  return person.number ? `${person.name}, #${person.number}` : person.name;
 }
 
 export function audience(

@@ -116,7 +116,7 @@ export async function run(h, size) {
     await t.page
       .getByText(asSaid("Discord denied access to the channel."))
       .waitFor();
-    await t.page.getByText("League Win 4–3 · Ours Loss 3–4").waitFor();
+    await t.page.getByText("League Win 4–3. Ours Loss 3–4").waitFor();
     await noOverflow(t, "alerts sheet");
     await shot(t, "alerts-sheet");
     // The address keeps the notices: a reload brings them back over the same page, and

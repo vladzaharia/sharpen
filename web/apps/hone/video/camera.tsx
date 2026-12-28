@@ -582,7 +582,7 @@ export function Camera({
                     staff &&
                     data.practice.roster.find((p) => p.id === c.personId);
                   const title = player
-                    ? `${player.name} · ${gameTitle(source)}`
+                    ? `${player.name}, ${gameTitle(source)}`
                     : gameTitle(source);
                   const time = when(source.startsAt + Math.max(0, c.offset));
                   return (
@@ -590,7 +590,7 @@ export function Camera({
                       key={c.id}
                       item={c.id}
                       name={title}
-                      meta={`${time} · ${clock(c.seconds)}`}
+                      meta={`${time}, ${clock(c.seconds)}`}
                       badge={
                         c.state === "complete" && !c.reviewed && !c.partial
                           ? "No clear read"

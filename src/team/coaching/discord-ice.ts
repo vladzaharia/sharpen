@@ -39,8 +39,8 @@ const payerName = (p: Payer) => (p === "team" ? "Team credits" : YOUR_CREDITS);
 
 function details(c: Training, s: IceSession) {
   return [
-    `${textEmoji("rink")} ${escapeMarkdown(s.venue)} · ${escapeMarkdown(s.surface)}`,
-    `${KIND_NAMES[s.kind]} · ${c.when(s.startsAt)} to ${clock(s.endsAt, c.zone(s.startsAt), "context")}`,
+    `${textEmoji("rink")} ${escapeMarkdown(s.venue)}, ${escapeMarkdown(s.surface)}`,
+    `${KIND_NAMES[s.kind]}, ${c.when(s.startsAt)} to ${clock(s.endsAt, c.zone(s.startsAt), "context")}`,
     s.going
       ? `${textEmoji("answer_in")} ${goingWord(s.startsAt * 1000 <= Date.now())}`
       : "",
@@ -52,7 +52,7 @@ function picker(c: Training, events: IceSession[]) {
   check(index >= 0, changed);
   const page = Math.floor(index / pageSize) * pageSize;
   const options = events.slice(page, page + pageSize).map((s) => ({
-    label: `${KIND_NAMES[s.kind]} · ${dayLabel(s.startsAt, Date.now() / 1000)} · ${clock(s.startsAt)}–${clock(s.endsAt)} PT`,
+    label: `${KIND_NAMES[s.kind]}, ${dayLabel(s.startsAt, Date.now() / 1000)}, ${clock(s.startsAt)}–${clock(s.endsAt)} PT`,
     description: [
       s.going && goingWord(s.startsAt * 1000 <= Date.now()),
       s.status && outcome(s.status, s),
@@ -60,7 +60,7 @@ function picker(c: Training, events: IceSession[]) {
       s.surface,
     ]
       .filter(Boolean)
-      .join(" · "),
+      .join(", "),
     value: s.id,
   }));
   const newer = events[page - pageSize];
@@ -189,16 +189,16 @@ function session(
     s.observations !== undefined && counted(s.observations, "observation"),
   ]
     .filter(Boolean)
-    .join(" · ");
-  if (review) lines.push(`**Shared review** · ${review}`);
+    .join(", ");
+  if (review) lines.push(`**Shared review**: ${review}`);
   if (mine && !(selected && anchor === mine))
-    lines.push(`**Your jersey** · ${jersey(mine)}`);
+    lines.push(`**Your jersey**: ${jersey(mine)}`);
   if (mine && s.personal !== undefined)
-    lines.push(`**Personal coaching** · ${counted(s.personal, "observation")}`);
+    lines.push(`**Personal coaching**: ${counted(s.personal, "observation")}`);
   const highlights = iceHighlights(s);
   for (const { name, total, example } of highlights.slice(0, 3)) {
     lines.push(
-      [`**${name}**`, total, example?.total].filter(Boolean).join(" · "),
+      [`**${name}**`, total, example?.total].filter(Boolean).join(", "),
     );
   }
   const example = highlights.find((h) => h.example)?.example;
@@ -223,7 +223,7 @@ function session(
         ...wornBy(c, p),
       ]
         .filter(Boolean)
-        .join(" · "),
+        .join(", "),
       value: choice(c, s, p, "pick"),
       default: selected && p === anchor,
     }));
@@ -252,12 +252,12 @@ function session(
   if (selected && anchor && s.replay) {
     lines.push(
       [
-        `**${anchor.mine ? "Your jersey · " : ""}${jersey(anchor)}**`,
+        `**${anchor.mine ? "Your jersey, " : ""}${jersey(anchor)}**`,
         filmClock(Math.floor(anchor.at)),
         ...wornBy(c, anchor).map((x) => x && escapeMarkdown(x)),
       ]
         .filter(Boolean)
-        .join(" · "),
+        .join(", "),
     );
     const times = iceJumps(anchor, s.endsAt - s.startsAt);
     for (const at of times)
@@ -439,8 +439,8 @@ function preview(c: Training, s: IceSession, payer?: Payer) {
       ...details(c, s),
       payers
         ? creditWords(request.credits)
-        : `${creditWords(request.credits)} · ${payerName(request.payer)}`,
-      `${request.minutes} min of video · Up to ${counted(request.clips, "clip")}`,
+        : `${creditWords(request.credits)}, ${payerName(request.payer)}`,
+      `${request.minutes} min of video, Up to ${counted(request.clips, "clip")}`,
       "The whole team can watch the recording and see the shared review.",
       "Only you, Captains and Alternates see it",
     ],

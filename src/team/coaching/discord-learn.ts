@@ -267,7 +267,7 @@ function reports(c: Training, action: string) {
   const when = recordingDates(dates.map((d) => d.at));
   const lines = [
     target.label !== c.data.name ? escapeMarkdown(target.label) : "",
-    date ? `${when(date.at)} · ${escapeMarkdown(date.title)}` : "",
+    date ? `${when(date.at)}, ${escapeMarkdown(date.title)}` : "",
   ];
   if (primary) {
     const { f, setup } = primary;
@@ -323,7 +323,7 @@ function reports(c: Training, action: string) {
     lines.push(
       date
         ? ""
-        : `${dayLabel(recap.startsAt, Date.now() / 1000)} · ${escapeMarkdown(recap.title)}`,
+        : `${dayLabel(recap.startsAt, Date.now() / 1000)}, ${escapeMarkdown(recap.title)}`,
       recap.plan.strength,
       recap.plan.during,
       recap.plan.measure,
@@ -351,7 +351,7 @@ function reports(c: Training, action: string) {
         [
           { label: "All dates", value: "all", default: !date },
           ...part.map((d) => ({
-            label: `${d.title} · ${when(d.at)}`,
+            label: `${d.title}, ${when(d.at)}`,
             value: keyOf(d.id),
             default: d.id === date?.id,
           })),

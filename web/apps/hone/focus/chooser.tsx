@@ -78,7 +78,7 @@ export function Finder({
           "Recording",
           recordings.map((s) => ({
             value: s.game,
-            label: `${stamp(s.startsAt, Date.now() / 1000)} · ${s.title}`,
+            label: `${stamp(s.startsAt, Date.now() / 1000)}, ${s.title}`,
           })),
         )}
         {filter(
@@ -120,13 +120,13 @@ export function Finder({
                 : undefined;
             const summary = [c.title, time, s.count && count(s.count)]
               .filter(Boolean)
-              .join(" · ");
+              .join(", ");
             const meta = [
               sources[c.source],
               positionName(c.role),
               date(s.startsAt),
               s.title,
-            ].join(" · ");
+            ].join(", ");
             return (
               <ListRow
                 key={c.id}
@@ -143,7 +143,7 @@ export function Finder({
                     type="button"
                     disabled={busy}
                     aria-current={current === c.id || undefined}
-                    aria-label={`${summary} · ${meta}`}
+                    aria-label={`${summary}, ${meta}`}
                     onClick={() => onPick(c.id, filters)}
                   />
                 }

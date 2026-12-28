@@ -23,7 +23,7 @@ export function iceAudience(
       break;
     case "ltp-family":
       audience = s.posting.confirmAge
-        ? `LTP family · Age ${s.posting.confirmAge}? Check with the rink`
+        ? `LTP family, Age ${s.posting.confirmAge}? Check with the rink`
         : "LTP family";
       break;
   }
@@ -31,7 +31,7 @@ export function iceAudience(
   return (
     [audience, division && `Skaters in Division ${division} or lower`]
       .filter(Boolean)
-      .join(" · ") || null
+      .join(", ") || null
   );
 }
 
@@ -41,5 +41,5 @@ export function postedGear(posting?: SessionPosting) {
     posting?.bringPucks && "Bring your own pucks",
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 }

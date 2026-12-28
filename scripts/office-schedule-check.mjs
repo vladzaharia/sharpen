@@ -484,7 +484,7 @@ export async function checkGameRights({
     await edit.waitFor({ state: "hidden" });
     assert.equal(await page.locator(".office-game__top").count(), 0);
     // The shell names the place; the matchup is gone with the game.
-    assert.equal(await page.title(), "Games · Front Office");
+    assert.equal(await page.title(), "Games, Front Office");
     assert.equal(payloads.length, sent + 1);
     refusal = null;
 

@@ -1644,9 +1644,9 @@ describe("Private scouting", () => {
     const past = await choose(page, "Pick a game", captain, keyOf("past"));
     expect(past.text).toContain("1 of 2");
     expect(past.text).not.toContain("excluded");
-    expect(past.text).toContain("No matching clips · 1 other look");
+    expect(past.text).toContain("No matching clips, 1 other look");
     expect(page.control("Pick a game").options?.[1]?.description).toContain(
-      "1 of 2 · No matching clips · 1 other look",
+      "1 of 2, No matching clips, 1 other look",
     );
     await db((sql) => {
       sql.exec("UPDATE hone_clips SET expires=0");
@@ -1676,7 +1676,7 @@ describe("Private scouting", () => {
       keyOf("different"),
     );
     expect(misses.text).toContain("0 of 1");
-    expect(misses.text).toContain("No matching clips · 1 other look");
+    expect(misses.text).toContain("No matching clips, 1 other look");
     expect(misses.text).not.toContain(topics.scout1.observed);
     expect(misses.text).not.toContain(topics.scout1.action);
     expect(misses.has("Practice a drill")).toBe(false);
@@ -1780,7 +1780,7 @@ describe("Private scouting", () => {
     const page = await click(`${staff}-scout`, alternate);
     const dates = page.control("Pick a game").options ?? [];
     expect(dates).toHaveLength(11);
-    expect(dates.at(-1)?.description).toContain("slot 9 · 1 of 1");
+    expect(dates.at(-1)?.description).toContain("slot 9, 1 of 1");
     expect(page.text).toContain(club(1));
     expect(page.text).toContain("10 of 10");
     expect(page.text).toContain("10 matching clips");
@@ -1789,7 +1789,7 @@ describe("Private scouting", () => {
     const next = await click(page.id("Next"), captain);
     expect(next.control("Pick an opponent").options).toHaveLength(3);
     const lastClub = next.control("Pick an opponent").options?.at(-1);
-    expect(lastClub?.description).toContain("slot 27 · 1 game");
+    expect(lastClub?.description).toContain("slot 27, 1 game");
     expect(lastClub?.value).toBe(keyOf(clubKey(club(27))));
     expect(next.text).toContain(club(25));
     expect(next.has("Next")).toBe(false);
@@ -1938,18 +1938,14 @@ describe("Review and game prep", () => {
       await choose(review, "Pick a finding"),
     ]) {
       expect(page.text).toContain(
-        "4:04 on ice · 4 shifts · 1:01 average · 1:28 longest",
+        "4:04 on ice, 4 shifts, 1:01 average, 1:28 longest",
       );
       expect(page.text).toContain(
-        "**Located time** 73% · Offensive 32% · Neutral 23% · Defensive 45%",
+        "**Located time** 73%, Offensive 32%, Neutral 23%, Defensive 45%",
       );
-      expect(page.text).toContain(
-        "**Shift lengths** · 0:50 · 0:51 · 0:55 · 1:28",
-      );
+      expect(page.text).toContain("**Shift lengths**: 0:50, 0:51, 0:55, 1:28");
       expect(page.text).toContain("1 estimated start or end");
-      expect(page.text).toContain(
-        "**Shared ice** · #72 for 2:07 · #26 for 1:05",
-      );
+      expect(page.text).toContain("**Shared ice**: #72 for 2:07, #26 for 1:05");
       expect(page.text).not.toMatch(/#53|chemistry|skyblue-hockey|…/);
       expect(page.has("Shift chart")).toBe(false);
       expect(page.has("Watch replay")).toBe(false);
@@ -1984,8 +1980,8 @@ describe("Review and game prep", () => {
     });
     for (const id of [`${personal}-report`, `tm:me:${team}:film`]) {
       const page = await click(id, me, undefined, 0);
-      expect(page.text).toContain("1:40 on ice · 1 shift · 1:40 longest");
-      expect(page.text).toContain("**Located time** · Offensive 0%");
+      expect(page.text).toContain("1:40 on ice, 1 shift, 1:40 longest");
+      expect(page.text).toContain("**Located time**: Offensive 0%");
       expect(page.text).not.toMatch(
         /\d:\d\d average|(?:Defensive|Neutral) \d+%|\*\*Shared ice\*\*/,
       );
@@ -2117,7 +2113,7 @@ describe("Review and game prep", () => {
     for (const { value } of findings) {
       const chosen = await choose(page, "Pick a finding", alternate, value);
       const topic = topics[value as keyof typeof topics];
-      expect(chosen.text).toContain(`**Counter** · ${topic.action}`);
+      expect(chosen.text).toContain(`**Counter**: ${topic.action}`);
       expect(chosen.text).not.toContain("…");
       expect(chosen.url("Full scouting").searchParams.get("detail")).toBe(
         `${wolves}.${value}`,
@@ -2464,7 +2460,7 @@ describe("Player review positions in Discord", () => {
     const drill = await choose(support, "Practice a drill", me, "2.2s");
     expect(drill.url("Open it").searchParams.get("detail")).toBe("2s");
     const sample = await click(support.id("My focus"));
-    expect(sample.text).toContain("Reviews · Skater");
+    expect(sample.text).toContain("Reviews, Skater");
     expect(sample.text).toContain("0:05");
     expect(sample.url("All examples").searchParams.get("role")).toBe("skater");
     expect(sample.url("Movement demo").searchParams.get("role")).toBe("skater");
@@ -2630,7 +2626,7 @@ describe("Player review positions in Discord", () => {
       detail: "goalie",
     });
     const netFocus = await click(goalie.id("My focus"));
-    expect(netFocus.text).toContain("My report · Goalie");
+    expect(netFocus.text).toContain("My report, Goalie");
     expect(netFocus.url("Animated lesson").searchParams.get("detail")).toMatch(
       /g$/,
     );
@@ -2728,12 +2724,12 @@ describe("Private scrimmages in Discord", () => {
         earlier,
       ]);
       expect(archive.text.replaceAll("\u00a0", " ")).toContain(
-        "Rink 2 · 5:02 PM to 5:19 PM Pacific",
+        "Rink 2, 5:02 PM to 5:19 PM Pacific",
       );
       expect(archive.text).toContain(
         "41% of skater time in the offensive zone",
       );
-      expect(archive.text).toContain("1 for · 1 against");
+      expect(archive.text).toContain("1 for, 1 against");
       appLink(archive, "Watch replay", path, {
         section: "scrimmages",
         game: recent,
@@ -2747,7 +2743,7 @@ describe("Private scrimmages in Discord", () => {
         "41",
       ]);
       const first = await choose(old, goals, member);
-      expect(first.text).toContain("Goal for · 1–0");
+      expect(first.text).toContain("Goal for, 1–0");
       expect(first.text).not.toContain("**On ice**");
       appLink(first, "Watch replay", path, {
         section: "scrimmages",
@@ -2760,9 +2756,9 @@ describe("Private scrimmages in Discord", () => {
         member,
         old.control(goals).options?.[1]?.value,
       );
-      expect(against.text).toContain("Goal against · 1–1");
+      expect(against.text).toContain("Goal against, 1–1");
       expect(against.text).toContain("3:12 from faceoff");
-      expect(against.text).toContain("**On ice** · #41 · #1 · 1 unidentified");
+      expect(against.text).toContain("**On ice**: #41, #1, 1 unidentified");
       expect(against.text).not.toMatch(/scored|assisted|Player [12]/);
       appLink(against, "Watch replay", path, {
         section: "scrimmages",
@@ -2774,16 +2770,16 @@ describe("Private scrimmages in Discord", () => {
       expect(faceoff.url("Watch replay").searchParams.get("replay")).toBe("0");
       const jersey = await choose(faceoff, jerseys, member, "41");
       expect(jersey.text).toContain("Skater #41");
-      expect(jersey.text).toContain("2:17 on ice · 3 shifts");
+      expect(jersey.text).toContain("2:17 on ice, 3 shifts");
       expect(jersey.text).toContain("Goals while on ice");
-      expect(jersey.text).toContain("Shift 1 · 0:00 from faceoff");
+      expect(jersey.text).toContain("Shift 1, 0:00 from faceoff");
       const shifted = await choose(
         jersey,
         shifts,
         member,
         jersey.control(shifts).options?.[1]?.value,
       );
-      expect(shifted.text).toContain("Shift 2 · 2:49 from faceoff");
+      expect(shifted.text).toContain("Shift 2, 2:49 from faceoff");
       expect(shifted.text).toContain("0:37 on ice");
       appLink(shifted, "Watch replay", path, {
         section: "scrimmages",
@@ -2986,10 +2982,10 @@ describe("Private scrimmages in Discord", () => {
     });
     const archive = await click(`${personal}-scrimmages`);
     const late = await click(archive.id("Later goals"));
-    expect(late.text).toContain("Goal against · 13–13");
+    expect(late.text).toContain("Goal against, 13–13");
     expect(late.url("Watch replay").searchParams.get("replay")).toBe("1005");
     expect((await click(late.id("Earlier goals"))).text).toContain(
-      "Goal for · 1–0",
+      "Goal for, 1–0",
     );
     const high = await click(archive.id("Higher numbers"));
     expect(high.text).toContain("Skater #25");
@@ -3002,10 +2998,10 @@ describe("Private scrimmages in Discord", () => {
       replay: "0",
     });
     const last = await click(zero.id("Later shifts"));
-    expect(last.text).toContain("Shift 26 · 16:40 from faceoff");
+    expect(last.text).toContain("Shift 26, 16:40 from faceoff");
     expect(last.url("Watch replay").searchParams.get("replay")).toBe("1000");
     expect((await click(last.id("Earlier shifts"))).text).toContain(
-      "Shift 1 · 0:00",
+      "Shift 1, 0:00",
     );
     await db((sql) => {
       sql.exec(`UPDATE hone_scrimmages SET report=json_set(report,
@@ -3634,7 +3630,7 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     const preview = await form(
       await choose(root, "Open one", me, "away-build:"),
       {
-        place: "Goalie · Home",
+        place: "Goalie, Home",
         time: "15 min",
         gear: "No equipment",
         level: "Beginner",

@@ -504,7 +504,7 @@ function Live({
                     <b>{person?.name ?? name.label}</b>
                     <small>
                       {letter && person?.number && letter !== "G"
-                        ? `${letter} · ${role}`
+                        ? `${letter}, ${role}`
                         : role}
                     </small>
                   </span>

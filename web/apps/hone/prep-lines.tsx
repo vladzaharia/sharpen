@@ -19,7 +19,7 @@ export function Lines({ surface, read }: { surface: Surface; read: Read }) {
     <>
       <Action
         sign={<Users />}
-        aria-label={`All lines · ${name}`}
+        aria-label={`All lines, ${name}`}
         onClick={() => setShown(true)}
       >
         All lines
@@ -35,7 +35,7 @@ export function Lines({ surface, read }: { surface: Surface; read: Read }) {
                 name={name}
                 meta={[full !== name && full, !found && "No observations"]
                   .filter(Boolean)
-                  .join(" · ")}
+                  .join(", ")}
                 fact={
                   found && (
                     <>

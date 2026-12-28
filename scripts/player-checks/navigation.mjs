@@ -620,7 +620,7 @@ export default async function ({ browser, origin, output }) {
     const home = homePayload("day", PINNED_NOW);
     home.hero.game.startsAt = PINNED_NOW + 38 * 60;
     home.hero.game.endsAt = home.hero.game.startsAt + 3600;
-    home.hero.game.place = "Iceplex Rink 2 · Locker room 3";
+    home.hero.game.place = "Iceplex Rink 2, Locker room 3";
     home.hero.lineup.goalie = null;
     await page.route(`${origin}/api/player?*`, (route) =>
       route.fulfill({ json: { ...home, csrf: "csrf", guildId } }),

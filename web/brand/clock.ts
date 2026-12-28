@@ -152,7 +152,7 @@ export function gameTime(game: GameTime) {
     startsAt == null ? null : gameDateTime(startsAt, timeZone).toPlainDate();
   const zone = date && zoneLabel(timeZone, date.toString());
   const day = startsAt == null ? null : dayLabel(startsAt, now, timeZone);
-  const dated = day && `${day} · ${zone}`;
+  const dated = day && `${day}, ${zone}`;
   const start = startsAt == null ? null : clock(startsAt, timeZone);
   const time = final ? null : start;
   const minutes =
@@ -162,7 +162,7 @@ export function gameTime(game: GameTime) {
   let top = label;
   let detail: string | null = dated;
   if (final) {
-    top = score ? ["Final", day].filter(Boolean).join(" · ") : (day ?? "");
+    top = score ? ["Final", day].filter(Boolean).join(", ") : (day ?? "");
     detail = ended?.seen ?? "No score reported";
   } else if (stage === "scheduled" && date && startsAt != null) {
     top = dated ?? label;

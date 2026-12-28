@@ -119,7 +119,7 @@ export function RoomForm({
         </p>
         {stale && (
           <p role="status">
-            {roomOrigin(room) || "Room changed"} · {currentRoomName(room)}
+            {roomOrigin(room) || "Room changed"}, {currentRoomName(room)}
           </p>
         )}
       </Form>

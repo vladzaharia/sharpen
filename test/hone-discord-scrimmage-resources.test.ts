@@ -390,10 +390,10 @@ describe("Team resources from private Discord scrimmages", () => {
       const review = await hub.click(staff ? "Reviews" : "Reviews");
       expect(review.text).toContain(scene.read);
       expect(review.text).toContain(play.cue);
-      expect(review.text).toContain("Team film · 1–0");
+      expect(review.text).toContain("Team film, 1–0");
       expect(review.text).not.toMatch(/No (clear )?observations|Other date/);
       expect(review.text.includes("During your reported shift 1")).toBe(!staff);
-      link(review, "Team · 0:31", staff, {
+      link(review, "Team, 0:31", staff, {
         section: "scrimmages",
         game: date,
         replay: "31.625",
@@ -424,11 +424,11 @@ describe("Team resources from private Discord scrimmages", () => {
     it(`opens the exact recording, drill and focus as a ${role}`, async () => {
       const staff = id !== userId;
       const page = await archive(id);
-      expect(page.text).toContain("1 teaching play · 2 highlights");
+      expect(page.text).toContain("1 teaching play, 2 highlights");
       expect(page.options()).toHaveLength(3);
       expect(page.options()[0]).toMatchObject({
         label: play.title,
-        description: "Teaching play · 0:31 from faceoff",
+        description: "Teaching play, 0:31 from faceoff",
       });
       expect(JSON.stringify(page.options())).not.toMatch(
         /Player|#0|goalie|shift|report|Other date/i,
@@ -469,7 +469,7 @@ describe("Team resources from private Discord scrimmages", () => {
       const moment = await example.choose(
         example.options().findIndex((x) => x.description.includes("3:30")),
       );
-      expect(moment.text).toContain("Highlight · 3:30 from faceoff");
+      expect(moment.text).toContain("Highlight, 3:30 from faceoff");
       expect(moment.text.includes("During your reported shift 2")).toBe(!staff);
       expect(moment.text).toContain("Shoot low from the catch");
       link(moment, "Watch replay", staff, {
@@ -570,7 +570,7 @@ describe("Team resources from private Discord scrimmages", () => {
     const page = await archive();
     const request = press(userId, page.id(menu), page.options()[1]?.value);
     const first = await handle(request);
-    expect(first.text).toContain("Teaching play · 0:00 from faceoff");
+    expect(first.text).toContain("Teaching play, 0:00 from faceoff");
     link(first, "Watch replay", false, {
       section: "scrimmages",
       game: date,

@@ -222,7 +222,7 @@ function findPanel(
         candidate.off ? "Sub requests off" : "",
       ]
         .filter(Boolean)
-        .join(" · "),
+        .join(", "),
     );
   if (candidates.length > 12) lines.push(`And ${candidates.length - 12} more`);
   if (!candidates.length) lines.push("Nobody on the list is free");
@@ -295,7 +295,7 @@ function subsPanel(context: TeamContext, game: CardGame): Message {
   const sql = context.core.storage.sql;
   const asks = askStatus(sql, game.id).map(
     (ask) =>
-      `${seatWord(ask.kind, ask.position)} · ${ask.state === "asking" ? `Asking ${ask.asked} of ${ask.of}` : ENDED[ask.state]}`,
+      `${seatWord(ask.kind, ask.position)}, ${ask.state === "asking" ? `Asking ${ask.asked} of ${ask.of}` : ENDED[ask.state]}`,
   );
   return partView(context, game, "subs", {
     body: [
@@ -416,7 +416,7 @@ function listPanel(
     : "w";
   const picked = subs.find((sub) => sub.personId === state.picked);
   const label = (sub: (typeof subs)[number]) =>
-    `${name(sub.personId)} · ${POSITION_NAMES[sub.position as keyof typeof POSITION_NAMES] ?? sub.position} ${sub.place}`;
+    `${name(sub.personId)}, ${POSITION_NAMES[sub.position as keyof typeof POSITION_NAMES] ?? sub.position} ${sub.place}`;
   const lines = subs.map((sub) => `${seatMark(sub.position)} ${label(sub)}`);
   const rows: MessageRows = [
     {
@@ -459,7 +459,7 @@ function listPanel(
               label: label(sub)
                 .replace(/\\/g, "")
                 .slice(0, 100)
-                .replace(/ · (\w+)/, (m) => m.toLowerCase()),
+                .replace(/, (\w+)(?!.*, )/, (m) => m.toLowerCase()),
               value: sub.personId,
               default: sub.personId === picked?.personId,
             })),

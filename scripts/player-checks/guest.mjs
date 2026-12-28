@@ -295,7 +295,7 @@ export default async function ({ browser, origin, output }) {
       await page
         .getByText(
           path === "/games"
-            ? /Subbing · You’re the starting goalie/
+            ? /Subbing, You’re the starting goalie/
             : path === detail
               ? /Subbing, You’re the starting goalie/
               : /You’re the starting goalie/,

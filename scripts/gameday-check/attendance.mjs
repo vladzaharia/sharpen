@@ -264,7 +264,7 @@ export async function run(h, size) {
     await filters(h, t, "Late 1");
     await h.closeList(t);
     assert.equal(await button(p, "Undo").count(), 0);
-    assert.equal(await p.getByText("#24 Hollander · Cleared").count(), 0);
+    assert.equal(await p.getByText("#24 Hollander, Cleared").count(), 0);
     assert.deepEqual(t.errors, []);
     await t.context.close();
   }

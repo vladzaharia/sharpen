@@ -2043,7 +2043,7 @@ try {
       await widgets.evaluate((image) => image.decode());
       assert.match(
         await widgets.getAttribute("alt"),
-        /Android.*Stride · Google Play.*Rally · Google Play/,
+        /Android.*Stride, Google Play.*Rally, Google Play/,
       );
       await noOverflow("next game widgets");
       await page.screenshot({
@@ -2064,7 +2064,7 @@ try {
         const label = phone === "iPhone" ? "iPhone preview" : "Android";
         assert.equal(
           await film.getAttribute("aria-label"),
-          `Next game widgets · ${label}`,
+          `Next game widgets, ${label}`,
         );
         assert.equal(
           await film.getAttribute("aria-describedby"),
@@ -2075,7 +2075,7 @@ try {
           .textContent();
         assert.match(description, /7:30.*8:50.*9:18/);
         const text = await caption.inputValue();
-        assert.ok(text.includes(`North Shore · Next game widgets · ${label}`));
+        assert.ok(text.includes(`North Shore, Next game widgets, ${label}`));
         assert.ok(text.includes(`#${section}-widget`));
         await noOverflow("widget video");
         if (name === "desktop") {
@@ -2122,7 +2122,7 @@ try {
         return text;
       };
       const android = await checkFilm("Android", "android");
-      assert.match(android, /Stride · Google Play/);
+      assert.match(android, /Stride, Google Play/);
       assert.doesNotMatch(android, /TestFlight|iPhone/);
       await button("Copy caption").click();
       assert.equal(await page.evaluate(() => window.savedPost), android);
@@ -2149,7 +2149,7 @@ try {
       await paired.evaluate((image) => image.decode());
       assert.match(
         await paired.getAttribute("alt"),
-        /Stride · TestFlight.*Stride · Google Play.*Rally · TestFlight.*Rally · Google Play/,
+        /Stride, TestFlight.*Stride, Google Play.*Rally, TestFlight.*Rally, Google Play/,
       );
       await noOverflow("paired guide");
       await page.screenshot({

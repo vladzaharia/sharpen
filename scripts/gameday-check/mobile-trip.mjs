@@ -275,7 +275,7 @@ export async function run(h, size) {
     if (size[1] < 1100) await button(page, "Details").click();
     await button(page, "Team schedule").click();
     const sheet = task(page, "Team schedule");
-    await sheet.getByText("Locker room 2 · Light jersey").waitFor();
+    await sheet.getByText("Locker room 2, Light jersey").waitFor();
     await button(sheet, "Add to calendar").waitFor();
     await button(sheet, "Follow team").waitFor();
     assert.equal(await button(sheet, "Find ice").count(), 0);
@@ -419,7 +419,7 @@ export async function run(h, size) {
       await button(page, "Calendar sync").waitFor();
       await failure.waitFor({ state: "hidden" });
       await button(page, "Team schedule").click();
-      await sheet.getByText("Locker room 2 · Light jersey").waitFor();
+      await sheet.getByText("Locker room 2, Light jersey").waitFor();
 
       await page.route(`${h.origin}/api/gameday/today**`, (route) =>
         route.fulfill({

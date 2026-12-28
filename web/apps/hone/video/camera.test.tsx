@@ -130,7 +130,7 @@ describe("Goalie camera game links", () => {
     };
     const html = camera(undefined, [latest], false, true, id, session);
     expect(html).toContain("Drop-in");
-    expect(html).toContain("First Arena · North");
+    expect(html).toContain("First Arena, North");
     expect(html).toContain("Sweater color");
     expect(html).toContain("Upload and analyze");
     expect(html).not.toMatch(/Newest game|Game or practice|Confirm sides/);

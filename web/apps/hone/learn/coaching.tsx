@@ -180,9 +180,7 @@ export function Drills({
       <div className="hf-rows">
         <Row onPress={() => go("path", skill.id)}>{skill.title}</Row>
         {away && (
-          <Row onPress={() => go("away", away.id)}>
-            TrainAway · {away.title}
-          </Row>
+          <Row onPress={() => go("away", away.id)}>TrainAway, {away.title}</Row>
         )}
         {!staff && data.plus && (
           <Row onPress={() => go("development")}>Skill plan</Row>
@@ -266,7 +264,7 @@ function EveryTime({
                   <button
                     type="button"
                     disabled={busy}
-                    aria-label={`${when(g.at)} · ${g.title} · ${count(g)}`}
+                    aria-label={`${when(g.at)}, ${g.title}, ${count(g)}`}
                     onClick={() => examples({ ...film, game: g.id })}
                   />
                 }
@@ -299,7 +297,7 @@ function MoreFilm({
         ) : null}
         {scrimmage && (
           <Row onPress={() => go("scrimmages", scrimmage.date)}>
-            Scrimmage · {clubDay(scrimmage.startsAt)}
+            Scrimmage, {clubDay(scrimmage.startsAt)}
           </Row>
         )}
         {ice && <Row onPress={() => go("ice")}>Open ice</Row>}
@@ -445,7 +443,7 @@ export function RecapHabit({
       name={r.title}
       cue={r.plan.strength}
       measure={r.plan.measure}
-      caption={`${clubDay(r.startsAt)} · ${iceTime(r)}`}
+      caption={`${clubDay(r.startsAt)}, ${iceTime(r)}`}
     />
   );
 }
@@ -488,7 +486,7 @@ export function Coaching({
         sampleScope(f, !date),
       ]
         .filter(Boolean)
-        .join(" · ")}
+        .join(", ")}
       f={f}
       habits={
         picks.length > 1 && (

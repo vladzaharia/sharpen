@@ -128,7 +128,7 @@ function gearOf(plan: Plan, agenda: Agenda, goalie: boolean): Gear[] {
     ...(drop
       ? [
           {
-            label: `Drop off skates · ${drop}`,
+            label: `Drop off skates, ${drop}`,
             words: `Drop off skates, ${drop}`,
             sign: <Skate />,
           },
@@ -169,7 +169,7 @@ export function bagItems(
       // Changing the jersey wording must not clear an existing check.
       const savedLabel =
         plan.jersey && label === jerseyName(plan.jersey)
-          ? `Jersey · ${plan.jersey}`
+          ? `Jersey, ${plan.jersey}`
           : label;
       const id =
         assignment &&

@@ -27,7 +27,7 @@ export async function run(h, size) {
     const t = await open(size, (s) => {
       s.gate = {
         hash: "aaaa1111",
-        lines: ["Dolo is suspended · game 1 of 2"],
+        lines: ["Dolo is suspended, game 1 of 2"],
       };
       s.games = [
         lineupGame({
@@ -44,7 +44,7 @@ export async function run(h, size) {
     await t.page.goto(`${url("/g1")}&tab=lineup`);
     const list = await h.openList(t);
     const row = (name) => list.locator(".list-row", { hasText: name });
-    await row("Dolo").getByText("Suspended · 1 of 2").waitFor();
+    await row("Dolo").getByText("Suspended, 1 of 2").waitFor();
     await row("Conway").getByText("Not on roster").waitFor();
     assert.equal(
       await row("Hollander")
@@ -67,7 +67,7 @@ export async function run(h, size) {
     await shot(t, "elig-lineup");
     await t.page.getByRole("button", { name: "Publish lineup" }).click();
     const dialog = h.layer(t, "Publish anyway?");
-    await dialog.getByText("Dolo is suspended · game 1 of 2").waitFor();
+    await dialog.getByText("Dolo is suspended, game 1 of 2").waitFor();
     await dialog
       .getByText(
         asSaid(
@@ -84,13 +84,13 @@ export async function run(h, size) {
       hash: "bbbb2222",
       ineligible: false,
       lines: [
-        "Dolo is suspended · game 1 of 2",
-        "Reilly is suspended · game 2 of 2",
+        "Dolo is suspended, game 1 of 2",
+        "Reilly is suspended, game 2 of 2",
       ],
     };
     await dialog.getByRole("button", { name: "Publish anyway" }).click();
     const again = h.layer(t, "Issues changed");
-    await again.getByText("Reilly is suspended · game 2 of 2").waitFor();
+    await again.getByText("Reilly is suspended, game 2 of 2").waitFor();
     assert.equal(await again.getByText(/forfeits the game/).count(), 0);
     await shot(t, "elig-publish-stale");
     const sent = await t.written(

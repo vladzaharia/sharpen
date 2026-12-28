@@ -38,7 +38,7 @@ export async function run(h, size) {
     await panel.getByText("Suspended player in the lineup").waitFor();
     await panel.getByText("Below the league minimum").waitFor();
     await panel.getByText("Suspension likely").waitFor();
-    await panel.getByText("In 5 · need 6 · USAH 201(a)").waitFor();
+    await panel.getByText("In 5, need 6, USAH 201(a)").waitFor();
     await noOverflow(t, "eligibility home");
     await shot(t, "elig-alerts-home");
     // Add suspension asks what Discord asks.

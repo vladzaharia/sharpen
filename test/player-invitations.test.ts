@@ -617,7 +617,7 @@ it("keeps the published bench available at puck drop until the game ends", async
     vi.setSystemTime(at * 1000);
     const plan = (await phoneGame())?.plan;
     expect(plan?.published).toBe(Number(publication?.at) * 1000);
-    expect(plan?.bench).toContain("Goalie · Private goalie");
+    expect(plan?.bench).toContain("Goalie, Private goalie");
   }
   vi.setSystemTime((start + 3600) * 1000);
   const finished = (await phoneGame())?.plan;

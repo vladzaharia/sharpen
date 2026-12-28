@@ -22,7 +22,7 @@ export function placeLine(
     ),
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 }
 
 /** Home or away and the jerseys: only what is set. */
@@ -42,5 +42,5 @@ export function gameKitLine(game: {
         ? `${textEmoji("jersey_light")} Light jersey`
         : "",
   ].filter(Boolean);
-  return parts.join(" · ");
+  return parts.join(", ");
 }

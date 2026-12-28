@@ -246,7 +246,7 @@ describe("a Walk-in that waits", () => {
       result: { completedAt },
     });
     expect(await save(settle(id, guest, { hollow: other }))).toMatchObject({
-      error: "Already recorded · 1/2″ · 6 passes per blade.",
+      error: "Already recorded, 1/2″, 6 passes per blade.",
     });
     expect(await save(settle(id, guest, { pairs: 0 }))).toMatchObject({
       error: "This Walk-in is not waiting.",

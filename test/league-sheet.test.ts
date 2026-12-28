@@ -580,11 +580,11 @@ describe("game sheet apply", () => {
         for (const line of detail.lines) expect(visible(line)).toBeLessThan(40);
       }
       expect(JSON.parse(alerts[0]?.detail ?? "{}")).toMatchObject({
-        title: "Game sheet differs · Bea",
+        title: "Game sheet differs, Bea",
         key: "b:sheet-played",
       });
       expect(JSON.parse(alerts[1]?.detail ?? "{}").title).toBe(
-        "Game sheet differs · Cy Longername-S…",
+        "Game sheet differs, Cy Longername-S…",
       );
       // The same sheet again (a Check again) raises nothing more and changes nothing.
       const before = ctx.attendance();
@@ -596,9 +596,9 @@ describe("game sheet apply", () => {
 
   it("says each fact in words beside its emoji", () => {
     const text = sheetAlertText("Bea", "excused", "sheet-played");
-    expect(text.lines[0]).toMatch(/Marked excused · .* sheet says played$/);
+    expect(text.lines[0]).toMatch(/Marked excused, .* sheet says played$/);
     const absent = sheetAlertText("Bea", "late", "sheet-absent");
-    expect(absent.lines[0]).toMatch(/Marked late · .* not on sheet$/);
+    expect(absent.lines[0]).toMatch(/Marked late, .* not on sheet$/);
     expect(alertTitle("sheet-differs", text.title, false)).toMatch(
       /^<:sharpen_warning\w*:\d+> Game sheet differs/,
     );

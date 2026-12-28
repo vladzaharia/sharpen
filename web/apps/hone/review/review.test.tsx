@@ -348,7 +348,7 @@ describe("coaching review", () => {
       focus: { key: "scout1" },
       cue: goalieCounters.scout1?.action,
     });
-    d.next.spot = "Line 2 · Left wing";
+    d.next.spot = "Line 2, Left wing";
     expect(briefing(d, false)).toMatchObject({
       focus: { key: "onTime" },
       cue: topics.onTime.action,

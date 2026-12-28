@@ -98,7 +98,7 @@ export function tapsPage(c: Training, s: Scrimmage, action: string) {
   const [, pressed, carried = ""] = c.arg.split(".");
   const verb = action.slice("scrim-".length);
   const shift = shiftOf(c.value ?? pressed);
-  const day = `Scrimmage · ${dayLabel(s.startsAt, c.data.now)}`;
+  const day = `Scrimmage, ${dayLabel(s.startsAt, c.data.now)}`;
   const page = (title: string, lines: string[], rows: MessageRows) =>
     c.page(title, lines, rows, true);
 

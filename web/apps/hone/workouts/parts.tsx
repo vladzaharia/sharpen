@@ -533,7 +533,7 @@ export function LineRow({
         line.note,
       ]
         .filter(Boolean)
-        .join(" · ")}
+        .join(", ")}
       fact={
         <span className="hone-workouts__dose">
           {short(line)}

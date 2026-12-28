@@ -67,7 +67,7 @@ function Step({ data, go, busy }: Props) {
   const card = stepCard(data, trainingPosition(data, false));
   if (!card) return null;
   const { step, line, x, drill, detail, exercise: move } = card;
-  const pace = x.selectedGoalie ? ` · ${goaliePace(drill.i)}` : "";
+  const pace = x.selectedGoalie ? `, ${goaliePace(drill.i)}` : "";
   return (
     <>
       <header>
@@ -94,7 +94,7 @@ function Step({ data, go, busy }: Props) {
       </div>
       <Rated kind="step" subject={stepKey(step.id, drill.id)}>
         <p className="hone-frame__drill-target">
-          {drill.done ? DONE_TODAY : `${x.minutes} min · ${x.players}${pace}`}
+          {drill.done ? DONE_TODAY : `${x.minutes} min, ${x.players}${pace}`}
         </p>
       </Rated>
     </>
@@ -128,8 +128,8 @@ function Found({
         <div>
           <h2>{x.title}</h2>
           <p>
-            {x.minutes} min · {x.players}
-            {goalie && ` · ${goaliePace(i)}`}
+            {x.minutes} min, {x.players}
+            {goalie && `, ${goaliePace(i)}`}
           </p>
         </div>
         <DrillPreview className="hone-frame__drill-map" x={x} />
@@ -150,7 +150,7 @@ function Found({
         )}
         {away && (
           <Button variant="quiet" onClick={() => go("away", away.id)}>
-            TrainAway · {away.title}
+            TrainAway, {away.title}
           </Button>
         )}
       </div>

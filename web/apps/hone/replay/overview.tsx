@@ -37,8 +37,8 @@ export function Overview({
       <h3>
         {period && shift !== undefined
           ? `Shift ${shift + 1}`
-          : "Video estimates"}{" "}
-        · {label}
+          : "Video estimates"}
+        , {label}
       </h3>
       <GameFigures
         items={[

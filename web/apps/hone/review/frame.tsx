@@ -105,7 +105,7 @@ function Games({
               disabled={id === game}
               onClick={() => choose(id || undefined)}
             >
-              {[name, title].filter(Boolean).join(" · ")}
+              {[name, title].filter(Boolean).join(", ")}
             </MenuItem>
           ))}
         </Menu>
@@ -146,7 +146,7 @@ function Skill({
           disabled={f.key === focus.key}
           onClick={() => choose(f.key)}
         >
-          {topics[f.key].name} · {count(f)}
+          {topics[f.key].name}, {count(f)}
         </MenuItem>
       ))}
     </Menu>

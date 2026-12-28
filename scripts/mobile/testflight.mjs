@@ -244,7 +244,7 @@ export async function distribute(request, selection, pause = wait) {
     }
     if (outside === "READY_FOR_BETA_TESTING") continue;
     console.log(
-      `${app} ${code} · testing notes verified · Internal ${inside} · ${groupName} ${outside} · automatic notification on`,
+      `${app} ${code}, testing notes verified, Internal ${inside}, ${groupName} ${outside}, automatic notification on`,
     );
     return outside;
   }

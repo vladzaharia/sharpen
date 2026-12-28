@@ -17,7 +17,7 @@ const sessions = Array.from({ length: LAST }, (_, at) =>
     key: `late-${at + 1}`,
     kind: "stick-puck",
     kindName: "Stick and Puck",
-    title: "Stick and Puck · Iceplex",
+    title: "Stick and Puck, Iceplex",
     startsAt: PINNED_NOW + 86400 - 10800 + at * 900,
     endsAt: PINNED_NOW + 86400 - 7200 + at * 900,
   }),
@@ -383,7 +383,7 @@ export default async function inView({ browser, origin, output }) {
       ...sessions.slice(1),
       iceSession(PINNED_NOW, {
         key: "other",
-        title: "Drop-in · Iceplex",
+        title: "Drop-in, Iceplex",
         startsAt: last.startsAt,
         endsAt: last.endsAt,
       }),

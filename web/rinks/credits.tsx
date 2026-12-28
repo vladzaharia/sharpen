@@ -9,8 +9,8 @@ export function PhotoCredit({ index }: { index: number }) {
     <span className="rinks-panels__credit">
       <a href={photos[index]} target="_blank" rel="noopener noreferrer">
         SounderBruce
-      </a>{" "}
-      · September 2021 · Cropped and resized ·{" "}
+      </a>
+      , September 2021, Cropped and resized,{" "}
       <a
         href="https://creativecommons.org/licenses/by-sa/4.0/"
         target="_blank"

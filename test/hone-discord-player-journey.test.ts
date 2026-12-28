@@ -262,7 +262,7 @@ describe("Private scrimmage jerseys in Discord", () => {
     const old = await click(zero.id(compare), userId, earlier);
     expect(old.text).toContain("Your jersey");
     expect(old.url("Full review").searchParams.get("detail")).toBe("8");
-    expect(old.options(jerseys)[0]?.label).toBe("Skater #8 · you");
+    expect(old.options(jerseys)[0]?.label).toBe("Skater #8, you");
     const current = await click(old.id(compare), userId, latest);
     expect(current.url("Watch replay").searchParams.get("detail")).toBe("0");
     expect((await click(page.id(dates), userId, earlier)).text).toBe(old.text);
@@ -377,12 +377,12 @@ describe("Private scrimmage jerseys in Discord", () => {
     });
     const page = await archive();
     const old = await click(page.id(dates), userId, earlier);
-    expect(old.text).toContain("Your jersey · Blue");
+    expect(old.text).toContain("Your jersey, Blue");
     expect((await click(old.id(jerseys), userId, "0")).text).not.toContain(
       "Blue",
     );
     const ask = await click(old.id(mismatch));
-    expect(ask.text).toContain("#8 · Blue");
+    expect(ask.text).toContain("#8, Blue");
     // Home opens the newest game; the games together are one press past it.
     const newest = await click((await training()).id("Reviews"));
     const reviews = await click(newest.id("Overall"));
@@ -409,8 +409,8 @@ describe("Private scrimmage jerseys in Discord", () => {
         "Review changed",
       );
     const changed = await click(page.id(dates), userId, earlier);
-    expect(changed.text).toContain("Your jersey · Red");
-    expect((await click(changed.id(mismatch))).text).toContain("#8 · Red");
+    expect(changed.text).toContain("Your jersey, Red");
+    expect((await click(changed.id(mismatch))).text).toContain("#8, Red");
   });
 
   it("rejects mismatches from a peer, a group control, a changed chart or a withdrawn grant", async () => {
@@ -491,7 +491,7 @@ describe("Player training from scrimmage reports in Discord", () => {
     );
     const archive = await click((await filmList(coaching)).id("Scrimmages"));
     expect(archive.text).toContain("Video score");
-    expect(archive.text).toContain("1 for · 0 against");
+    expect(archive.text).toContain("1 for, 0 against");
     expect(archive.url("Watch replay").searchParams.get("game")).toBe(latest);
     const other = coaching
       .options("Pick a focus")
@@ -667,7 +667,7 @@ describe("Player training from scrimmage reports in Discord", () => {
     for (const key of [hub.id("Coaching"), hub.id("My focus"), date, save]) {
       const denied = await click(key);
       expect(denied.text).toMatch(/unavailable/);
-      expect(denied.text).not.toMatch(/Look low|Video score|Scrimmage ·/);
+      expect(denied.text).not.toMatch(/Look low|Video score|Scrimmage,/);
       expect(denied.has("Watch replay")).toBe(false);
     }
     const ordinary = await training();

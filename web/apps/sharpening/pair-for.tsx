@@ -93,7 +93,7 @@ export function PairFor({
                 item.booked && "Booked",
               ]
                 .filter(Boolean)
-                .join(" · ")}
+                .join(", ")}
               open={
                 <button
                   type="button"

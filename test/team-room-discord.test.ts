@@ -42,7 +42,7 @@ beforeEach(async () => {
   await seedGameExtras(guildId);
   await inServer((sql) => {
     sql.exec(
-      "UPDATE games SET rink='Kraken Community Iceplex · Rink 2', home=1, jersey='light'",
+      "UPDATE games SET rink='Kraken Community Iceplex, Rink 2', home=1, jersey='light'",
     );
   });
 });

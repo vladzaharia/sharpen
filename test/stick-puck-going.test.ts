@@ -267,11 +267,11 @@ describe("going picks", () => {
     const week = arenaWeek("kraken", 0);
     const early = arenaOptions(week, at("2026-12-13T00:00:00Z"));
     expect(early).toHaveLength(15);
-    expect(early[0]?.label).toBe("Mon Dec 14 · 5:00 AM to 6:45 AM · Rink 1");
-    expect(early[1]?.label).toBe("Mon Dec 14 · 7:00 AM to 8:45 AM · Rink 2");
+    expect(early[0]?.label).toBe("Mon Dec 14, 5:00 AM to 6:45 AM, Rink 1");
+    expect(early[1]?.label).toBe("Mon Dec 14, 7:00 AM to 8:45 AM, Rink 2");
     const late = arenaOptions(week, at(TUESDAY));
     expect(late).toHaveLength(10);
-    expect(late[0]?.label).toMatch(/^Wed Dec 16 · 5:00 AM/);
+    expect(late[0]?.label).toMatch(/^Wed Dec 16, 5:00 AM/);
     expect(late.map((o) => o.key)).toEqual(
       [...late.map((o) => o.key)].sort(
         (a, b) => Number(a.split(":")[1]) - Number(b.split(":")[1]),
@@ -294,10 +294,10 @@ describe("going picks", () => {
     };
     const options = arenaOptions(withSpots, at("2026-12-13T00:00:00Z"));
     expect(options[0]?.label).toBe(
-      "Mon Dec 14 · 5:00 AM to 6:45 AM · Rink 1 · 17 left",
+      "Mon Dec 14, 5:00 AM to 6:45 AM, Rink 1, 17 left",
     );
-    expect(options[1]?.label.endsWith(" · Rink 2 · 1 left")).toBe(true);
-    expect(options[2]?.label.endsWith(" · Full")).toBe(true);
+    expect(options[1]?.label.endsWith(", Rink 2, 1 left")).toBe(true);
+    expect(options[2]?.label.endsWith(", Full")).toBe(true);
     expect(options).toHaveLength(15);
     expect(options[3]?.label).not.toMatch(/spot|Full/);
   });

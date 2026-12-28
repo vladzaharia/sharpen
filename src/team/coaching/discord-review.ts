@@ -69,16 +69,14 @@ export function discordFilmFacts(
     clock.push(counted(own?.length ?? review.shifts, "shift"));
   if (average) clock.push(`${average} average`);
   if (longest) clock.push(`${longest} longest`);
-  const lines = [clock.join(" · ")];
+  const lines = [clock.join(", ")];
   if (
     review.role === "skater" &&
     shiftSeconds?.length &&
     shiftSeconds.length <= 6 &&
     shiftSeconds.length > 1
   )
-    lines.push(
-      `**Shift lengths** · ${shiftSeconds.map(filmClock).join(" · ")}`,
-    );
+    lines.push(`**Shift lengths**: ${shiftSeconds.map(filmClock).join(", ")}`);
   if (review.role === "skater" && estimated)
     lines.push(
       estimated === 1
@@ -87,14 +85,14 @@ export function discordFilmFacts(
     );
   if (zones.length)
     lines.push(
-      `**Located time**${review.located !== undefined ? ` ${review.located}%` : ""} · ${zones.map((z) => `${z.label} ${z.percent}%`).join(" · ")}`,
+      `**Located time**${review.located !== undefined ? ` ${review.located}%,` : ":"} ${zones.map((z) => `${z.label} ${z.percent}%`).join(", ")}`,
     );
   if (overlaps.length)
     lines.push(
-      `**Shared ice** · ${overlaps
+      `**Shared ice**: ${overlaps
         .slice(0, 2)
         .map((p) => `#${p.number} for ${p.time}`)
-        .join(" · ")}`,
+        .join(", ")}`,
     );
   return { lines, chart, flags: chart ? SUPPRESS_EMBEDS : 0 };
 }
@@ -107,19 +105,19 @@ function recapLines(
   const { plan, official, role, number, goalsFor, goalsAgainst } = review;
   return [
     official
-      ? `${textEmoji("stats")} Official · ${
+      ? `${textEmoji("stats")} Official: ${
           official.goalie
-            ? `${counted(official.saves, "save")} · ${counted(official.goalsAgainst, "goal")} against`
-            : `${counted(official.goals, "goal")} · ${counted(official.assists, "assist")}`
+            ? `${counted(official.saves, "save")}, ${counted(official.goalsAgainst, "goal")} against`
+            : `${counted(official.goals, "goal")}, ${counted(official.assists, "assist")}`
         }`
       : "",
-    `**On ice** · ${role === "goalie" ? "Goalie" : "Skater"} #${number} · ${goalsFor} for · ${goalsAgainst} against`,
+    `**On ice**: ${role === "goalie" ? "Goalie" : "Skater"} #${number}, ${goalsFor} for, ${goalsAgainst} against`,
     ...facts,
     ...(skating
       ? [
-          `**${skating.cue.title}** · ${skating.summary}`,
-          `**What to watch** · ${skating.cue.question}`,
-          `**Next shift** · ${skating.cue.next}`,
+          `**${skating.cue.title}**, ${skating.summary}`,
+          `**What to watch**: ${skating.cue.question}`,
+          `**Next shift**: ${skating.cue.next}`,
         ]
       : [
           plan.strength,
@@ -208,7 +206,7 @@ function reviewLinks(c: Training) {
               {
                 value: r.sessionId,
                 label: r.opponent,
-                description: `${dayLabel(r.startsAt, Date.now() / 1000)} · ${printLabel(printKey(r.myNumber, r.myColor))}`,
+                description: `${dayLabel(r.startsAt, Date.now() / 1000)}, ${printLabel(printKey(r.myNumber, r.myColor))}`,
               },
             ]
           : [],
@@ -545,7 +543,7 @@ function review(c: Training, action: string) {
   const game = keyOf(date.id);
   const recap = recaps.find((r) => r.gameId === date.id);
   const scoped = forGame(source, date.id);
-  const label = `${escapeMarkdown(date.title)} · ${c.when(date.at)}`;
+  const label = `${escapeMarkdown(date.title)}, ${c.when(date.at)}`;
   const version = c.data.reviewVersions?.[date.id];
   if (correcting) {
     check(
@@ -564,7 +562,7 @@ function review(c: Training, action: string) {
     );
     const subject =
       chart?.myNumber !== undefined
-        ? `${dayLabel(chart.startsAt, null)}, ${chart.date.slice(0, 4)} · ${printLabel(printKey(chart.myNumber, chart.myColor))}`
+        ? `${dayLabel(chart.startsAt, null)}, ${chart.date.slice(0, 4)}, ${printLabel(printKey(chart.myNumber, chart.myColor))}`
         : label;
     if (action === "dispute") {
       c.dispute(date.id);
@@ -635,13 +633,13 @@ function review(c: Training, action: string) {
     );
   if (film) {
     const { story, lead } = film;
-    lines.push(`**Team film · ${story.score}** · ${escapeText(story.text)}`);
+    lines.push(`**Team film, ${story.score}**: ${escapeText(story.text)}`);
     if (lead?.card.scene) {
       const { card, jump, shift } = lead;
       lines.push(
-        `**${filmClock(Math.floor(jump.at))} · ${escapeMarkdown(card.title)}**${shift !== undefined ? ` · During your reported shift ${shift}` : ""}`,
+        `**${filmClock(Math.floor(jump.at))}, ${escapeMarkdown(card.title)}**${shift !== undefined ? `, During your reported shift ${shift}` : ""}`,
         escapeMarkdown(lead.card.scene.read),
-        `**Team cue** · ${escapeMarkdown(card.lesson.cue)}`,
+        `**Team cue**: ${escapeMarkdown(card.lesson.cue)}`,
       );
     }
   }
@@ -649,17 +647,17 @@ function review(c: Training, action: string) {
   const player = times?.players.find((p) => p.id === c.actor.personId);
   if (c.staff && times?.side && !times.practice)
     lines.push(
-      "**Reviewed clips** · " +
+      "**Reviewed clips**: " +
         sampleTime(times.clock[times.side]) +
-        " team control · " +
+        " team control, " +
         sampleTime(times.clock[times.side === "home" ? "away" : "home"]) +
         " opponent control",
     );
   if (!c.staff && player)
     lines.push(
-      "**Reviewed clips** · " +
+      "**Reviewed clips**: " +
         sampleTime(player.clock.elapsed) +
-        (player.control ? ` · ${sampleTime(player.control)} on puck` : ""),
+        (player.control ? `, ${sampleTime(player.control)} on puck` : ""),
     );
   const focus =
     action === "finding"
@@ -681,7 +679,7 @@ function review(c: Training, action: string) {
       comparisonGames(overall).some((g) => g.id === date.id)
     )
       lines.push(
-        `Across ${sampleLabel(overall)} · ${overall.hits} of ${overall.seen} ${unitOf(overall.key, overall.seen)}`,
+        `Across ${sampleLabel(overall)}, ${overall.hits} of ${overall.seen} ${unitOf(overall.key, overall.seen)}`,
       );
   }
   if (!recap && !focus && !saved.lines.length && !film)
@@ -770,7 +768,7 @@ function review(c: Training, action: string) {
         }),
         ...(jersey && start !== undefined
           ? [
-              c.open(`Skating · ${filmClock(Math.floor(start))}`, {
+              c.open(`Skating, ${filmClock(Math.floor(start))}`, {
                 ...jersey,
                 replay: start,
               }),
@@ -778,7 +776,7 @@ function review(c: Training, action: string) {
           : []),
         ...(at !== undefined
           ? [
-              c.open(`Team · ${filmClock(Math.floor(at))}`, {
+              c.open(`Team, ${filmClock(Math.floor(at))}`, {
                 scrimmage: session.date,
                 replay: at,
               }),

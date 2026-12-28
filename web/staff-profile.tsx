@@ -51,7 +51,7 @@ export function Reservations({
                     ) : (
                       when(r.starts_at, timeZone)
                     )}
-                    {!memberApp && " · "}
+                    {!memberApp && ", "}
                     <span>Slot {r.slot + 1}</span>
                   </span>
                   {r.hollow_change ? (

@@ -275,7 +275,7 @@ export function SettingsIndex({
             since={unfinished
               .map((id) =>
                 left(id)
-                  ? `${MODULE_NAMES[id]} · ${left(id)}`
+                  ? `${MODULE_NAMES[id]}, ${left(id)}`
                   : MODULE_NAMES[id],
               )
               .join(", ")}
