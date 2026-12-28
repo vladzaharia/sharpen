@@ -6,7 +6,7 @@ import {
   useRouterState,
   useSearch,
 } from "@tanstack/react-router";
-import { useLayoutEffect, useState } from "react";
+import { Fragment, useLayoutEffect, useState } from "react";
 import { Failure } from "../../../packages/ui/src";
 import { REPORT_LABEL, RULEBOOK, SUB_REQUESTS } from "../../../src/copy";
 import { REPORT_ABUSE } from "../../../src/core/app-head";
@@ -101,6 +101,7 @@ export function SettingsSide({ name: asked, rest, onClose }: SideProps) {
   const key = `${guild}:${mine?.personId}`;
   const theirs = useCreditsPaint(paying);
   const paint = name === "credits" ? (theirs ?? "steel") : undefined;
+  const Body = name === "credits" && paying ? Fragment : PanelBody;
   return (
     <SettingsPanel
       name={name}
@@ -109,7 +110,8 @@ export function SettingsSide({ name: asked, rest, onClose }: SideProps) {
       paint={paint}
       fact={name === "blocked" ? blocked : undefined}
     >
-      <PanelBody>
+      {/* Credits are loud: inside the calm of a panel their paint would turn black. */}
+      <Body>
         {name === "blocked" ? (
           <BlockedPeople key={guild} guild={guild} />
         ) : name === "trips" ? (
@@ -218,7 +220,7 @@ export function SettingsSide({ name: asked, rest, onClose }: SideProps) {
             </SettingsGroup>
           </SettingsList>
         )}
-      </PanelBody>
+      </Body>
     </SettingsPanel>
   );
 }

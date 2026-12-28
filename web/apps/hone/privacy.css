@@ -37,16 +37,10 @@
     justify-items: start;
     min-block-size: 44px;
   }
-  .hone-privacy-way__link {
-    min-block-size: 44px;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: inherit;
-    font: inherit;
-    text-decoration: underline;
-    text-underline-offset: 3px;
-    cursor: pointer;
+  /* Its word lines up with what stands above it. */
+  .hone-privacy-way > .button {
+    margin-inline-start: -12px;
+    padding-inline: 12px;
   }
   .hone-privacy-way__changed {
     display: flex;

@@ -22,13 +22,7 @@
     font-weight: 400;
     line-height: var(--leading);
   }
-  .hone-review
-    :where(
-      .hr-grid,
-      .hr-stack,
-      .hr-tight,
-      .hr-dates > div > section:not([hidden])
-    ) {
+  .hone-review :where(.hr-grid, .hr-stack, .hr-tight) {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     min-inline-size: 0;
@@ -176,47 +170,44 @@
   .hone-review .list-row__name {
     display: block;
   }
-  .hone-review .hr-dates > div + div {
-    border-block-start: 1px solid var(--line);
+  .hr-games > ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
   }
-  .hone-review .hr-dates h3 {
+  .hr-games li {
     container: hr-date / inline-size;
   }
-  .hone-review .hr-dates h3 > button {
-    inline-size: 100%;
-    min-block-size: var(--control-height);
+  .hr-games li + li {
+    border-block-start: 1px solid var(--line);
+  }
+  .hr-game {
     display: grid;
-    grid-template-columns: minmax(6.5em, max-content) auto minmax(0, 1fr) auto auto;
+    grid-template-columns: minmax(6.5em, max-content) auto minmax(0, 1fr) auto 18px;
     align-items: center;
     gap: var(--space-sm);
-    padding: var(--review-gap) 0;
+    inline-size: 100%;
+    min-block-size: 64px;
+    padding: 0;
     border: 0;
     background: none;
+    color: inherit;
+    font: inherit;
     text-align: start;
-    color: var(--ink);
-    font: var(--weight-strong) var(--text-action) / var(--leading) var(--body);
-    letter-spacing: var(--body-tracking);
+  }
+  button.hr-game {
     cursor: pointer;
   }
-  .hone-review .hr-dates h3 strong {
+  .hr-game strong {
     overflow-wrap: break-word;
   }
-  .hone-review .hr-game__date,
-  .hone-review .hr-game__count {
+  .hr-game__date,
+  .hr-game__count {
     font-weight: var(--weight-regular);
     font-variant-numeric: tabular-nums;
   }
-  .hone-review .hr-dates [aria-expanded="true"] > svg {
-    transform: rotate(180deg);
-    color: var(--accent);
-  }
-  .hone-review .hr-dates > div > section:not([hidden]) {
-    gap: var(--space-sm);
-    padding-block: var(--review-gap);
-    --clip-gutter: 0px;
-  }
   @media (hover: hover) {
-    .hone-review .hr-dates h3 > button:hover {
+    button.hr-game:hover {
       background: var(--selected-hover);
     }
   }
@@ -231,12 +222,12 @@
   }
   /* A narrow row stacks by its own width, so the other side stays one word. */
   @container hr-date (inline-size < 22rem) {
-    .hone-review .hr-dates h3 > button {
+    .hr-game {
       grid-template-columns: auto minmax(0, 1fr) auto auto;
       column-gap: var(--space-sm);
       row-gap: var(--space-xs);
     }
-    .hone-review .hr-game__date {
+    .hr-game__date {
       grid-column: 1 / -1;
     }
   }

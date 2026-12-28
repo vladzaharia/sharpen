@@ -44,6 +44,10 @@ vi.mock("../prep.css?url", () => ({ default: "/prep.css" }));
 vi.mock("../prep-mine.css?url", () => ({ default: "/prep-mine.css" }));
 vi.mock("../team-lesson.css?url", () => ({ default: "/team-lesson.css" }));
 vi.mock("../film/reel.css?url", () => ({ default: "/reel.css" }));
+vi.mock("../film/clip.css?url", () => ({ default: "/clip.css" }));
+vi.mock("../replay/jersey-frames.css?url", () => ({
+  default: "/jersey-frames.css",
+}));
 vi.mock("../film/ruler.css?url", () => ({ default: "/ruler.css" }));
 vi.mock("../film/still.css?url", () => ({ default: "/still.css" }));
 vi.mock("../film/plus.css?url", () => ({ default: "/plus.css" }));
@@ -853,12 +857,17 @@ describe("Findings and coaching from team film", () => {
         const controls = screen.match(/<(?:button|select)\b[^>]*>/g) ?? [];
         expect(controls.length).toBeGreaterThan(0);
         if (page === "coaching") {
-          // A disabled group holds what is in it; playing a drawing saves nothing.
+          // A disabled group holds what is in it; watching a clip or a drawing
+          // saves nothing.
           const open = screen
             .replace(/<fieldset[^>]*disabled=""[^>]*>.*?<\/fieldset>/gs, "")
             .match(/<(?:button|select)\b[^>]*>/g);
           for (const control of open ?? [])
-            if (!/aria-label="Play|hone-reel|hone-ruler/.test(control))
+            if (
+              !/aria-label="(?:Play|Previous clip|Next clip)|hone-(?:clip|reel|ruler)/.test(
+                control,
+              )
+            )
               expect(control).toContain("disabled");
           continue;
         }

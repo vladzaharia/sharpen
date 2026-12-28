@@ -24,10 +24,11 @@ import {
   topics,
 } from "../../../../src/team/coaching/topics";
 import { viewerFirst } from "../../../../src/team/viewer-first";
+import { Bare } from "../empty/art";
 import { FilmStyles } from "../film/styles";
 import { iceStyle } from "../lesson/ice";
 import { drillFor } from "../training-choice";
-import { Band, type Head, MINE, Rink } from "./band";
+import { Band, type Head, MINE } from "./band";
 import css from "./bench.css?url";
 import {
   counter,
@@ -218,7 +219,7 @@ export function Quiet({
   return (
     <div className="hone-frame hone-bench hone-bench--quiet" style={iceStyle}>
       <Band head={head} name={name} paint="steel" fact={fact}>
-        <Rink />
+        <Bare of="players" />
         <Poster lines={lines} cap={0.195} />
         <Ways act={act} ways={ways ?? []} />
       </Band>

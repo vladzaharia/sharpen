@@ -760,17 +760,15 @@ export function Missed({ what, retry }: { what: string; retry(): void }) {
   );
 }
 
-/** An empty rink with the one fact about it written on the ice. */
+/** The one fact about an empty rink, the way on, and the rink itself under them. */
 function Bare({ say, children }: { say: ReactNode; children?: ReactNode }) {
   return (
     <div className="hone-rink__bare">
-      <div className="hone-rink__sheet">
-        <svg viewBox="0 0 200 85" aria-hidden="true">
-          <Ice />
-        </svg>
-        {say}
-      </div>
+      {say && <div className="hone-rink__say">{say}</div>}
       {children}
+      <svg viewBox="0 0 200 85" aria-hidden="true">
+        <Ice />
+      </svg>
     </div>
   );
 }

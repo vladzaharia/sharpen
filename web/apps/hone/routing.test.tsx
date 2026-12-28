@@ -31,6 +31,10 @@ vi.mock("@tanstack/react-router", async (original) => ({
     return null;
   },
 }));
+vi.mock("../../offline/signal", async (original) => ({
+  ...(await original<typeof import("../../offline/signal")>()),
+  useSignal: () => ({ on: true }),
+}));
 vi.mock("./learn/coaching.css?url", () => ({ default: "/coaching.css" }));
 vi.mock("./review/review.css?url", () => ({ default: "/review.css" }));
 vi.mock("./practice/practice.css?url", () => ({ default: "/practice.css" }));
@@ -45,6 +49,10 @@ vi.mock("./review/finding.css?url", () => ({ default: "/finding.css" }));
 vi.mock("./review/bench.css?url", () => ({ default: "/bench.css" }));
 vi.mock("./lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
 vi.mock("./film/reel.css?url", () => ({ default: "/reel.css" }));
+vi.mock("./film/clip.css?url", () => ({ default: "/clip.css" }));
+vi.mock("./replay/jersey-frames.css?url", () => ({
+  default: "/jersey-frames.css",
+}));
 vi.mock("./film/plus.css?url", () => ({ default: "/plus.css" }));
 vi.mock("./film/still.css?url", () => ({ default: "/still.css" }));
 vi.mock("./film/ruler.css?url", () => ({ default: "/ruler.css" }));
@@ -622,9 +630,11 @@ describe("Back from a review drill", () => {
   const render = (current: ReviewProps) =>
     renderToStaticMarkup(
       <StrictMode>
-        <StageContext value={stage}>
-          <ReviewSurface {...current} />
-        </StageContext>
+        <QueryClientProvider client={new QueryClient()}>
+          <StageContext value={stage}>
+            <ReviewSurface {...current} />
+          </StageContext>
+        </QueryClientProvider>
       </StrictMode>,
     );
 

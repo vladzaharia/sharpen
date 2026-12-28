@@ -262,7 +262,7 @@ describe("Comparing jerseys on the ice", () => {
 
   it("says the same on the ice for a picked jersey with none", () => {
     const map = empty(new Map([[purple, [2]]]), { shirt: purple, points: [] });
-    expect(map).toContain('class="hone-rink__sheet"');
+    expect(map).toContain('class="hone-rink__say"');
     expect(map).toContain(`<p>No positions for #${printNumber(purple)}</p>`);
   });
 

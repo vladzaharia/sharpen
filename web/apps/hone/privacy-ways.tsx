@@ -31,13 +31,9 @@ export function PrivacyFoot({
             <Button onClick={open}>Read</Button>
           </div>
         ) : (
-          <button
-            type="button"
-            className="hone-privacy-way__link"
-            onClick={open}
-          >
+          <Button variant="quiet" onClick={open}>
             {PRIVACY}
-          </button>
+          </Button>
         ))}
     </div>
   );

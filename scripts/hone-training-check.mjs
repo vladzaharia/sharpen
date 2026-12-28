@@ -18,7 +18,7 @@ import {
   visitHone,
   workoutsPlace,
 } from "./hone-menu.mjs";
-import { checkAutoplay, frame as replayFrame } from "./hone-replay-check.mjs";
+import { frame as replayFrame } from "./hone-replay-check.mjs";
 import { gameId } from "./hone-replay-fixture.mjs";
 
 /** @typedef {import("./hone-browser-fixture.mjs").Harness} Harness */
@@ -50,6 +50,18 @@ function controls({ page }) {
     await page.getByRole("option", { name }).click();
   };
   return { button, radio, heading, select, back, audience };
+}
+
+/** The clip drawn in its frame, at the top of the page. Returns its time line.
+ * @param {import("playwright").Page} page @param {string} film */
+async function framed(page, film) {
+  await page
+    .locator(`.hone-clip__cut[data-film="${film}"] .hone-reel__cut[data-shown]`)
+    .waitFor();
+  const time = page.getByRole("slider", { name: "Time of the clip" });
+  await time.waitFor();
+  assert.equal(await page.evaluate(() => scrollY), 0);
+  return time;
 }
 
 /** What stands beside the page: behind "Details" where there is one.
@@ -511,7 +523,7 @@ export function checkCoaching(capture) {
     assert.deepEqual(traffic.clips, []);
     await unfold(page, "Follow-up");
     await button("Watch clip, On-time entries").click();
-    await page.locator('video[src^="blob:"][aria-label*="Improve"]').waitFor();
+    await framed(page, "second");
     assert.deepEqual(traffic.clips, ["second"]);
     await back(title);
     await overall();
@@ -593,16 +605,14 @@ export function checkCoaching(capture) {
       .getByRole("button", { name: /^(More like this|Watch clip)$/ })
       .click();
     if (staff) {
-      const slider = page.getByRole("slider", { name: "Game clock" });
-      await checkAutoplay(page, 33);
-      await replayFrame(page, "blue");
-      assert.equal(await slider.getAttribute("aria-valuenow"), "33");
-      assert.equal(await slider.getAttribute("aria-valuemax"), "41");
+      const time = await framed(page, gameId);
+      assert.equal(await time.getAttribute("min"), "33");
+      assert.equal(await time.getAttribute("max"), "41");
       assert.deepEqual(traffic.clips, ["second"]);
-      assert.equal(traffic.replays[0]?.id, "team-0");
-      assert.ok(traffic.replays.every((r) => r.id === "team-0"));
+      assert.ok(traffic.replays.length);
+      assert.ok(traffic.replays.every((r) => r.id === gameId));
     } else {
-      await page.locator('video[src^="blob:"][aria-label*="Repeat"]').waitFor();
+      await framed(page, "first");
       assert.deepEqual(traffic.clips, ["second", "first"]);
       assert.deepEqual(
         traffic.replays.filter((read) => read.kind === "movie"),
@@ -635,9 +645,7 @@ export function checkCoaching(capture) {
       await heading("What to practice");
       await details(page);
       await button("Watch clip").click();
-      await page
-        .locator('video[src^="blob:"][aria-label*="Improve"]')
-        .waitFor();
+      await framed(page, "second");
       assert.equal(traffic.clips.at(-1), "second");
       await back("What to practice");
       // The older of the two dates has no clip left to watch.
@@ -976,7 +984,7 @@ export function checkAway(capture) {
     await setDone(page, 1, "Bodyweight squat");
     await button("Undo set 1, Bodyweight squat").waitFor();
     await capture(t, `${name}-workout`);
-    await button("Back").click();
+    await button("Close").click();
     await named(page, "Exercise", "Bodyweight squat");
     await t.context.clock.fastForward("02:00");
     await button("Resume Bodyweight squat").click();
@@ -984,7 +992,7 @@ export function checkAway(capture) {
     assert.equal(new URL(page.url()).searchParams.get("detail"), "active");
     await page.reload();
     await button("Undo set 1, Bodyweight squat").waitFor();
-    await button("Back").click();
+    await button("Close").click();
     await named(page, "Exercise", "Bodyweight squat");
     await visitHone(page, "Overview");
     await heading(home);
@@ -1130,7 +1138,7 @@ export function checkWorkout(capture) {
     await page.reload();
     await button("Resume").waitFor();
     assert.equal(await first.getAttribute("aria-label"), kept);
-    await button("Back").click();
+    await button("Close").click();
     await workoutsPlace(page);
     await button("Workout guide").click();
     await heading("Workout guide");

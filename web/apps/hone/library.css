@@ -107,12 +107,6 @@
     container-type: inline-size;
     overflow-x: clip;
   }
-  .hone-library__top .ui-slab {
-    --slab: var(--ground);
-    --slab-ink: var(--snow);
-    --thumb-fill: var(--block);
-    --thumb-ink: var(--on);
-  }
   .hone-library__rule {
     align-self: center;
     inline-size: 1px;

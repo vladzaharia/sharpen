@@ -39,6 +39,7 @@ import { useSignal } from "../../../offline/signal";
 import { plural } from "../../../team/format";
 import { scopedSearch } from "../../../workspace";
 import { useAccount, useClub } from "../cost-sheet";
+import { plusPaint } from "../film";
 import { PlusMark } from "../mark";
 import { ReviewAnalysis } from "./analysis";
 import type { Desk } from "./api";
@@ -52,7 +53,7 @@ import {
   useReading,
   whenOf,
 } from "./film";
-import { DeskStack, Say, Trouble, Under } from "./frame";
+import { DeskStack, Field, Say, Trouble, Under } from "./frame";
 import { inProgress, placeOfJob } from "./history";
 import { Manual } from "./manual";
 import {
@@ -446,118 +447,122 @@ export function Editor({
             }))}
           />
         )}
-        {trouble && (
-          <Trouble
-            error={trouble}
-            action={
-              picks && (
-                <Pick quiet multiple onPick={(files) => pick(files)}>
-                  Choose another
-                </Pick>
-              )
-            }
-          />
-        )}
-        {wrong}
-        <Say
-          lines={[reading ? "Reading" : empty ? "No film yet" : String(total)]}
-          of={
-            reading || empty
-              ? undefined
-              : single
-                ? `of ${mostMinutes} min`
-                : "min"
-          }
-        />
-        {reading && (
-          <p className="sr-only" role="status">
-            Reading {waiting[0]?.name}
-          </p>
-        )}
-        <div className="hv-go">
-          {first.target.game?.kind === "practice" && (
-            <Segmented
-              label="Practice review"
-              hideLabel
-              value={first.draft.skills ? "skills" : "practice"}
-              options={[
-                { value: "practice", label: features.practice.name },
-                { value: "skills", label: features.skills.name },
-              ]}
-              onValueChange={(level) => edit({ skills: level === "skills" })}
+        <Field>
+          {trouble && (
+            <Trouble
+              error={trouble}
+              action={
+                picks && (
+                  <Pick quiet multiple onPick={(files) => pick(files)}>
+                    Choose another
+                  </Pick>
+                )
+              }
             />
           )}
-          <div className="hv-main">
-            {unset >= 0 ? (
-              <Button
-                variant="primary"
-                size="big"
-                onClick={() => setBarn(unset)}
-              >
-                <Video aria-hidden />
-                {reviews[unset]?.draft.recording?.venue.trim()
-                  ? "Set the sheet"
-                  : "Set the venue"}
-              </Button>
-            ) : early ? (
-              <Button
-                variant="primary"
-                size="big"
-                onClick={() => align(early.file)}
-              >
-                <Clock aria-hidden />
-                Set the start
-              </Button>
-            ) : bare ? (
-              <>
-                {options.livebarn && (
-                  <Button
-                    variant="primary"
-                    size="big"
-                    onClick={() => {
-                      const next = liveBarn(first.target);
-                      if (!next.venue.trim() || !next.surface.trim())
-                        return setBarn(0);
-                      edit({ recording: next, recordingChosen: true }, first);
-                    }}
-                  >
-                    <Video aria-hidden />
-                    {sheet ? `LiveBarn, ${sheet}` : "LiveBarn"}
-                  </Button>
-                )}
-                {picks && (
-                  <Pick
-                    multiple
-                    main={!options.livebarn}
-                    onPick={(files) => pick(files)}
-                  >
-                    Choose files
-                  </Pick>
-                )}
-              </>
-            ) : (
-              next("film")
+          {wrong}
+          <Say
+            lines={[
+              reading ? "Reading" : empty ? "No film yet" : String(total),
+            ]}
+            of={
+              reading || empty
+                ? undefined
+                : single
+                  ? `of ${mostMinutes} min`
+                  : "min"
+            }
+          />
+          {reading && (
+            <p className="sr-only" role="status">
+              Reading {waiting[0]?.name}
+            </p>
+          )}
+          <div className="hv-go">
+            {first.target.game?.kind === "practice" && (
+              <Segmented
+                label="Practice review"
+                hideLabel
+                value={first.draft.skills ? "skills" : "practice"}
+                options={[
+                  { value: "practice", label: features.practice.name },
+                  { value: "skills", label: features.skills.name },
+                ]}
+                onValueChange={(level) => edit({ skills: level === "skills" })}
+              />
             )}
+            <div className="hv-main">
+              {unset >= 0 ? (
+                <Button
+                  variant="primary"
+                  size="big"
+                  onClick={() => setBarn(unset)}
+                >
+                  <Video aria-hidden />
+                  {reviews[unset]?.draft.recording?.venue.trim()
+                    ? "Set the sheet"
+                    : "Set the venue"}
+                </Button>
+              ) : early ? (
+                <Button
+                  variant="primary"
+                  size="big"
+                  onClick={() => align(early.file)}
+                >
+                  <Clock aria-hidden />
+                  Set the start
+                </Button>
+              ) : bare ? (
+                <>
+                  {options.livebarn && (
+                    <Button
+                      variant="primary"
+                      size="big"
+                      onClick={() => {
+                        const next = liveBarn(first.target);
+                        if (!next.venue.trim() || !next.surface.trim())
+                          return setBarn(0);
+                        edit({ recording: next, recordingChosen: true }, first);
+                      }}
+                    >
+                      <Video aria-hidden />
+                      {sheet ? `LiveBarn, ${sheet}` : "LiveBarn"}
+                    </Button>
+                  )}
+                  {picks && (
+                    <Pick
+                      multiple
+                      main={!options.livebarn}
+                      onPick={(files) => pick(files)}
+                    >
+                      Choose files
+                    </Pick>
+                  )}
+                </>
+              ) : (
+                next("film")
+              )}
+            </div>
+            <Actions>
+              {!bare && picks && (
+                <Pick act multiple onPick={(files) => pick(files)}>
+                  Add files
+                </Pick>
+              )}
+              {!bare && options.livebarn && single && !recording && (
+                <Action sign={<Video />} onClick={() => setBarn(0)}>
+                  LiveBarn
+                </Action>
+              )}
+              {acts}
+              {under && (
+                <Action sign={<HistoryIcon />} onClick={() => show(under.id)}>
+                  Analysis history
+                </Action>
+              )}
+            </Actions>
           </div>
-          <Actions>
-            {!bare && picks && (
-              <Pick act multiple onPick={(files) => pick(files)}>
-                Add files
-              </Pick>
-            )}
-            {!bare && options.livebarn && single && !recording && (
-              <Action sign={<Video />} onClick={() => setBarn(0)}>
-                LiveBarn
-              </Action>
-            )}
-            {acts}
-            {under && (
-              <Action sign={<HistoryIcon />} onClick={() => show(under.id)}>
-                Analysis history
-              </Action>
-            )}
-          </Actions>
-        </div>
+        </Field>
       </>
     );
   };
@@ -609,7 +614,11 @@ export function Editor({
   const ended = end && (wish === "send" || wish === under?.id);
   const sending = end ? (
     <div className="hv-order">
-      <div className="hv-done" role="status" data-many={!!ends[1] || undefined}>
+      <div
+        className="hv-done"
+        role={ends[1] && "status"}
+        data-many={!!ends[1] || undefined}
+      >
         {ends.map((game) => (
           <Fragment key={game.id}>
             {ends[1] && (
@@ -629,25 +638,28 @@ export function Editor({
             />
           </Fragment>
         ))}
+      </div>
+      <Field>
         {!ends[1] && (
-          <>
+          <div role="status">
             <Say lines={[end.word]} />
             {end.facts && <Facts items={end.facts} />}
-          </>
+          </div>
         )}
-      </div>
-      <div className="hv-go">
-        <Button
-          size="big"
-          disabled={busy}
-          onClick={() => {
-            show("film");
-            onTitle();
-          }}
-        >
-          Another game
-        </Button>
-      </div>
+        <div className="hv-go">
+          <Button
+            variant="primary"
+            size="big"
+            disabled={busy}
+            onClick={() => {
+              show("film");
+              onTitle();
+            }}
+          >
+            Another game
+          </Button>
+        </div>
+      </Field>
     </div>
   ) : (
     <>
@@ -667,41 +679,45 @@ export function Editor({
           />
         </div>
       )}
-      {error && (
-        <Trouble
-          error={error}
-          action={
-            !failedUp && <Button onClick={() => show("film")}>Open film</Button>
-          }
+      <Field>
+        {error && (
+          <Trouble
+            error={error}
+            action={
+              !failedUp && (
+                <Button onClick={() => show("film")}>Open film</Button>
+              )
+            }
+          />
+        )}
+        <Say
+          lines={[
+            percent !== undefined
+              ? `${percent}%`
+              : checking
+                ? "Checking"
+                : !films
+                  ? "No film yet"
+                  : upload
+                    ? fileSize(size)
+                    : `${total} min`,
+          ]}
         />
-      )}
-      <Say
-        lines={[
-          percent !== undefined
-            ? `${percent}%`
-            : checking
-              ? "Checking"
-              : !films
-                ? "No film yet"
-                : upload
-                  ? fileSize(size)
-                  : `${total} min`,
-        ]}
-      />
-      {single && films > 0 && <Facts items={factsOf(single.draft)} />}
-      {checking ? (
-        <div className="hv-go">
-          <p className="sr-only" role="status">
-            {progress === undefined ? "Checking video" : "Uploading"}
-          </p>
-          {progress !== undefined && <StayUntilUp />}
-          <Button size="big" onClick={cancel}>
-            Cancel
-          </Button>
-        </div>
-      ) : (
-        wrap("send", <div className="hv-go">{next("send")}</div>)
-      )}
+        {single && films > 0 && <Facts items={factsOf(single.draft)} />}
+        {checking ? (
+          <div className="hv-go">
+            <p className="sr-only" role="status">
+              {progress === undefined ? "Checking video" : "Uploading"}
+            </p>
+            {progress !== undefined && <StayUntilUp />}
+            <Button size="big" onClick={cancel}>
+              Cancel
+            </Button>
+          </div>
+        ) : (
+          wrap("send", <div className="hv-go">{next("send")}</div>)
+        )}
+      </Field>
     </>
   );
 
@@ -711,7 +727,7 @@ export function Editor({
     if (single && !single.target.game && !single.target.recent)
       blocks.push({
         id: "game",
-        paint: "black",
+        paint: plusPaint,
         shut: {
           sign: <Pencil />,
           name: "Game",
@@ -748,7 +764,7 @@ export function Editor({
     if (!internal(first.target.game))
       blocks.push({
         id: "jerseys",
-        paint: "black",
+        paint: plusPaint,
         shut: {
           sign: <Shirt />,
           name: "Jerseys",
@@ -808,7 +824,7 @@ export function Editor({
     if (game && roster.length)
       blocks.push({
         id: "numbers",
-        paint: "black",
+        paint: plusPaint,
         shut: {
           sign: <Hash />,
           name: "Numbers",

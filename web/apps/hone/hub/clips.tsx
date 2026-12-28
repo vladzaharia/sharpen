@@ -20,13 +20,12 @@ import type { HubData } from "../data";
 import {
   DrillRow,
   DrillStill,
-  FilmRuler,
   momentStills,
   type Playhead,
   plusPaint,
-  Reel,
   useStills,
 } from "../film";
+import { Clip } from "../film/clip";
 import type { HomeProps } from "../hub";
 import { PlusMark } from "../mark";
 import { Answer, answered } from "../replay/answer";
@@ -128,24 +127,28 @@ function Body({
   const own = drillOf(moment);
   return (
     <>
-      <div className="hone-home__film" ref={near}>
-        <Reel
-          film={film}
-          label={`${dayLabel(game.startsAt, data.now)}, ${game.opponent}`}
-          picture={pictures.decision ?? pictures.before}
-          bleed
-        />
-        <div
-          className="hone-home__stage"
-          data-side={side}
-          ref={setStage}
-          aria-hidden={side === "film" || undefined}
-        />
-      </div>
+      <Clip
+        className="hone-home__film"
+        film={film}
+        near={near}
+        label={`${dayLabel(game.startsAt, data.now)}, ${game.opponent}`}
+        picture={pictures.decision ?? pictures.before}
+        step={{
+          index,
+          count: list.length,
+          go: (next) => show({ index: next, side: "film" }),
+        }}
+        hidden={side === "do"}
+        over={
+          <div
+            className="hone-home__stage"
+            data-side={side}
+            ref={setStage}
+            aria-hidden={side === "film" || undefined}
+          />
+        }
+      />
       <div className="hone-home__strip" ref={setStrip} />
-      {side === "film" && (
-        <FilmRuler film={film} label="Time of the clip" bleed />
-      )}
       <div className="hone-home__act">
         <div className="hone-home__say">
           <Answer
@@ -171,17 +174,6 @@ function Body({
               <Play aria-hidden /> Start drill
             </Button>
           ) : null}
-          {list.length > 1 && (
-            <Button
-              size="big"
-              className="hone-home__next"
-              onClick={() =>
-                show({ index: (index + 1) % list.length, side: "film" })
-              }
-            >
-              Next clip
-            </Button>
-          )}
         </div>
       </div>
       <Fixes data={data} game={game} list={list} go={go} narrow />

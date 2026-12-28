@@ -15,6 +15,7 @@ import {
 import { arrange, openOf } from "../../../../packages/ui/src/stack-state";
 import { StageContext, useTop } from "../../../shell/stage";
 import { Failure } from "../../../ui";
+import { plusPaint } from "../film";
 
 /** What stands under the desk where there is no room at its side. */
 export const Under = createContext<BlockProps | undefined>(undefined);
@@ -68,6 +69,13 @@ export function DeskStack({
   );
 }
 
+/** From the strip down a job is one field in Hone's teal, with black on it. */
+export const Field = ({ children }: { children: ReactNode }) => (
+  <div className="hv-field" data-paint={plusPaint}>
+    {children}
+  </div>
+);
+
 /** The one large word of a job, and its one main button under it. */
 export function Say({
   lines,
@@ -83,7 +91,7 @@ export function Say({
     <div className="hv-say">
       {of ? (
         <p className="hv-total">
-          <b>{lines[0]}</b> <span>{of}</span>
+          <b key={lines[0]}>{lines[0]}</b> <span>{of}</span>
         </p>
       ) : (
         <Poster as="p" lines={lines} cap={0.13} aside={aside} />
