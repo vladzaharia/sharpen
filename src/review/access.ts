@@ -42,6 +42,7 @@ const reviewRoutes = new Set([
   "/api/gameday/home",
   "/api/gameday/players",
   "/api/gameday/rules",
+  "/api/team/rules/search",
   "/api/gameday/today",
   "/api/gameday/bench/action",
   "/api/gameday/bench/duties",

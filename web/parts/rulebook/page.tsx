@@ -9,17 +9,30 @@ import {
   useState,
 } from "react";
 import { Poster } from "../../../packages/ui/src";
+import { Button } from "../../../packages/ui/src/buttons";
 import type { Paint } from "../../../packages/ui/src/paint";
-import { RULEBOOK, ruleTopicName, SIGNALS_TITLE } from "../../../src/copy";
+import {
+  RULEBOOK,
+  RULES_ASK,
+  RULES_SEARCH_FAILED,
+  ruleTopicName,
+  SIGNALS_TITLE,
+} from "../../../src/copy";
 import { ruleKey } from "../../../src/mobile/model";
 import { searchRules } from "../../../src/team/rules/search";
 import { RULE_TOPICS } from "../../../src/team/rules/seed/types";
 import { ApiError } from "../../client";
-import { Failed, useFailedPaint } from "../../shell/failed";
+import {
+  Failed,
+  refusal,
+  useFailedPaint,
+  useNoSignal,
+} from "../../shell/failed";
 import { Task } from "../../shell/side";
 import { useLinkedEntries, type useRuleLink } from "../../team/rule-link";
 import { Pending } from "../../ui";
 import { usePageDetail } from "../../use-page-search";
+import { type AskRules, useAskedRules } from "./ask";
 import { frontFacts } from "./facts";
 import { BookFrame, Nothing, useBeside } from "./frame";
 import { FactPage, FactStrip } from "./front";
@@ -51,6 +64,7 @@ export function RulebookPage({
   onward,
   broken = "unread",
   Frame,
+  ask,
 }: {
   link: ReturnType<typeof useRuleLink>;
   read: Pick<
@@ -67,6 +81,8 @@ export function RulebookPage({
   broken?: "broke" | "unread";
   /** The page of the app it stands in. The same one at every render, or the search loses the keys. */
   Frame: ComponentType<{ paint: Paint; children: ReactNode }>;
+  /** Searches by what the words mean, where the reader may. */
+  ask?: AskRules;
 }) {
   const pane = useBeside();
   const lost = useFailedPaint();
@@ -79,6 +95,8 @@ export function RulebookPage({
   const names = useHiddenNames();
   // Opened on a rule by a shared link: only that waits for a fresh read.
   const [arrived] = useState(() => !!target);
+  const noSignal = useNoSignal() || !online;
+  const { answer, run } = useAskedRules(ask, text, topic, !!target);
   // "/" jumps to the search field, unless a field already has the keys.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -171,9 +189,18 @@ export function RulebookPage({
   const topics = RULE_TOPICS.filter((one) =>
     data.entries.some((rule) => rule.topic === one),
   );
-  const found = topic
+  const typedFound = topic
     ? matching.filter((rule) => rule.topic === topic)
     : matching;
+  // What was asked for stands where typing found nothing, in the server's order.
+  const meant =
+    !typedFound.length && answer?.state === "done"
+      ? answer.keys.flatMap((key) => {
+          const rule = data.entries.find((one) => ruleKey(one) === key);
+          return rule && (!topic || rule.topic === topic) ? [rule] : [];
+        })
+      : [];
+  const found = typedFound.length ? typedFound : meant;
   const [first] = found;
   const seek = {
     ref: field,
@@ -181,6 +208,7 @@ export function RulebookPage({
     change: (next: string) => select({ text: next }),
     enter: () => {
       if (first) void navigate(to(first));
+      else if (!named.length && !signalling && !noSignal) void run();
     },
   };
   const choose = (next: string) => select({ topic: next });
@@ -194,7 +222,13 @@ export function RulebookPage({
     <Topics
       signals={signalled ? { open: signalling } : undefined}
       topics={topics}
-      rules={matching.length ? matching : data.entries}
+      rules={
+        matching.length
+          ? matching
+          : meant.length && !topic
+            ? meant
+            : data.entries
+      }
       topic={topic}
       choose={choose}
     />
@@ -256,6 +290,18 @@ export function RulebookPage({
     );
   }
   const typed = !!text.trim();
+  const clearSearch = () => {
+    clear();
+    field.current?.focus();
+  };
+  // Without a signal nothing failed: the button waits and the strip says why.
+  const lostAsk =
+    !found.length && answer?.state === "failed" && !noSignal
+      ? answer
+      : undefined;
+  // Asked and answered, with nothing that fits: asking again says the same.
+  const fitless = answer?.state === "done" && !found.length;
+  const count = found.length === 1 ? "1 rule" : `${found.length} rules`;
   if (!typed && !topic && !signalling) {
     // The fact whose rule was just read is the one shown.
     const at = Math.max(
@@ -323,16 +369,39 @@ export function RulebookPage({
                 query={text}
               />
             </>
+          ) : ask && typed ? (
+            <Nothing plain says={lostAsk && refusal(lostAsk.error)}>
+              <div className="parts-rulebook__acts">
+                {lostAsk ? (
+                  <Button
+                    variant="primary"
+                    size="big"
+                    onClick={() => void run()}
+                  >
+                    Try again
+                  </Button>
+                ) : (
+                  !fitless && (
+                    <Button
+                      variant="primary"
+                      size="big"
+                      working={answer?.state === "busy"}
+                      disabled={noSignal}
+                      onClick={() => void run()}
+                    >
+                      {RULES_ASK}
+                    </Button>
+                  )
+                )}
+                <Button size="big" onClick={clearSearch}>
+                  Clear search
+                </Button>
+              </div>
+            </Nothing>
           ) : (
             <Nothing
               plain
-              action={{
-                name: "Clear search",
-                act: () => {
-                  clear();
-                  field.current?.focus();
-                },
-              }}
+              action={{ name: "Clear search", act: clearSearch }}
             />
           )
         }
@@ -351,10 +420,12 @@ export function RulebookPage({
             as="h2"
             lines={
               found.length
-                ? [found.length === 1 ? "1 rule" : `${found.length} rules`]
+                ? [count]
                 : named.length
                   ? [SIGNALS_TITLE]
-                  : ["No rules", "found"]
+                  : lostAsk
+                    ? ["Couldn’t search", "the rules"]
+                    : ["No rules", "found"]
             }
             cap={0.1}
             width={0.94}
@@ -364,9 +435,9 @@ export function RulebookPage({
       <p className="sr-only" role="status">
         {!typed && signalling
           ? SIGNALS_TITLE
-          : found.length === 1
-            ? "1 rule"
-            : `${found.length} rules`}
+          : lostAsk
+            ? refusal(lostAsk.error) || RULES_SEARCH_FAILED
+            : count}
       </p>
       {picking}
     </>

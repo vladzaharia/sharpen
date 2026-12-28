@@ -18,6 +18,8 @@ export const COMPONENTS_V2 = 1 << 15;
 export { escapeMarkdown, escapeText };
 
 let web = { origin: CANONICAL_ORIGIN, guildId: "" };
+/** For work finished after the request: the same origin and server again. */
+export const currentWeb = () => ({ ...web });
 // Rendering is synchronous, so the request's origin and server apply to every message built inside run.
 export function withWebOrigin<T>(
   origin: string | undefined,

@@ -12,6 +12,7 @@ import { proofOf } from "../src/person-removal/proof";
 import { removePerson, type Shown } from "../src/person-removal/store";
 import { STICK_PUCK_MIGRATIONS } from "../src/stick-puck/schema";
 import { normalizeName } from "../src/team/league/util";
+import { takeSearch } from "../src/team/rules/meaning";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { saveGameSettings } from "../src/team/settings";
 import { namespace } from "./helpers";
@@ -870,3 +871,14 @@ it("follows no game on the phone of somebody who was removed", async () => {
     },
   );
 });
+
+it("removes somebody who has just searched the rulebook, with their searches", () =>
+  store((storage) => {
+    club(storage);
+    takeSearch(storage.kv, ACCOUNT);
+    takeSearch(storage.kv, OTHER);
+    expect(remove(storage)).toMatchObject({ removed: true });
+    const searches = JSON.stringify(storage.kv.get("rule-searches"));
+    expect(searches).not.toContain(ACCOUNT);
+    expect(searches).toContain(OTHER);
+  }));
