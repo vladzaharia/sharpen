@@ -343,7 +343,7 @@ def choose(r, games):
 
 def exam(r, games):
     judges = {'today': r.onnx, 'candidate': r.work / 'candidate' / ONNX}; got = figures(r, games, judges)
-    for n, f in judges.items(): right, sight, wrong, looks = np.sum(told(r, tell_drawn, [(r.sets, i, f) for i in COUNTED], [f'drawn-{n}-{i}' for i in COUNTED]), 0); got[n] |= {'drawn_right': round(100 * right / sight, 1), 'drawn_wrong': round(600 * wrong / looks, 2)}
+    for n, f in judges.items(): right, sight, wrong, looks = map(float, np.sum(told(r, tell_drawn, [(r.sets, i, f) for i in COUNTED], [f'drawn-{n}-{i}' for i in COUNTED]), 0)); got[n] |= {'drawn_right': round(100 * right / sight, 1), 'drawn_wrong': round(600 * wrong / looks, 2)}
     old, new = got['today'], got['candidate']
     return old, new, {'seen in play +5': new['seen_in_play'] - old['seen_in_play'] >= BARS['seen'], "seen by the record's figure +5": new['record'] - old['record'] >= BARS['seenRecord'], **{f"{k.replace('_', ' ')} not higher": new[k] <= old[k] + BARS[b] for k, b in WRONG.items()},
                       'drawn games, right': new['drawn_right'] >= BARS['drawnRight'], 'drawn games, wrong': new['drawn_wrong'] <= BARS['drawnWrong']}
