@@ -26,6 +26,7 @@ vi.mock("react", async (original) => {
     useRef: (current: unknown) => hold({ current }),
     useMemo: (make: () => unknown) => make(),
     useId: () => "id",
+    useContext: (of: { _currentValue: unknown }) => of._currentValue,
     useEffect: () => {},
     useLayoutEffect: () => {},
   };

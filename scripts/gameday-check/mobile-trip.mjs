@@ -291,11 +291,11 @@ export async function run(h, size) {
       "Puck drop",
       "Finish",
     ]);
-    assert.deepEqual(await times.locator("dd").allTextContents(), [
-      "7:05 PM",
-      "7:15 PM",
-      "8:30 PM",
-    ]);
+    const said = await times.locator("dd").allTextContents();
+    assert.deepEqual(
+      said.map((time) => time.replace(/\s/g, " ")),
+      ["7:05 PM", "7:15 PM", "8:30 PM"],
+    );
     await button(sheet, "Directions").waitFor();
     for (const label of [
       "Drive estimate",

@@ -204,6 +204,11 @@ function captainPosts(core: Core, at: number, names: Record<string, string>) {
       seenAt: at,
     }),
   );
+  // The one who asked for the role has a Discord account, so the card opens it.
+  sql.exec("INSERT INTO people (id,name) VALUES ('tay','Jonesy')");
+  sql.exec(
+    "INSERT INTO profiles (discord_id,person_id) VALUES ('100000000000000074','tay')",
+  );
   syncScheduleAlerts(core, at);
   const change = sql
     .exec<Parameters<typeof alertMessage>[1]>(
@@ -549,10 +554,10 @@ function reminders() {
             ...game,
             id: "second",
             opponent: "Wolves",
-            starts_at: starts + day * 7,
+            starts_at: starts + day * 9,
           },
           was: starts + day * 5,
-          to: starts + day * 7,
+          to: starts + day * 9,
         },
       ]),
       starts - day * 3,

@@ -78,7 +78,7 @@ record WidgetCard(String phase, CharSequence value, String caption, String hint,
             } else if (target.stage() == Stage.LEAVE && GameLabels.hasPack(plan) && now >= plan.pack()) {
                 hint = context.getString(R.string.pack_now);
             } else if (target.stage() == Stage.ARRIVE || target.stage() == Stage.DRESS) {
-                hint = plan.place();
+                hint = RinkWords.place(plan.place());
             }
         }
         int phase = switch (target.stage()) {

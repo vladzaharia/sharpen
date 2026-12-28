@@ -143,6 +143,16 @@ class MapTests(unittest.TestCase):
         self.assertEqual(rink.sheet_id, "r1")
         self.assertIsNone(find(_draw(_camera(home.picture), home.picture)))
 
+    def test_the_other_kept_map_is_found_from_paint_and_on_no_other_sheet(self) -> None:
+        kept = next(r for r in maps() if r.sheet_id == "r4")
+        self.assertEqual((len(kept.marks), kept.picture), (21, (3840, 960)))
+        self.assertLess(kept.errors["middle"] or 9, 0.3)
+        self.assertLess(kept.errors["ends"] or 9, 0.3)
+        rink = find(_as_marked(kept))
+        assert rink is not None
+        self.assertEqual(rink.sheet_id, "r4")
+        self.assertIsNone(find(_draw(_camera(kept.picture), kept.picture)))
+
     def test_only_the_newest_map_of_a_sheet_that_gives_positions_counts(self) -> None:
         rink = _map("r2", ONE)
         with tempfile.TemporaryDirectory() as folder:

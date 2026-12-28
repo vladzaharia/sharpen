@@ -1,4 +1,5 @@
 import { feel } from "../../../packages/ui/src/feel";
+import { refusalWords } from "../../../packages/ui/src/states";
 import type { EventRoster } from "../../client";
 import { toast } from "../../ui";
 import { useWrite } from "../../use-write";
@@ -30,7 +31,7 @@ export function usePairWays(player: string, event?: EventRoster) {
         (error, again) =>
           late && booked && UNDO_CLOSED.test(error.message)
             ? late()
-            : toast(error.message, "error", {
+            : toast(refusalWords(error), "error", {
                 scope,
                 action: again && { label: "Try again", run: again },
               }),
@@ -47,7 +48,7 @@ export function usePairWays(player: string, event?: EventRoster) {
         done();
       } catch (error) {
         feel("failure");
-        toast((error as Error).message, "error", { scope });
+        toast(refusalWords(error), "error", { scope });
       }
     },
   };

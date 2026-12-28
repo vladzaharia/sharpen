@@ -133,7 +133,7 @@ final class BenchSheet extends PrintDocumentAdapter {
 
     private void render(Canvas canvas, float width, float height) throws IOException {
         StringBuilder venue = new StringBuilder();
-        for (String word : plan.place().split("[\\s\\p{Z}]+")) {
+        for (String word : RinkWords.place(plan.place()).split("[\\s\\p{Z}]+")) {
             if (word.isEmpty() || venue.length() >= 80) continue;
             if (venue.length() > 0) venue.append(' ');
             venue.append(word, 0, Math.min(word.length(), 80));
