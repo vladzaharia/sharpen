@@ -32,10 +32,10 @@ import {
   type Reason,
   type Verdict,
 } from "../../../src/team/coaching/rating-types";
-import { ApiError, embedded } from "../../client";
-import { signInHref } from "../../hosts";
+import { ApiError } from "../../client";
 import { useSignal } from "../../offline/signal";
 import { useMedia } from "../../shell/standing";
+import { signInAgain } from "../../sign-in-again";
 import { FilmStyles } from "./film/styles";
 import mark from "./mark.css?url";
 import css from "./rate.css?url";
@@ -68,24 +68,6 @@ const replaced = (change: Change, later: Change[]) =>
     )) &&
   (change.comment === undefined ||
     later.some((next) => next.comment !== undefined || !next.verdict));
-
-/** What a page says when the session is over: the way in, in a new tab, so what
- * was typed stays. */
-const signIn = (scope: string, back: () => void) =>
-  embedded
-    ? { label: "Reload", run: () => location.reload() }
-    : {
-        label: "Sign in",
-        run: () => {
-          window.open(
-            signInHref(location.pathname + location.search, location),
-            "_blank",
-            "noopener,noreferrer",
-          );
-          addEventListener("focus", () => clearToasts(scope), { once: true });
-          back();
-        },
-      };
 
 /** Which review a key is of, whatever its words are now. */
 const reviewOf = (key: string | undefined) =>
@@ -232,7 +214,7 @@ export function createRatings(reader?: string) {
           {
             scope,
             action: expired
-              ? signIn(scope, () => {
+              ? signInAgain(scope, () => {
                   // The press on the notice may have closed it over the words.
                   if (!noted || key !== about) return;
                   open = true;

@@ -13,6 +13,7 @@ import {
 } from "../../../src/copy";
 import { ApiError } from "../../client";
 import { RowMenuItem } from "../../row-menu";
+import { toastHeld } from "../../sign-in-again";
 import { Button, ConfirmDialog, InFlight, toast } from "../../ui";
 import { useOfflineQueue } from "../queue";
 import { todayKey } from "./game-actions";
@@ -65,7 +66,7 @@ function useTeamOp(
         void client.invalidateQueries({ queryKey: todayKey(guild) });
       },
       onHold(op, error) {
-        toast((error as Error).message, "error");
+        toastHeld(error);
         // Signed out: the change waits for the same person.
         if (!(error instanceof ApiError && error.status === 401))
           void offline.queue.remove([op.opId]);

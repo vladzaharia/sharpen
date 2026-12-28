@@ -52,7 +52,10 @@ export function NoteModal({
   const removing = !!row.mine?.note && !note.trim();
   // The answer shows before the server has it: the head stays as it opened.
   const [title] = useState(row.mine?.note ? "Edit note" : "Add note");
-  const [failed, setFailed] = useState<string | null>(null);
+  const [failed, setFailed] = useState<{
+    message: string;
+    status?: number;
+  } | null>(null);
   return (
     <Task
       {...(addressed && SHARED)}
@@ -63,7 +66,7 @@ export function NoteModal({
       footer={
         picking ? undefined : (
           <>
-            {failed && <Refusal>{failed}</Refusal>}
+            {failed && <Refusal error={failed} />}
             <Button
               type="submit"
               form="pgame-note"
@@ -113,7 +116,7 @@ export function NoteModal({
           if (outcome.ok) {
             onClose();
             outcome.notify(removing ? "Note removed." : "Note saved.");
-          } else if (outcome.kind === "failed") setFailed(outcome.message);
+          } else if (outcome.kind === "failed") setFailed(outcome);
           else if (outcome.kind === "changed" || outcome.kind === "waits")
             onClose();
         }}

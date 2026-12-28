@@ -20,6 +20,7 @@
     "build:ui": "node scripts/build-ui.mjs",
     "check:ui": "node scripts/build-client.mjs --check-ui",
     "build:label-digits": "uv run scripts/build-label-digits.py",
+    "build:text-font": "uv run scripts/build-text-font.py",
     "deploy": "node scripts/deploy.mjs",
     "setup": "node scripts/prepare-env.mjs",
     "typecheck": "cf workers types --include-runtime=false && tsc --noEmit && tsc -p web/tsconfig.json && node scripts/check-typecheck-coverage.mjs",

@@ -227,6 +227,7 @@ function RoleChoice({
       onClose={onClose}
       busy={busy}
       unsaved={changed}
+      error={write.error}
       refusal={!stale && write.error?.message}
       footer={
         <Button

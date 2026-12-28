@@ -61,7 +61,7 @@ const allowed = [
   "styles.css.d.ts",
   "fonts/archivo-latin.woff2",
   "fonts/Archivo-LICENSE.txt",
-  "fonts/inter-latin.woff2",
+  "fonts/inter-text.woff2",
   "fonts/Inter-LICENSE.txt",
   "fonts/sharpen-clock-blade.woff2",
   "fonts/sharpen-clock.woff2",

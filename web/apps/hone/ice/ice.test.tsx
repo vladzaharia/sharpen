@@ -60,7 +60,11 @@ vi.mock("../../../../packages/ui/src", async (load) => ({
     <div>
       <h2>{p.title}</h2>
       {p.children}
-      {p.error && <p role="alert">{p.error.message}</p>}
+      {p.error && (
+        <p role="alert">
+          {typeof p.error === "string" ? p.error : p.error.message}
+        </p>
+      )}
       <button type="button">{p.cancel ?? "Cancel"}</button>
       <button type="button" disabled={p.busy || p.disabled}>
         {p.confirm}

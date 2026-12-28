@@ -49,6 +49,7 @@ export function AddPlayer({
   const [failure, setFailure] = useState<{
     message: string;
     field?: string;
+    status?: number;
   } | null>(null);
   // One request id for this form; a second tap after a lost answer replays rather than adds twice.
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
@@ -94,7 +95,11 @@ export function AddPlayer({
         setRequestId(crypto.randomUUID());
       setFailure(
         error instanceof ApiError && error.status > 0
-          ? { message: error.message, field: error.field }
+          ? {
+              message: error.message,
+              field: error.field,
+              status: error.status,
+            }
           : { message: "No signal" },
       );
       setBusy(false);
@@ -114,7 +119,7 @@ export function AddPlayer({
       className="rally-roster__add"
       footer={
         <>
-          {other && <Refusal>{failure.message}</Refusal>}
+          {other && <Refusal error={failure}>{failure.message}</Refusal>}
           <Button
             type="submit"
             form="gd-add-player"

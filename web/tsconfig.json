@@ -54,6 +54,8 @@
     "../test/office-next-game.test.ts",
     "../test/office-seasons.test.tsx",
     "../test/office-game-edit.test.tsx",
+    "../test/refusal-words.test.tsx",
+    "../test/held-notice.test.ts",
     "../test/office-inboxes.test.tsx",
     "../test/office-suspensions.test.tsx",
     "../test/team-game-roster.test.tsx",

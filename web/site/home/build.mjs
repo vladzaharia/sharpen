@@ -233,7 +233,7 @@ export async function sharePage(emojis) {
   return `<!doctype html><meta charset="utf-8"><style>${file("home.css")}${file("share.css")}</style><svg class="sprite" aria-hidden="true"><defs>${symbols}</defs></svg>${body}`;
 }
 
-const fonts = ["archivo-latin", "sharpen-clock-blade", "inter-latin"];
+const fonts = ["archivo-latin", "sharpen-clock-blade", "inter-text"];
 
 /** A page's own script, as a file named after its contents. */
 export async function scriptOf(name) {

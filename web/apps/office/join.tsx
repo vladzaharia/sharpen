@@ -272,6 +272,7 @@ export function JoinPane({
       title="Review join"
       busy={write.isPending}
       onClose={back}
+      error={write.error}
       refusal={write.error?.message}
       footer={
         stale ? (

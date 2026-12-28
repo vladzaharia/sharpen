@@ -21,6 +21,7 @@ import {
   serverNowMs,
   useSessionClock,
 } from "../../session-clock";
+import { toastHeld } from "../../sign-in-again";
 import { dayLabel, plural } from "../../team/format";
 import { ConfirmDialog, clearToasts, Failure, toast } from "../../ui";
 import { usePageDetail } from "../../use-page-search";
@@ -260,7 +261,7 @@ export function useEventQueue(session: QueueSession) {
       },
       onHold(op, error) {
         const { team: id } = op.payload as EventPayload;
-        if (id === team) toast((error as Error).message, "error");
+        if (id === team) toastHeld(error);
         if (privateGameUnavailable(error)) refused(id, error);
       },
     },
@@ -287,6 +288,7 @@ export function useEventQueue(session: QueueSession) {
         kind: "refused",
         message: (error as Error).message,
         field: (error as { field?: string }).field,
+        error: error as Error,
       };
     }
   };

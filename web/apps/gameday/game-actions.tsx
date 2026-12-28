@@ -127,7 +127,7 @@ export function AddGameSheet({
       busy={write.isPending}
       footer={
         <>
-          {refusal && <Refusal>{refusal}</Refusal>}
+          {refusal && <Refusal error={write.error}>{refusal}</Refusal>}
           <Button
             type="submit"
             form="add-game"
@@ -243,7 +243,7 @@ export function EditGameSheet({
       busy={op.pending}
       footer={
         <>
-          {refusal && <Refusal>{refusal}</Refusal>}
+          {refusal && <Refusal error={op.error}>{refusal}</Refusal>}
           <Button
             type="submit"
             form="edit-game"
