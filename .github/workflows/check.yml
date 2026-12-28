@@ -165,8 +165,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      # It takes in some of the app's files, and those name the app's bindings.
+      # It takes in some of the app's files, and those name the app's bindings and its themes.
       - run: npx cf workers types --include-runtime=false
+      - run: node scripts/build-themes.mjs
       - run: npx tsc -p lab/tsconfig.json
       - run: npx vitest run --config lab/vitest.config.ts
       - name: Build the film store as a deployment, without credentials
