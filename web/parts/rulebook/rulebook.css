@@ -447,6 +447,8 @@
   }
   .parts-rulebook__nothing {
     display: grid;
+    /* The column, never what stands in it, sets the width. */
+    grid-template-columns: minmax(0, 1fr);
     justify-items: start;
     gap: 18px;
     padding: 12px var(--pad-r) 20px var(--pad);
@@ -465,6 +467,35 @@
   }
   .parts-rulebook__nothing > .button {
     inline-size: 100%;
+  }
+  /* Side by side while both labels fit on a line, else one under the other. The
+     first takes what is over; the second keeps its own width. */
+  .parts-rulebook__acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    inline-size: 100%;
+  }
+  .parts-rulebook__acts > .button {
+    flex: 1 0 auto;
+    max-inline-size: 100%;
+    padding-inline: 12px;
+  }
+  .parts-rulebook__acts > .button:only-child {
+    flex-grow: 0;
+  }
+  .parts-rulebook__acts > .button:first-child:not(:only-child) {
+    position: relative;
+    flex-grow: 999;
+    /* The room of the sign of work is kept from the start, on both sides. */
+    padding-inline: 30px;
+  }
+  .parts-rulebook__acts > .button > .in-flight {
+    position: absolute;
+    inset-inline-start: 9px;
+    inset-block: 0;
+    block-size: 14px;
+    margin-block: auto;
   }
 
   /* ---------- from one view to the next ---------- */
@@ -501,6 +532,9 @@
     }
     .parts-rulebook__nothing > .button {
       max-inline-size: 340px;
+    }
+    .parts-rulebook__acts {
+      max-inline-size: 480px;
     }
   }
   @media (min-width: 1100px) {

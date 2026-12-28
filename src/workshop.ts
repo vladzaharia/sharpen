@@ -61,6 +61,8 @@ import {
   REQUEST_OUT_OF_DATE,
   RESERVATION_CHANGED,
   RINK_UNAVAILABLE,
+  RULES_SEARCH_FAILED,
+  RULES_SEARCH_LIMIT,
   SCHEDULE_REFUSED,
   SERVER_PAUSED,
   SERVER_PAUSED_OPEN,
@@ -369,7 +371,7 @@ import {
   setActivity,
 } from "./mobile/activities";
 import { activityGame, deviceAgenda } from "./mobile/agenda";
-import type { DeviceApp } from "./mobile/model";
+import { type DeviceApp, ruleKey } from "./mobile/model";
 import {
   InputError,
   parseSession,
@@ -886,8 +888,21 @@ import { registerRosterStorage } from "./team/roster";
 import { applyRuleAction, isRuleAction } from "./team/rules/actions";
 import { rulesView } from "./team/rules/api";
 import { changeRulebook, rulebookSettings } from "./team/rules/books/settings";
+import { ruleSearchAnswer } from "./team/rules/discord";
 import { gamedayRules } from "./team/rules/gameday";
-import { seedRules } from "./team/rules/store";
+import {
+  asksByWords,
+  findByMeaning,
+  returnSearch,
+  takeSearch,
+} from "./team/rules/meaning";
+import { rankRules } from "./team/rules/search";
+import {
+  boundSets,
+  listRules,
+  rulesReady,
+  seedRules,
+} from "./team/rules/store";
 import {
   findSeason,
   SEASON_ACTIONS,
@@ -2786,6 +2801,37 @@ export class Workshop extends DurableObject<Env> {
       if (error instanceof InputError) return { error: error.message };
       throw error;
     }
+  }
+  /** The web's ask, when typing matched nothing: today's answer, else the search by meaning. Keys only. */
+  async askRules(actor: Actor, words: string, topic?: string) {
+    if (this.suspended()) return { error: `${SERVER_PAUSED}.` };
+    const off = this.teamOff();
+    if (off) return { error: off };
+    seedRules(this.ctx.storage);
+    const sql = this.ctx.storage.sql;
+    const entries = rulesReady(sql)
+      ? listRules(sql, boundSets(sql), "reference")
+      : [];
+    const among = (entry: { topic: string }) => !topic || entry.topic === topic;
+    let found = rankRules(entries, words).filter(among);
+    if (!found.length && !this.review && entries.length && asksByWords(words)) {
+      if (!takeSearch(this.ctx.storage.kv, actor.id))
+        return { limited: RULES_SEARCH_LIMIT };
+      const meant = await findByMeaning({
+        ai: this.env.AI,
+        assets: this.env.ASSETS,
+        sql,
+        entries,
+        words,
+        among,
+      });
+      if (!meant) {
+        returnSearch(this.ctx.storage.kv, actor.id);
+        return { failed: RULES_SEARCH_FAILED };
+      }
+      found = meant;
+    }
+    return { keys: found.map(ruleKey) };
   }
   /** The one gate for every `/api/team/*` read: why teams cannot be reached right now, or null while the module is on and healthy. */
   /** The server's message defaults; null while teams are off or unavailable. */
@@ -8732,10 +8778,12 @@ export class Workshop extends DurableObject<Env> {
             owner?.route(
               {
                 storage: this.ctx.storage,
+                env: this.env,
                 respond: (message) =>
                   privateMessage(message, interaction, (shown) =>
                     this.respond(interaction, shown),
                   ),
+                defer: (job) => this.respond(interaction, job as Message),
               },
               interaction,
               actor,
@@ -8933,6 +8981,7 @@ export class Workshop extends DurableObject<Env> {
           env: this.env,
           respond: (message) =>
             privateMessage(message, i, (shown) => this.respond(i, shown)),
+          defer: (job) => this.respond(i, job as Message),
           profileCard: () => this.ownProfile(i, actor),
         },
         i,
@@ -13408,12 +13457,34 @@ export class Workshop extends DurableObject<Env> {
     );
     pruneWebReceipts(this.ctx.storage, Date.now());
     const drawings = { left: DRAWINGS_PER_PASS };
-    for (const reply of this.ctx.storage.sql
+    const due = this.ctx.storage.sql
       .exec<PendingReply>(
         "SELECT * FROM replies WHERE token IS NOT NULL AND next_attempt <= ? LIMIT 20",
         Date.now(),
       )
-      .toArray()) {
+      .toArray();
+    // Searches waiting together run together, so all of them take no longer than one.
+    const searches = new Map(
+      (this.discordHold() > Date.now() ? [] : due).flatMap((reply) => {
+        const asked = JSON.parse(reply.response).ruleSearch;
+        const core: Core = { storage: this.ctx.storage, env: this.env };
+        if (!asked) return [];
+        // Kept with its reply as it arrives: one that Discord holds back is not asked again.
+        const answer = ruleSearchAnswer(core, asked).then((message) => {
+          this.ctx.storage.sql.exec(
+            "UPDATE replies SET response=? WHERE id=?",
+            JSON.stringify(message),
+            reply.id,
+          );
+          return message;
+        });
+        return [[reply.id, answer] as const];
+      }),
+    );
+    // Searches are taken last, so that no other reply waits for one. A failed one is heard then.
+    void Promise.allSettled(searches.values());
+    due.sort((a, b) => Number(searches.has(a.id)) - Number(searches.has(b.id)));
+    for (const reply of due) {
       if (this.discordHold() > Date.now()) break;
       try {
         let message = JSON.parse(reply.response);
@@ -13430,6 +13501,7 @@ export class Workshop extends DurableObject<Env> {
           message = await this.checkedChannel(reply, message);
         const path = `/webhooks/${reply.application_id}/${reply.token}/messages/@original`;
         const core: Core = { storage: this.ctx.storage, env: this.env };
+        if (message.ruleSearch) message = await searches.get(reply.id);
         const drawn = await postPicture(
           core,
           REPLIES,
@@ -13476,6 +13548,8 @@ export class Workshop extends DurableObject<Env> {
           );
       }
     }
+    // One a hold left unsent is still stored before the alarm ends.
+    await Promise.allSettled(searches.values());
     // Before the posts are chosen, so a ticket whose night has come goes out as the second one.
     if (enabled.has("team"))
       await runModuleStep(this.ctx.storage, "team", "nightfall", async () =>

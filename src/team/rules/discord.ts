@@ -1,4 +1,4 @@
-import { ruleTopicName } from "../../copy";
+import { RULES_FAILED, RULES_SEARCH_LIMIT, ruleTopicName } from "../../copy";
 import type { Core } from "../../core/module";
 import {
   type Button,
@@ -12,13 +12,26 @@ import {
   text,
   view,
 } from "../../discord/parts";
-import { escapeMarkdown, escapeText, webUrl } from "../../discord-layout";
+import { refused } from "../../discord/refusals";
+import {
+  currentWeb,
+  escapeMarkdown,
+  escapeText,
+  webUrl,
+  withWebOrigin,
+} from "../../discord-layout";
 import { modalValue, privateMessage } from "../../discord-ui";
 import { textEmoji } from "../../emojis";
 import type { Interaction, Message } from "../../protocol";
 import { type TeamContext, unknownControl } from "../discord-controls";
 import { meId } from "../my-games";
 import { groupRules } from "./catalogue";
+import {
+  asksByWords,
+  findByMeaning,
+  returnSearch,
+  takeSearch,
+} from "./meaning";
 import { rankRules, ruleSource, typedWords } from "./search";
 import {
   boundSets,
@@ -260,8 +273,11 @@ function searchCard(
   matches: RuleView[],
   query: string,
   page = "1",
+  // Matches found by meaning can't be worked out again from the words, so the
+  // list keeps the rule shown too: the next press reads them from it.
+  keep = !rankRules(lib.entries, query).length && matches.length > 1,
 ) {
-  const others = matches.filter((e) => e !== entry);
+  const others = keep ? matches : matches.filter((e) => e !== entry);
   return card(lib, entry, {
     query,
     more: others.length
@@ -316,7 +332,7 @@ function noMatch(lib: Library, query: string): Message {
   ].slice(0, 2);
   return shown(lib, [
     titled(
-      `No rule says “${escapeMarkdown(query.trim().slice(0, 40))}”`,
+      "No rules found",
       near.length === 2
         ? "Two are close"
         : near.length
@@ -329,6 +345,9 @@ function noMatch(lib: Library, query: string): Message {
     row([press("byhand", lib.id("-", "find"))]),
   ]);
 }
+
+const searchRefused = (lib: Library, words = RULES_FAILED) =>
+  refused(words, [row([press("byhand", lib.id("-", "find"))])]);
 
 const searchText = (i: Interaction) => {
   const value = i.data?.options?.find((o) => o.name === "search")?.value;
@@ -344,8 +363,69 @@ export const rulebooks = (core: Core, dm = false) => {
   };
 };
 
+export type RuleSearch = {
+  words: string;
+  who: string;
+  dm: boolean;
+  web: { origin: string; guildId: string };
+};
+
+/** Words today's search has nothing for are asked by their meaning, once Discord has its acknowledgment. */
+function askedLater<R>(
+  core: Core,
+  lib: Library,
+  i: Interaction,
+  words: string,
+  dm: boolean,
+  say: (message: Message) => R,
+) {
+  const who = i.member?.user.id ?? i.user?.id;
+  if (!core.defer || !who || !asksByWords(words)) return;
+  if (!lib.entries.length || lib.entries.some((e) => identity(e) === words))
+    return;
+  if (rankRules(lib.entries, words).length) return;
+  if (!takeSearch(core.storage.kv, who))
+    return say(searchRefused(lib, RULES_SEARCH_LIMIT));
+  const ruleSearch: RuleSearch = {
+    words: words.trim().slice(0, 100),
+    who,
+    dm,
+    web: currentWeb(),
+  };
+  return core.defer({ ruleSearch });
+}
+
+/** The card for a deferred search. */
+export async function ruleSearchAnswer(
+  core: Core,
+  { words, who, dm, web }: RuleSearch,
+): Promise<Message> {
+  const lib = library(core, dm);
+  const found = await findByMeaning({
+    ai: core.env?.AI,
+    assets: core.env?.ASSETS,
+    sql: core.storage.sql,
+    entries: lib.entries,
+    words,
+  });
+  return withWebOrigin(web.origin, web.guildId, () => {
+    if (!found) {
+      returnSearch(core.storage.kv, who);
+      return searchRefused(lib);
+    }
+    return found[0]
+      ? searchCard(lib, found[0], found, words, "1", found.length > 1)
+      : noMatch(lib, words);
+  });
+}
+
 export function rulesCommand(core: Core, i: Interaction) {
-  return ruleReply(core, searchText(i));
+  const words = searchText(i);
+  return (
+    askedLater(core, library(core), i, words, false, (m) =>
+      privateMessage(m),
+    ) ?? ruleReply(core, words)
+  );
 }
 
 /** The first answer to these words, or what there is instead. */
@@ -425,14 +505,27 @@ export function rulesComponent({ core, i, target, dm }: TeamContext) {
       return form(lib.id("-", "found"), "Rulebook", [
         F.write("words", "Another word", { must: true, max: 100 }),
       ]);
-    case "found":
-      return update(answer(lib, modalValue(i, "words")?.value ?? ""));
+    case "found": {
+      const words = modalValue(i, "words")?.value ?? "";
+      return (
+        askedLater(core, lib, i, words, dm, update) ??
+        update(answer(lib, words))
+      );
+    }
     case "results":
     case "more": {
       const query = queryFrom(i, arg);
       if (query === undefined)
         return update(empty(lib, "Search results expired"));
-      const matches = rankRules(lib.entries, query);
+      let matches = rankRules(lib.entries, query);
+      if (!matches.length) {
+        const listed = messageParts(i)
+          .flatMap((part) => part.components ?? [])
+          .find((part) => part.custom_id === i.data?.custom_id);
+        matches = (listed?.options ?? []).flatMap(
+          (o) => lib.entries.find((e) => identity(e) === o.value) ?? [],
+        );
+      }
       if (action === "results")
         return update(searchPage(lib, matches, query, subject));
       const selected = selectedRule(lib.entries, i, value);

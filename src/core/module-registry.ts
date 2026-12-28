@@ -566,6 +566,7 @@ const CALLS: Record<string, Owner> = {
     "teamLeagueStop",
     "teamSeason",
     "teamRules",
+    "askRules",
     "teamPlayers",
     "peopleMatches",
     "teamJoinPreview",

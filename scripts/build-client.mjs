@@ -36,6 +36,7 @@ if ((await readFile(file, "utf8").catch(() => null)) !== data)
 await buildTokens();
 await import("./build-themes.mjs");
 await import("./build-startup.mjs");
+await import("./build-rule-vectors-asset.mjs");
 
 // The marketing page served at / to signed-out visitors.
 await import("../web/site/build.mjs");

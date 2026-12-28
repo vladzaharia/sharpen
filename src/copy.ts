@@ -1727,6 +1727,10 @@ export const appMoved = (app: string, host: string) =>
 export const RULES_FILE_CHANGED = "League rules file changed";
 export const RULES_OPEN_FILE = "Open file";
 export const RULES_NONE_FOUND = "No rules found.";
+export const RULES_ASK = "Ask the rulebook";
+export const RULES_SEARCH_FAILED = "Couldn’t search the rules";
+export const RULES_SEARCH_LIMIT =
+  "That’s enough questions for now. Try again later.";
 export const RULES_EDITED = "Edited";
 export const NEEDS_SIGNAL = "Needs a signal";
 export const SIGNALS_TITLE = "Signals";

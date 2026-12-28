@@ -187,3 +187,33 @@ export function usePageQuery(field = "q") {
   }
   return { value, text, change };
 }
+
+/** A search whose typed words are the page's own: they are never written into
+ * the address or the history. A link that carries them fills the field once and
+ * is then written without them. */
+export function useHeldQuery(field = "q") {
+  const router = useRouter();
+  const search = useSearch({ strict: false });
+  const isCurrent = useCurrentPage();
+  const linked = search[field];
+  const [held, setHeld] = useState("");
+  const text = linked ?? held;
+  const [value, setValue] = useState(text);
+  useEffect(() => {
+    if (linked === undefined || !isCurrent()) return;
+    setHeld(linked);
+    void router.navigate({
+      to: ".",
+      search: { ...search, [field]: undefined },
+      replace: true,
+      state: true,
+      resetScroll: false,
+    });
+  }, [linked, field, router, search, isCurrent]);
+  // What is read as one search follows the typing once it rests.
+  useEffect(() => {
+    const timer = setTimeout(() => setValue(text), 250);
+    return () => clearTimeout(timer);
+  }, [text]);
+  return { value, text, change: setHeld };
+}

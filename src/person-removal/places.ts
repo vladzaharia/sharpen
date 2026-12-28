@@ -1135,6 +1135,7 @@ export const PLACES: Record<string, Place> = {
     gone: "set_by",
     plain: "rulebook key from_date state value schema_version set_at version",
   },
+  rule_vectors: { kind: "other", plain: "hash vector" },
   rule_sets: {
     kind: "other",
     gone: "created_by published_by",
@@ -1258,6 +1259,7 @@ export const KEYS: Record<string, "D" | "K"> = {
   "upload-moved:": "D",
   "tm-pick:": "D",
   "cap-all:": "D",
+  "rule-searches": "K",
   "skipped:": "K",
   "first:": "K",
   "ca-dm:": "K",
