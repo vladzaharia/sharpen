@@ -7222,6 +7222,39 @@ describe("Recording balance and media delivery", () => {
     },
   );
 
+  it("claims the half hours of a camera whose clock is not ours", () => {
+    // A game of an hour: its recordings begin some seconds early or late.
+    const claim = (...blocks: number[]) =>
+      canonicalBlocks(
+        {
+          guildId,
+          teamId: "team",
+          startsAt: 3600,
+          endsAt: 7200,
+          request: { recording: { view: "auto" } },
+          quote: { downloads: 2 },
+        } as unknown as Dispatch,
+        {
+          state: "recording",
+          key: "key",
+          venue: "1",
+          surface: "2",
+          view: "auto",
+          blocks,
+        },
+      );
+    // Early: the film ends inside the game, and the first recording ran over its half hour.
+    expect(claim(3593, 5394)).toHaveLength(2);
+    expect(claim(3570, 5370)).toHaveLength(2);
+    // Late: the film begins inside the game.
+    expect(claim(3605, 5405)).toHaveLength(2);
+    expect(claim(3630, 5430)).toHaveLength(2);
+    expect(claim(3569, 5370)).toEqual([]);
+    expect(claim(3631, 5430)).toEqual([]);
+    expect(claim(3570, 5401)).toEqual([]);
+    expect(claim(3600)).toEqual([]);
+  });
+
   it("claims a rink half hour for one team at a time, not for every team", () => {
     const claim = (teamId: string, recordOnly?: true) =>
       canonicalBlocks(
