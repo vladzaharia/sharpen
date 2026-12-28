@@ -412,11 +412,20 @@ try {
   await tools.waitFor();
   assert(Math.abs((await keysTall()) - tall) < 1, "The tools take no room");
   const pad = await pen.locator(".hone-draw").boundingBox();
-  async function drag(from, to) {
+  /** How much ink is on the picture. */
+  const inked = () =>
+    pen.locator(".hone-draw__ink").evaluate((one) => {
+      const { data } = one
+        .getContext("2d")
+        .getImageData(0, 0, one.width, one.height);
+      return data.filter((alpha, i) => i % 4 === 3 && alpha > 127).length;
+    });
+  async function drag(from, to, held) {
     const at = ([x, y]) => [pad.x + pad.width * x, pad.y + pad.height * y];
     await pen.mouse.move(...at(from));
     await pen.mouse.down();
     await pen.mouse.move(...at(to), { steps: 6 });
+    await held?.();
     await pen.mouse.up();
   }
   const saidDrawn = (words) =>
@@ -442,8 +451,18 @@ try {
   assert.equal(await tool("Send clip").getAttribute("aria-disabled"), "true");
   await drag([0.7, 0.75], [0.78, 0.78]);
   await tool("Arrow").click();
-  await drag([0.35, 0.7], [0.6, 0.6]);
+  const clear = await inked();
+  let under = 0;
+  await drag([0.35, 0.7], [0.6, 0.6], async () => {
+    for (let i = 0; i < 20 && under < clear * 1.2; i++) {
+      await pen.waitForTimeout(50);
+      under = await inked();
+    }
+  });
   await saidDrawn("Arrow drawn");
+  assert(under >= clear * 1.2, "The arrow goes with the hand");
+  const left = await inked();
+  assert(Math.abs(under - left) < left * 0.2, "It stays as the hand left it");
   await tool("Send clip").click();
   const who = pen.locator(".hone-clip-send__players label");
   await who.first().waitFor();
@@ -505,7 +524,11 @@ try {
     ["team", "t1"],
   ])
     watch.searchParams.set(name, value);
+  const answer = mate.waitForResponse(
+    (one) => new URL(one.url()).pathname === "/api/player/hone",
+  );
   await mate.goto(watch.href);
+  const [cue] = (await (await answer).json()).cues;
   await mate.locator(".hone-cues li").waitFor();
   await mate.getByText("From Dunlop").first().waitFor();
   assert.equal(
@@ -533,6 +556,30 @@ try {
   await mate.waitForFunction(
     (from) => document.querySelector("video")?.currentTime > from + 0.3,
     stoodAt,
+  );
+
+  // "Watch" in Discord opens the clip alone, and the drawing is there too.
+  const review = new URL(mate.url());
+  for (const [name, value] of [
+    ["section", "film"],
+    ["subject", "personal"],
+    ["detail", cue.habit],
+    ["game", cue.game],
+  ])
+    review.searchParams.set(name, value);
+  await mate.goto(review.href);
+  await plate.filter({ hasText: "Dunlop" }).waitFor();
+  assert(
+    await plate.evaluate((one) => {
+      const { top, bottom } = one.getBoundingClientRect();
+      return top >= 0 && bottom <= innerHeight;
+    }),
+    "The page opens where the drawing is",
+  );
+  assert.equal(
+    await mate.locator(".hone-draw__ink, .hone-draw__flat").count(),
+    1,
+    "The drawing is seen once, never only whose it is",
   );
   assert.deepEqual(got.errors, []);
   await got.context.close();
