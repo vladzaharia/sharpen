@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import { SCENES } from "../../src/copy";
 import { ApiError } from "../client";
 import { useSignal } from "../offline/signal";
+import { Onward } from "../onward";
+import { isStale } from "../refusals";
 import { signInUrl } from "../workspace";
 import { useOnline } from "./online";
 import { Scene } from "./scene";
@@ -56,6 +58,9 @@ export function Failed({
   const shown = online ? scene : "offline";
   // Asking again cannot help whoever has been signed out.
   const out = error instanceof ApiError && error.status === 401;
+  // Nor whoever may not see the page. One that is only out of date is asked for again.
+  const barred =
+    error instanceof ApiError && error.status === 403 && !isStale(error);
   const said = refusal(error);
   // One sentence stands as a line, without a full stop.
   const line = /[.!?]\s/.test(said) ? said : said.replace(/\.$/, "");
@@ -82,6 +87,8 @@ export function Failed({
         >
           Sign in
         </a>
+      ) : online && barred ? (
+        <Onward className="er__btn" />
       ) : (
         <button type="button" className="er__btn" onClick={retry}>
           Try again

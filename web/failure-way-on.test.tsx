@@ -39,12 +39,12 @@ describe("the way on under a failure", () => {
 });
 
 describe("a page of which nothing could be read", () => {
-  const page = (status: number) =>
+  const page = (status: number, words = "Not for you.") =>
     renderToStaticMarkup(
       <Failed
         scene="unread"
         what="your season"
-        error={new ApiError("Not for you.", status)}
+        error={new ApiError(words, status)}
         retry={() => {}}
       />,
     );
@@ -53,8 +53,22 @@ describe("a page of which nothing could be read", () => {
     vi.stubGlobal("location", { pathname: "/next", search: "" });
     expect(page(401)).toContain('href="/signin?next=/next"');
     expect(page(401)).not.toContain("Try again");
-    expect(page(403)).toContain("Not for you<");
-    expect(page(403)).toContain("Try again");
+    expect(page(500)).toContain("Try again");
     vi.unstubAllGlobals();
+  });
+
+  it("offers whoever may not see it the way on, under the server's own words", () => {
+    const told = (html: string) => html.replace(/<[^>]*>/g, "");
+    const short = page(403, "Hone+ is off for this team.");
+    expect(short).toContain("Way on");
+    expect(short).not.toContain("Try again");
+    expect(told(short)).toContain("Hone+ is off for this team");
+    const long = "Ask a manager of this server to let you see these games.";
+    expect(told(page(403, long))).toContain("Couldn’t load your season");
+    expect(told(page(403, long))).toContain(long.slice(0, -1));
+  });
+
+  it("asks again for a page that is only out of date", () => {
+    expect(page(403, "This page is out of date.")).toContain("Try again");
   });
 });
