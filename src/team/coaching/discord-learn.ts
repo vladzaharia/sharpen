@@ -18,6 +18,7 @@ import { drillLinks, observation } from "./discord-game";
 import { drillOption, lesson, panel, some } from "./discord-library";
 import { lineup } from "./discord-lineup";
 import { sessionMenu } from "./discord-plan";
+import { rateRow } from "./discord-rate";
 import { scrimmageAction } from "./discord-scrimmages";
 import { topicLesson } from "./lessons";
 import {
@@ -28,6 +29,7 @@ import {
   sample,
   trainingPosition,
 } from "./practice-reads";
+import { stepKey } from "./rating-types";
 import { comparisonGames, count, sampleLabel } from "./reads";
 import { stepCard } from "./step-card";
 import { topics } from "./topics";
@@ -58,6 +60,11 @@ function skillPlan(c: Training, role: "skater" | "goalie", empty = false) {
       move ? `**Off the ice:** ${move.title}${done(card.exercise.done)}` : "",
     ],
     body: [
+      ...rateRow(
+        c,
+        stepKey(step.id, String(drill.i)),
+        role === "goalie" ? "g" : "s",
+      ),
       pick(
         c.id("goal", c.stamp(role)),
         PICK_STEP,

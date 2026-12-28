@@ -570,6 +570,29 @@ describe("Private Discord lineup decisions", () => {
     expect(page.drill?.options).toMatchObject([{ value: "1.3s" }]);
   });
 
+  it("takes thumbs on the suggested swap, with the lineup's own reasons", async () => {
+    await db((sql) => {
+      exchange(sql);
+      sql.exec("DELETE FROM hone_reads WHERE metric<>'finish'");
+      sql.exec(
+        "UPDATE availability SET timing='late' WHERE game_id='next' AND person_id IN ('t-a','t-b')",
+      );
+    });
+    const id = (page: Awaited<ReturnType<typeof open>>, label: string) =>
+      String(page.controls.find((c) => c.label === label)?.custom_id);
+    const page = await open();
+    const asked = await open(captain, id(page, "Not helpful"));
+    expect(asked.text).toContain("What was off?");
+    expect(asked.controls.flatMap((c) => (c.label ? [c.label] : []))).toEqual([
+      "Wrong position",
+      "Not useful",
+      "Comment",
+      "Back",
+    ]);
+    const back = await open(captain, id(asked, "Back"));
+    expect(back.controls.find((c) => c.label === "Not helpful")?.style).toBe(1);
+  });
+
   it("shows the other pair's misses for a rotation swap with no film-led suggestion", async () => {
     const { companion } = await db((sql) => {
       const clips = exchange(sql);

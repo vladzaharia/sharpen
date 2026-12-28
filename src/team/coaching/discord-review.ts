@@ -14,9 +14,11 @@ import { check, keyOf, row, type Training } from "./discord-controls";
 import { focusOptions, gameCues, reviewPractice } from "./discord-focus";
 import { drillLinks, observation, prep, scouting } from "./discord-game";
 import { observationButtons } from "./discord-observations";
+import { rateRow } from "./discord-rate";
 import { printed } from "./ice-prints";
 import { spacingCues, spacingReview } from "./position-review";
 import { profiles } from "./practice-reads";
+import { reviewKey } from "./rating-types";
 import {
   comparisonGames,
   forGame,
@@ -360,6 +362,7 @@ function clipScreen(c: Training, given: ClipScreen) {
         text(
           `### ${clip ? happenedAlone(finding.key, clip.matched) : topic.name}\n${firstSentence(topic.action)}`,
         ),
+        ...rateRow(c, clip?.rate, prefix.charAt(0)),
         buttonRow(buttons as never),
         ...(clips.length > 1
           ? [
@@ -473,6 +476,7 @@ function review(c: Training, action: string) {
         `**${goalie ? "Next shot" : "Next shift"}**\n${next}`,
       ],
       [
+        ...rateRow(c, reviewKey("all", "me", topic ?? "film"), role?.charAt(0)),
         games(c, dates, 0),
         ...drillLinks(
           c,

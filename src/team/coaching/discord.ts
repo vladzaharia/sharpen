@@ -32,6 +32,7 @@ import { iceAction } from "./discord-ice";
 import { learnAction } from "./discord-learn";
 import { libraryAction } from "./discord-library";
 import { planAction, sessionMenu } from "./discord-plan";
+import { rateAction } from "./discord-rate";
 import { reviewAction, reviewButton } from "./discord-review";
 import { scrimmageAction } from "./discord-scrimmages";
 import { clipSources, trainingPosition } from "./practice-reads";
@@ -209,6 +210,7 @@ export function training(
       (i.type === 5) ===
         [
           "find",
+          "rated",
           "built",
           "edited",
           "sharing",
@@ -300,6 +302,7 @@ export function training(
     if (action === "usage" || action === "usage-month")
       return usagePage(c, action === "usage-month");
     const response =
+      rateAction(c, action, (next) => training(next, teamId, picker)) ??
       focusAction(c, action) ??
       awayAction(c, action) ??
       learnAction(c, action) ??
