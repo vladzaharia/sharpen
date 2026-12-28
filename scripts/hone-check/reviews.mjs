@@ -222,19 +222,12 @@ export async function finalReview(t, traffic) {
   assert.equal(traffic.replays[0]?.id, gameId);
   await gameOnNext(t);
   await review.click();
-  await heading(page, "Reviews");
+  const date = page.locator(".hone-date");
+  await date.waitFor();
   assert.equal(new URL(page.url()).searchParams.get("role"), "skater");
-  await unfold(page, "Numbers");
-  await heading(page, "Video estimates");
-  await heading(page, "Official stats");
-  const overview = page
-    .locator(".hone-frame__also details")
-    .filter({ has: page.locator("summary span", { hasText: "Numbers" }) });
-  const figures = overview.getByRole("heading", { level: 3 });
-  assert.deepEqual(await figures.allTextContents(), [
-    "Video estimates",
-    "Official stats",
-  ]);
+  await heading(page, "On the ice");
+  await date.getByText("12:00", { exact: true }).waitFor();
+  await date.getByText("Goals–assists", { exact: true }).waitFor();
   await capture(t, "review");
   await button(page, "Watch replay").click();
   await heading(page, gameName);
@@ -281,20 +274,15 @@ export async function finalReview(t, traffic) {
   await page.locator(".hone-rink__step").scrollIntoViewIfNeeded();
   await capture(t, "stride-control");
   await button(page, "Back").click();
-  await heading(page, "Reviews");
+  await date.waitFor();
   assert.equal(traffic.writes.length, 0);
-  await unfold(page, "Numbers");
   await button(page, "Report a wrong jersey").click();
   await page.getByRole("dialog", { name: "Wrong jersey?" }).waitFor();
   assert.equal(traffic.writes.length, 0);
   await button(page, "Hide plays").click();
-  await page.getByText(/Nothing from\s*this game yet/).waitFor();
-  assert.equal(
-    await page.getByRole("heading", { name: "Video estimates" }).count(),
-    0,
-  );
-  await unfold(page, "Numbers");
-  await heading(page, "Official stats");
+  await date.getByText("Jersey reported", { exact: true }).waitFor();
+  assert.equal(await date.getByText("Ice time", { exact: true }).count(), 0);
+  await date.getByText("Goals–assists", { exact: true }).waitFor();
   const report = traffic.writes[0];
   assert.ok(report?.action === "dispute");
   assert.equal(report.game, "g-final");

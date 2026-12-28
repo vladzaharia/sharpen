@@ -62,6 +62,7 @@
 
   /* The clip keeps its room whether it is there or not. */
   .hone-date__head {
+    --reel-least: 0px;
     --reel: clamp(132px, calc(100dvh - 634px), 62.5cqi);
   }
   /* It rises under the row of dates, as far as the slant leaves room. */
@@ -355,7 +356,6 @@
       .hone-date__head {
         --pad-r: 104px;
         --reel: clamp(240px, calc(100dvh - 590px), 560px);
-        --reel-least: 0px;
         position: relative;
       }
       .hone-date__reel {
@@ -378,7 +378,7 @@
         grid-column: 2;
         grid-template-columns: minmax(0, 1fr);
         z-index: 4;
-        padding: 78px 28px 40px 8px;
+        padding: 78px max(28px, var(--pad-r)) 40px 8px;
       }
       .hone-date__poster {
         min-block-size: 216px;

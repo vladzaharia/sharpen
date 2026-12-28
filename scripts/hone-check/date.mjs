@@ -2,12 +2,13 @@
 // The scrimmage and date page scenes of scripts/hone-browser-check.mjs.
 
 import assert from "node:assert/strict";
-import { origin, sizes } from "../gameday-harness.mjs";
+import { origin, sizes, url } from "../gameday-harness.mjs";
+import { leagueNight } from "../hone-date-fixture.mjs";
 import { checkScrimmageReplay, privateScreen } from "../hone-replay-check.mjs";
 import { dates } from "../hone-replay-fixture.mjs";
 import { scrimmagePage } from "../hone-scrimmage-page.mjs";
 import { playerUrl } from "../player-checks/fixture.mjs";
-import { button, capture, openJob } from "./frame.mjs";
+import { button, capture, openJob, until } from "./frame.mjs";
 
 /** @param {Page} page */
 export async function scrimmageRink(page) {
@@ -203,4 +204,92 @@ export async function scrimmages(t, traffic, { staff }) {
     assert.deepEqual(traffic.clips, []);
   }
   assert.deepEqual(t.errors, []);
+}
+
+/** @param {boolean | undefined} staff @param {string} game */
+function dateUrl(staff, game) {
+  const at = new URL(staff ? url("/team/hone") : playerUrl(origin, "/hone"));
+  at.searchParams.set("section", "reviews");
+  at.searchParams.set("game", game);
+  return at.href;
+}
+
+/** One league game: its film, drill, goals, shifts, thumbs and sending.
+ * @param {Harness} t @param {Traffic} traffic @param {Scenario} options */
+export async function oneDate(t, traffic, { staff }) {
+  const { page } = t;
+  await leagueNight(t, origin);
+  await page.addInitScript(() => {
+    const read = window.fetch;
+    window.fetch = async (input, init) => {
+      const answer = await read(input, init);
+      const from = input instanceof Request ? input.url : String(input);
+      const { pathname } = new URL(from, location.href);
+      if (!answer.ok || !/^\/api\/[^/]+\/hone$/.test(pathname)) return answer;
+      const hone = await answer.json();
+      for (const review of hone.reviews ?? [])
+        review.shiftSeconds ??= [44, 51, 62, 38];
+      return Response.json(hone);
+    };
+  });
+  await page.goto(dateUrl(staff, "g-final"));
+  const date = page.locator(".hone-date");
+  const reel = date.locator(".hone-date__reel");
+  const start = date
+    .getByRole("button", { name: /^(Start drill|Practice from film)/ })
+    .first();
+  await reel.waitFor();
+  await start.waitFor();
+  const goals = date.getByRole("list", { name: "Goals" });
+  await goals.waitFor();
+  assert.equal(await goals.getByRole("listitem").count(), 8);
+  await page.waitForTimeout(500);
+  const places = async () => [
+    await reel.boundingBox(),
+    await start.boundingBox(),
+  ];
+  const before = await places();
+  await date.getByText("What to do", { exact: true }).click();
+  await page.waitForURL(/half=/);
+  assert.deepEqual(await places(), before, "The drill moved the page");
+  await date.getByText("What happened", { exact: true }).click();
+  await page.waitForURL((at) => !at.searchParams.has("half"));
+  assert.deepEqual(await places(), before, "The film moved the page");
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    ),
+    false,
+  );
+  await capture(t, `${staff ? "rally" : "stride"}-one-date`);
+  if (staff) {
+    await date.getByRole("button", { name: /^Show your blade/ }).click();
+    await date.getByRole("button", { name: "Send clip", exact: true }).click();
+    await page.waitForURL(/section=replays/);
+    return;
+  }
+  const shifts = date.getByRole("group", { name: "Shifts" });
+  await shifts.getByRole("button").first().click();
+  await date.getByText(/^Shift 1, \d+:\d\d$/).waitFor();
+  await page.keyboard.press("ArrowRight");
+  await date.getByText(/^Shift 2, \d+:\d\d$/).waitFor();
+  await date.getByRole("button", { name: "Not helpful", exact: true }).click();
+  const bar = page.getByRole("dialog", { name: "What was off?" });
+  await bar.waitFor();
+  const rated = traffic.rated.length;
+  await bar.getByText("Didn’t happen", { exact: true }).click();
+  await until(() => traffic.rated.length === rated + 1);
+}
+
+/** A game with nothing yet: the rink once, one fact, and the ways on.
+ * @param {Harness} t */
+export async function bareDate(t) {
+  const { page } = t;
+  await page.goto(dateUrl(false, "nowhere"));
+  const date = page.locator(".hone-date");
+  await date.getByText("Nothing from this game yet", { exact: true }).waitFor();
+  await date.getByText("No clips yet", { exact: true }).waitFor();
+  assert.equal(await date.locator("video").count(), 0);
+  await date.getByRole("button", { name: "Choose clips" }).waitFor();
+  await capture(t, "stride-bare-date");
 }

@@ -115,7 +115,13 @@ type Props = {
   logo?: string | null;
   origin?: Origin;
   clip: ReviewProps["clip"];
-  write: NonNullable<ReviewProps["tell"]> & NonNullable<ReviewProps["dispute"]>;
+  write: NonNullable<ReviewProps["tell"]> &
+    NonNullable<ReviewProps["dispute"]> &
+    ((change: {
+      action: "film-side";
+      game: string;
+      side: FilmSide;
+    }) => Promise<boolean>);
   /** Another date, half or habit: the way back stays where it was. */
   change: (visit: Visit) => void;
   go: (visit: Visit) => void;
@@ -210,6 +216,12 @@ export function DatePage(props: Props) {
   const topicFilter = { subject: subjectKey(subject), topic: habit };
 
   const said = clip && answerWords(clip.moment, false);
+  // The league's own line outlasts a jersey that was reported.
+  const official =
+    model.review?.official ??
+    (subject.kind === "personal" && data.last?.id === game
+      ? data.last.official
+      : null);
   const words = done
     ? "Jersey reported"
     : missing && half === "happened"
@@ -498,16 +510,10 @@ export function DatePage(props: Props) {
         </Head>
       </div>
       <div className="hone-date__aside">
-        {subject.kind !== "team" && (model.review || done) && (
+        {subject.kind !== "team" && (model.review || official) && (
           <section>
             <h2 className="hone-date__h">On the ice</h2>
-            <Numbers
-              film={model.review}
-              line={model.review?.official}
-              dispute={
-                done && <p className="hone-date__none">Jersey reported</p>
-              }
-            />
+            <Numbers film={done ? undefined : model.review} line={official} />
           </section>
         )}
         <section>
