@@ -1,8 +1,22 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Archive,
+  EyeOff,
+  Film,
+  GraduationCap,
+  Hash,
+  LockKeyhole,
+  type LucideIcon,
+  Mail,
+  Users,
+} from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Failure, Pending } from "../../../packages/ui/src";
+import { buttonClass } from "../../../packages/ui/src/buttons";
 import { HONE_PRIVACY } from "../../../src/copy";
 import { ApiError, post } from "../../client";
+import { plusPaint } from "./film";
+import { FilmStyles } from "./film/styles";
 import style from "./privacy.css?url";
 import {
   type HonePrivacy,
@@ -27,6 +41,61 @@ const Line = ({ children }: { children: string }) => (
     )}
   </p>
 );
+
+/** The sign of a part, by a word of its title. */
+const signs: [RegExp, LucideIcon][] = [
+  [/film/i, Film],
+  [/keep/i, Archive],
+  [/teach/i, GraduationCap],
+  [/count/i, Hash],
+  [/^who/i, Users],
+  [/face/i, EyeOff],
+];
+
+type Part = HonePrivacy["parts"][number];
+
+/** The first part is the headline, the last with an address starts the mail,
+ * and those between are painted rows. */
+function Parts({ parts }: { parts: Part[] }) {
+  const asks = parts.findLastIndex(({ lines }) =>
+    lines.some((line) => ADDRESS.test(line)),
+  );
+  return parts.map(({ title, lines }, index) => {
+    const address =
+      index === asks &&
+      lines.map((line) => ADDRESS.exec(line)?.[0]).find(Boolean);
+    const at = address ? "ask" : index ? undefined : "lead";
+    const Sign =
+      signs.find(([word]) => word.test(title))?.[1] ??
+      (address ? Mail : LockKeyhole);
+    return (
+      <section
+        key={title}
+        data-at={at}
+        data-paint={at && (address ? "snow" : plusPaint)}
+      >
+        {!at && (
+          <span className="hone-privacy__sign">
+            <Sign aria-hidden />
+          </span>
+        )}
+        <h2>{title}</h2>
+        {lines.map((line) =>
+          address ? <p key={line}>{line}</p> : <Line key={line}>{line}</Line>,
+        )}
+        {address && (
+          <a
+            className={buttonClass({ variant: "primary" })}
+            href={`mailto:${address}`}
+          >
+            <Mail aria-hidden />
+            Email {address}
+          </a>
+        )}
+      </section>
+    );
+  });
+}
 
 /** The addendum, to be read. Opening it marks the version on the screen as seen. */
 export function PrivacyText({
@@ -61,16 +130,9 @@ export function PrivacyText({
     query.error.status < 500;
   return (
     <div className="hone-privacy">
-      <link rel="stylesheet" href={style} precedence="hone" />
+      <FilmStyles href={style} />
       {query.data ? (
-        query.data.parts.map(({ title, lines }) => (
-          <section key={title}>
-            <h2>{title}</h2>
-            {lines.map((line) => (
-              <Line key={line}>{line}</Line>
-            ))}
-          </section>
-        ))
+        <Parts parts={query.data.parts} />
       ) : query.error || query.isPaused ? (
         <Failure
           error={
