@@ -168,6 +168,7 @@ describe("the head a section of the training page waits under", () => {
     ["development", "Skill plan", "black"],
     ["ice", "Open ice", "teal"],
     ["scrimmages", "Scrimmages", "teal"],
+    ["scrimmages&replay=12", "Game film", "black"],
     ["watch", "Reviewed clips", "teal"],
     ["replays", "Game film", "black"],
     ["prep", "Game prep", "teal"],
