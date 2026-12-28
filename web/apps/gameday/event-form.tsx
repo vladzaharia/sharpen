@@ -217,6 +217,7 @@ export function useEventForm({
     )
       return;
     setBusy(true);
+    setThrown(undefined);
     const result = await save(
       {
         ...values,

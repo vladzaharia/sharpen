@@ -43,6 +43,21 @@ export const SignInWay = createContext<ComponentType<{
   onBack: () => void;
 }> | null>(null);
 
+/** The words of a refused press where they are those of what was thrown. A broken server and a
+ * press that got no answer are said as the error pages say them, never in their own words. */
+function refusedWords(error: unknown, given: ReactNode): ReactNode {
+  const { status, message } = error as { status?: number; message?: string };
+  if (
+    status === 0 ||
+    (status === undefined &&
+      (error instanceof TypeError || globalThis.navigator?.onLine === false))
+  )
+    return "No signal";
+  if (status !== undefined && status >= 500) return "Sharpen is down";
+  if (!(error instanceof Error)) return given ?? message;
+  return wordsOf(error) ?? "Something went wrong";
+}
+
 /** A refused save: over the button that was pressed, on the foot's own ground.
  * The same words are then not said again in a banner. With `error`, a session that ran out
  * says so, offers Sign in and holds the layer's main button. */
@@ -61,15 +76,23 @@ export function Refusal({
 }) {
   const Way = useContext(SignInWay);
   const [back, setBack] = useState<unknown>();
-  const out = !!Way && (error as { status?: number } | null)?.status === 401;
+  // Words that are not the error's own, such as a conflict found after signing in again, are
+  // shown as they are: an old error neither covers them nor holds the button.
+  const own =
+    !!error &&
+    (children == null ||
+      children === (error as Error).message ||
+      (error instanceof Error && children === wordsOf(error)));
+  const out =
+    !!Way && own && (error as { status?: number } | null)?.status === 401;
   const over = out && back === error;
   useHold(out && !over);
-  const words =
-    children ?? (error ? (wordsOf(error) ?? "Couldn’t save") : undefined);
+  const words = own ? refusedWords(error, children) : children;
   const said = out ? "Session expired." : words;
   useInlineFailure(over ? null : said);
-  // The server's own words are not said in a banner either.
-  useInlineFailure(out && !over ? words : null);
+  // The error's own words are not said in a banner either.
+  const thrown = (error as Error | null | undefined)?.message;
+  useInlineFailure(own && !over && thrown !== said ? thrown : null);
   if (over || !said) return null;
   return (
     <p ref={ref} className="refusal" role="alert">

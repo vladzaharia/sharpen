@@ -300,6 +300,7 @@ export function ScorePane({
         className="office-game__form"
         onSubmit={(event) => {
           event.preventDefault();
+          write.reset();
           if (!score) return setInvalid("Add the score first.");
           const next = {
             goalsFor: String(score.home),
