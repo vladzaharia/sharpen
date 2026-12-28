@@ -14,14 +14,17 @@ import type { Side } from "../src/team/coaching/record/form";
 import {
   dropTap,
   type Fix,
+  filmOf,
   fixesOf,
   numbersOf,
   putFix,
+  putTap,
   type Tap,
   tapsOfFilm,
   waitingOf,
   writeNumbers,
 } from "../src/team/coaching/record/numbers";
+import { historyPrefix } from "../src/team/coaching/replays";
 import { teamModule } from "../src/team/module";
 import {
   ann,
@@ -40,7 +43,8 @@ import {
   three,
   type Walk,
 } from "./fixtures/record/readings";
-import { workshop } from "./helpers";
+import { guildId, workshop } from "./helpers";
+import { scrimmageFixture } from "./scrimmage-fixture";
 import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -599,6 +603,84 @@ describe("what finds no certain place", () => {
     expect(marks(six, [reads(2, 9)])).toEqual([[2, null, 0]]);
   });
 
+  describe("a Not me", () => {
+    const not = (over: Partial<Tap> = {}) => tap({ answer: "not", ...over });
+    /** What stands for it in the new reading, by path. */
+    const marks = (now: Reading, over: object = {}) => {
+      const got = carryOver({
+        ...{ ...all, now, fixes: [], taps: [not()] },
+        ...{ wears: [["t-a", 9] as const, ["t-b", 17] as const], ...over },
+      });
+      if ("refused" in got) throw new Error(got.refused);
+      expect(got.waiting.taps).toMatchObject([{ answer: "not", path: -1 }]);
+      // It is an answer: nobody's number changes for it.
+      expect(got.fixes).toEqual([]);
+      return got.taps;
+    };
+    // Somebody is a foot from Ann all along.
+    const beside = made([...three(), { id: 9, way: lane(21) }]);
+
+    it("stands on the shift that may be the one, as that player's own", () => {
+      expect(marks(beside, { rows: [] })).toEqual([not({ of: -1 })]);
+      // A Me does not: nobody can say that a shift is theirs.
+      expect(
+        carryOver({ ...all, now: beside, fixes: [], taps: [tap()] }),
+      ).toMatchObject({ taps: [], why: ["crowd"] });
+      // Bea stands for six of her seventy seconds where Ann stood, who is missed now.
+      const passing = made([
+        { id: 2, way: (m) => [20 + m / 10, m >= 180 && m < 240 ? 20 : 30] },
+        { id: 3, way: cat, side: "b" },
+      ]);
+      expect(marks(passing, { rows: [] })).toEqual([]);
+    });
+
+    it("stands on a shift with that player's number that was near, which would count again", () => {
+      const on = (rows: NumberRow[], over = {}) =>
+        marks(beside, { rows, ...over }).map((t) => [t.path, t.of]);
+      expect(on([reads(9, 9)])).toEqual([
+        [1, -1],
+        [9, -1],
+      ]);
+      // Another's number, or the same on somebody else, says nothing of that player.
+      expect(on([reads(9, 17)])).toEqual([[1, -1]]);
+      expect(on([reads(9, 9)], { wears: [["t-b", 9]] })).toEqual([[1, -1]]);
+      // Ten feet off is another skater, whatever is read there.
+      expect(on([reads(2, 9)])).toEqual([[1, -1]]);
+    });
+
+    it("stands on both pieces of a shift that was cut", () => {
+      const cut = made([
+        { id: 11, way: ann, last: 290 },
+        { id: 12, way: ann, first: 310 },
+        { id: 2, way: bea },
+      ]);
+      expect(marks(cut, { rows: [reads(12, 9, [420, 600])] })).toEqual([
+        not({ path: 11, of: -1 }),
+        not({ path: 12, first: 310, of: -1 }),
+      ]);
+    });
+
+    it("gives way to what the same player surely says of that shift, and to nobody else", () => {
+      const bare = made(
+        three().map((p) => ({ ...p, side: null })),
+        undefined,
+        { sides: { a: null, b: null } },
+      );
+      const league = { league: true, rows: was };
+      const got = carryOver({
+        ...{ ...all, ...league, old: bare, now: old },
+        ...{ fixes: [], taps: [not()] },
+      });
+      if ("refused" in got) throw new Error(got.refused);
+      expect(got).toMatchObject({ taps: [not({ of: -1 })], why: ["side"] });
+      const next = (sure: Tap) =>
+        marks(old, { ...league, taps: [...got.waiting.taps, sure] });
+      expect(next(tap())).toEqual([tap()]);
+      const theirs = tap({ person_id: "t-b" });
+      expect(next(theirs)).toEqual([not({ of: -1 }), theirs]);
+    });
+  });
+
   it("waits where two that were apart fall on one and do not say the same", () => {
     const twice = [reads(1, 9, [100, 210]), reads(1, 9, [300, 400])];
     const say = (number: number) =>
@@ -931,6 +1013,99 @@ describe("the switch to a new reading", () => {
       ]);
       switchNumbers(sql, "t", film, crowd, old, was);
       expect(tapsOfFilm(sql, "t", film)).toEqual([tap()]);
+    });
+  });
+
+  /** Only Ann's "Not me" is said, in a film of this kind. */
+  const denied = (sql: SqlStorage, kind: string) => {
+    seed(sql);
+    sql.exec("DELETE FROM hone_number_fixes");
+    sql.exec("UPDATE hone_taps SET answer='not'");
+    sql.exec("UPDATE hone_jobs SET kind=?", kind);
+  };
+  const not = (over: Partial<Tap> = {}) => tap({ answer: "not", ...over });
+  /** Somebody is a foot from Ann, and Bea is alone. */
+  const near = made([...three([2, 1, 3]), { id: 9, way: lane(21) }]);
+
+  it.each([
+    ["game", bare, swapped, "side", [not({ of: -1 })]],
+    ["playoff", bare, swapped, "side", [not({ of: -1 })]],
+    ["scrimmage", old, crowd, "crowd", [not()]],
+    ["practice", old, crowd, "crowd", [not()]],
+  ] as const)(
+    "keeps a Not me that waits in a %s on that player's shift too, anew in each reading",
+    async (kind, from, to, why, next) => {
+      await db((sql) => {
+        denied(sql, kind);
+        const step = (old: Reading, now: Reading, rows: NumberRow[]) =>
+          switchNumbers(sql, "t", film, old, now, rows);
+        expect(step(from, to, rows)).toEqual({ ok: true, waiting: [why] });
+        expect(waitingOf(sql, "t", film).taps).toMatchObject([
+          not({ path: -1 }),
+        ]);
+        expect(tapsOfFilm(sql, "t", film)).toEqual([not({ path: 2, of: -1 })]);
+        expect(worn(sql)).toEqual({ 1: 17, 2: 9 });
+        // The same numbers written once more lose nothing.
+        const said = () => sql.exec("SELECT * FROM hone_taps").toArray();
+        const before = said();
+        writeNumbers(sql, "t", film, rows, to);
+        expect(said()).toEqual(before);
+        // It has its place again, or waits on and stands on the shift of this reading alone.
+        expect(step(to, old, was)).toMatchObject({ ok: true });
+        expect(tapsOfFilm(sql, "t", film)).toEqual(next);
+        expect(waitingOf(sql, "t", film).taps).toHaveLength(
+          next[0].of === undefined ? 0 : 1,
+        );
+      });
+    },
+  );
+
+  it.each(["a game", "a recorded evening"])(
+    "knows in %s whose number is read on a shift that was near",
+    async (which) => {
+      await db((sql) => {
+        denied(sql, "game");
+        let of = film;
+        if (which !== "a game") {
+          const report = scrimmageFixture("2030-01-08");
+          sql.exec("DELETE FROM hone_numbers");
+          sql.exec(
+            "INSERT INTO hone_scrimmages(team_id,local_date,report) VALUES ('t','2030-01-08',?)",
+            JSON.stringify(report),
+          );
+          sql.exec(
+            "INSERT INTO hone_scrimmage_links(team_id,local_date,number,person_id) VALUES ('t','2030-01-08',9,'t-a')",
+          );
+          of = filmOf(historyPrefix(guildId, "t", report));
+          expect(writeNumbers(sql, "t", of, was, old)).toBe(true);
+          putTap(sql, "t", of, not());
+        }
+        expect(
+          switchNumbers(sql, "t", of, old, near, [reads(9, 9), reads(1, 17)]),
+        ).toEqual({ ok: true, waiting: ["crowd"] });
+        expect(tapsOfFilm(sql, "t", of)).toEqual([
+          not({ path: 2, of: -1 }),
+          not({ path: 9, of: -1 }),
+        ]);
+      });
+    },
+  );
+
+  it("leaves nothing of a Not me that waits when its player is forgotten", async () => {
+    await db((sql) => {
+      denied(sql, "scrimmage");
+      putTap(sql, "t", film, tap({ person_id: "t-b", path: 2 }));
+      switchNumbers(sql, "t", film, old, near, rows);
+      const whose = () =>
+        sql
+          .exec("SELECT person_id,path,waits IS NULL own FROM hone_taps")
+          .toArray();
+      const other = { person_id: "t-b", path: 1, own: 1 };
+      const pair = [-1, 2].map((path) => ({ person_id: "t-a", path, own: 0 }));
+      expect(whose()).toEqual(expect.arrayContaining([other, ...pair]));
+      expect(whose()).toHaveLength(3);
+      forgetFilm(sql, "t-a", now);
+      expect(whose()).toEqual([other]);
     });
   });
 

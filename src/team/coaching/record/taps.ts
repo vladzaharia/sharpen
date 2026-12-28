@@ -307,12 +307,29 @@ export async function pressTap(
     const [part] = named?.parts ?? [];
     if (!named || !part) throw new InputError(moved);
     const person = who.personId as string;
-    // What they say of that time now goes before an answer that waits since an earlier reading.
-    sql.exec(
-      `DELETE FROM hone_taps WHERE team_id=? AND film=? AND person_id=? AND path<0
-        AND waits->>'$.at[0][0]'<=? AND waits->>'$.at[#-1][0]'>=?`,
-      ...[who.teamId, film, person, named.off, named.on],
-    );
+    const theirs = "team_id=? AND film=? AND person_id=?";
+    const them = [who.teamId, film, person];
+    // An answer that stands for one that waits is that one: once taken back, it stands nowhere.
+    if (answer === null)
+      sql.exec(
+        `DELETE FROM hone_taps WHERE ${theirs} AND path>0
+          AND waits=(SELECT waits FROM hone_taps WHERE ${theirs} AND path=? AND first=?)`,
+        ...[...them, ...them, part[0], part[1]],
+      );
+    // What they say of that time now goes before an answer that waits since an earlier reading. Where that one stood for
+    // another shift, it stays as said of it.
+    const ended = sql
+      .exec<{ path: number }>(
+        `DELETE FROM hone_taps WHERE ${theirs} AND path<0
+          AND waits->>'$.at[0][0]'<=? AND waits->>'$.at[#-1][0]'>=? RETURNING path`,
+        ...[...them, named.off, named.on],
+      )
+      .toArray();
+    for (const { path } of ended)
+      sql.exec(
+        `UPDATE hone_taps SET waits=NULL WHERE ${theirs} AND path>0 AND waits=?`,
+        ...[...them, String(path)],
+      );
     // Taking back is always open, also where a change by hand has since beaten the answer.
     if (answer === null)
       dropTap(sql, who.teamId, film, person, part[0], part[1]);

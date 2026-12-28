@@ -358,6 +358,118 @@ describe("Is this you?", () => {
     );
   });
 
+  describe("a Not me that waits, and stands on the shifts that may be the one", () => {
+    const row = (path: number, first: number, over: Partial<Tap>): Tap => ({
+      ...{ person_id: "t-a", path, first, answer: "not", at: 1, ...over },
+    });
+    const stood: Tap["stood"] = {
+      color: 1,
+      kind: "skater",
+      at: [60, 160].map((m) => [m, 9, 9, 1]),
+    };
+    /** One of this player's that waits, with what stands for it. */
+    const deny = (person_id: string, waits: number, ...on: string[]) =>
+      db((sql) => {
+        putTap(sql, "t", "game-first", row(waits, 0, { person_id, stood }));
+        for (const shift of on) {
+          const [path, first] = shift.split(".").map(Number) as [
+            number,
+            number,
+          ];
+          const mark = row(path, first, { person_id, of: waits });
+          putTap(sql, "t", "game-first", mark);
+        }
+      });
+    const left = () =>
+      db((sql) =>
+        sql
+          .exec<{ who: string; path: number; answer: string; waits: string }>(
+            "SELECT person_id who,path,answer,iif(path<0,'itself',waits) waits FROM hone_taps ORDER BY who,path",
+          )
+          .toArray()
+          .map((r) => [r.who, r.path, r.answer, r.waits]),
+      );
+
+    it("counts none of them for that player, and nobody else sees it", async () => {
+      const drawn = await filmed();
+      const numbers = () => db((sql) => numbersOf(sql, "t", "game-first"));
+      const before = await numbers();
+      expect(await own("t-c", drawn)).toEqual([8]);
+      await deny("t-c", -1, "8.0");
+      expect(await own("t-c", drawn)).toEqual([]);
+      expect(await numbers()).toEqual(before);
+      await db((sql) => expect(granted(sql, null, true).taps).toBeUndefined());
+      expect((await read_("t-a"))?.answered ?? []).toEqual([]);
+    });
+
+    it("is taken back as one, and another player's stays", async () => {
+      const drawn = await filmed();
+      await deny("t-c", -1, "2.0", "8.0");
+      await deny("t-b", -2, "8.0");
+      expect((await read_("t-c"))?.answered).toHaveLength(2);
+      expect((await press("t-c", "8.0", null))?.answered).toEqual([]);
+      expect(await left()).toEqual([
+        ["t-b", -2, "not", "itself"],
+        ["t-b", 8, "not", "-2"],
+      ]);
+      expect(await own("t-c", drawn)).toEqual([8]);
+    });
+
+    it("ends with a Me on one of them, and was said of the others", async () => {
+      const drawn = await asked();
+      await deny("t-a", -1, "1.50", "2.0");
+      await deny("t-b", -2, "1.50");
+      await press("t-a", "2.0", "me");
+      expect(await left()).toEqual([
+        ["t-a", 1, "not", null],
+        ["t-a", 2, "me", null],
+        ["t-b", -2, "not", "itself"],
+        ["t-b", 1, "not", "-2"],
+      ]);
+      expect(await own("t-a", drawn)).toEqual([2]);
+    });
+
+    it("counts beside what stands for a change that waits, and gives way to one made there", async () => {
+      const drawn = await filmed();
+      // Shift 1 reads 9 first and 17 later. The 17 is held back.
+      const change = (of?: number) =>
+        db((sql) =>
+          putFix(sql, "t", "game-first", {
+            ...{ path: 1, first: 500, moment: 600, number: null },
+            ...{ by: "t-d", at: 1, of },
+          }),
+        );
+      /** From when to when some of shift 1 counts for them. */
+      const some = () =>
+        db((sql) => counted(granted(sql, "t-a"), drawn)[1]?.slice(0, 2));
+      await change(-1);
+      expect(await some()).toEqual([60, 200]);
+      await deny("t-a", -1, "1.50");
+      expect(await some()).toBeUndefined();
+      // Whoever puts numbers right has said whose shift it is.
+      await change();
+      expect(await some()).toEqual([60, 200]);
+    });
+
+    it("goes with a merged player whole", async () => {
+      await asked();
+      await deny("t-a", -1, "2.0");
+      await runInDurableObject(workshop(), (_, ctx) =>
+        ctx.storage.transactionSync(() => {
+          const { sql } = ctx.storage;
+          sql.exec("DELETE FROM hone_numbers WHERE person_id='t-a'");
+          joinPlayers(sql, "t-b", "t-a", "x", now);
+        }),
+      );
+      expect(await left()).toEqual([
+        ["t-b", -1, "not", "itself"],
+        ["t-b", 2, "not", "-1"],
+      ]);
+      await press("t-b", "2.0", null);
+      expect(await left()).toEqual([]);
+    });
+  });
+
   it("refuses a shift that is not asked, and a fourth answer", async () => {
     await asked();
     await expect(press("t-a", "3.0", "me")).rejects.toThrow("Film changed");

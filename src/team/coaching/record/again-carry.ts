@@ -4,6 +4,7 @@
 // person stood: it shows nowhere, and the next reading may have a place for it. A name on somebody else is worse.
 import { forgottenIn } from "../forgotten";
 import { validColor } from "../replay-print";
+import { recording } from "../storage";
 import { NoFit, type NumberRow } from "./carry";
 import {
   type Head,
@@ -418,14 +419,8 @@ function moveTap({ entry, old }: Entry<Tap>, { now }: Saying): Tap {
   return { ...tap, path, first };
 }
 
-/**
- * While a correction waits, no number but the one meant is told where that person may stand: the wrong one would be back,
- * or a third in its place. "Can't tell" stands there instead, in the list of whoever puts numbers right.
- */
-function marksFor(fix: Told<Fix>, { now, rows }: Saying): Fix[] {
-  const { at, color: side, said } = fix.stood;
-  const { a: one, b: two } = now.head.sides;
-  // Who stands where that person stood, by path: when, and whether nobody stands nearer.
+/** At how many moments these stretches are where somebody stood, or only where nobody stands nearer. */
+function beside({ at }: Stood, now: Reading) {
   const close = new Map<number, (readonly [m: number, nearest: boolean])[]>();
   for (const [m, x, y] of at) {
     const spots = now.all(m).map(([p, s]) => [p, feet({ x, y }, s)] as const);
@@ -434,6 +429,25 @@ function marksFor(fix: Told<Fix>, { now, rows }: Saying): Fix[] {
       if (far <= near)
         close.set(p, [...(close.get(p) ?? []), [m, far === least]]);
   }
+  return (parts: readonly Part[], anybody: boolean) =>
+    parts.flatMap(([p, a, b]) =>
+      (close.get(p) ?? []).filter(
+        ([m, nearest]) => during(a, b, m) && (anybody || nearest),
+      ),
+    ).length;
+}
+/** At fewer moments than this it is somebody who came by. */
+const enoughOf = ({ at }: Stood) =>
+  Math.min(enough, Math.max(1, at.length / 2));
+
+/**
+ * While a correction waits, no number but the one meant is told where that person may stand: the wrong one would be back,
+ * or a third in its place. "Can't tell" stands there instead, in the list of whoever puts numbers right.
+ */
+function marksFor(fix: Told<Fix>, { now, rows }: Saying): Fix[] {
+  const { at, color: side, said } = fix.stood;
+  const { a: one, b: two } = now.head.sides;
+  const count = beside(fix.stood, now);
   return rows.flatMap((row) => {
     const [path, number, color, , , first, last] = row;
     if (!said || number === UNKNOWN || number === (fix.number ?? UNKNOWN))
@@ -450,12 +464,8 @@ function marksFor(fix: Told<Fix>, { now, rows }: Saying): Fix[] {
     const worn = wearing(now, row).flatMap((s) => s.parts);
     const parts: Part[] = worn.length ? worn : [[path, first, last]];
     // Any other number may be that of somebody who only came by: whoever stands nearest counts.
-    const together = parts.flatMap(([p, a, b]) =>
-      (close.get(p) ?? []).filter(
-        ([m, nearest]) => during(a, b, m) && (wrong || nearest),
-      ),
-    ).length;
-    if (together < Math.min(enough, Math.max(1, at.length / 2))) return [];
+    const together = count(parts, wrong);
+    if (together < enoughOf(fix.stood)) return [];
     const long = [...moments(parts)].length;
     if (!wrong && 2 * together < Math.min(at.length, long)) return [];
     const moment = Math.min(Math.max(fix.moment, first), last);
@@ -463,6 +473,34 @@ function marksFor(fix: Told<Fix>, { now, rows }: Saying): Fix[] {
     // Where it is mostly somebody else's shift, what is said there is no answer to this one.
     const of = 2 * together > long ? fix.path : 0;
     return [{ path, first, moment, number: null, by, at: when, of }];
+  });
+}
+
+/**
+ * While a "Not me" waits, a shift that may be the one it is about would count for that player again. Their own "Not me"
+ * stands there too. Like every answer it is theirs alone: nobody sees it, and no number changes.
+ */
+function denials(tap: Told<Tap>, { now, rows, wears = [] }: Saying): Tap[] {
+  const { stood: was, ...said } = tap;
+  if (said.answer === "me") return [];
+  const count = beside(was, now);
+  const worn = wears.filter(([who]) => who === tap.person_id).map(([, n]) => n);
+  // It would count by their number, so there it is enough to have been near.
+  const theirs = new Set(
+    rows.flatMap((r) => (worn.includes(r[1] as number) ? wearing(now, r) : [])),
+  );
+  return now.shifts.flatMap((shift) => {
+    const { parts } = shift;
+    const mine = theirs.has(shift);
+    const together = count(parts, mine);
+    const long = [...moments(parts)].length;
+    if (
+      together < enoughOf(was) ||
+      (!mine && 2 * together < Math.min(was.at.length, long))
+    )
+      return [];
+    const [path, first] = parts[0] as Part;
+    return [{ ...said, path, first, of: tap.path }];
   });
 }
 
@@ -477,6 +515,8 @@ type Given = {
   /** Those that wait since an earlier reading bring where they stood. */
   fixes: readonly Fix[];
   taps: readonly Tap[];
+  /** Everybody's own number in the film. */
+  wears?: readonly (readonly [person: string, number: number])[];
 };
 /** `counted`: the numbers of the old record with the corrections. */
 type Saying = Given & { counted: readonly NumberRow[] };
@@ -591,8 +631,14 @@ export function carryOver(given: Given): CarriedOver | Refusing {
       ...fixes.moved,
     ])
       placed.set(`${fix.path}/${fix.first}`, fix);
+    const answered = new Map<string, Tap>();
+    for (const tap of [
+      ...taps.waiting.flatMap((tap) => denials(tap, all)),
+      ...taps.moved,
+    ])
+      answered.set(`${tap.path}/${tap.first}/${tap.person_id}`, tap);
     return {
-      ...{ fixes: [...placed.values()], taps: taps.moved, why },
+      ...{ fixes: [...placed.values()], taps: [...answered.values()], why },
       waiting: { fixes: fixes.waiting, taps: taps.waiting },
     };
   } catch (error) {
@@ -611,6 +657,22 @@ export function unsaid(sql: SqlStorage, team: string, film: string) {
     tapsOfFilm(sql, team, film),
   ].flat().length;
 }
+
+/** Without the color, which another reading may name differently. */
+const wearsIn = (sql: SqlStorage, team: string, film: string) => [
+  ...sql
+    .exec(
+      `SELECT n.person_id,n.number FROM hone_path_films f JOIN hone_numbers n ON n.job=f.job
+          WHERE f.team_id=?1 AND f.film=?2
+        UNION SELECT l.person_id,l.number FROM hone_path_films f
+          JOIN hone_scrimmages s ON s.team_id=f.team_id AND ${recording("s")}=f.recording
+          JOIN hone_scrimmage_links l ON l.team_id=s.team_id AND l.local_date=s.local_date
+          WHERE f.team_id=?1 AND f.film=?2`,
+      team,
+      film,
+    )
+    .raw<[string, number]>(),
+];
 
 /**
  * Puts the numbers of a new reading in the place of the old, with everything people said. All that is written for it is
@@ -643,12 +705,16 @@ export function switchNumbers(
     .toArray();
   const carried = carryOver({
     ...{ old, now, was: before.rows, rows, league: !!league },
-    // A "can't tell" that stands for a waiting correction is made anew.
+    // What stands for one that waits is made anew.
     fixes: [
       ...fixesOf(sql, team, film).filter((fix) => fix.of === undefined),
       ...waiting.fixes,
     ],
-    taps: [...tapsOfFilm(sql, team, film), ...waiting.taps],
+    taps: [
+      ...tapsOfFilm(sql, team, film).filter((tap) => tap.of === undefined),
+      ...waiting.taps,
+    ],
+    wears: wearsIn(sql, team, film),
   });
   if ("refused" in carried) return carried;
   try {

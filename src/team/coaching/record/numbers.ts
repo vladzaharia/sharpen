@@ -238,17 +238,24 @@ export type Tap = {
   at: number;
   /** It waits for a place in a later reading. */
   stood?: Stood;
+  /** It stands for the "Not me" that waits under that path (`denials` in again-carry.ts). */
+  of?: number;
 };
 
 export const tapsOfFilm = (sql: Sql, team: string, film: string) =>
   hasTaps(sql)
     ? sql
-        .exec<Omit<Tap, "stood">>(
-          "SELECT person_id,path,first,answer,at FROM hone_taps WHERE team_id=? AND film=? AND path>0",
+        .exec<Omit<Tap, "of" | "stood"> & { waits: string | null }>(
+          `SELECT person_id,path,first,answer,at,${hasColumn(sql, "hone_taps", "waits") ? "waits" : "NULL waits"}
+            FROM hone_taps WHERE team_id=? AND film=? AND path>0`,
           team,
           film,
         )
         .toArray()
+        .map(
+          ({ waits, ...tap }): Tap =>
+            waits === null ? tap : { ...tap, of: Number(waits) },
+        )
     : [];
 
 export function putTap(sql: Sql, team: string, film: string, tap: Tap) {
@@ -261,7 +268,7 @@ export function putTap(sql: Sql, team: string, film: string, tap: Tap) {
     tap.first,
     tap.answer,
     tap.at,
-    tap.stood ? JSON.stringify(tap.stood) : null,
+    tap.stood ? JSON.stringify(tap.stood) : (tap.of?.toString() ?? null),
   );
 }
 
@@ -296,7 +303,8 @@ function shiftParts(parts: readonly Part[]) {
 /**
  * One player's answers as they count now, by shift. `me` and `not` are theirs to count by; `given` is what they pressed,
  * also where it counts for nothing: two who both say Me to a shift. A shift somebody changed by hand, or one that
- * touches a closed path, is in `shut`: nothing is asked or counted there.
+ * touches a closed path, is in `shut`: nothing is asked or counted there. Only what stands for a change that waits is
+ * nobody's word on that shift, so a "Not me" counts beside it.
  */
 export function tapsOf(
   sql: Sql,
@@ -310,17 +318,17 @@ export function tapsOf(
   const closed = new Set(closedIn(sql, team, film));
   const fixes = fixesOf(sql, team, film);
   const shut = new Set<number>();
+  const settled = new Set<number>();
   const starts = new Map<string, number>();
   for (const [shift, parts] of shiftParts(found.parts)) {
     for (const [, path, first, last] of parts) {
       starts.set(`${path}/${first}`, shift);
-      if (
-        closed.has(path) ||
-        fixes.some(
-          (f) => f.path === path && first <= f.moment && f.moment <= last,
-        )
-      )
-        shut.add(shift);
+      const changes = fixes.filter(
+        (f) => f.path === path && first <= f.moment && f.moment <= last,
+      );
+      if (closed.has(path) || changes.length) shut.add(shift);
+      if (closed.has(path) || changes.some((f) => f.of === undefined))
+        settled.add(shift);
     }
   }
   const all = tapsOfFilm(sql, team, film);
@@ -339,7 +347,7 @@ export function tapsOf(
   const counts = (answer: "me" | "not") =>
     [...given].flatMap(([shift, said]) =>
       said === answer &&
-      !shut.has(shift) &&
+      !(said === "me" ? shut : settled).has(shift) &&
       !(said === "me" && others.has(shift))
         ? [shift]
         : [],
