@@ -1,6 +1,6 @@
 import { ArrowRight } from "lucide-react";
 import { Button, Meter } from "../../../../packages/ui/src";
-import { DONE_TODAY, NEXT_STEP } from "../../../../src/copy";
+import { DONE_TODAY, NEXT_STEP, SKILL_PLAN } from "../../../../src/copy";
 import { trainingPosition } from "../../../../src/team/coaching/practice-reads";
 import { stepKey } from "../../../../src/team/coaching/rating-types";
 import { roleOf } from "../../../../src/team/coaching/reads";
@@ -10,7 +10,6 @@ import { exercise } from "../../../../src/training/away/session";
 import { relatedSkill, stages } from "../../../../src/training/skills";
 import { goaliePace } from "../../../../src/training/summary";
 import type { HomeProps } from "../hub";
-import { SKILL_PLAN } from "../learn/frame";
 import { DrillPreview } from "../lesson/preview";
 import { Rated } from "../rated";
 import { drillFor } from "../training-choice";

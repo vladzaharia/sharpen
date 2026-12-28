@@ -4,6 +4,7 @@ import {
   namedFrame,
   placeBeside,
   placeName,
+  waitHead,
   waitName,
 } from "../src/shell/place-names";
 import { rallyPlaces } from "../web/apps/gameday/places";
@@ -48,12 +49,15 @@ const administrator = {
 };
 type Row = { name: string; to?: unknown };
 /** The menu's name beside the banner's, for the places in which the two are not one. A side opens
- * over a page that stands, the guide is another site's, and Training is one place with sections. */
+ * over a page that stands, the guide is another site's, Training is one place with sections, and the
+ * goalies' page is headed by what it trains. */
 const apart = (app: Product, rows: readonly Row[]) =>
   rows.flatMap(({ name, to }) => {
     if (typeof to !== "string" || /^(\?|\/docs\/)/.test(to)) return [];
     const said = placeName(app, to);
-    return said === name || (said === "Training" && /\/hone\?/.test(to))
+    return said === name ||
+      (said === "Training" && /\/hone\?/.test(to)) ||
+      (name === "Goalies" && said === "Goalie training")
       ? []
       : [[name, said]];
   });
@@ -147,5 +151,52 @@ describe("the name of a page that is on its way", () => {
     expect(placeBeside("launcher", "/apps?guild=1")).toBe(false);
     expect(placeBeside("launcher", "/apps?side=toString")).toBe(false);
     expect(placeBeside("player", "/apps/player?side=profile")).toBe(false);
+  });
+});
+
+describe("the head a section of the training page waits under", () => {
+  it.each([
+    ["onice", "OnIce Training", "accent"],
+    ["onice&role=goalie", "Goalie training", "accent"],
+    ["goalies", "Goalie training", "accent"],
+    ["goalies&detail=findings", "Reviews", "teal"],
+    ["away", "TrainAway Training", "teal"],
+    ["plan", "My plan", "accent"],
+    ["shared", "Shared plans", "accent"],
+    ["coaching", "Coaching", "teal"],
+    ["focus", "My focus", "teal"],
+    ["development", "Skill plan", "black"],
+    ["ice", "Open ice", "teal"],
+    ["scrimmages", "Scrimmages", "teal"],
+    ["watch", "Reviewed clips", "teal"],
+    ["replays", "Game replays", "black"],
+    ["prep", "Game prep", "teal"],
+    ["review", "Reviews", "teal"],
+    ["nothing", "", "accent"],
+    ["constructor", "", "accent"],
+  ])("Stride ?section=%s", (section, name, paint) => {
+    expect(waitHead("player", `/apps/player/hone?section=${section}`)).toEqual([
+      name,
+      paint,
+    ]);
+  });
+
+  it.each([
+    ["plan", "Group plan"],
+    ["focus", "Game focus"],
+    ["prep", "Opponent brief"],
+    ["players", "Player coaching"],
+    ["away", "Training"],
+  ])("Rally ?section=%s", (section, name) => {
+    expect(
+      waitName("gameday", `/apps/gameday/team/hone?section=${section}`),
+    ).toBe(name === "Training" ? "" : name);
+  });
+
+  it("is the overview's for a team that does not have the page", () => {
+    const at = (section: string) =>
+      waitHead("player", `/apps/player/hone?section=${section}`, true);
+    expect(at("coaching")).toEqual(["", "accent"]);
+    expect(at("onice")).toEqual(["OnIce Training", "accent"]);
   });
 });

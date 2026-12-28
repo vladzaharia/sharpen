@@ -20,7 +20,7 @@ import {
   Strip,
 } from "../../../packages/ui/src";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
-import { REVIEWS } from "../../../src/copy";
+import { GAME_PREP, REVIEWS } from "../../../src/copy";
 import { type Metric, topics } from "../../../src/team/coaching/topics";
 import type { HoneGame, Recap } from "../../../src/team/coaching/view";
 import { previewDrill } from "../../../src/training/practice";
@@ -172,7 +172,7 @@ function After({ surface, game, selected }: PageProps) {
       {next && (
         <Strip
           paint={paintOf(surface.color)}
-          name="Game prep"
+          name={GAME_PREP}
           fact={next.title}
           onPress={() => open({ name: "prep", key: undefined })}
         />
@@ -497,7 +497,7 @@ function NoGame({ surface, after }: { surface: Surface; after: boolean }) {
   const label = after ? "Next game" : "Last game";
   return (
     <Nothing
-      name={after ? "After the game" : "Game prep"}
+      name={after ? "After the game" : GAME_PREP}
       lines={after ? ["No previous", "game"] : ["No upcoming", "game"]}
     >
       {other ? (

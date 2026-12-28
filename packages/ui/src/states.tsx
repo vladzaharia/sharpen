@@ -14,6 +14,7 @@ import type { Tone } from "./badge.js";
 import { Button } from "./buttons.js";
 import { Climb } from "./climb.js";
 import { useHold } from "./held.js";
+import { type Paint, paintProps } from "./paint.js";
 import { Poster } from "./poster.js";
 import { runStep } from "./poster-shape.js";
 import { useInlineFailure } from "./toast.js";
@@ -126,7 +127,10 @@ export function Refusal({
 export function Pending({
   page,
   name,
-}: { page?: false; name?: undefined } | { page: true; name: string }) {
+  paint = "accent",
+}:
+  | { page?: false; name?: undefined; paint?: undefined }
+  | { page: true; name: string; paint?: Paint }) {
   const banner = useRef<HTMLDivElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a banner that gets a new name joins again, so that the name is said.
   useLayoutEffect(() => {
@@ -143,7 +147,7 @@ export function Pending({
       {page && name && (
         <span
           className="pending__slab"
-          data-paint="accent"
+          {...paintProps(paint)}
           data-dress="flush"
           aria-hidden="true"
         >

@@ -18,7 +18,7 @@ import {
   ownerOf,
 } from "./hosts";
 import { pageLook } from "./shell/look";
-import { placeBeside, waitName } from "./shell/place-names";
+import { placeBeside, waitHead } from "./shell/place-names";
 import { themeLink } from "./shell/theme-sheet";
 import { volumeOf } from "./shell/volume";
 import { dashboardPage } from "./web-routes";
@@ -152,7 +152,7 @@ export async function appDocument(
 ) {
   const url = new URL(request.url);
   const path = internalPath(url) + url.search;
-  const name = waitName(id, path);
+  const [name, paint] = waitHead(id, path);
   const look = pageLook(id, volumeOf(id, path), readWorn(request));
   const { ground } = look;
   const page = await env.ASSETS.fetch(new Request(new URL("/index.html", url)));
@@ -165,6 +165,11 @@ export async function appDocument(
         },
       },
     )
+    .on(".pending__slab", {
+      element(slab) {
+        slab.setAttribute("data-paint", paint);
+      },
+    })
     .on(".pending__name", {
       element(waiting) {
         waiting.setAttribute("data-run", String(runStep(name)));

@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import type { TeamCredits } from "../../../src/credits/catalog";
 import type { AdminState } from "../../../src/team/coaching/service";
 import type {
   VideoJob,
@@ -24,13 +25,42 @@ const usage: VideoUsage = {
   upload: true,
   used: { footageMinutes: 240, downloads: 4, downloadMinutes: 120 },
 };
-const privateTerms =
-  /\$|USD|budget|cost|charge|credit|paid|price|OpenAI|Anthropic/i;
+const privateTerms = /\$|USD|budget|cost|charge|paid|price|OpenAI|Anthropic/i;
+const credits: TeamCredits = {
+  balance: {
+    plan: "regular",
+    month: "2030-01",
+    included: 300,
+    used: 38,
+    reserved: 0,
+    grantBalance: 0,
+    available: 262,
+  },
+  kinds: [
+    { feature: "game", used: 30, count: 2 },
+    { feature: "scrimmage", used: 8, count: 2 },
+  ],
+};
 
-const renderUsage = (data?: VideoUsage, jobs?: VideoJob[]) =>
+const renderUsage = (
+  data?: VideoUsage,
+  jobs?: VideoJob[],
+  purse: TeamCredits = credits,
+) =>
   renderToStaticMarkup(
-    <HoneUsage usage={data} jobs={jobs} refresh={vi.fn()} refreshing={false} />,
+    <HoneUsage
+      usage={data}
+      credits={data && purse}
+      jobs={jobs}
+      refresh={vi.fn()}
+      refreshing={false}
+    />,
   );
+const left = (available: number, part: Partial<TeamCredits["balance"]> = {}) =>
+  renderUsage(usage, [], {
+    balance: { ...credits.balance, ...part, available },
+    kinds: [],
+  });
 
 describe("Front Office team analysis", () => {
   it("shows only the switch while Hone+ is off", () => {
@@ -47,7 +77,7 @@ describe("Front Office team analysis", () => {
       />,
     );
     expect(html).toContain("Hone+");
-    expect(html).not.toContain("Video usage");
+    expect(html).not.toContain("Team credits");
   });
 
   it("uses only the current tier’s sources in both directions of a change", () => {
@@ -103,16 +133,28 @@ describe("Front Office team analysis", () => {
     );
   });
 
-  it("shows the Pacific month and the server's usage without a quota", () => {
+  it("leads with what is left, its reset day and what it went on", () => {
     const html = renderUsage(usage, []);
-    expect(html).toContain("January 2030, PT");
+    expect(html).toContain("Team credits");
+    expect(html).toContain("Resets Feb 1");
+    expect(html).toContain("<b>262</b> left");
+    expect(html).toContain("Game analysis<small>2 games</small></dt><dd>30<");
+    expect(html).toContain("Scrimmage</dt><dd>8<");
+    expect(html).toContain('role="img"');
+    expect(html).toContain("Film</dt><dd>240 min");
     expect(html).toContain("Uploads and LiveBarn");
-    expect(html).toContain("Video</dt><dd>240 min");
-    expect(html).toContain("Recording blocks</dt><dd>4<");
-    expect(html).toContain("Recording</dt><dd>120 min");
     expect(html).toContain("No analysis yet");
-    expect(html).not.toMatch(/left|allowance|quota/i);
+    expect(html).not.toMatch(/Recording|Video usage|>Low<|>Empty</);
     expect(html).not.toMatch(privateTerms);
+  });
+
+  it("shows the number alone when nothing was used, and says Low or Empty", () => {
+    const full = left(300, { used: 0 });
+    expect(full).toContain("<b>300</b> left");
+    expect(full).not.toMatch(/role="img"|Game analysis|>Low<|>Empty</);
+    expect(left(9)).toContain(">Low<");
+    expect(left(0)).toContain(">Empty<");
+    expect(left(0, { included: 0 })).not.toContain("Resets");
   });
 
   it("says what scouting has read against the month's limit", () => {
@@ -125,36 +167,36 @@ describe("Front Office team analysis", () => {
   });
 
   it("keeps prior usage when analysis is off and hides stale sources", () => {
-    expect(renderUsage()).toContain("load video usage");
+    expect(renderUsage()).toContain("load credits");
     const html = renderUsage({ ...usage, enabled: false });
     expect(html).toContain("Video analysis is off");
     expect(html).not.toMatch(/Comes from|Uploads|LiveBarn/);
     expect(html).toContain("240 min");
-    expect(html).toContain("blocks</dt><dd>4<");
-    expect(html).toContain("120 min");
     expect(html).not.toMatch(privateTerms);
   });
 
-  it("shows only levels, outcomes and Pacific timestamps for the eight newest requests", () => {
+  it("names the eight newest requests by their game, and by kind without one", () => {
     const jobs = Array.from(
       { length: 9 },
       (_, i): VideoJob => ({
         id: String(i),
-        gameId: null,
-        title: "Hidden title",
+        gameId: i === 7 ? "game" : null,
+        title: i === 7 ? "Northshore" : "Hidden title",
         error: "Hidden error",
         state: i === 8 ? "uncertain" : "complete",
         level: i === 8 ? "medium" : "own",
         created: Date.UTC(2030, 0, 1, 8, i) / 1000,
-        startsAt: 1_893_470_000,
+        startsAt: Date.UTC(2030, 0, 1, 8, i) / 1000 - 3600,
         coverage: null,
       }),
     );
     const html = renderUsage(usage, jobs);
     expect(html.match(/<li>/g)).toHaveLength(8);
     expect(html).toContain("Basic scouting");
-    expect(html).toMatch(/Tue Jan 1, 12:08\sAM PT/);
-    expect(html).not.toMatch(/12:00\sAM PT/);
+    // The game's own day and time, not when its film came in.
+    expect(html).toContain("Northshore");
+    expect(html).toMatch(/Mon Dec 31(, 2029)?, 11:08\sPM/);
+    expect(html).not.toMatch(/11:00\sPM/);
     expect(html).toContain("Needs review");
     expect(html).toContain("Reviewed");
     const [first] = jobs;

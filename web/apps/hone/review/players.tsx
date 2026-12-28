@@ -15,6 +15,7 @@ import {
   Plate,
   Poster,
 } from "../../../../packages/ui/src";
+import { PLAYER_COACHING } from "../../../../src/copy";
 import { clipSources } from "../../../../src/team/coaching/practice-reads";
 import { count } from "../../../../src/team/coaching/reads";
 import {
@@ -42,7 +43,7 @@ import {
 import { Slats } from "./slats";
 import { Beside, firstDrills, type Unit, Units } from "./units";
 
-const HEAD: Head = { id: MINE.id, title: "Player coaching" };
+const HEAD: Head = { id: MINE.id, title: PLAYER_COACHING };
 /** Shared drills that stand beside the players. */
 const DRILLS = 3;
 

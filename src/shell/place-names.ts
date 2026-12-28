@@ -1,9 +1,32 @@
+import {
+  COACHING,
+  FILM_ROOM,
+  GAME_FOCUS,
+  GAME_PREP,
+  GAME_REPLAYS,
+  GOALIE_TRAINING,
+  GROUP_PLAN,
+  HEAD_TO_HEAD,
+  MANAGE_FILM,
+  MY_FOCUS,
+  MY_PLAN,
+  OPEN_ICE,
+  OPPONENT_BRIEF,
+  PLAYER_COACHING,
+  REVIEWED_CLIPS,
+  REVIEWS,
+  SCOUTING,
+  SCRIMMAGES,
+  SHARED_PLANS,
+  SKILL_PLAN,
+  TRAINING_TITLES,
+} from "../copy.ts";
 import { APP_NAMES, type Product } from "../core/app-names.ts";
 import { playerPaths } from "../core/player-paths.ts";
 
 /** The words of the menus for the places that an address alone can tell, for the time in which
- * nothing else is known. They are written out here because the service worker reads them too, and
- * `copy.ts` is too large for it; `test/place-names.test.ts` holds them to the menus. */
+ * nothing else is known. The service worker reads them too; `test/place-names.test.ts` holds them to
+ * the menus. */
 const PLAYER: Record<string, string> = {
   [playerPaths.home]: "Next",
   [playerPaths.settings]: "Next",
@@ -146,12 +169,6 @@ function known(app: Product, path: string, search: URLSearchParams) {
     // The team's credits stand at an address of Settings.
     if (page === "/team/settings" && of("tab") === "extra-usage")
       return "Team credits";
-    // Reviews are parts of the Training page.
-    if (
-      page === "/team/hone" &&
-      ["findings", "review", "players", "team", "film"].includes(of("section"))
-    )
-      return "Reviews";
     return (
       at(RALLY, page) ??
       (/^\/[^/]+$/.test(page) ? (at(TABS, of("tab")) ?? "Game") : undefined)
@@ -176,9 +193,72 @@ function known(app: Product, path: string, search: URLSearchParams) {
   }
 }
 
+/** The color of the head that comes. */
+export type WaitPaint = "accent" | "teal" | "black";
+type Head = [name: string, paint: WaitPaint];
+
+const onice: Head = [TRAINING_TITLES.onice, "accent"];
+const goalie: Head = [GOALIE_TRAINING, "accent"];
+const reviews: Head = [REVIEWS, "teal"];
+
+/** The head of a section of the training page, from its address alone. `staff` is Rally, where the
+ * captains are. A section that is not here opens the overview. */
+function headOf(search: URLSearchParams, staff: boolean): Head | undefined {
+  const of = (key: string) => search.get(key) ?? "";
+  const net = of("role") === "goalie" || of("detail") === "goalie";
+  const heads: Record<string, Head> = {
+    onice: net ? goalie : onice,
+    sessions: onice,
+    library: net ? goalie : onice,
+    basics: onice,
+    log: onice,
+    goalies: of("detail") === "findings" ? reviews : goalie,
+    plan: [staff ? GROUP_PLAN : MY_PLAN, "accent"],
+    skate: [staff ? GROUP_PLAN : MY_PLAN, "accent"],
+    shared: [SHARED_PLANS, "accent"],
+    away: [TRAINING_TITLES.away, "teal"],
+    development: [SKILL_PLAN, "black"],
+    path: [SKILL_PLAN, "black"],
+    coaching: [COACHING, "teal"],
+    focus: [staff ? GAME_FOCUS : MY_FOCUS, "teal"],
+    ice: [OPEN_ICE, "teal"],
+    scrimmages: [SCRIMMAGES, "teal"],
+    watch: [REVIEWED_CLIPS, "teal"],
+    replays: [GAME_REPLAYS, "black"],
+    prep: [staff ? OPPONENT_BRIEF : GAME_PREP, "teal"],
+    findings: reviews,
+    review: reviews,
+    team: reviews,
+    players: [PLAYER_COACHING, "teal"],
+    film: [FILM_ROOM, "teal"],
+    scouting: [SCOUTING, "teal"],
+    matchups: [HEAD_TO_HEAD, "teal"],
+    video: [MANAGE_FILM, "black"],
+  };
+  // Captains have no log, workouts or skill plan of their own.
+  if (staff && ["log", "away", "development"].includes(of("section"))) return;
+  return Object.hasOwn(heads, of("section")) ? heads[of("section")] : undefined;
+}
+
+/** The training page's section at this address, where the address names one. */
+function section(app: Product, path: string): Head | undefined {
+  const [page = "", query] = path.split("?", 2);
+  const clean = page.replace(/(.)\/+$/, "$1");
+  const staff = app === "gameday";
+  if (
+    staff
+      ? clean.replace(/^\/apps\/gameday/, "") !== "/team/hone"
+      : app !== "player" || clean !== playerPaths.hone
+  )
+    return;
+  return headOf(new URLSearchParams(query), staff);
+}
+
 /** What the place at this address is called, or the app where the address does not tell. `path` is
  * the internal path with its query. */
 export function placeName(app: Product, path: string): string {
+  const head = section(app, path);
+  if (head) return head[0];
   const [page = "", query] = path.split("?", 2);
   return (
     known(app, page.replace(/(.)\/+$/, "$1"), new URLSearchParams(query)) ??
@@ -186,12 +266,17 @@ export function placeName(app: Product, path: string): string {
   );
 }
 
-/** What a wait calls the place. Training goes without: a team with Hone+ has another word for it,
- * and the address does not tell. */
-export function waitName(app: Product, path: string): string {
-  const name = placeName(app, path);
-  return name === "Training" ? "" : name;
+/** What a wait calls the place and its color. The overview goes without a name: a team with Hone+
+ * has another word for Training, and the address does not tell. Where it is known that the team has
+ * no Hone+, its pages open the overview and wait as it does. */
+export function waitHead(app: Product, path: string, plain = false): Head {
+  const head = section(app, path);
+  if (head && !(plain && head[1] !== "accent" && head[0] !== MANAGE_FILM))
+    return head;
+  const name = head ? "" : placeName(app, path);
+  return [name === "Training" ? "" : name, "accent"];
 }
+export const waitName = (app: Product, path: string) => waitHead(app, path)[0];
 
 /** The sides of Home, which take a part of a wide page. The first frame leaves them their room, so
  * that the banner does not become narrower once the scripts are in. */
@@ -208,8 +293,11 @@ export const namedFrame = (
   name: string,
   step: number,
   beside = false,
+  paint: WaitPaint = "accent",
 ) =>
-  html.replace(
-    /<span class="pending__name"[^>]*>[^<]*/,
-    `<span class="pending__name" data-run="${step}"${beside ? " data-beside" : ""}>${name}`,
-  );
+  html
+    .replace(/(<span class="pending__slab" data-paint=")[^"]*/, `$1${paint}`)
+    .replace(
+      /<span class="pending__name"[^>]*>[^<]*/,
+      `<span class="pending__name" data-run="${step}"${beside ? " data-beside" : ""}>${name}`,
+    );
