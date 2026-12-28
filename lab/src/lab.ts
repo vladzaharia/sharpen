@@ -44,7 +44,13 @@ import {
   type Unread,
 } from "./orders";
 import { casesOf, type Rated, sums, type Tallied } from "./ratings";
-import { type Film, type Next, Rounds, type TurnRow } from "./rounds";
+import {
+  type Film,
+  type Next,
+  Rounds,
+  type TurnRow,
+  weightsOf,
+} from "./rounds";
 import { PARTS, type Part, purposeOf, type Sides, sidesOf } from "./rules";
 import type { End, Job } from "./runner";
 import {
@@ -2163,18 +2169,35 @@ export class HoneLab extends DurableObject<Env> {
     await this.schedule();
   }
 
-  /** Lays down where the rounds of a part begin: its network in teaching form, what that was taught on, and the open set. */
+  /**
+   * Lays down where the rounds of a part begin: the network that is online, in teaching form too, what it was taught on,
+   * the open set, and the exams that were opened by hand.
+   */
   private async nets(input: unknown) {
-    const found = fields(input, ["part", "net", "onnx", "taught", "open"]);
+    const found = fields(input, [
+      "part",
+      "net",
+      "onnx",
+      "taught",
+      "open",
+      "used",
+    ]);
     const part = oneOf(found.part, PARTS);
     const [net, onnx, open] = [found.net, found.onnx, found.open].map(hash) as [
       string,
       string,
       string,
     ];
-    const taught = several(found.taught, 1000).map((one) =>
-      text(one, /^\d{1,12}$/),
-    );
+    const numbers = (list: unknown, max: number) =>
+      several(list, max).map((one) => text(one, /^\d{1,12}$/));
+    const taught = numbers(found.taught, 1000);
+    const used = several(found.used, 100).map((one) => {
+      const use = fields(one, ["games", "night"]);
+      const games = numbers(use.games, 20);
+      if (!games.length) throw new Refusal("bad_request", 400);
+      return { games, night: day(use.night) };
+    });
+    if (onnx !== weightsOf(part).live) throw new Refusal("not_live");
     const sizes = [];
     for (const key of [`nets/${net}`, onnx, `sets/${part}/${open}`]) {
       const head = await this.env.HONE_WEIGHTS.head(key);
@@ -2183,7 +2206,7 @@ export class HoneLab extends DurableObject<Env> {
     }
     const [net_bytes = 0, onnx_bytes = 0, bytes = 0] = sizes;
     const row = { part, net, net_bytes, onnx, onnx_bytes, taught };
-    if (!this.rounds.begin(row, { sha256: open, bytes }))
+    if (!this.rounds.begin(row, { sha256: open, bytes }, used))
       throw new Refusal("wrong_state");
     return {};
   }

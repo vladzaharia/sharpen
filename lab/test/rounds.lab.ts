@@ -5,6 +5,7 @@ import manifest from "../../video/weights.json";
 import { taught } from "../src/doors";
 import type { TeachOrder } from "../src/orders";
 import { nextSet } from "../src/rounds";
+import { sidesOf } from "../src/rules";
 import {
   at,
   bytesOf,
@@ -127,14 +128,18 @@ async function read(game: string, day: string) {
     }),
   );
 }
-const begins = () =>
+const begins = (more: object = {}) =>
   call("nets", {
     part: "numbers",
     net: NET,
     onnx: LIVE,
     taught: [],
     open: OPEN,
+    used: [],
+    ...more,
   });
+/** Nobody has entered the network of the puck in these tests. */
+const NO_PUCK = { what: "failed", part: "puck", bar: null };
 async function ready() {
   for (const [n, game] of [...TEACH, CHOOSE, ...EXAM].entries())
     await read(game, `2026-12-0${n + 1}`);
@@ -302,6 +307,7 @@ describe("a round of teaching", () => {
     });
     expect((await learned()).exceptions).toEqual([
       { what: "review", part: "numbers" },
+      NO_PUCK,
     ]);
     // Nothing is taught while it waits.
     await idle();
@@ -370,6 +376,7 @@ describe("a round of teaching", () => {
     expect(await round()).toMatchObject({ state: "stopped", word: "broken" });
     expect((await learned()).exceptions).toEqual([
       { what: "failed", part: "numbers", bar: null },
+      NO_PUCK,
     ]);
     vi.setSystemTime(NOW + 2 * DAY);
     await idle();
@@ -395,11 +402,14 @@ describe("a round of teaching", () => {
     ["no state to go on from", { state: "goes on" }],
     ["a game that it was not given", { state: "failed", taught_on: ["1"] }],
     ["an exam that is not due", { state: "wants exam", games: TEACH }],
+    ["a reading of nothing", { state: "wants reading", games: [] }],
+    ["a reading of its lessons", { state: "wants reading", games: TEACH }],
     ["a candidate without an exam", { state: "passed", bars: BARS }],
   ])(
     "does not believe %s",
     async (_, { games, ...said }: { games?: string[]; state?: string }) => {
-      await turn(games ? await wants("wants exam", games) : said, laid);
+      const state = said.state ?? "";
+      await turn(games ? await wants(state, games) : said, laid);
       expect(await round()).toMatchObject({
         state: "open",
         same: 1,
@@ -407,6 +417,89 @@ describe("a round of teaching", () => {
       });
     },
   );
+
+  it("reads again only the choosing games that the program found worth it", async () => {
+    const number = [...Array(100).keys()]
+      .map((n) => String(410_000 + n))
+      .find((one) => sidesOf(one, "2026-12-08")?.numbers === "choose");
+    await read(number as string, "2026-12-08");
+    const first = await turn(
+      {
+        ...(await wants("wants reading", [CHOOSE])),
+        line: "The choosing games are to be read again with the new weights.",
+      },
+      { ...lessons, ...laid, "state-1": "state one" },
+    );
+    const chosen = ({ games }: TeachOrder) =>
+      games.filter(({ side }) => side === "choose");
+    expect(chosen(first).map(({ game }) => game)).toEqual([CHOOSE, number]);
+    expect(await round()).toMatchObject({ wait: "reading", same: 0 });
+    await second();
+    // The next is a turn again, and the round still knows every game it was given.
+    const next = await turn({ state: "goes on" }, { "state-2": "two" });
+    expect(chosen(next).map(({ again }) => !!again)).toEqual([true, false]);
+  });
+
+  it("waits for no review of a network that is online", async () => {
+    await passed();
+    await sql(
+      `UPDATE rounds SET state = 'live', teach = '[]', taught_on = NULL`,
+    );
+    const { history, base } = await turn({ state: "goes on" });
+    expect(history).toMatchObject([
+      { round: "numbers-1", exam: EXAM },
+      { round: "numbers-2" },
+    ]);
+    // As the program asks it: "Round X passed and waits for its review."
+    const waits = history.filter(
+      (one) => one.passed && one.base === base.net.sha256 && !one.refused,
+    );
+    expect(waits).toEqual([]);
+  });
+
+  it("is not blamed for a night that ends while its files are handed over", async () => {
+    const program = new Teacher();
+    const courier = await taken(program);
+    await courier.begin();
+    await courier.until(() => program.gifts.length > 1);
+    vi.setSystemTime(NOW + 5 * HOUR);
+    await courier.until(free);
+    expect(program.turn).toBeUndefined();
+    expect(await round()).toMatchObject({
+      state: "open",
+      word: null,
+      cuts: 0,
+      gave_way: 1,
+    });
+  });
+
+  it("rests for the night after it gave way five times", async () => {
+    for (let n = 0; n < 5; n += 1) {
+      const courier = await taken(new Teacher());
+      await courier.end("busy");
+      await courier.until(free);
+    }
+    expect(await round()).toMatchObject({ state: "open", same: 0, cuts: 0 });
+    await idle();
+    vi.setSystemTime(NOW + DAY);
+    await turn({ state: "nothing" });
+  });
+
+  it("ends when a film of its exam has expired", async () => {
+    await turn({ state: "goes on" }, { "state-1": "state one" });
+    await sql(
+      `UPDATE rounds SET onnx = ?, exam = ?, exam_night = '2036-01-10'`,
+      await sha(CANDIDATE),
+      JSON.stringify(EXAM),
+    );
+    await sql(
+      `UPDATE films SET state = 'expired' WHERE id = ?`,
+      films[EXAM[0] as string],
+    );
+    // Another begins in its place.
+    expect((await turn({ state: "nothing" })).round).toBe("numbers-2");
+    expect(await round()).toMatchObject({ state: "closed" });
+  });
 
   it("keeps the numbers of one that failed, and lets its networks go", async () => {
     const bars = { ...BARS, "the open exam": false };
@@ -450,6 +543,7 @@ describe("a round of teaching", () => {
     expect(await rows("nets")).toMatchObject([{ marked: NOW }]);
     expect((await learned()).exceptions).toEqual([
       { what: "failed", part: "numbers", bar: null },
+      NO_PUCK,
     ]);
     await idle();
   });
@@ -460,6 +554,66 @@ describe("a round of teaching", () => {
     await env.HONE_WEIGHTS.delete(`nets/${NET}`);
     expect((await begins()).status).toBe(404);
     expect(await rows("rounds")).toEqual([]);
+    // Nobody waits in silence for a part that was never entered.
+    expect((await learned()).exceptions).toEqual([
+      { what: "failed", part: "numbers", bar: null },
+      NO_PUCK,
+    ]);
+  });
+
+  it("starts from the network that is online, and forgets nothing it was taught", async () => {
+    await env.HONE_WEIGHTS.put(OPEN, "x");
+    expect(await begins({ onnx: OPEN })).toMatchObject({ error: "not_live" });
+    expect(await rows("nets")).toHaveLength(1);
+    const taught = async () => (await rows("nets"))[0]?.taught;
+    await begins({ taught: ["6", "5"] });
+    await begins({ taught: ["7"] });
+    expect(await taught()).toBe('["5","6","7"]');
+    expect(await rows("nets")).toMatchObject([{ marked: null }]);
+  });
+
+  it("knows a game that was taken out before its network was entered", async () => {
+    const film = await saved(5, "2026-12-09");
+    await call("remove", { film, reason: "person_asked" });
+    await begins({ taught: ["15"] });
+    expect(await rows("nets")).toMatchObject([{ marked: null }]);
+    await begins({ taught: ["5"] });
+    expect(await rows("nets")).toMatchObject([{ marked: NOW }]);
+    await idle();
+  });
+
+  it("counts an exam that was opened by hand like its own", async () => {
+    const use = (night: string) => ({ games: [...EXAM].reverse(), night });
+    const nights = ["2026-12-25", "2026-12-26"];
+    expect(
+      (await begins({ used: [{ games: [], night: "2026-12-25" }] })).status,
+    ).toBe(400);
+    const used = [...nights, ...nights].map(use);
+    for (const _ of [1, 2]) expect((await begins({ used })).status).toBe(200);
+    expect(await rows("rounds")).toHaveLength(2);
+    // The third use of the set is a round's.
+    const files = { ...laid, "state-1": "state one" };
+    const { history } = await turn(await wants("wants exam", EXAM), files);
+    expect(history).toEqual([
+      ...nights.map((night, n) => ({
+        round: `numbers-${n + 1}`,
+        part: "numbers",
+        night,
+        games: [],
+        base: NET,
+        exam: EXAM,
+        candidate: LIVE,
+      })),
+      expect.objectContaining({ round: "numbers-3" }),
+    ]);
+    expect(await round(2)).toMatchObject({ exam: JSON.stringify(EXAM) });
+  });
+
+  it("does not open a set again that was used three times by hand", async () => {
+    const nights = ["2026-12-25", "2026-12-26", "2026-12-27"];
+    await begins({ used: nights.map((night) => ({ games: EXAM, night })) });
+    await turn(await wants("wants exam", EXAM), laid);
+    expect(await round(3)).toMatchObject({ exam: null, word: "wants" });
   });
 });
 
@@ -486,6 +640,7 @@ describe("the doors of the weekly review", () => {
     expect(about).toMatchObject({
       part: "numbers",
       base: LIVE,
+      live: LIVE,
       sha256: onnx,
       bytes: CANDIDATE.length,
       games: 3,
@@ -503,6 +658,20 @@ describe("the doors of the weekly review", () => {
         .status;
     const name = await sha(form);
     expect(await lay(name, bytesOf("something else"))).toBe(422);
+    // The bucket's own trouble is not the form's.
+    const put = async () => {
+      throw new Error("put: We encountered an internal error. (10001)");
+    };
+    const broken = { ...env, HONE_WEIGHTS: { put } } as unknown as typeof env;
+    const again = new Request(`https://lab.test/taught/${onnx}/form/${name}`, {
+      method: "PUT",
+      body: form,
+      headers: {
+        Authorization: `Bearer ${TAUGHT}`,
+        "Content-Length": String(form.length),
+      },
+    });
+    expect((await taught(again, broken)).status).toBe(503);
     expect(await lay(name)).toBe(200);
     expect(await lay(name)).toBe(200);
     expect(await lay("3".repeat(64))).toBe(409);
@@ -519,6 +688,20 @@ describe("the doors of the weekly review", () => {
     expect(await networks()).not.toContain(onnx);
     expect(await networks()).not.toContain(name);
     expect(await round()).toMatchObject({ state: "refused" });
+  });
+
+  it("see at once that a release has taken it", async () => {
+    await ready();
+    await passed();
+    await sql(`UPDATE rounds SET onnx = ?`, LIVE);
+    expect(
+      (await door(`taught/${LIVE}/refused`, { method: "POST" })).status,
+    ).toBe(404);
+    expect((await door("taught")).status).toBe(204);
+    expect(await round()).toMatchObject({ state: "live" });
+    expect(await networks()).toContain(LIVE);
+    await sql(`UPDATE rounds SET state = 'passed'`);
+    expect((await door("taught")).status).toBe(204);
   });
 
   it("lose the candidate when a game it was taught on is taken out", async () => {

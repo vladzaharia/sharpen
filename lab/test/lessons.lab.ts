@@ -508,11 +508,18 @@ describe("without a key for the machine at home", () => {
   });
 });
 
+/** No network of a part was entered in these tests, so none can be taught. */
+const NOT_ENTERED = ["numbers", "puck"].map((part) => ({
+  what: "failed",
+  part,
+  bar: null,
+}));
+
 describe("what the app sees", () => {
   it("is numbers alone, and since when film waits", async () => {
     expect(await learned()).toEqual({
       night: null,
-      exceptions: [],
+      exceptions: NOT_ENTERED,
       stuck: null,
     });
     await saved(1);
@@ -529,7 +536,7 @@ describe("what the app sees", () => {
         gaveWay: 0,
         teaching: [],
       },
-      exceptions: [],
+      exceptions: NOT_ENTERED,
       stuck: NOW + 60_000,
     });
   });

@@ -122,8 +122,11 @@ async function lay(request: Request, env: Env, onnx: string, form: string) {
   if (place === "stored") return json({});
   try {
     await env.HONE_WEIGHTS.put(form, request.body, { sha256: form });
-  } catch {
-    return json({ error: "not_stored" }, 422);
+  } catch (error) {
+    // R2's own word for a wrong hash. Everything else passes by itself.
+    return String(error).includes("(10037)")
+      ? json({ error: "bad_copy" }, 422)
+      : json({ error: "not_stored" }, 503);
   }
   return (await lab.formLaid(onnx, form)) ? json({}) : nothing();
 }

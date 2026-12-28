@@ -98,11 +98,13 @@ class Over extends Error {}
 
 /** Why a lease ended that says something of the film, as in the app's night readings. */
 const itsFault = new Set(["program", "again", "time"]);
-function endOf(lease: Lease, job: Job): End {
+function endOf(lease: Lease, { job, begins, told }: Work): End {
   const why = lease.ended?.why ?? "start";
-  // The end of the night is not the film's. A turn of teaching ends itself before its time.
+  // The end of the night is not the film's. A turn of teaching ends itself before its time, once it has begun.
   const night =
-    why === "time" && lease.until === job.until && job.kind === "film";
+    why === "time" &&
+    lease.until === job.until &&
+    (job.kind === "film" || (!begins && !told));
   return itsFault.has(why) && !night && !lease.paused
     ? { end: "failed", why }
     : { end: "cut", why: night ? "night" : why };
@@ -284,7 +286,7 @@ export class LabRunner extends DurableObject<Env> implements LeaseRunner {
   private async step(work: Work) {
     const lease = this.leases.last();
     if (!lease || lease.n !== work.n) throw new Error("No lease is kept");
-    if (lease.ended) return this.end(work, endOf(lease, work.job));
+    if (lease.ended) return this.end(work, endOf(lease, work));
     // It begins in its own time, and a pause too long ends the lease by itself.
     if (!lease.program || lease.paused) return this.next(work, beginEvery);
     const ask = (path: string, init?: Ask) =>
