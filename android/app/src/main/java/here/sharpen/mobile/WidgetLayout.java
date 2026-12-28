@@ -227,10 +227,11 @@ final class WidgetLayout {
         }
         if (board) {
             box(root, R.id.widget_diagram, 0, 0, 0, height - field);
-            root.setImageViewBitmap(R.id.widget_diagram, WidgetBoard.diagram(context, diagram, width, field));
             Row drill = new Row(look.foot().get(0).title(), figure.value().toString());
             Lettering strap = WidgetBoard.strap(context, drill, (field > 150 ? 17 : 15) * Math.min(scale, 1.3f), inset,
                     width * 0.9f);
+            int room = field - 12 - (int) Math.ceil(strap.image().getHeight() / WidgetBoard.density(context));
+            root.setImageViewBitmap(R.id.widget_diagram, WidgetBoard.diagram(context, diagram, width, field, room));
             root.setViewVisibility(R.id.widget_number, View.VISIBLE);
             root.setImageViewBitmap(R.id.widget_number, strap.image());
             root.setContentDescription(R.id.widget_number, drill.words());

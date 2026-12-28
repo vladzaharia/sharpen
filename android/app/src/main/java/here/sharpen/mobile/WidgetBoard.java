@@ -2,12 +2,10 @@ package here.sharpen.mobile;
 
 import android.content.Context;
 import android.graphics.Bitmap;
-import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.text.Spanned;
@@ -314,8 +312,8 @@ final class WidgetBoard {
         return image;
     }
 
-    /** A drill's diagram cut to the board: round above, on the slope below. */
-    static Bitmap diagram(Context context, Bitmap diagram, int width, int height) {
+    /** A drill's whole diagram on a board cut round above and on the slope below; {@code room} is what nothing covers. */
+    static Bitmap diagram(Context context, Bitmap diagram, int width, int height, int room) {
         float density = Math.min(2, density(context)), wide = width * density, high = height * density, turn = RADIUS * density;
         Bitmap image = Bitmap.createBitmap(Math.round(wide), Math.round(high), Bitmap.Config.ARGB_8888);
         Path board = new Path();
@@ -331,14 +329,14 @@ final class WidgetBoard {
         pen.setColor(context.getColor(R.color.widget_ice));
         Canvas canvas = new Canvas(image);
         canvas.drawPath(board, pen);
-        float scale = Math.max(wide / diagram.getWidth(), high / diagram.getHeight());
+        // Clear of the round corners, and all of it above the slope.
+        float edge = 8 * density, across = wide - 2 * edge;
+        float down = Math.max(1, Math.min(room * density, high - wide * SLOPE) - 2 * edge);
+        float scale = Math.min(across / diagram.getWidth(), down / diagram.getHeight());
         Matrix place = new Matrix();
         place.setScale(scale, scale);
-        place.postTranslate((wide - diagram.getWidth() * scale) / 2, (high - diagram.getHeight() * scale) / 2);
-        BitmapShader shader = new BitmapShader(diagram, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-        shader.setLocalMatrix(place);
-        pen.setShader(shader);
-        canvas.drawPath(board, pen);
+        place.postTranslate((wide - diagram.getWidth() * scale) / 2, edge + (down - diagram.getHeight() * scale) / 2);
+        canvas.drawBitmap(diagram, place, pen);
         return image;
     }
 
