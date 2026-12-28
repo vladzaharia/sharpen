@@ -1,4 +1,6 @@
+import hashlib
 import http.client
+import json
 import os
 import pwd
 import shutil
@@ -210,6 +212,19 @@ class WholeTests(unittest.TestCase):
         shutil.rmtree(self.job)
         self.assertTrue(walls.tried(self.program, self.new_job(), self.key))
 
+    @unittest.skipUnless(MAC, "Where Core ML compiles the finder")
+    def test_a_finder_that_an_earlier_job_brought_has_to_open_on_the_chip(self) -> None:
+        kept = self.folder / "kept"
+        kept.mkdir()
+        sha = hashlib.sha256(b"no network").hexdigest()
+        manifest = self.program / "video/weights.json"
+        manifest.write_text(json.dumps({"finder": {"live": sha}}))
+        # One that is not what its name says is not tried.
+        for data, wrong in ((b"no network", ["finder"]), (b"other", [])):
+            (kept / sha).write_bytes(data)
+            job = self.new_job()
+            self.assertEqual(walls._wrong(self.program, job, self.key, kept), wrong)
+
     @TRIAL
     def test_the_trial_sees_every_wall_that_is_open(self) -> None:
         with listening() as handed, listening() as other:
@@ -286,6 +301,89 @@ class WholeTests(unittest.TestCase):
         self.assertTrue(walls.sweep())
         self.assertIsNotNone(process.process.wait(timeout=10))
         shutil.rmtree(self.job)
+
+
+# Tries each change on the first path it is given, and names those that were made.
+CHANGES = """
+import ctypes, os, sys
+libc = ctypes.CDLL(None, use_errno=True)
+libc.acl_init.restype = ctypes.c_void_p
+libc.acl_set_file.argtypes = (ctypes.c_char_p, ctypes.c_int, ctypes.c_void_p)
+def acl(path):
+    if libc.acl_set_file(os.fsencode(path), 0x100, libc.acl_init(1)):
+        raise OSError(ctypes.get_errno(), "acl")
+def mode(path, bits):
+    # The system takes the call and leaves these bits out.
+    os.chmod(path, 0o700 | bits)
+    if not os.stat(path).st_mode & bits:
+        raise PermissionError
+me, group = os.getuid(), os.getgid()
+changes = {
+    "owner": lambda path: os.chown(path, me, -1),
+    "group": lambda path: os.chown(path, -1, group),
+    "link": lambda path: os.lchown(path, me, group),
+    "acl": acl,
+    "flags": lambda path: os.chflags(path, 0x8000),
+    "setuid": lambda path: mode(path, 0o4000),
+    "setgid": lambda path: mode(path, 0o2000),
+    "second": lambda path: os.link(path, os.path.join(os.environ["JOB"], "second")),
+}
+for name, change in changes.items():
+    try:
+        change(sys.argv[1])
+        print(name)
+    except PermissionError:
+        pass
+"""
+
+
+@unittest.skipUnless(MAC, "The walls of macOS")
+class OwnerTests(unittest.TestCase):
+    """Core ML gives a weight file its owner again. Nothing more than that is open."""
+
+    def setUp(self) -> None:
+        self.top = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.top, ignore_errors=True)
+        self.job, self.outside = self.top / "job", self.top / "outside"
+        (self.job / "folder").mkdir(parents=True)
+        self.outside.mkdir()
+        for file in (self.job / "file", self.job / "folder/file", self.outside / "file"):
+            file.write_text("x")
+        (self.job / "link").symlink_to(self.outside / "file")
+
+    def made(self, path: Path) -> set[str]:
+        """The changes that one can make from inside."""
+        python = [sys.executable, "-I", "-S", "-c", CHANGES, str(path)]
+        with (
+            patch.object(film, "weights", return_value=self.outside / "weights"),
+            patch.object(film, "tool", return_value=self.outside / "tool"),
+        ):
+            command = film.walled(python, self.outside / "program", self.job)
+        done = subprocess.run(
+            command,
+            env={"JOB": str(self.job)},
+            cwd="/",
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        return set(done.stdout.split())
+
+    def test_only_an_ordinary_file_of_the_job_is_given_its_owner_again(self) -> None:
+        self.assertEqual(self.made(self.job / "file"), {"owner", "group", "link"})
+        for path in (
+            self.job,
+            self.job / "folder",
+            self.job / "link",
+            self.outside,
+            self.outside / "file",
+        ):
+            with self.subTest(path=path.relative_to(self.top)):
+                self.assertEqual(self.made(path), set())
+        shutil.rmtree(self.job)
+        self.assertEqual((self.outside / "file").read_text(), "x")
 
 
 class LeftBehindTests(unittest.TestCase):

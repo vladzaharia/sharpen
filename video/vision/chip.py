@@ -130,10 +130,14 @@ def off() -> frozenset[str]:
 
 
 def left(shas: Iterable[str]) -> None:
-    """These run on processors from now on. The job's line of times says how many."""
-    _off.update(shas)
+    """These run on processors from now on, or not at all. The log names each of them once,
+    and the job's line of times says how many."""
+    new = sorted(set(shas) - _off)
+    _off.update(new)
     if HERE:
         times.put("off_chip", len(_off))
+        for sha in new:
+            print(f"network_off_chip {sha[:12]}", file=sys.stderr)
 
 
 def forget() -> None:

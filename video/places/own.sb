@@ -35,6 +35,10 @@
 ; Writes: the job folder. Its rights stay as they are, so the courier can delete all of it.
 (allow file-read* file-write* file-test-existence (subpath (param "JOB")))
 (deny file-write-acl file-write-flags file-write-owner file-write-setugid)
+; Core ML gives a compiled weight file its owner again as it saves it. Refused, it does not
+; compile the finder, which then looks on the processors. Ordinary files alone, never a folder.
+(allow file-write-owner
+  (require-all (subpath (param "JOB")) (vnode-type REGULAR-FILE)))
 
 ; Programs: Python and the two media tools, inside these same walls.
 (allow process-fork)

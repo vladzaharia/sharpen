@@ -287,6 +287,7 @@ class WholeFinderFileTests(unittest.TestCase):
             patch.object(weights, "ready", return_value=Model(b"checked", "ab" * 32))
         )
         self.opened = self.enterContext(patch.object(weights, "opened", create=True))
+        self.enterContext(patch.object(detection.chip, "HERE", False))
         self.load = self.enterContext(patch.object(detection, "_open"))
         self.whole = self.load.return_value = _session()
         self.whole.run.return_value = [_output(_seen(1180, 815, 96, 170, 0.9))]
@@ -312,7 +313,7 @@ class WholeFinderFileTests(unittest.TestCase):
         self.assertEqual(len(self.look_rink()), 1)
         self.assertEqual(len(self.look_rink()), 1)
         self.ready.assert_called_once_with(Path("/nowhere"), "finder")
-        self.load.assert_called_once_with(b"checked")
+        self.load.assert_called_once_with(b"checked", chips=True)
         self.opened.assert_called_once_with("finder", "ab" * 32)
         self.today.run.assert_not_called()
 
@@ -361,10 +362,11 @@ class WidePictureTests(unittest.TestCase):
         weights.forget()
         self.addCleanup(weights.forget)
         self.opened = self.enterContext(patch.object(weights, "opened", wraps=weights.opened))
+        self.enterContext(patch.object(detection.chip, "HERE", False))
         self.usual, self.wide = _session(), _session(1984)
         files = {b"usual": self.usual, b"wide": self.wide}
         self.load = self.enterContext(
-            patch.object(detection, "_open", side_effect=files.__getitem__)
+            patch.object(detection, "_open", side_effect=lambda data, chips: files[data])
         )
         self.detector = Detector()
         self.detector.net = Mock()
@@ -396,7 +398,7 @@ class WidePictureTests(unittest.TestCase):
         self.load.assert_not_called()
         self.look()
         self.look()
-        self.load.assert_called_once_with(b"wide")
+        self.load.assert_called_once_with(b"wide", chips=True)
         self.assertEqual(self.wide.run.call_count, 3)
         self.assertFalse(self.wide.run.call_args_list[0].args[1]["input"].any())
         self.assertEqual(
@@ -463,6 +465,7 @@ class WholeFinderRuntimeTests(unittest.TestCase):
             )
         )
         self.enterContext(patch.object(detection, "_CHIPS", []))
+        self.enterContext(patch.object(detection.chip, "HERE", False))
         import onnxruntime
 
         self.sessions = self.enterContext(

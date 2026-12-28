@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import os
 import subprocess
 import tempfile
@@ -9,7 +10,7 @@ import threading
 import time
 import unittest
 from collections.abc import Iterator
-from contextlib import closing
+from contextlib import closing, redirect_stderr
 from pathlib import Path
 from typing import NamedTuple
 from unittest.mock import Mock, call, patch
@@ -328,11 +329,42 @@ class OpeningTests(unittest.TestCase):
                     for _, one in film:
                         self.assertEqual(detector.rink(one), [])
         ready.assert_called_once()
-        load.assert_called_once_with(b"checked")
+        load.assert_called_once_with(b"checked", chips=True)
         opened.assert_called_once_with("finder", "ab")
         # The blank one, and eight pictures of each film.
         self.assertEqual((looks[0], len(looks)), ("MainThread", 17))
         self.assertEqual(set(looks[1:]), {f"finder_{i}" for i in range(4)})
+
+    def test_a_file_that_the_chip_refuses_looks_on_the_processors(self) -> None:
+        good, bad = Mock(), Mock()
+        for session in good, bad:
+            session.get_inputs.return_value = [Mock(shape=[1, 3, 736, 1472])]
+        good.run.return_value = [np.zeros((1, 22_218, 6), np.float32)]
+        bad.run.side_effect = Exception("the runtime")
+        refused = Exception("no permission to save weight.bin")
+        slow = "finder_on_processors\n"
+        cases = {
+            "opens on the chip": ([good], good, [True], [], ""),
+            "is refused as it opens": ([refused, good], good, [True, False], ["ab"], slow),
+            "fails at its first look": ([bad, good], good, [True, False], ["ab"], slow),
+            "opens nowhere": ([refused, refused], None, [True, False], [], "finder_not_opened\n"),
+        }
+        for name, (opens, session, asked, off, word) in cases.items():
+            with (
+                self.subTest(name),
+                redirect_stderr(io.StringIO()) as said,
+                patch.dict(os.environ, HONE_MODELS="/nowhere/weights"),
+                patch.object(weights, "ready", return_value=Mock(data=b"checked", sha="ab")),
+                patch.object(weights, "opened") as opened,
+                patch.object(detection.chip, "HERE", True),
+                patch.object(detection.chip, "left") as left,
+                patch.object(detection, "_open", side_effect=opens) as load,
+            ):
+                self.assertIs(detection._whole_rink("finder"), session)
+                self.assertEqual([one.kwargs["chips"] for one in load.call_args_list], asked)
+                self.assertEqual([one.args[0] for one in left.call_args_list], [off] if off else [])
+                self.assertEqual(opened.call_count, session is not None)
+                self.assertEqual(said.getvalue(), word)
 
 
 if __name__ == "__main__":

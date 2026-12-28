@@ -37,6 +37,10 @@ LINES = (
     r"record_shifts_hurried",
     r"record_no_time",
     r"puck_finders_failed",
+    r"finder_(not_opened|on_processors)",
+    r"numbers_(not_opened|failed)",
+    r"network_off_chip ([0-9a-f]{12}|puck-[bc])",
+    r"helpers_lost",
     r"record_out_of_time(( clock)? tally( puck| answers)?| puck| answers)",
     r"record_failed",
     r"advice_(failed|no_pictures|stopped)",
@@ -78,6 +82,12 @@ WRITES = Counter(
         ("vision/__init__.py", 'print("clip_no_movie", file=sys.stderr)'): 1,
         ("vision/__init__.py", 'print(f"clips_over_size_limit {len(given) - len(clips)}", file=sys.stderr)'): 1,
         ("reviewer/advice.py", 'print("advice_stopped", file=sys.stderr)'): 1,
+        ("vision/chip.py", 'print(f"network_off_chip {sha[:12]}", file=sys.stderr)'): 1,
+        ("vision/crew.py", 'print("helpers_lost", file=sys.stderr)'): 1,
+        ("vision/detection.py", 'print("finder_not_opened", file=sys.stderr)'): 1,
+        ("vision/detection.py", 'print("finder_on_processors", file=sys.stderr)'): 1,
+        ("vision/numbers.py", 'print("numbers_failed", file=sys.stderr)'): 1,
+        ("vision/numbers.py", 'print("numbers_not_opened", file=sys.stderr)'): 1,
         ("vision/record/build.py", 'print(f"record_paths_over_limit {moments.dropped}", file=sys.stderr)'): 1,
         ("vision/record/build.py", 'print(f"record_sheet {said}", *off_sheet(numbers, sides, sheets), file=sys.stderr)'): 1,
         ("vision/record/build.py", 'print("record_no_clock", file=sys.stderr)'): 1,
@@ -214,7 +224,7 @@ class Log(unittest.TestCase):
             done = self.run_program(**env)
             self.assertEqual((done.returncode, done.stderr), (1, word + "\n"))
 
-    def test_a_helper_that_fails_says_nothing(self) -> None:
+    def test_a_helper_that_fails_says_one_word(self) -> None:
         code = """
 import sys
 from pathlib import Path
@@ -237,7 +247,7 @@ if __name__ == "__main__":
             timeout=120,
             check=False,
         )
-        self.assertEqual((done.returncode, done.stdout, done.stderr), (0, "", ""))
+        self.assertEqual((done.returncode, done.stdout, done.stderr), (0, "", "helpers_lost\n"))
 
     def test_the_model_runtime_prints_nothing_of_a_failed_look(self) -> None:
         with patch("onnxruntime.InferenceSession") as session:
@@ -254,10 +264,13 @@ if __name__ == "__main__":
             patch.dict(os.environ, HONE_MODELS=MARKER),
             redirect_stderr(out),
         ):
-            chip.net(MARKER, lambda: detection)
+            for _ in range(2):
+                chip.net("ab" * 32, lambda: detection)
             times.end()
-        self.assertNotIn(MARKER, out.getvalue())
-        told = json.loads(out.getvalue().removeprefix("film_times "))
+        word, line = out.getvalue().splitlines()
+        self.assertEqual(word, "network_off_chip abababababab")
+        self.assertNotIn(MARKER, line)
+        told = json.loads(line.removeprefix("film_times "))
         self.assertEqual(told["off_chip"], 1)
 
     def test_nothing_else_in_the_sources_writes_to_the_log(self) -> None:

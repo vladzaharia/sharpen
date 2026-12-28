@@ -5,9 +5,11 @@ from __future__ import annotations
 import hashlib
 import math
 import os
+import sys
 from collections import deque
 from collections.abc import Callable, Iterator, Mapping
 from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple, Self
@@ -17,6 +19,7 @@ import numpy as np
 from numpy.typing import NDArray
 from processor import weights
 
+from . import chip
 from .jersey import Colour, Palette, appearance, read_number
 from .media import Image, VisionError
 
@@ -299,12 +302,20 @@ def _whole_rink(part: str) -> InferenceSession | None:
     model = weights.ready(Path(folder).parent, part) if folder else None
     if model is None:
         return None
-    try:
-        session = _open(model.data)
-        # Some files open and fail only at their first look. Let that one be blank.
-        _find_whole(session, np.zeros((_WHOLE_HEIGHT, 2 * _WHOLE_HEIGHT, 3), np.uint8))
-    except Exception:  # noqa: BLE001 - as above
+    # Core ML compiles this file as it opens it, and may be refused that behind walls. The same
+    # file then looks on the processors: slower, and still far better than the image's own.
+    for chips in (True, False) if chip.HERE else (True,):
+        with suppress(Exception):  # As above: whatever the runtime raises.
+            session = _open(model.data, chips=chips)
+            # Some files open and fail only at their first look. Let that one be blank.
+            _find_whole(session, np.zeros((_WHOLE_HEIGHT, 2 * _WHOLE_HEIGHT, 3), np.uint8))
+            break
+    else:
+        print("finder_not_opened", file=sys.stderr)
         return None
+    if not chips:
+        print("finder_on_processors", file=sys.stderr)
+        chip.left([model.sha])
     weights.opened(part, model.sha)
     # A review's `finder` is the file that looked, not the image's, which did not. Where
     # the usual one looked too, each keeps its own name.

@@ -213,6 +213,36 @@ def _chip(_: dict[str, list]) -> None:
     assert alone not in (engine, graphics)
 
 
+def _finder(_: dict[str, list]) -> None:
+    """The whole rink's finder on the chip. Core ML compiles that file as the program opens it.
+
+    The one an earlier job brought. Before the first, the package's small network, opened alike.
+    """
+    if sys.platform != "darwin":
+        return
+    import numpy
+    import onnxruntime
+    from vision import detection
+
+    kept = Path(os.environ["HOME"]) / "finder.onnx"
+    if not kept.exists():
+        detection._open(Path("vision/digits.onnx").read_bytes())
+        return
+    data = kept.read_bytes()
+    alone = {"ModelFormat": "MLProgram", "MLComputeUnits": "CPUOnly"}
+    options = onnxruntime.SessionOptions()
+    options.log_severity_level = 4
+    sessions = (
+        detection._open(data),
+        detection._open(data, chips=False),
+        onnxruntime.InferenceSession(data, options, [("CoreMLExecutionProvider", alone)]),
+    )
+    given = sessions[0].get_inputs()[0]
+    picture = numpy.random.default_rng(1).random(given.shape, numpy.float32)
+    chip, *processors = (one.run(None, {given.name: picture})[0].tobytes() for one in sessions)
+    assert chip not in processors
+
+
 def _tools(_: dict[str, list]) -> None:
     from vision.confine import confined
     from vision.media import media_env, probe
@@ -261,6 +291,7 @@ def needs(about: dict[str, list]) -> list[str]:
         ("python", _python),
         ("weights", _weights),
         ("chip", _chip),
+        ("finder", _finder),
         ("tools", _tools),
         ("helpers", _helpers),
     ):

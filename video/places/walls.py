@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import ctypes
 import errno
+import hashlib
 import http.client
 import ipaddress
 import json
@@ -241,7 +242,19 @@ def _serves(program: Path, job: Path, listening: socket.socket) -> bool:
     return False
 
 
-def _wrong(program: Path, job: Path, key: Path | None) -> list[str]:
+def _bring_finder(program: Path, job: Path, kept: Path | None) -> None:
+    """The finder this program uses into the job folder, once a job has brought it here."""
+    if not (MAC and kept):
+        return
+    sha = json.loads((program / "video/weights.json").read_bytes())["finder"]["live"]
+    if not re.fullmatch(r"[0-9a-f]{64}", sha):
+        raise ValueError("not_a_hash")
+    file = kept / sha
+    if file.is_file() and hashlib.sha256(data := file.read_bytes()).hexdigest() == sha:
+        (job / "finder.onnx").write_bytes(data)
+
+
+def _wrong(program: Path, job: Path, key: Path | None, kept: Path | None = None) -> list[str]:
     """The fixed names of what did not hold."""
     if not MAC:
         _close()
@@ -273,6 +286,7 @@ def _wrong(program: Path, job: Path, key: Path | None) -> list[str]:
         wrong += _left(program, job)
         _fresh(job)
         _give(job)
+        _bring_finder(program, job, kept)
         wrong += _asked("needs", about, program, job, listening)
     _fresh(job)
     # A new one: the trial may have shut the first.
@@ -284,10 +298,13 @@ def _wrong(program: Path, job: Path, key: Path | None) -> list[str]:
     return wrong
 
 
-def tried(program: Path, job: Path, key: Path | None) -> bool:
-    """Tries every wall from inside, and all the program needs. What cannot be tried has failed."""
+def tried(program: Path, job: Path, key: Path | None, kept: Path | None = None) -> bool:
+    """Tries every wall from inside, and all the program needs. What cannot be tried has failed.
+
+    `kept` holds the networks that earlier jobs brought, each under its hash.
+    """
     try:
-        wrong = _wrong(program, job, key)
+        wrong = _wrong(program, job, key, kept)
     except Exception:  # noqa: BLE001 - whatever it was, nothing is proven
         wrong = ["trial"]
     if not sweep():
