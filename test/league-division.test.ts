@@ -361,7 +361,10 @@ describe("the weekly division read: storing", () => {
       plan();
       const [first] = await send(NOW);
       answer(first as string, page("B"));
-      answer(first as string, page("B"));
+      const { localStart: _, ...untimed } = page("B").results[0] as object & {
+        localStart?: string;
+      };
+      answer(first as string, page("B", 10, { results: [untimed] }));
       expect(count(sql, "division_skaters")).toBe(1);
       expect(count(sql, "division_goalies")).toBe(1);
       expect(

@@ -261,9 +261,9 @@ export function applyDivision(
       );
   for (const game of record.results ?? [])
     sql.exec(
-      // Each team's page names the other one, so the name it lacks stays.
+      // Each team's page names the other one, so what a page lacks stays.
       `INSERT INTO division_results (provider, league_ref, season_ref, division_ref, game_ref, home_ref, away_ref, home_score, away_score, local_start, home_name, away_name, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT DO UPDATE SET home_ref = excluded.home_ref, away_ref = excluded.away_ref, home_score = excluded.home_score, away_score = excluded.away_score, local_start = excluded.local_start, home_name = COALESCE(excluded.home_name, home_name), away_name = COALESCE(excluded.away_name, away_name), fetched_at = excluded.fetched_at`,
+       ON CONFLICT DO UPDATE SET home_ref = excluded.home_ref, away_ref = excluded.away_ref, home_score = excluded.home_score, away_score = excluded.away_score, local_start = COALESCE(excluded.local_start, local_start), home_name = COALESCE(excluded.home_name, home_name), away_name = COALESCE(excluded.away_name, away_name), fetched_at = excluded.fetched_at`,
       ...key,
       game.gameRef,
       game.homeRef,
