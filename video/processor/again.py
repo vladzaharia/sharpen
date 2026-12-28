@@ -65,6 +65,7 @@ def stretches(job: Record, inputs: list[Record]) -> tuple[list, list] | None:
 
 def joined(job: Record, raw: Path, stopped: Stopped) -> list[Record]:
     """The staged pieces as the one input of the job, joined without encoding any picture."""
+    # The replay plan's clock is not asked: `probe` has every piece's own length checked here.
     require(weights.ready(raw.parent, "bodies") is not None, "invalid_model")
     if job["endsAt"] - job["startsAt"] > game_record.MAX_FILM:
         _refuse("long")
