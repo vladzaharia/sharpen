@@ -574,6 +574,7 @@ import { blockList, changeBlock } from "./team/blocks";
 import { opponentLogoPath } from "./team/card";
 import { autoFilmWake, runAutoFilm } from "./team/coaching/auto-film";
 import { type TapsRead, tapsPress } from "./team/coaching/discord-taps";
+import { feedbackNight } from "./team/coaching/feedback-ideas";
 import { forgetFilm, samePerson } from "./team/coaching/forget";
 import { iceCatalog, iceChange } from "./team/coaching/ice-service";
 import { suggestSweater } from "./team/coaching/ice-source";
@@ -13314,13 +13315,16 @@ export class Workshop extends DurableObject<Env> {
         });
     }
     // Removals reach the learning store also from a paused server; nothing is sent from one.
+    let rated = false;
     if (
       serverId &&
       !this.review &&
       !teamBroken({ storage: this.ctx.storage })
     ) {
       const off = halted(this.ctx.storage.kv) || !!this.teamOff();
-      await ratingsDay(this.ctx.storage, this.env, serverId, { halted: off });
+      rated = !!(await ratingsDay(this.ctx.storage, this.env, serverId, {
+        halted: off,
+      }));
     }
     // Paused and departed servers do no module ticks.
     if (halted(this.ctx.storage.kv)) {
@@ -13359,6 +13363,18 @@ export class Workshop extends DurableObject<Env> {
       (await savedSheetsDay(this.leagueCore()))
     )
       await this.schedule();
+    // After everything: the model can take minutes, and the server may have been paused meanwhile.
+    if (
+      rated &&
+      !halted(this.ctx.storage.kv) &&
+      !this.teamOff() &&
+      !teamBroken({ storage: this.ctx.storage })
+    )
+      await feedbackNight(
+        this.ctx.storage,
+        this.env.AI as unknown as Parameters<typeof feedbackNight>[1],
+        Math.floor(Date.now() / 1000),
+      );
   }
   /** What goes to the learning store by itself. */
   private ratingsDue(now: number, halted: boolean): number[] {

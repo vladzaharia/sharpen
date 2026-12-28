@@ -1,6 +1,14 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { Button, ListRow, RowList } from "../../../../packages/ui/src";
-import { RATING_REASONS, RATINGS_HEADING } from "../../../../src/copy";
+import { ChevronDown } from "lucide-react";
+import { useState } from "react";
+import { Button, Chips, ListRow, RowList } from "../../../../packages/ui/src";
+import {
+  IDEA_VERDICTS,
+  IDEAS_NOTE,
+  RATING_REASONS,
+  RATING_TOPICS,
+  RATINGS_HEADING,
+} from "../../../../src/copy";
 import { dateLabel, gameDateTime } from "../../../../src/core/game-clock";
 import type {
   PlatformRatings,
@@ -106,6 +114,66 @@ function Counts({
   );
 }
 
+/** A model's proposals. A row opens to the comments it came from. */
+function Ideas({ ideas }: { ideas: PlatformRatings["ideas"] }) {
+  const [open, setOpen] = useState<number>();
+  return (
+    <section className="platform-section">
+      <h2>Ideas</h2>
+      <p className="platform-note">{IDEAS_NOTE}</p>
+      <RowList label="Ideas" cells={{ last: true }}>
+        {ideas.map((idea, at) => (
+          <ListRow
+            // Nothing names an idea, and they are read whole.
+            // biome-ignore lint/suspicious/noArrayIndexKey: see above
+            key={at}
+            item={at}
+            className="list-row--wrap"
+            // The sign points down once the comments stand under the idea.
+            menu={
+              open === at ? (
+                <ChevronDown
+                  size={18}
+                  aria-hidden
+                  className="list-row__chevron"
+                />
+              ) : undefined
+            }
+            name={<bdi className="platform-words">{idea.change}</bdi>}
+            open={
+              <button
+                type="button"
+                aria-expanded={open === at}
+                onClick={() => setOpen(open === at ? undefined : at)}
+              >
+                {null}
+              </button>
+            }
+            meta={
+              <>
+                <bdi className="platform-words">{idea.why}</bdi>
+                <span className="platform-verdict">
+                  {IDEA_VERDICTS[idea.verdict]}
+                </span>
+                {open === at &&
+                  idea.comments.map((words, n) => (
+                    <bdi
+                      // biome-ignore lint/suspicious/noArrayIndexKey: see above
+                      key={n}
+                      className="platform-words platform-quote"
+                    >
+                      {words}
+                    </bdi>
+                  ))}
+              </>
+            }
+          />
+        ))}
+      </RowList>
+    </section>
+  );
+}
+
 function Comments({
   comments,
   counts,
@@ -133,6 +201,8 @@ function Comments({
                 : "Thumbs down",
             KINDS.find(([kind]) => kind === one.kind)?.[1],
             ROLES[one.role],
+            one.topic && RATING_TOPICS[one.topic],
+            one.contradicts && "Words contradict the thumb",
             older(one, counts, today),
             onDay(one.day, today),
           ]
@@ -162,6 +232,20 @@ export function Ratings({
   const counts = pages[0]?.counts ?? null;
   const comments = pages.flatMap((page) => page.comments);
   const missed = pages.some((page) => page.missed);
+  const ideas = pages[0]?.ideas ?? [];
+  const [picked, setPicked] = useState("all");
+  const topics = Object.entries(RATING_TOPICS)
+    .map(([value, label]) => ({
+      value,
+      label,
+      count: comments.filter((one) => one.topic === value).length,
+    }))
+    .filter((one) => one.count)
+    .sort((a, b) => b.count - a.count);
+  // A topic that a later read no longer holds narrows nothing.
+  const topic = topics.some(({ value }) => value === picked) ? picked : "all";
+  const shown =
+    topic === "all" ? comments : comments.filter((one) => one.topic === topic);
   if (!comments.length && !missed && !more) {
     if (!counts) return <FailedRead what="ratings" retry={again} />;
     if (!counts.length)
@@ -183,8 +267,20 @@ export function Ratings({
     <section className="platform-section">
       <h2>Comments</h2>
       {missed && <FailedRead strip what="comments" retry={again} />}
+      {topics.length > 0 && (
+        <Chips
+          label="Topic"
+          single
+          value={[topic]}
+          onChange={([value]) => setPicked(value ?? "all")}
+          options={[
+            { value: "all", label: "All", count: comments.length },
+            ...topics,
+          ]}
+        />
+      )}
       {comments.length > 0 && (
-        <Comments comments={comments} counts={counts} today={today} />
+        <Comments comments={shown} counts={counts} today={today} />
       )}
       {more && (
         <div className="platform-more">
@@ -195,15 +291,20 @@ export function Ratings({
       )}
     </section>
   );
-  return left && right ? (
-    <div className="platform-split">
-      {left}
-      {right}
-    </div>
-  ) : (
+  return (
     <>
-      {left}
-      {right}
+      {ideas.length > 0 && <Ideas ideas={ideas} />}
+      {left && right ? (
+        <div className="platform-split">
+          {left}
+          {right}
+        </div>
+      ) : (
+        <>
+          {left}
+          {right}
+        </>
+      )}
     </>
   );
 }

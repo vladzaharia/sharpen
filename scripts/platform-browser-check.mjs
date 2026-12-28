@@ -351,14 +351,35 @@ try {
           words: "That was number 17, not me.",
           day: daysAgo(0),
           since: daysAgo(7),
+          topic: "wrong_person",
+          contradicts: false,
         },
         {
           ...comment,
           role: "captain",
           verdict: "up",
           words: "Backcheck".repeat(30),
+          topic: "disagree",
+          contradicts: true,
           day: daysAgo(1),
           since: null,
+        },
+      ],
+      ideas: [
+        {
+          change: "Name a sweater only when its number was read clearly.",
+          why: "Several people say the play was someone else’s.",
+          verdict: "help",
+          comments: [
+            "That was number 17, not me.",
+            "Wrong sweater again, I was on the bench.",
+          ],
+        },
+        {
+          change: "Offer an easier first step for new skaters.",
+          why: "One comment finds the drill too hard.",
+          verdict: "unsure",
+          comments: ["Way past what I can skate."],
         },
       ],
       next: null,
@@ -1910,9 +1931,20 @@ try {
           text.replaceAll("\u00a0", " ").split("\n").at(-1),
         );
       assert.deepEqual(await lines(), [
-        `Not me, Play, Player, ${said(0)}`,
-        `Thumbs up, Play, Captain, earlier version, ${said(1)}`,
+        `Not me, Play, Player, Wrong player, ${said(0)}`,
+        `Thumbs up, Play, Captain, Disagreed with, Words contradict the thumb, earlier version, ${said(1)}`,
       ]);
+      // A topic narrows the comments, and an idea opens to the comments it came from.
+      await page.getByRole("button", { name: /^Disagreed with/ }).click();
+      assert.equal((await lines()).length, 1);
+      await page.getByRole("button", { name: /^All/ }).click();
+      const idea = page.getByRole("button", { name: /^Name a sweater/ });
+      await idea.click();
+      await page
+        .getByText("Wrong sweater again, I was on the bench.")
+        .waitFor();
+      await noOverflow("ratings, idea open");
+      await page.screenshot({ path: `${output}/ratings-open-${name}.png` });
       const filled = ratings;
       ratings = { counts: [], comments: [], next: null, missed: false };
       await shows("empty", "No ratings yet");

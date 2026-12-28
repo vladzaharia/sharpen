@@ -679,9 +679,9 @@ export function rate(
   const rows = rowsOf(sql, actor);
   // Two readings of a play may each have left a row. One answer has one rating, so all of them end here.
   const mine = matched(answers, rows).get(key) ?? [];
-  const drop = () => {
+  const drop = (but?: unknown) => {
     for (const { id } of mine)
-      sql.exec("DELETE FROM hone_ratings WHERE id=?", id);
+      if (id !== but) sql.exec("DELETE FROM hone_ratings WHERE id=?", id);
   };
   if (verdict === null) {
     if (change.reason || change.comment) return { bad: "Choose a thumb." };
@@ -706,7 +706,8 @@ export function rate(
   };
   if (same && same.reason === next.reason && same.comment === next.comment)
     return { rating: shownRating(same) };
-  drop();
+  // With its comment unchanged the row is written over, not removed: what was made of the comment stays.
+  drop(next.comment === was?.comment ? was?.id : undefined);
   const facts = lasting(subject);
   const film = subject.kind === "play" ? subject : undefined;
   sql.exec(

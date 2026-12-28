@@ -705,6 +705,17 @@ export const PLACES: Record<string, Place> = {
     plain:
       "id team_id kind game key fixture second verdict reason said role maker made films first at sent_id sent_at sent_known",
   },
+  // Codes alone, of a rating: a trigger takes them with it.
+  hone_ratings_read: {
+    kind: "film",
+    plain: "rating_id at version state tries mood theme want thumb",
+  },
+  // Words made of comments: the same trigger empties it when any rating goes.
+  hone_ratings_ideas: {
+    kind: "film",
+    words: "ideas",
+    plain: "id at version made_of",
+  },
   // A random id that only the learning store knows, until the store has dropped it.
   hone_ratings_gone: { kind: "film", plain: "sent_id dropped" },
   // Counted votes alone.

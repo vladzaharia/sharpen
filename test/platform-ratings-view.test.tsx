@@ -22,6 +22,7 @@ import { Ratings } from "../web/apps/office/platform/ratings";
 
 const read = (over: Partial<PlatformRatings> = {}): PlatformRatings => ({
   counts: [],
+  ideas: [],
   comments: [],
   next: null,
   missed: false,
@@ -78,6 +79,8 @@ describe("the operator's page of ratings", () => {
               reason: "didntHappen",
               words: "Never skated that",
               day: "2026-12-27",
+              topic: null,
+              contradicts: false,
               since: "2026-12-20",
               nth: 2,
             },
@@ -101,6 +104,8 @@ describe("the operator's page of ratings", () => {
       reason: null,
       words: "Good call",
       day: "2026-12-27",
+      topic: null,
+      contradicts: false,
     } as const;
     const said = words(
       read({
@@ -117,6 +122,42 @@ describe("the operator's page of ratings", () => {
       "Thumbs up, Next step, Player, since Dec 20, Dec 27",
       "Thumbs down, Next step, Player, earlier version, Dec 27",
     ]);
+  });
+
+  it("counts the topics of the comments read, and states the idea note once", () => {
+    const comment = {
+      kind: "play",
+      role: "player",
+      verdict: "down",
+      reason: null,
+      words: "Not me",
+      day: "2026-12-27",
+      topic: "wrong_person",
+      contradicts: false,
+      since: null,
+    } as const;
+    const idea = {
+      change: "Read numbers",
+      why: "Wrong sweater",
+      verdict: "help",
+      comments: ["That was 17"],
+    } as const;
+    const said = words(
+      read({
+        comments: [comment, { ...comment, topic: null }],
+        ideas: [idea, idea].map((one) => ({
+          ...one,
+          comments: [...one.comments],
+        })),
+      }),
+    );
+    const chips = said.map((line) => line.trim()).filter(Boolean);
+    expect(chips.slice(chips.indexOf("All"), chips.indexOf("All") + 4)).toEqual(
+      ["All", "2", "Wrong player", "1"],
+    );
+    expect(said.filter((line) => line.startsWith("A model"))).toHaveLength(1);
+    // An idea's comments stand only once its row is opened.
+    expect(said).not.toContain("That was 17");
   });
 
   it("keeps the comments when the sums did not come, and says what is missing", () => {

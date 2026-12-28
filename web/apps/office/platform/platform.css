@@ -42,6 +42,7 @@
     gap: 24px;
   }
   .office-platform .platform-section h2,
+  .office-platform .platform-section h3,
   .office-platform .platform-head h2 {
     margin: 0;
   }
@@ -79,6 +80,19 @@
     display: block;
     font-weight: 400;
     white-space: pre-wrap;
+  }
+  .office-platform .platform-verdict,
+  .office-platform .platform-quote {
+    display: block;
+    margin-top: 6px;
+    color: var(--muted);
+  }
+  .office-platform .platform-quote {
+    padding-left: 12px;
+  }
+  .office-platform .platform-note {
+    margin: 0;
+    color: var(--muted);
   }
   .office-platform .platform-more {
     display: flex;

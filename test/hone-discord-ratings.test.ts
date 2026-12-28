@@ -298,7 +298,7 @@ describe("Thumbs under a play", () => {
     expect(modal.title).toBe("What was off?");
     expect(modal.components).toHaveLength(1);
     expect(modal.components[0]).toMatchObject({
-      description: "Only Sharpen reads this.",
+      description: "Your team never sees this.",
       component: { type: 4, max_length: 300 },
     });
     expect(modal.custom_id.length).toBeLessThanOrEqual(100);
