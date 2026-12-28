@@ -6,6 +6,8 @@ import type { StopWord } from "./report";
 const minute = 60_000;
 /** A place that has not asked for this long, three asks, is not there. */
 const gone = 90_000;
+/** A question that says what the last one said is stored again only after this long. */
+const storeAgain = 20_000;
 /** A 75 minute film at Cloudflare, with room: five minutes measured give 95 without the rest of a job. */
 const atContainer = 180 * minute;
 /** `own` is waited for when the game it reads has at most this long left, at this much for each minute of film. */
@@ -31,22 +33,40 @@ type Chosen = Record<
   { own: boolean; until: number; since: number; film: number }
 >;
 
+/** What the choice needs of the place's last question. Stored: the object leaves memory between two questions. */
+type Heard = {
+  /** Absent once a runner is named: the `free` that took a job says nothing of the next. `package` is the release it was judged against. */
+  asked?: { at: number; free: boolean; package: string };
+  paused?: boolean;
+  refused?: boolean;
+  /** When `own` was let go and has not asked since. */
+  freed?: number;
+};
+
 /**
- * Which place reads a job. The choice is stored, so a coordinator that starts again still hands `own` to its runner.
- * The last ask is not: until the place asks again, no new job gets `own`.
+ * Which place reads a job. The choice is stored, so a coordinator that starts again still hands `own` to its runner,
+ * and so is what was last heard of the place.
  */
 export class Places {
   #storage: DurableObjectStorage;
   #package: string;
-  /** Forgotten once a runner is named: the `free` that took a job says nothing of the next. */
-  #asked?: { at: number; free: boolean };
-  #paused = false;
-  #refused = false;
-  /** When `own` was let go and has not asked since. */
-  #freed?: number;
   constructor(storage: DurableObjectStorage, current: string) {
     this.#storage = storage;
     this.#package = current;
+  }
+  #heard(): Heard {
+    return this.#storage.kv.get<Heard>("heard") ?? {};
+  }
+  #hear(heard: Heard) {
+    this.#storage.kv.put("heard", heard);
+  }
+  /** It asked a moment ago, for this release, and could take a job. */
+  #there({ asked }: Heard) {
+    return (
+      !!asked?.free &&
+      asked.package === this.#package &&
+      Date.now() - asked.at <= gone
+    );
   }
   #chosen(): Chosen {
     const now = Date.now();
@@ -66,8 +86,7 @@ export class Places {
   }
   /** It asked for work a moment ago, and no job has it. */
   idle(): boolean {
-    const asked = this.#asked;
-    return !this.holder() && !!asked?.free && Date.now() - asked.at <= gone;
+    return !this.holder() && this.#there(this.#heard());
   }
   /** A job was told to wait a moment ago: it asks again, and `own` is for it. Stored: the object leaves memory between two questions. */
   awaited(): boolean {
@@ -75,12 +94,20 @@ export class Places {
   }
   /** The run of the night gives way: until that is over, a job waits for `own`. */
   yielding() {
-    this.#freed = Date.now();
+    this.#hear({ ...this.#heard(), freed: Date.now() });
   }
   /** Whether the place was there. It asks again within seconds, so to a job it is free. */
   yielded(there: boolean) {
-    this.#asked = there ? { at: Date.now(), free: true } : this.#asked;
-    if (!there) this.#freed = undefined;
+    const { freed, ...heard } = this.#heard();
+    this.#hear(
+      there
+        ? {
+            ...heard,
+            freed,
+            asked: { at: Date.now(), free: true, package: this.#package },
+          }
+        : heard,
+    );
   }
   /** Under `none`, and to a courier that is too old, no job goes. `night` has `own` while no job does. */
   work(
@@ -88,7 +115,6 @@ export class Places {
     refused = false,
     night?: string,
   ) {
-    this.#refused = refused;
     // A place with another package cannot take a job, so none is kept for it.
     // To a job a spare place is free: it gives back what it does for the store.
     const free =
@@ -99,9 +125,27 @@ export class Places {
     const holder = job ?? night;
     // A lease goes only to `free`: a spare place has its work to stop first.
     const runner = state === "free" && free && holder;
-    this.#asked = runner ? undefined : { at: Date.now(), free };
-    this.#paused = state === "paused";
-    this.#freed = undefined;
+    const now = Date.now();
+    const paused = state === "paused";
+    const last = this.#heard();
+    const same = runner
+      ? !last.asked
+      : last.asked?.free === free &&
+        last.asked.package === this.#package &&
+        now - last.asked.at < storeAgain;
+    if (
+      !same ||
+      last.paused !== paused ||
+      last.refused !== refused ||
+      last.freed !== undefined
+    )
+      this.#hear({
+        ...(!runner && {
+          asked: { at: now, free, package: this.#package },
+        }),
+        paused,
+        refused,
+      });
     return {
       package: this.#package,
       ...(runner ? { runner } : holder && { holder }),
@@ -126,10 +170,11 @@ export class Places {
       // Whether the container could still read the film after `own` failed to, `left` from now.
       const inTime = (left: number) =>
         now + left + offerWait + limits.own.read + atContainer <= deadline;
+      const heard = this.#heard();
       const may =
         leaves(job) &&
-        !this.#paused &&
-        !this.#refused &&
+        !heard.paused &&
+        !heard.refused &&
         this.#storage.kv.get<StopWord>("word") !== "none";
       if (may && holder) {
         const left = holder.film * ownPace - (now - holder.since);
@@ -140,16 +185,14 @@ export class Places {
         )
           return this.#wait(now);
       }
-      const asked = this.#asked;
-      const own =
-        may && !holder && !!asked?.free && now - asked.at <= gone && inTime(0);
+      const own = may && !holder && this.#there(heard) && inTime(0);
       // Let go a moment ago: it has had no time to ask.
       if (
         !own &&
         may &&
         !holder &&
-        this.#freed !== undefined &&
-        now - this.#freed <= gone &&
+        heard.freed !== undefined &&
+        now - heard.freed <= gone &&
         inTime(0)
       )
         return this.#wait(now);
@@ -174,7 +217,7 @@ export class Places {
     const chosen = this.#chosen();
     const mine = chosen[token];
     if (!mine?.own) return;
-    this.#freed = Date.now();
+    this.#hear({ ...this.#heard(), freed: Date.now() });
     this.#storage.kv.put("chosen", {
       ...chosen,
       [token]: { ...mine, own: false },

@@ -210,6 +210,7 @@ describe("spare time for the learning store", () => {
     for (let n = 0; n < 36; n++) {
       expect(await fresh()).toEqual(spare);
       if (n === 12) {
+        await evictDurableObject(coordinator());
         expect(await choose(token)).toEqual({ place: "own", package: current });
         expect(await fresh()).toEqual(none);
         expect(leased).toEqual([]);

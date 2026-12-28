@@ -1,5 +1,8 @@
 import { fixtureSide, jerseyColors } from "../../core/jerseys";
 import { isMutationId } from "../../core/ledger";
+import { goalieVideoCredits } from "../../credits/catalog";
+import { creditBalance } from "../../credits/ledger";
+import { nameOf } from "../../people/facts";
 import { iceEvents } from "../../stick-puck/film-calendar";
 import { filmPeople } from "../film";
 import type { GameRow } from "../games";
@@ -40,7 +43,12 @@ export type Camera = GoalieInput & {
   staff: boolean;
   startsAt: number;
   endsAt: number;
+  /** Waits for a Captain: the goalie position is only the player's own answer. */
+  held?: true;
 };
+
+/** How long a held clip waits for a Captain. */
+export const HELD_FOR = 7 * 86400;
 
 export function cameraPermission(sql: Sql, who: CoachingActor) {
   expectVideo(
@@ -55,7 +63,14 @@ export function cameraPermission(sql: Sql, who: CoachingActor) {
 
 // The suite preference does not grant a camera. A dated assignment takes
 // precedence over the usual position when the same member plays both.
-function games(sql: Sql, a: CoachingActor, game?: string, target?: string) {
+function games(
+  sql: Sql,
+  a: CoachingActor,
+  game?: string,
+  target?: string,
+  // Their own word counts as well, for a clip that will wait for a Captain.
+  claimed?: boolean,
+) {
   const { teamId, personId, staff, now } = a;
   const person = target ?? (staff ? null : (personId ?? null));
   const rows = sql
@@ -82,7 +97,8 @@ function games(sql: Sql, a: CoachingActor, game?: string, target?: string) {
     )
     .toArray();
   if (!person || !rows.length) return rows;
-  const usual = goalieKind(sql, person, teamId) === "confirmed";
+  const kind = goalieKind(sql, person, teamId);
+  const usual = kind === "confirmed" || (claimed && kind === "self");
   const byGame = jerseyRecords(
     sql,
     teamId,
@@ -124,7 +140,9 @@ function eligiblePlayer(
 export function playerCameraGame(sql: Sql, a: CoachingActor, id: string) {
   cameraPermission(sql, a);
   if (a.staff || !a.personId) return;
-  const game = games(sql, a).find((g) => g.id === id);
+  const game = games(sql, a, undefined, undefined, true).find(
+    (g) => g.id === id,
+  );
   if (game && eligiblePlayer(sql, a, game, a.personId)) return game;
 }
 
@@ -138,7 +156,7 @@ export function cameraDates(sql: Sql, who: CoachingActor, env?: Runtime) {
     !allowances(sql, who, env).upload
   )
     return [];
-  return games(sql, who);
+  return games(sql, who, undefined, undefined, !who.staff);
 }
 
 export function cameraOptions(
@@ -163,7 +181,7 @@ export function cameraOptions(
     : undefined;
   const rows = ice
     ? []
-    : games(sql, who, gameId).filter(
+    : games(sql, who, gameId, undefined, !staff).filter(
         (g) =>
           gameId === undefined ||
           staff ||
@@ -212,12 +230,33 @@ export function cameraOptions(
     )
     .toArray();
   const visible = new Set(rows.map((g) => g.id));
+  const held =
+    !staff && !ice
+      ? heldRows(sql, teamId, who.now - 2 * HELD_FOR, who.userId).flatMap(
+          ({ id, held, created, camera }) =>
+            camera.gameId && visible.has(camera.gameId)
+              ? [
+                  {
+                    id,
+                    gameId: camera.gameId,
+                    offset: camera.offset,
+                    seconds: camera.seconds,
+                    state:
+                      held === "waiting" && created >= who.now - HELD_FOR
+                        ? ("waiting" as const)
+                        : ("no" as const),
+                  },
+                ]
+              : [],
+        )
+      : [];
   return {
     teamId,
     upload: ice
       ? !!camera?.upload
       : upload && (gameId === undefined || rows.length === 1),
     ...(camera && { session: camera.session }),
+    ...(held.length && { held }),
     ...(!staff && { self: personId }),
     ...(!ice && colors && { colors }),
     games: rows.map((g) => {
@@ -274,14 +313,19 @@ export function cameraInput(
   const session = sessionId
     ? listedCamera(storage, a, sessionId, personId)
     : undefined;
-  const g = gameId ? games(sql, a, gameId, personId)[0] : undefined;
+  let g = gameId ? games(sql, a, gameId, personId)[0] : undefined;
+  // A game whose only proof of the position is the player's own answer.
+  let held = false;
   if (
     !session &&
     !g &&
     !a.staff &&
     goalieKind(sql, personId, a.teamId) === "self"
-  )
-    expectVideo(false, UNCONFIRMED_GOALIE);
+  ) {
+    g = gameId ? games(sql, a, gameId, personId, true)[0] : undefined;
+    held = !!g;
+    expectVideo(held, UNCONFIRMED_GOALIE);
+  }
   expectVideo(
     session || (g && eligiblePlayer(sql, a, g, personId)),
     "Choose a completed goalie session.",
@@ -349,6 +393,7 @@ export function cameraInput(
     number,
     expectedSide,
     ...(practice ? { color: input.color } : { colors }),
+    ...(held && { held: true as const }),
   };
   // Even a team-only rink review with no sweater assignments fixes the side.
   const prior = sql
@@ -418,8 +463,8 @@ export function cameraRequest(
   cameraPermission(sql, who);
   expectVideo(isMutationId(id));
   const row = sql
-    .exec<{ camera: string; job: string | null }>(
-      "SELECT goalie_camera camera,job FROM hone_uploads WHERE team_id=? AND owner=? AND id=? AND goalie_camera IS NOT NULL",
+    .exec<{ camera: string; job: string | null; held: string | null }>(
+      "SELECT goalie_camera camera,job,held FROM hone_uploads WHERE team_id=? AND owner=? AND id=? AND goalie_camera IS NOT NULL",
       who.teamId,
       who.userId,
       id,
@@ -428,7 +473,8 @@ export function cameraRequest(
   expectVideo(row, "Upload unavailable.");
   const raw = row.camera;
   // A receipt outlives the browser, including an aborted response.
-  if (row.job === id) return;
+  // A held clip has no job and no budget until a Captain says yes.
+  if (row.job === id || (row.held && row.held !== "yes")) return;
   const camera = cameraInput(storage, who, JSON.parse(raw));
   expectVideo(
     raw === JSON.stringify(camera),
@@ -457,7 +503,78 @@ export function cameraRequest(
       gameId,
       level: "own",
       assignment: { expectedSide, colors, numbers: [goalie] },
-      feeds: [{ id, angle: "goalie", offset, seconds }],
+      feeds: [
+        {
+          id,
+          angle: "goalie",
+          offset,
+          seconds,
+          ...(row.held && { held: true as const }),
+        },
+      ],
     },
   };
+}
+
+/** What waits for a Captain, or with `owner` also what was refused them, newest first. */
+function heldRows(sql: Sql, teamId: string, since: number, owner?: string) {
+  return sql
+    .exec<{ id: string; held: string; created: number; camera: string }>(
+      `SELECT id,held,created,goalie_camera camera FROM hone_uploads
+       WHERE team_id=?1 AND (?2 IS NULL OR owner=?2) AND (held='waiting' OR (held='no' AND ?2 IS NOT NULL))
+         AND completed IS NOT NULL AND created>=?3 ORDER BY created DESC,id LIMIT 24`,
+      teamId,
+      owner ?? null,
+      since,
+    )
+    .toArray()
+    .map((row) => ({ ...row, camera: JSON.parse(row.camera) as Camera }));
+}
+
+/** What a Captain or an Alternate is asked: who was in goal. */
+export function goalieAsks(sql: Sql, a: CoachingActor) {
+  if (!a.staff || a.admin || a.review || a.readOnly) return [];
+  const rows = heldRows(sql, a.teamId, a.now - HELD_FOR).filter(
+    (row) => row.held === "waiting" && row.camera.personId,
+  );
+  if (!rows.length) return [];
+  const seen = visiblePlayers(
+    sql,
+    a.userId,
+    rows.map((row) => row.camera.personId),
+  );
+  const left = Math.max(
+    0,
+    creditBalance(sql, { teamId: a.teamId, userId: null }, a.now).available,
+  );
+  const { name: team } = sql
+    .exec<{ name: string }>("SELECT name FROM teams WHERE id=?", a.teamId)
+    .one();
+  return rows.flatMap(({ id, camera }) => {
+    // A game that is gone is not asked about.
+    const [game] = sql
+      .exec<{ kind: string; opponent: string; startsAt: number }>(
+        `SELECT kind,opponent,starts_at startsAt FROM games
+         WHERE id=? AND team_id=? AND archived_at IS NULL AND status IN ('final','scheduled')`,
+        camera.gameId,
+        a.teamId,
+      )
+      .toArray();
+    if (!game) return [];
+    if (!seen.has(camera.personId)) return [];
+    const credits = goalieVideoCredits(camera.seconds);
+    return [
+      {
+        id,
+        name: nameOf(sql, camera.personId),
+        number: camera.number,
+        seconds: camera.seconds,
+        credits,
+        left,
+        team,
+        game: game.opponent.trim() ? `vs ${gameTitle(game)}` : gameTitle(game),
+        startsAt: game.startsAt,
+      },
+    ];
+  });
 }

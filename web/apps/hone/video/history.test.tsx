@@ -95,4 +95,33 @@ describe("Rally analysis history", () => {
     expect(history(job)).toContain('aria-label="More for');
     expect(history()).toContain("No reviews yet");
   });
+
+  it("lists a held goalie clip under To answer", () => {
+    const desk = {
+      guild: "server",
+      data: { team: "team", guildId: "server" },
+      options: {
+        jobs: [],
+        asks: [
+          {
+            id: "a",
+            name: "Gaffney",
+            number: 31,
+            seconds: 221,
+            credits: 1,
+            left: 3,
+            team: "Ice Owls",
+            game: "vs Bears",
+            startsAt: Date.UTC(2026, 11, 22, 20) / 1000,
+          },
+        ],
+      },
+    } as unknown as Desk;
+    const html = renderToStaticMarkup(<History desk={desk} />);
+    expect(html).toContain("To answer");
+    expect(html).toContain("Gaffney, in goal");
+    // The year is named too when the game is far from the clock of the run.
+    expect(html).toMatch(/vs Bears, Tue Dec 22(, 2026)?, 4 min/);
+    expect(html).toContain(">Answer<");
+  });
 });

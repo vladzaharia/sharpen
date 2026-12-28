@@ -28,7 +28,13 @@ const FILM_PAGES = 20;
  * Every folder of the film bucket that holds a team's files, each followed by the team's key. `lease/` is followed by a
  * job's runner instead and is cleared with the job: stopping it ends its lease, and that deletes the lease's folder.
  */
-export const FILM_FOLDERS = ["replays", "clips", "candidates", "source"];
+export const FILM_FOLDERS = [
+  "replays",
+  "clips",
+  "candidates",
+  "source",
+  "held",
+];
 
 /**
  * Stores of what was learned from a server's own film, corrections and rosters. Each entry removes
