@@ -34,6 +34,9 @@ const ATTRIBUTE = /"data-tour":\s*((?:[^,}"]|"[^"]*")*)/g;
 const PROP =
   /\b(?:ListRow|DateField|CalendarHead|Block|MainButton),\s*\{(?:(?!\b(?:ListRow|DateField|CalendarHead|Block|MainButton),)[\s\S]){0,800}?(?<=[{,\s])tour:\s*((?:[^,}"]|"[^"]*")*)/g;
 
+// The `openMark` prop of a Block draws it on the open line.
+const MARK = /\bopenMark:\s*\{\s*tour:\s*("[^"]*")/g;
+
 /** The `data-tour` values a file's JSX sets, literal or chosen by a condition. */
 function anchorsIn(source, loader = "tsx") {
   const { code } = transformSync(source, {
@@ -44,8 +47,10 @@ function anchorsIn(source, loader = "tsx") {
   const found = new Set();
   for (const [, value] of code.matchAll(ATTRIBUTE))
     for (const [, literal] of value.matchAll(/"([\w-]+)"/g)) found.add(literal);
-  for (const [, value] of code.matchAll(PROP))
-    for (const [, literal] of value.matchAll(/"([\w-]+)"/g)) found.add(literal);
+  for (const pattern of [PROP, MARK])
+    for (const [, value] of code.matchAll(pattern))
+      for (const [, literal] of value.matchAll(/"([\w-]+)"/g))
+        found.add(literal);
   return found;
 }
 
