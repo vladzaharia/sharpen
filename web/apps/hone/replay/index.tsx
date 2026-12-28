@@ -164,7 +164,7 @@ export function Replays({
             </Button>
           }
         >
-          No film of this game
+          {choice ? "No film of this game" : "No game film yet"}
         </Empty>
       </NoFilm>
     );

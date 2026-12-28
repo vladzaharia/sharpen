@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import { ArrowUpRight, Film, Play, Upload } from "lucide-react";
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { MANAGE_FILM, UPLOAD_GOALIE_CLIP } from "../../../src/copy";
 import type { PlayerGameRow } from "../../../src/player/views";
 import { positionView } from "../../../src/team/coaching/practice-reads";
@@ -22,6 +22,9 @@ import { gameReviewPosition, rallyReview, sampleScope } from "./card";
 import { clock, honeQuery, iceTime, type Screen, type Visit } from "./data";
 import { gameFocus } from "./learning";
 import { HoneMark } from "./mark";
+import { startOnArrival } from "./navigation";
+import { readOptions } from "./runner-options";
+import { wakeWhistle } from "./runner-whistle";
 
 export function HoneLink({
   staff = false,
@@ -32,6 +35,7 @@ export function HoneLink({
   replay,
   game,
   player,
+  run,
   children,
   className = "button button--quiet",
 }: {
@@ -43,6 +47,8 @@ export function HoneLink({
   replay?: string;
   game?: string;
   player?: string;
+  /** Starts this drill's clock at once. */
+  run?: number;
   children: ReactNode;
   className?: string;
 }) {
@@ -54,7 +60,18 @@ export function HoneLink({
     current.replyGame ||
     current.iceTime ||
     (game && (section === "video" || section === "camera"));
-  const state = fromEvent ? { honeStep: { up: 1 } } : undefined;
+  // Back from a drill started here leads here.
+  const state =
+    fromEvent || run !== undefined ? { honeStep: { up: 1 } } : undefined;
+  const onClick =
+    run === undefined
+      ? undefined
+      : (event: MouseEvent) => {
+          // A new tab gets the drill's page and no running clock.
+          if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+          if (readOptions().whistle) void wakeWhistle();
+          startOnArrival(run);
+        };
   const search = scopedSearch(current, guild, {
     team,
     section: String(section),
@@ -71,6 +88,7 @@ export function HoneLink({
       params={{ view: "hone" }}
       search={search}
       state={state}
+      onClick={onClick}
     >
       {children}
     </Link>
@@ -80,6 +98,7 @@ export function HoneLink({
       to={playerPaths.hone}
       search={search}
       state={state}
+      onClick={onClick}
     >
       {children}
     </Link>

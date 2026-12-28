@@ -200,7 +200,7 @@ export function Team({
     game &&
       session &&
       teamMoments(session).length > 0 && {
-        name: "Team observations",
+        name: "Team positioning",
         sign: Waypoints,
         body: <TeamObservations session={session} surface={surface} />,
       },

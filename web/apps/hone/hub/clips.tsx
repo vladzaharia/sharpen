@@ -17,6 +17,7 @@ import type { ReplayListing } from "../../../../src/team/coaching/replay-format"
 import { topics } from "../../../../src/team/coaching/topics";
 import { plural } from "../../../team/format";
 import type { HubData } from "../data";
+import { StartWords } from "../drill-band";
 import {
   DrillRow,
   DrillStill,
@@ -165,14 +166,17 @@ function Body({
         </div>
         <div className="hone-home__duo">
           {own ? (
-            <Button
-              variant="primary"
-              size="big"
-              className="hone-home__start"
-              onClick={() => startNow({ visit, go }, own.i, own.detail)}
-            >
-              <Play aria-hidden /> Start drill
-            </Button>
+            <div className="hone-home__go">
+              <p>{own.x.title}</p>
+              <Button
+                variant="primary"
+                size="big"
+                className="hone-home__start"
+                onClick={() => startNow({ visit, go }, own.i, own.detail)}
+              >
+                <StartWords minutes={own.x.minutes} />
+              </Button>
+            </div>
           ) : null}
         </div>
       </div>

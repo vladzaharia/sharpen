@@ -126,6 +126,16 @@
   .hone-home__duo > :first-child:not(:only-child) {
     flex-grow: 2.4;
   }
+  .hone-home__go {
+    display: grid;
+    gap: 6px;
+  }
+  .hone-home__go > p {
+    margin: 0;
+    font: 800 var(--t-lead) / 1.1 var(--heading);
+    font-stretch: 82%;
+    white-space: normal;
+  }
   .hone-home__row {
     margin-block: 10px 8px;
   }
