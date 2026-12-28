@@ -122,7 +122,7 @@ describe("Where a rating goes with what it is about", () => {
         {
           ...{ guildId, teamId: "t", userId, now, personId: "t-c" },
           ...{ staff: true, manager: true, timeZone: "UTC" },
-        } as Parameters<typeof withdraw>[1],
+        } as unknown as Parameters<typeof withdraw>[1],
         "first",
       );
       expect(ids(sql)).toEqual([
