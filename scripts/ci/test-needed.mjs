@@ -189,6 +189,7 @@ test("the folders of the browser checks belong to the groups that run them", () 
   const jobs = inputs(files, (file) => readFileSync(file, "utf8"));
   for (const [folder, group] of [
     ["scripts/gameday-check/", "gameday-1"],
+    ["scripts/hone-check/", "hone-1"],
     ["scripts/parts/", "parts-1"],
     ["scripts/player-checks/", "player-1"],
     ["scripts/sharpen-ui/", "components"],
