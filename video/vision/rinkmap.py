@@ -610,6 +610,14 @@ def survey(
 # Shares of the picture's width: 15, 6, 3 and 0.5 pixels at 3840.
 _LARGE, _NEAR, _TYPICAL, _SAME = 0.004, 0.0016, 0.0008, 0.00013
 _AGREE, _AGREE_DOTS = 8, 4
+# A camera that sank or was pushed: up to 3 degrees either way, looked for from starts
+# around it. Starts that end apart name no camera.
+_TURN, _ONE_TURN = np.radians(3), 0.004
+_STARTS = [
+    (yaw, pitch)
+    for pitch in np.radians((0, -1.25, 1.25, -2.5, 2.5))
+    for yaw in np.radians((0, -2, 2))
+]
 
 
 def seen(rink: Rink, gray: Image) -> tuple[Rink, float] | None:
@@ -620,6 +628,37 @@ def seen(rink: Rink, gray: Image) -> tuple[Rink, float] | None:
     None if too few agree (another sheet, a camera moved too far, no ice to see) or
     an error grows past its limit (a camera that hangs elsewhere).
     """
+    got = _look(rink, gray, rink.camera)
+    return got if got and got[1] <= _LARGE * rink.picture[0] else None
+
+
+def seen_turned(rink: Rink, gray: Image) -> Rink | None:
+    """The sheet through its own camera turned further than seen follows, or None.
+
+    A turn this far could be another sheet's paint, so at most one mark found may be
+    elsewhere, and every start that ends at a camera has to end at the same one.
+    """
+    was = rink.camera
+    ends = [
+        got[0]
+        for yaw, pitch in _STARTS
+        if (got := _look(rink, gray, replace(was, yaw=was.yaw + yaw, pitch=was.pitch + pitch), 1))
+    ]
+
+    def apart(a: Camera, b: Camera) -> float:
+        return max(abs(getattr(a, k) - getattr(b, k)) for k in ("yaw", "pitch", "roll"))
+
+    if not ends or apart(ends[0].camera, was) > _TURN:
+        return None
+    if any(apart(ends[0].camera, r.camera) > _ONE_TURN for r in ends):
+        return None
+    return min(ends, key=lambda r: (r.errors["middle"] or 0) + (r.errors["ends"] or 0))
+
+
+def _look(
+    rink: Rink, gray: Image, camera: Camera, astray: int | None = None
+) -> tuple[Rink, float] | None:
+    """One look from a camera. astray: how many marks may be found where they are not."""
     if not rink.go or gray.shape[1::-1] != rink.picture:
         return None
     was, sheet, wide = rink.camera, rink.sheet, rink.picture[0]
@@ -643,24 +682,29 @@ def seen(rink: Rink, gray: Image) -> tuple[Rink, float] | None:
         miss = np.hypot(*off(camera, found))
         return [f for f, e in zip(found, miss, strict=True) if e <= _NEAR * wide]
 
-    camera, agreed = was, []
+    found: list[tuple[int, Mark]] = []
+    agreed: list[tuple[int, Mark]] = []
     # Again from the turned camera: far paint is only within reach after the first turn.
-    for _ in range(3):
+    # From a start elsewhere the first turns have only the few marks nearest the camera.
+    rounds = (_AGREE,) * 3 if astray is None else (3, 4, 5, _AGREE, _AGREE, _AGREE)
+    for least in rounds:
         starts = [
             replace(m, u=float(u), v=float(v), snapped=False)
             for m, u, v in zip(marks, *camera.picture(x, y), strict=True)
         ]
         snapped = ((i, _snap(gray, camera, m)) for i, m in enumerate(starts))
         found = [(i, m) for i, m in snapped if m.snapped]
-        if len(found) < _AGREE:
+        if len(found) < least:
             return None
         camera = turn(found)
         agreed = near(camera, found)
-        if len(agreed) >= _AGREE:
+        if len(agreed) >= least:
             camera = turn(agreed)
             agreed = near(camera, found)
 
     if len(agreed) < max(_AGREE, len(marks) // 2):
+        return None
+    if astray is not None and len(found) - len(agreed) > astray:
         return None
     along = _targets([m for _, m in agreed], sheet)[0]
     parts = along < -MIDDLE_FT, np.abs(along) < MIDDLE_FT, along > MIDDLE_FT
@@ -670,8 +714,6 @@ def seen(rink: Rink, gray: Image) -> tuple[Rink, float] | None:
     if np.median(np.hypot(*off(camera, agreed))) > _TYPICAL * wide:
         return None
     shift = float(np.median(np.hypot(*np.subtract(camera.picture(x, y), was.picture(x, y)))))
-    if shift > _LARGE * wide:
-        return None
     moved = rink if shift <= _SAME * wide else replace(rink, camera=camera)
     # A turn cannot take up a camera that hangs a little elsewhere. What it leaves
     # over is added to the stated error. Across the sheet only the dots can show it.

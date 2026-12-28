@@ -5,7 +5,7 @@ from __future__ import annotations
 import tempfile
 import unittest
 from dataclasses import replace
-from math import pi
+from math import pi, radians
 from pathlib import Path
 
 import cv2 as cv
@@ -13,7 +13,7 @@ import numpy as np
 from test_rinkmap import _camera, _clicks, _draw, _miss
 
 from vision.media import Image
-from vision.rinkmap import SPOTS, Camera, Rink, read, survey
+from vision.rinkmap import SPOTS, Camera, Rink, read, seen, survey
 from vision.rinks import MAPS, find, maps, text
 
 SIZE = (2256, 864)
@@ -83,9 +83,38 @@ class FindTests(unittest.TestCase):
 
     def test_a_third_rink_or_a_camera_moved_too_far_gives_none(self) -> None:
         hung = replace(ONE, x=ONE.x + 1.5, height=ONE.height + 1)
-        for name, camera in (("third", THIRD), ("turned", _turned(ONE, 25)), ("hung", hung)):
+        far = replace(ONE, pitch=ONE.pitch + radians(4))
+        for name, camera in (("third", THIRD), ("turned", far), ("hung", hung)):
             with self.subTest(name):
                 self.assertIsNone(find(_draw(camera, SIZE), self.known))
+
+    def test_a_camera_that_sank_or_was_pushed_is_followed_to_three_degrees(self) -> None:
+        for yaw, pitch, roll in ((0, 1.1, 0), (0, -2.7, 0.5), (2.6, 2, -0.8), (-2.8, -1, 0)):
+            with self.subTest(yaw=yaw, pitch=pitch, roll=roll):
+                camera = replace(
+                    ONE,
+                    yaw=ONE.yaw + radians(yaw),
+                    pitch=ONE.pitch + radians(pitch),
+                    roll=ONE.roll + radians(roll),
+                )
+                image = _draw(camera, SIZE)
+                gray = np.asarray(cv.cvtColor(image, cv.COLOR_BGR2GRAY), np.uint8)
+                self.assertIsNone(seen(self.known[0], gray))
+                rink = find(image, self.known)
+                assert rink is not None
+                self.assertEqual(rink.sheet_id, "one")
+                self.assertLess(max(_miss(rink, camera)), 0.4)
+
+    def test_a_turned_camera_may_have_one_mark_elsewhere_and_no_more(self) -> None:
+        camera = replace(ONE, pitch=ONE.pitch + radians(2))
+        image, turn = _draw(camera, SIZE), np.linspace(0, 2 * pi, 40)
+        for x, away, there in ((-20, -1, True), (20, 1, False)):
+            for at, size, color in ((x, 1.2, (215, 215, 215)), (x + away, 1, (60, 50, 190))):
+                u, v = camera.picture(at + size * np.cos(turn), -22 + size * np.sin(turn))
+                corners = np.round(np.stack([u, v], 1) * 16).astype(np.int32)
+                cv.fillPoly(image, [corners], color, cv.LINE_AA, 4)
+            with self.subTest(x=x):
+                self.assertEqual(find(image, self.known) is not None, there)
 
     def test_a_camera_hung_again_says_it_is_less_sure_or_gives_none(self) -> None:
         near = find(_draw(replace(ONE, x=ONE.x + 0.25), SIZE), self.known)
