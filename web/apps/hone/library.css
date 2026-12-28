@@ -587,6 +587,7 @@
     list-style: none;
   }
   .hone-library__down {
+    container-type: inline-size;
     --per: max(12px, 1.6dvh);
     display: flex;
     flex-direction: column;
@@ -674,6 +675,37 @@
     margin-block-start: 3px;
     color: var(--muted);
     font: 600 0.875rem / 1.1 var(--body);
+  }
+  /* A narrow list reads as rows: the drawing at the start, the words over all the rest. */
+  @container (inline-size < 48rem) {
+    .hone-library__deep {
+      background: var(--ground);
+    }
+    .hone-library__deep:has(> [aria-current]) {
+      background: var(--snow);
+    }
+    .hone-library .hone-library__deep > * {
+      --tag: calc(100cqi - clamp(96px, 28cqi, 176px));
+    }
+    .hone-library .hone-library__deep > .hone-drills__still {
+      background: var(--ice);
+    }
+    .hone-library__deep > .hone-library__tag {
+      gap: 10px;
+      padding-inline-start: 12px;
+      background: none;
+    }
+    .hone-library__tag > span {
+      flex: 1;
+      min-inline-size: 0;
+    }
+  }
+  /* The largest text: the minutes stand under the name. */
+  @container (inline-size < 16rem) {
+    .hone-library__deep > .hone-library__tag {
+      flex-direction: column;
+      align-items: flex-start;
+    }
   }
   /* What was done: every board carries its tick in the corner. */
   .hone-library__spent {
