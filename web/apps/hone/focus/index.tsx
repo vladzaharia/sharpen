@@ -10,7 +10,12 @@ import {
 } from "../../../../packages/ui/src";
 import { Slab } from "../../../../packages/ui/src/slab";
 import { refusalWords } from "../../../../packages/ui/src/states";
-import { MANAGE_FILM, TRAINING_TITLES } from "../../../../src/copy";
+import {
+  GAME_FOCUS,
+  MANAGE_FILM,
+  MY_FOCUS,
+  TRAINING_TITLES,
+} from "../../../../src/copy";
 import { canShareFocus } from "../../../../src/team/coaching/focus-cues";
 import type {
   FocusChange,
@@ -157,7 +162,7 @@ function Workspace({
     ...(team ? (["team"] as const) : []),
     ...(recap ? (["recap"] as const) : []),
   ];
-  const name = staff ? "Game focus" : "My focus";
+  const name = staff ? GAME_FOCUS : MY_FOCUS;
   const tonight =
     !!data.next &&
     clubDay(data.next.startsAt) === clubDay(Math.floor(Date.now() / 1000));

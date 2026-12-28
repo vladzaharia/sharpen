@@ -11,6 +11,7 @@ import {
   Pending,
 } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
+import { OPEN_ICE } from "../../../../src/copy";
 import {
   type IcePrint,
   iceHighlights,
@@ -452,14 +453,14 @@ function Workspace(props: Props) {
       <Place
         bare
         id="hone-ice"
-        title="Open ice"
+        title={OPEN_ICE}
         paint={plusPaint}
         low={!events || (events.length > 0 && (!event || plain))}
       >
         <div className="hone-ice">{content()}</div>
       </Place>
       {pane && !query.error && events?.length !== 0 && (
-        <Touches of="hone.ice" title="Open ice" paint={plusPaint} beside>
+        <Touches of="hone.ice" title={OPEN_ICE} paint={plusPaint} beside>
           {list || <Pending />}
         </Touches>
       )}

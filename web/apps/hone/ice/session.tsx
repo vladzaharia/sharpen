@@ -32,6 +32,7 @@ import {
 } from "../../../../packages/ui/src";
 import {
   ANALYZE,
+  OPEN_ICE,
   UPLOAD_GOALIE_CLIP,
   YOUR_CREDITS,
 } from "../../../../src/copy";
@@ -598,7 +599,7 @@ export function Session(props: Details) {
 export function NoSessions({ children }: { children: ReactNode }) {
   return (
     <div className="hone-ice__poster" data-state="none">
-      <Band paint={plusPaint} sign={<PlusMark />} name="Open ice" />
+      <Band paint={plusPaint} sign={<PlusMark />} name={OPEN_ICE} />
       <div className="hone-ice__picture">
         <IceSheet />
       </div>

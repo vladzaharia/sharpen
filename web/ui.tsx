@@ -26,7 +26,7 @@ import { entryApp } from "../src/core/sweater";
 import { hollowLabel } from "../src/hollows";
 import { hostRole, internalPath } from "../src/hosts";
 import { type Level, trainingName } from "../src/shell/level";
-import { placeBeside, waitName } from "../src/shell/place-names";
+import { placeBeside, waitHead } from "../src/shell/place-names";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import { ApiError, type Hollow } from "./client";
 import { Onward } from "./onward";
@@ -63,9 +63,10 @@ export function Pending({ page }: { page?: boolean }) {
   const level = frame?.level;
   // Three panes wide it starts at the very top, under the header; below that it starts beneath it.
   const under = useMedia(media.three);
-  useTop(useFelt(!!page && !!frame && under) ? "accent" : null);
+  const [name, paint] = headHere(level);
+  useTop(useFelt(!!page && !!frame && under) ? paint : null);
   return page && !BARE.test(here()[1]) ? (
-    <UiPending page name={placeHere(level)} />
+    <UiPending page name={name} paint={paint} />
   ) : (
     <UiPending />
   );
@@ -77,12 +78,11 @@ function here() {
   const app = entryApp(path) ?? (role === "auth" ? "auth" : "launcher");
   return [app, path] as const;
 }
-function placeHere(level: Level | undefined) {
-  const name = waitName(...here());
-  if (name) return name;
+function headHere(level: Level | undefined) {
   // Before the team is known it is what stood here last, and has no name where that is not known.
   const known = level ?? recalledTraining();
-  return known ? trainingName(known) : "";
+  const [name, paint] = waitHead(...here(), !!known && known !== "plus");
+  return [name || (known ? trainingName(known) : ""), paint] as const;
 }
 /** Whether the address opens a side of Home beside the page. */
 export const sideHere = () => placeBeside(...here());
