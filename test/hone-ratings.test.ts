@@ -51,6 +51,7 @@ type Stored = {
   number: number | null;
   verdict: string;
   at: number;
+  films: string[];
 };
 /** A row as it is stored, with a comment. */
 function stored(sql: SqlStorage, id: string, patch: Partial<Stored> = {}) {
@@ -62,11 +63,12 @@ function stored(sql: SqlStorage, id: string, patch: Partial<Stored> = {}) {
     number: 85,
     verdict: "down",
     at: now,
+    films: [] as string[],
     ...patch,
   };
   sql.exec(
-    `INSERT INTO hone_ratings(id,team_id,person_id,kind,game,key,fixture,second,number,subject,verdict,comment,said,role,maker,made,first,at)
-      VALUES(?1,'t',?2,?3,?4,?5,CASE WHEN ?3 IN ('play','review') THEN 'film-'||?4 END,4,?6,json_object('kind',?3,'game',?4),?7,?8,'Said','player','hosted','{}',?9,?9)`,
+    `INSERT INTO hone_ratings(id,team_id,person_id,kind,game,key,fixture,second,number,subject,verdict,comment,said,role,maker,made,first,at,films)
+      VALUES(?1,'t',?2,?3,?4,?5,CASE WHEN ?3='play' THEN 'film-'||?4 END,4,?6,json_object('kind',?3,'game',?4),?7,?8,'Said','player','hosted','{}',?9,?9,?10)`,
     id,
     row.person,
     row.kind,
@@ -76,6 +78,7 @@ function stored(sql: SqlStorage, id: string, patch: Partial<Stored> = {}) {
     row.verdict,
     SECRET,
     row.at,
+    JSON.stringify(row.films),
   );
 }
 const ids = (sql: SqlStorage) =>
@@ -108,10 +111,16 @@ describe("Where a rating goes with what it is about", () => {
       review(sql, "second", 4);
       for (const game of ["first", "second"]) {
         stored(sql, `${game}-play`, { game });
-        stored(sql, `${game}-review`, { game, kind: "review", key: "me.film" });
+        stored(sql, `${game}-review`, {
+          ...{ game: "all", kind: "review", key: `me.skater.${game}` },
+          films: [`film-${game}`, "film-other"],
+        });
       }
       stored(sql, "habit", { kind: "habit", game: "", key: "w.press2" });
-      stored(sql, "season", { kind: "review", game: "all", key: "me.film" });
+      stored(sql, "season", {
+        ...{ kind: "review", game: "all", key: "me.goalie.film" },
+        films: ["film-other"],
+      });
     });
 
   it("loses what was said of a film that is taken away, and of no other", async () => {
@@ -139,6 +148,24 @@ describe("Where a rating goes with what it is about", () => {
     });
   });
 
+  it("loses the review of a scrimmage that is taken away", async () => {
+    await seed();
+    await db((sql) => {
+      sql.exec(
+        "INSERT INTO hone_scrimmages(team_id,local_date,report) SELECT 't',value,json_object('date',value,'skaters',json_array()) FROM json_each('[\"2030-01-10\",\"2030-01-11\"]')",
+      );
+      stored(sql, "skated", {
+        ...{ kind: "review", game: "all", key: "me.skater.film" },
+        films: ["scrimmage-2030-01-10"],
+      });
+      sql.exec("DELETE FROM hone_scrimmages WHERE local_date='2030-01-11'");
+      expect(ids(sql)).toContain("skated");
+      sql.exec("DELETE FROM hone_scrimmages WHERE local_date='2030-01-10'");
+      expect(ids(sql)).not.toContain("skated");
+      expect(ids(sql)).toContain("season");
+    });
+  });
+
   it("follows a game into the one it is joined with, and the later of two stays", async () => {
     await seed();
     await db((sql) => {
@@ -148,7 +175,7 @@ describe("Where a rating goes with what it is about", () => {
       stored(sql, "second-old", { game: "second", key: "k2", at: now - 5 });
       runGameMerged(sql, "first", "second", now);
       expect(ids(sql)).toEqual(
-        ["first-new", "habit", "season", "second-new"]
+        ["first-new", "first-review", "habit", "season", "second-new"]
           // Of one time the survivor's stays.
           .concat("second-play", "second-review")
           .sort(),
@@ -168,7 +195,8 @@ describe("Where a rating goes with what it is about", () => {
     await db((sql) => {
       stored(sql, "b-play", { person: "t-b", at: now + 5 });
       stored(sql, "b-review", {
-        ...{ person: "t-b", kind: "review", key: "me.film", at: now - 5 },
+        ...{ person: "t-b", kind: "review", game: "all" },
+        ...{ key: "me.skater.first", at: now - 5 },
       });
       sql.exec("DELETE FROM hone_numbers WHERE person_id='t-b'");
       applyMergeAction(

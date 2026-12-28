@@ -120,6 +120,11 @@ describe("competitive game cues", () => {
     expect(briefing({ ...d, evidence: report }, false)?.focus?.key).toBe(
       "reset",
     );
+    // A Captain's "Not useful" puts the goalie's cue behind the skaters' as well.
+    const rated = { ...report, last: ["postSeal" as const] };
+    expect(
+      benchReads(rated, undefined, "past").map((r) => r.finding.key),
+    ).toEqual(["press1", "touch", "postSeal"]);
     report.personal = [];
     expect(briefing({ ...d, evidence: report }, false)?.focus?.key).toBe(
       "postSeal",

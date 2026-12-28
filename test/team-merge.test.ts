@@ -1971,6 +1971,8 @@ describe("every table that names a person", () => {
       "the Discord account keeps its own dismissed announcements",
     "member_sync_seen.discord_id": "Discord id: transient member pass list",
     "sub_ask_claims.discord_id": "Discord id: the account's own press",
+    "hone_rating_hours.discord_id":
+      "Discord id: the account's own presses in an hour",
     "sub_ask_counts.discord_id": "Discord id: the account's own daily count",
     "people.merged_into": "the tombstone's own pointer",
     "player_merges.from_person": "the merge's own record",

@@ -672,7 +672,12 @@ export const PLACES: Record<string, Place> = {
       number: "A sweater number; `forgetFilm` takes the ones about theirs",
     },
     plain:
-      "id team_id kind game key fixture second verdict reason said role maker made first at",
+      "id team_id kind game key fixture second verdict reason said role maker made films first at",
+  },
+  hone_rating_hours: {
+    kind: "film",
+    theirs: "discord_id",
+    plain: "since count",
   },
   hone_number_fixes: {
     kind: "film",
