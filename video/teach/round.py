@@ -154,7 +154,7 @@ def look(r):
 def enough(r, have):
     """Why no round begins, or ''."""
     done = [h for h in r.history if h['part'] == r.part and h['round'] != r.name]; seen = {g for h in done for g in h['games']} | r.taught; new = sorted(set(have['teach']) - seen)
-    if waits := [h['round'] for h in done if h.get('passed') and h['base'] == r.base['sha256'] and not h.get('refused')]: return f'Round {waits[-1]} passed and waits for its review.'
+    if waits := [h['round'] for h in done if h.get('passed') and h['base'] == r.base['sha256']]: return f'Round {waits[-1]} passed and waits to go live.'
     if len(new) < rules.NEW: return f'{len(new)} new games to learn from; a round needs {rules.NEW}.'
     if not have['choose']: return 'No choosing game has a finished reading.'
     return r.of.enough([read(p / 'lesson.json') for p in have['teach'].values()])
@@ -221,7 +221,7 @@ def examine(r, c, f, mine):
     if missed := [k for k, ok in bars.items() if not ok]: raise Failed('not better in the exam: ' + '; '.join(missed))
     files = {n: r.make(n, r.work / 'candidate' / n) for n in (r.of.WEIGHTS, r.of.ONNX)}; files = {n: {'sha256': sha(p), 'bytes': p.stat().st_size} for n, p in files.items()}
     write(r.out / 'made' / 'package.json', {'round': r.name, 'part': r.part, 'files': files, 'instead_of': r.base['onnx_sha256'], 'taught': sorted(r.taught | set(f['teach'])), 'settings': c['settings'], 'before': r.kept['before'], 'after': r.kept['after'], 'bars': bars, 'exam': r.kept['exam'], 'program': f['program']})
-    over(r, 'passed', f'New weights of {r.part} are ready for review.', exam=r.kept['exam'], package=files)
+    over(r, 'passed', f'New weights of {r.part} passed and wait to go live.', exam=r.kept['exam'], package=files)
 
 
 def over(r, state, line, **more):

@@ -2272,33 +2272,6 @@ export class HoneLab extends DurableObject<Env> {
     return { used: said };
   }
 
-  // What the workflow of a release asks (doors.ts): the oldest candidate that waits for its review.
-
-  waiting() {
-    return this.rounds.waiting();
-  }
-  isWaiting(onnx: string): boolean {
-    return this.rounds.isWaiting(onnx);
-  }
-  form(onnx: string, sha256: string, bytes: number) {
-    return this.rounds.form(onnx, sha256, bytes);
-  }
-  /** False when the candidate has gone meanwhile. Then the form goes too. */
-  async formLaid(onnx: string, sha256: string): Promise<boolean> {
-    if (this.rounds.formLaid(onnx, sha256)) return true;
-    await this.sweep([{ net: true, key: sha256 }]);
-    return false;
-  }
-  async refuse(onnx: string): Promise<boolean> {
-    const refused = this.ctx.storage.transactionSync(() =>
-      this.rounds.refuse(onnx),
-    );
-    await this.schedule();
-    await this.clear();
-    await this.schedule();
-    return refused;
-  }
-
   /** Deletes what a try that broke off has left, or the whole folder of a film that was taken out meanwhile. */
   private async unkeep(film: FilmRow) {
     if (film.state !== "saved") {

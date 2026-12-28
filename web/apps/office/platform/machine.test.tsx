@@ -22,6 +22,6 @@ describe("what the learning store says is wrong", () => {
         { what: "later" },
         { what: "review", part: "puck" },
       ] as unknown as Learned["exceptions"]),
-    ).toEqual(["Puck: waiting for review"]);
+    ).toEqual(["Puck: passed, waiting to go live"]);
   });
 });

@@ -2,22 +2,18 @@ import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import record from "../../video/record-versions.json";
 import manifest from "../../video/weights.json";
-import { taught } from "../src/doors";
 import type { TeachOrder } from "../src/orders";
 import { nextSet } from "../src/rounds";
 import { sidesOf } from "../src/rules";
 import {
-  at,
   bytesOf,
   call,
   env,
   HOUR,
   idle,
   inBucket,
-  KEY,
   lab,
   learned,
-  MINI,
   NOW,
   Program,
   rows,
@@ -28,7 +24,6 @@ import {
 } from "./machine";
 
 const DAY = 24 * HOUR;
-const TAUGHT = "t".repeat(43);
 const TEACH = ["399135", "399881", "400258"];
 const CHOOSE = "398911";
 const EXAM = ["397507", "399331"];
@@ -94,7 +89,6 @@ const round = async (n = 0) => (await rows("rounds"))[n] ?? {};
 const free = async () => !(await rows("turns")).length;
 const networks = async () =>
   (await env.HONE_WEIGHTS.list()).objects.map(({ key }) => key).sort();
-const door = (path: string, init?: RequestInit) => at(path, init, TAUGHT);
 
 const films: Record<string, string> = {};
 /** A saved game that was read, with the numbers that dressed. */
@@ -229,7 +223,7 @@ describe("a round of teaching", () => {
   beforeEach(() => ready());
 
   // Every step of a round one after the other, so it may take long.
-  it("goes from the first turn to a candidate that waits for its review", async () => {
+  it("goes from the first turn to a candidate that waits to go live", async () => {
     const first = await turn(await wants("wants reading", [CHOOSE]), {
       ...lessons,
       ...laid,
@@ -453,7 +447,7 @@ describe("a round of teaching", () => {
     expect(chosen(next).map(({ again }) => !!again)).toEqual([true, false]);
   });
 
-  it("waits for no review of a network that is online", async () => {
+  it("waits no longer for a network that is online", async () => {
     await passed();
     await sql(
       `UPDATE rounds SET state = 'live', teach = '[]', taught_on = NULL`,
@@ -463,9 +457,9 @@ describe("a round of teaching", () => {
       { round: "numbers-1", exam: EXAM },
       { round: "numbers-2" },
     ]);
-    // As the program asks it: "Round X passed and waits for its review."
+    // As the program asks it: "Round X passed and waits to go live."
     const waits = history.filter(
-      (one) => one.passed && one.base === base.net.sha256 && !one.refused,
+      (one) => one.passed && one.base === base.net.sha256,
     );
     expect(waits).toEqual([]);
   });
@@ -915,13 +909,12 @@ describe("the two sides of a record", () => {
     await older(oldest);
     await anew(ALIKE);
     await idle();
-    // Nothing went online or waits for a review, and the set stays spent.
+    // Nothing went online or waits for it, and the set stays spent.
     expect(await round()).toMatchObject({
       state: "closed",
       exam: JSON.stringify(EXAM),
     });
     expect(await rows("rounds")).toHaveLength(1);
-    expect((await door("taught")).status).toBe(204);
   });
 
   it("are nothing to the judge of the puck", async () => {
@@ -941,99 +934,22 @@ describe("the two sides of a record", () => {
   });
 });
 
-describe("the doors of the weekly review", () => {
-  it("open with their own key alone, and are shut while it is not set", async () => {
-    for (const key of [KEY, MINI, "t".repeat(42)])
-      expect((await at("taught", {}, key)).status).toBe(404);
-    expect((await door("taught")).status).toBe(204);
-    expect((await door("work", { method: "POST", body: "{}" })).status).toBe(
-      404,
-    );
-    const request = new Request("https://lab.test/taught", {
-      headers: { Authorization: `Bearer ${TAUGHT}` },
-    });
-    const without = { ...env, LAB_TAUGHT_KEY_HASH: undefined };
-    expect((await taught(request, without)).status).toBe(404);
-  });
-
-  it("give out the candidate, take one form for it, and hear that it was refused", async () => {
-    await ready();
-    await passed();
-    const onnx = await sha(CANDIDATE);
-    const about = await (await door("taught")).json();
-    expect(about).toMatchObject({
-      part: "numbers",
-      base: LIVE,
-      live: LIVE,
-      sha256: onnx,
-      bytes: CANDIDATE.length,
-      games: 3,
-      bars: BARS,
-      form: null,
-    });
-    // How many games, and never which.
-    expect(JSON.stringify(about)).not.toMatch(/399135|400258|397507/);
-    expect(await (await door(`taught/${onnx}`)).bytes()).toEqual(CANDIDATE);
-    expect((await door(`taught/${LIVE}`)).status).toBe(404);
-
-    const form = bytesOf("the same for the chip");
-    const lay = async (name: string, body = form) =>
-      (await door(`taught/${onnx}/form/${name}`, { method: "PUT", body }))
-        .status;
-    const name = await sha(form);
-    expect(await lay(name, bytesOf("something else"))).toBe(422);
-    // The bucket's own trouble is not the form's.
-    const put = async () => {
-      throw new Error("put: We encountered an internal error. (10001)");
-    };
-    const broken = { ...env, HONE_WEIGHTS: { put } } as unknown as typeof env;
-    const again = new Request(`https://lab.test/taught/${onnx}/form/${name}`, {
-      method: "PUT",
-      body: form,
-      headers: {
-        Authorization: `Bearer ${TAUGHT}`,
-        "Content-Length": String(form.length),
-      },
-    });
-    expect((await taught(again, broken)).status).toBe(503);
-    expect(await lay(name)).toBe(200);
-    expect(await lay(name)).toBe(200);
-    expect(await lay("3".repeat(64))).toBe(409);
-    expect(await (await door("taught")).json()).toMatchObject({
-      form: { sha256: name, bytes: form.length },
-    });
-    expect(await networks()).toContain(name);
-
-    const refuse = () => door(`taught/${onnx}/refused`, { method: "POST" });
-    expect((await refuse()).status).toBe(200);
-    expect((await refuse()).status).toBe(200);
-    expect((await door("taught")).status).toBe(204);
-    expect(await lay(name)).toBe(404);
-    expect(await networks()).not.toContain(onnx);
-    expect(await networks()).not.toContain(name);
-    expect(await round()).toMatchObject({ state: "refused" });
-  });
-
-  it("see at once that a release has taken it", async () => {
+describe("a network that passed", () => {
+  it("is online as soon as a release has taken it", async () => {
     await ready();
     await passed();
     await sql(`UPDATE rounds SET onnx = ?`, LIVE);
-    expect(
-      (await door(`taught/${LIVE}/refused`, { method: "POST" })).status,
-    ).toBe(404);
-    expect((await door("taught")).status).toBe(204);
+    await learned();
     expect(await round()).toMatchObject({ state: "live" });
     expect(await networks()).toContain(LIVE);
-    await sql(`UPDATE rounds SET state = 'passed'`);
-    expect((await door("taught")).status).toBe(204);
   });
 
-  it("lose the candidate when a game it was taught on is taken out", async () => {
+  it("is lost when a game it was taught on is taken out", async () => {
     await ready();
     await passed();
     const film = films[TEACH[0] as string] as string;
     await call("remove", { film, reason: "person_asked" });
-    expect((await door("taught")).status).toBe(204);
+    expect(await round()).toMatchObject({ state: "withdrawn" });
     expect(await networks()).not.toContain(await sha(CANDIDATE));
   });
 });

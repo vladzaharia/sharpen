@@ -96,7 +96,7 @@ function exception(one: Exception) {
     case "heads":
       return `${count(one.missing)} game ${one.missing === 1 ? "record" : "records"} can’t be read`;
     case "review":
-      return `${PART[one.part]}: waiting for review`;
+      return `${PART[one.part]}: passed, waiting to go live`;
     case "failed":
       return [`${PART[one.part]}: exam failed`, one.bar && BAR[one.bar]]
         .filter(Boolean)

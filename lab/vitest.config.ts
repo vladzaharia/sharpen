@@ -21,9 +21,6 @@ export default defineConfig({
           // Of "m" 43 times.
           LAB_MINI_KEY_HASH:
             "6950df1962704ead20733418df924c40db679667c3d2ab56385a13d6d4f055a5",
-          // Of "t" 43 times.
-          LAB_TAUGHT_KEY_HASH:
-            "80383f974f22964fd6b7ae851b6ccc9180ed4e6fcb2e415bafcab6d822139238",
         },
       },
     }),

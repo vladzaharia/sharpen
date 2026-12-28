@@ -110,7 +110,6 @@ export type History = {
   exam?: string[];
   candidate?: string;
   passed?: boolean;
-  refused?: boolean;
 };
 const SAID = [
   "nothing",

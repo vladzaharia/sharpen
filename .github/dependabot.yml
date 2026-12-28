@@ -32,7 +32,7 @@ updates:
       docker:
         update-types: [minor, patch]
   - package-ecosystem: pip
-    directories: [/video/vision, /scripts/mobile, /scripts/taught]
+    directories: [/video/vision, /scripts/mobile]
     schedule:
       interval: weekly
     cooldown:
@@ -44,9 +44,6 @@ updates:
       # 5.1 resizes a grey level differently on arm64, which changes jersey digits read on a Mac.
       - dependency-name: opencv-python-headless
         versions: [">=5.1"]
-      # coremltools cannot trace the number reader in scripts/taught with a newer torch.
-      - dependency-name: torch
-        versions: [">2.7.0"]
   # Dependabot leaves android/gradle/verification-metadata.xml alone, so its pull request fails
   # until this runs on its branch and the file is committed: bash android/update-verification.sh
   - package-ecosystem: gradle

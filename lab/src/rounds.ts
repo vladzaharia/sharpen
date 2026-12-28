@@ -72,7 +72,6 @@ type RoundState =
   | "passed"
   | "live"
   | "failed"
-  | "refused"
   /** The program found too little to learn from. */
   | "nothing"
   /** A release or an expired film ended it. */
@@ -104,9 +103,6 @@ type RoundRow = {
   net: string | null;
   net_bytes: number | null;
   net_at: number | null;
-  form: string | null;
-  form_bytes: number | null;
-  form_at: number | null;
   exam: string | null;
   exam_night: string | null;
   wait: "reading" | "exam" | "night" | null;
@@ -245,7 +241,7 @@ export class Rounds {
         part TEXT NOT NULL CHECK (part IN ('numbers', 'puck')),
         n INTEGER NOT NULL,
         state TEXT NOT NULL CHECK (state IN
-          ('open', 'passed', 'live', 'failed', 'refused', 'nothing', 'closed', 'withdrawn', 'stopped')),
+          ('open', 'passed', 'live', 'failed', 'nothing', 'closed', 'withdrawn', 'stopped')),
         began INTEGER NOT NULL,
         ended INTEGER,
         base TEXT NOT NULL,
@@ -263,9 +259,6 @@ export class Rounds {
         net TEXT,
         net_bytes INTEGER,
         net_at INTEGER,
-        form TEXT,
-        form_bytes INTEGER,
-        form_at INTEGER,
         exam TEXT,
         exam_night TEXT,
         wait TEXT CHECK (wait IN ('reading', 'exam', 'night')),
@@ -478,9 +471,7 @@ export class Rounds {
       )
       .one();
     return this.rows(part).map((row) => {
-      const learned = ["passed", "live", "refused", "failed"].includes(
-        row.state,
-      );
+      const learned = ["passed", "live", "failed"].includes(row.state);
       // Since the start went back to an older network, what the newer one was taught counts as never had.
       const had = learned && !(marked !== null && (row.ended ?? 0) <= marked);
       return {
@@ -493,9 +484,8 @@ export class Rounds {
           exam: listOf(row.exam),
           candidate: row.onnx as string,
         }),
-        // One that is online waits for no review.
+        // One that is online no longer waits.
         ...(row.state === "passed" && { passed: true }),
-        ...(row.state === "refused" && { refused: true }),
       };
     });
   }
@@ -1090,7 +1080,7 @@ export class Rounds {
         .exec(
           `SELECT 1 FROM nets WHERE onnx = ?1 OR 'nets/' || net = ?1
            UNION SELECT 1 FROM rounds WHERE state IN ('open', 'passed', 'live')
-             AND (onnx = ?1 OR form = ?1 OR 'nets/' || net = ?1)`,
+             AND (onnx = ?1 OR 'nets/' || net = ?1)`,
           key,
         )
         .toArray().length > 0
@@ -1265,7 +1255,7 @@ export class Rounds {
         row.part,
         row.onnx,
       );
-    this.leaveNets(row.onnx, row.net, row.form);
+    this.leaveNets(row.onnx, row.net);
   }
 
   /** A game is taken out: in the same transaction as its film, nothing goes on that was made with it. */
@@ -1339,67 +1329,5 @@ export class Rounds {
     if (state === "passed") return { part, passed: true, failed_bar: null };
     const failed_bar = state === "failed" ? missed(row) : (word ?? state);
     return { part, passed: false, failed_bar };
-  }
-
-  /** The oldest candidate that waits for its review: numbers alone, and no game. */
-  waiting() {
-    this.released();
-    const [row] = this.sql
-      .exec<RoundRow>(
-        `SELECT * FROM rounds WHERE state = 'passed' ORDER BY ended LIMIT 1`,
-      )
-      .toArray();
-    if (!row) return null;
-    return {
-      part: rules.parts[row.part].weights,
-      base: row.base,
-      // Not the same after a game was taken out: then the round began from an older one.
-      live: weightsOf(row.part).live,
-      sha256: row.onnx,
-      bytes: row.onnx_bytes,
-      judge: row.judge,
-      package: row.package,
-      games: listOf(row.taught_on).length,
-      ...(JSON.parse(row.counted ?? "{}") as object),
-      form: row.form_at ? { sha256: row.form, bytes: row.form_bytes } : null,
-    };
-  }
-  private passed(onnx: string): RoundRow | undefined {
-    // The release that took it may be the one that asks.
-    this.released();
-    return this.sql
-      .exec<RoundRow>(
-        `SELECT * FROM rounds WHERE state = 'passed' AND onnx = ?`,
-        onnx,
-      )
-      .toArray()[0];
-  }
-  isWaiting(onnx: string): boolean {
-    return !!this.passed(onnx);
-  }
-  /** Lists the form for the chip before its first byte. One that is there stays: "other". */
-  form(onnx: string, sha256: string, bytes: number) {
-    const row = this.passed(onnx);
-    if (!row) return "gone";
-    if (row.form_at) return row.form === sha256 ? "stored" : "other";
-    if (row.form !== sha256) this.leaveNets(row.form);
-    this.set(row.name, { form: sha256, form_bytes: bytes });
-    return "lay";
-  }
-  formLaid(onnx: string, sha256: string): boolean {
-    const row = this.passed(onnx);
-    if (row?.form !== sha256) return false;
-    this.set(row.name, { form_at: row.form_at ?? Date.now() });
-    return true;
-  }
-  /** Whether this candidate is refused, now or before. */
-  refuse(onnx: string): boolean {
-    const row = this.passed(onnx);
-    if (row) this.finish(row, "refused");
-    return (
-      this.sql
-        .exec(`SELECT 1 FROM rounds WHERE state = 'refused' AND onnx = ?`, onnx)
-        .toArray().length > 0
-    );
   }
 }

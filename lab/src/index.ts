@@ -8,7 +8,7 @@ import type {
   SavedGame,
   Wanted,
 } from "../../src/team/coaching/saved-sheet";
-import { doors, isDoor, isTaught, taught } from "./doors";
+import { doors, isDoor } from "./doors";
 import {
   HoneLab,
   type Learned,
@@ -44,8 +44,6 @@ export interface Env {
   HONE_PACKAGE: string;
   /** The SHA-256 of the key of the machine at home. Without it that machine's doors are shut. */
   LAB_MINI_KEY_HASH?: string;
-  /** The SHA-256 of the key of taught.yml. Without it no candidate is given out, and none is refused. */
-  LAB_TAUGHT_KEY_HASH?: string;
 }
 
 /** Put in by the build (version.ts): which version is online. */
@@ -241,7 +239,6 @@ export default {
   async fetch(request, env): Promise<Response> {
     const { pathname } = new URL(request.url);
     if (isDoor(pathname)) return doors(request, env);
-    if (isTaught(pathname)) return taught(request, env);
     if (!(await allowed(request, env)))
       return new Response(null, {
         status: 401,
