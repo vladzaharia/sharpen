@@ -100,6 +100,7 @@ const hopeless = new Set([
   "again_broken",
   "again_flat",
   "again_shape",
+  "again_anew",
   "invalid_job",
   "invalid_options",
   "no_record",

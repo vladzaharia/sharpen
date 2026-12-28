@@ -16,7 +16,7 @@ from typing import NoReturn
 
 from reviewer.contract import Record
 from vision import chip
-from vision.media import VisionError, join, probe
+from vision.media import VisionError, apart, join, probe
 from vision.record.bodies.make import Bodies, Piece
 from vision.record.form import record_file, unpack
 
@@ -26,6 +26,13 @@ from .contract import JobError, require
 
 Stopped = Callable[[], bool]
 _HALF = 1800  # Half hours of film begin on the clock's.
+# `replay._encode` puts a key picture every two seconds. The film it can copy had them every
+# 1.07 seconds so far. Cameras that are 4096 wide have two seconds themselves, but a film so
+# wide is never copied. A film that was written anew when it was stored reads worse than the
+# first time: on 72 minutes 4 of 100 points of sure time were gone, where half a point may be.
+# A copy reads the same. One part in twenty, such as a game's first edge, should take a fifth
+# of a point.
+_APART, _ANEW = 1.5, 0.05
 
 
 def _go_on(stopped: Stopped) -> None:
@@ -76,11 +83,13 @@ def joined(job: Record, raw: Path, stopped: Stopped) -> list[Record]:
         _refuse("missing")
     require(set(raw.iterdir()) == set(paths), "invalid_input")
     size = None
+    anew = 0.0
     for path, piece in zip(paths, job["saved"], strict=True):
         _go_on(stopped)
         source = {"path": str(path), "angle": "rink", "offset": 0}
         try:
             film = probe(0, source, panorama=True, ordered=True)
+            gap = apart(path, 0)
         except VisionError as error:
             if error.code != "invalid_video":
                 raise
@@ -96,6 +105,9 @@ def joined(job: Record, raw: Path, stopped: Stopped) -> list[Record]:
         size = size or film.panorama.native
         if film.panorama.native != size:
             _refuse("shape")
+        anew += piece["seconds"] if gap > _APART else 0
+    if anew > _ANEW * sum(piece["seconds"] for piece in job["saved"]):
+        _refuse("anew")
     target = raw / "rink.mp4"
     parts = [(p, at["offset"]) for p, at in zip(paths, job["saved"], strict=True)]
     of = _halves(job)

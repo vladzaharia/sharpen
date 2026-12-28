@@ -107,6 +107,7 @@ export function ReviewPane({
       fact={batch.kind === "all" && teams.size > 1 ? "All teams" : undefined}
       busy={busy}
       onClose={onClose}
+      error={error}
       refusal={
         changed
           ? ignore

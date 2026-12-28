@@ -555,6 +555,14 @@ function Both({
             >
               <SkipForward aria-hidden />
             </button>
+            {compare && (
+              <span className="hone-answer__now">
+                <b>
+                  {step + 1} / {steps.length}
+                </b>
+                <span>{steps[step]}</span>
+              </span>
+            )}
             <button
               type="button"
               className="hone-answer__half"

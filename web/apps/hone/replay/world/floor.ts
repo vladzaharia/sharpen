@@ -13,6 +13,7 @@ import {
 import type { XY } from "../../../../../src/team/coaching/record/form";
 import { loadAssets } from "../../../../ice/assets";
 import { type Actor, cast, type MotionRows } from "../../../../ice/cast";
+import { compactRink } from "../../../../ice/controls";
 import {
   available,
   fillScreen,
@@ -76,8 +77,6 @@ export type SpaceProps = ViewProps & {
   say?(line: string | undefined, gap: boolean): void;
   /** A tap on empty ice. */
   toggle?(): void;
-  /** While controls are hidden only a tap wakes them. Drags still orbit. */
-  wake?(): void;
   /** The first picture is drawn. */
   ready?(): void;
   /** There is no 3D here: no graphics, or they were lost. Said once. */
@@ -1061,13 +1060,10 @@ export function open3d(
     if (!fingers.delete(e.pointerId)) return;
     if (canvas.hasPointerCapture?.(e.pointerId))
       canvas.releasePointerCapture(e.pointerId);
-    if (!cancelled && !moved && !fingers.size && drag) {
-      if (props.wake) props.wake();
-      else {
-        const id = drag.as === "player" ? drag.id : hit(p, 10);
-        if (id === undefined) props.toggle?.();
-        else pick(id);
-      }
+    if (!cancelled && !moved && !fingers.size && drag && !compactRink(canvas)) {
+      const id = drag.as === "player" ? drag.id : hit(p, 10);
+      if (id === undefined) props.toggle?.();
+      else pick(id);
     }
     // The view may widen to a player now that he is put down.
     if (drag?.as === "player") invalidate();

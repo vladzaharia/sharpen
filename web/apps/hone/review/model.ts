@@ -117,7 +117,9 @@ export type ReviewProps = {
   tell?: (
     body: object,
     requestId: string,
-    says: { failed: (message: string) => void },
+    says: {
+      failed: (message: string, trouble?: unknown, error?: Error) => void;
+    },
   ) => Promise<boolean>;
 };
 

@@ -124,10 +124,47 @@
     & .hone-room__drawn > .hone-room__leave {
       bottom: 0;
     }
-    & .hone-room__compare:empty,
-    &[data-ice="replay"]
-      .hone-room__view:not([data-awake])
-      .hone-room__compare {
+    & .hone-answer__now {
+      display: none;
+    }
+    /* Only the rows above playback fold. Leave --ice-bottom alone so the
+       camera and the controls under the viewer's thumb both stay put. */
+    & .hone-room__view[data-rink-idle] {
+      & .hone-keys__console::before {
+        height: calc(56px + var(--safe-bottom));
+      }
+      & .hone-room__timing,
+      & .hone-ice-row,
+      & .hone-room__drawn > :first-child {
+        display: none;
+      }
+      & .hone-room__drawn {
+        height: auto;
+      }
+      & .hone-answer__now {
+        display: flex;
+        flex: 1;
+        min-width: 0;
+        justify-content: center;
+        gap: 8px;
+        white-space: nowrap;
+        font: 750 min(1rem, 16px) / 1 var(--heading);
+        font-stretch: 82%;
+      }
+      & .hone-answer__now b {
+        font-variant-numeric: tabular-nums;
+      }
+      & .hone-answer__now span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      @media (width < 460px) {
+        & .hone-answer__now span {
+          display: none;
+        }
+      }
+    }
+    & .hone-room__compare:empty {
       display: none;
     }
   }

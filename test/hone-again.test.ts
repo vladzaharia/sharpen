@@ -210,8 +210,8 @@ describe("the hours of the night", () => {
 
   it("hold a film that ends in them, and no other", () => {
     const { until } = nightOf(one);
-    expect(fitsNight(3600, until - hour / 2, until)).toBe(true);
-    expect(fitsNight(3600, until - hour / 2 + 1, until)).toBe(false);
+    expect(fitsNight(3600, until - 0.65 * hour, until)).toBe(true);
+    expect(fitsNight(3600, until - 0.65 * hour + 1, until)).toBe(false);
   });
 });
 
@@ -267,7 +267,7 @@ describe("the films that are read again", () => {
       expect(await rows()).toEqual([]);
       expect(await wake()).toBe(at < one ? one : one + day);
     }
-    vi.setSystemTime(one + 5.5 * hour + 1);
+    vi.setSystemTime(one + 5.35 * hour + 1);
     expect(await tick()).toEqual([]);
     expect(await row("first")).toMatchObject({
       ...{ state: "waiting", tries: 0, next_at: (one + day) / 1000 },
@@ -280,7 +280,7 @@ describe("the films that are read again", () => {
   it("give their place in a short rest of the night to a shorter one", async () => {
     await game("long", { ago: 1, seconds: 80 * 60 });
     await game("short", { ago: 3, seconds: 30 * 60 });
-    vi.setSystemTime(one + 5.5 * hour);
+    vi.setSystemTime(one + 5.35 * hour);
     expect((await only()).film).toBe(film("short"));
   });
 

@@ -4,6 +4,11 @@ import type {
   Reason,
   Verdict,
 } from "../../src/team/coaching/rating-types";
+import type {
+  Handed,
+  SavedGame,
+  SavedSheet,
+} from "../../src/team/coaching/saved-sheet";
 import { type Game, PURPOSES, type Purpose, type Side } from "./allowed";
 
 /** A fixed word for the program. Never a detail. */
@@ -228,6 +233,31 @@ const KINDS_RATED = Object.keys(RATE_REASONS) as RateKind[];
 const VERDICTS: readonly Verdict[] = ["up", "down"];
 const MAKERS = ["tracking", "rules", "hosted"] as const;
 const ROLES = ["skater", "goalie", "staff"] as const;
+
+export function savedGame(value: unknown): SavedGame {
+  const found = fields(value, ["start", "home", "away"]);
+  return {
+    start: text(found.start, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/),
+    home: teamName(found.home),
+    away: teamName(found.away),
+  };
+}
+
+function dressed(value: unknown) {
+  const { skaters, goalies } = fields(value, ["skaters", "goalies"]);
+  const numbers = (list: unknown, max: number) =>
+    several(list, max).map((number) => whole(number, 0, 99));
+  return { skaters: numbers(skaters, 30), goalies: numbers(goalies, 4) };
+}
+export function savedSheet(value: unknown): SavedSheet {
+  const found = fields(value, ["home", "away"]);
+  return { home: dressed(found.home), away: dressed(found.away) };
+}
+
+export function handedSheet(value: unknown): Handed {
+  const { game, sheet } = fields(value, ["game", "sheet"]);
+  return { game: whole(game, 0, 499), sheet: savedSheet(sheet) };
+}
 
 /** An object with these keys, any of those, and no other. */
 function some(

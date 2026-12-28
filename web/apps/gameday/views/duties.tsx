@@ -497,7 +497,7 @@ function Band({
               disabled={waiting}
               onClick={async () => {
                 const words = await sent(next, up.personId);
-                if (words) setFirst(words);
+                if (words) setFirst(words.words);
               }}
             >
               {dutyName(next.duty)} to {firstName(up.name)}

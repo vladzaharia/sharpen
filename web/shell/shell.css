@@ -17,12 +17,6 @@
   .shell-shell__page[data-keys] .shell-bar {
     display: none;
   }
-  /* The bar keeps its own height; the screens above it end where a tour's offer begins. */
-  @media (max-width: 37.49em) {
-    .shell-shell__page:not([data-keys]) {
-      --nav: calc(var(--tabs) + var(--offer-room, 0px));
-    }
-  }
   /* The bar stays where it is while the next page cuts over the last one. */
   .shell-shell__page::view-transition-group(shell-bar) {
     z-index: 3;
@@ -328,7 +322,7 @@
     .shell-shell:not([data-wing="beside"], [data-wing="over"]):not(
         :has(> .shell-shell__views > *)
       )
-      > .shell-shell__main[data-scrolled] {
+      > .shell-shell__main[data-scrolled]:not([data-under]) {
       --under: calc(76px + var(--safe-own) + var(--head) - var(--head-own));
       scroll-padding-block-start: var(--under);
       clip-path: polygon(
@@ -540,9 +534,15 @@
   .shell-shell__page[data-keys] .shell-shell__update {
     display: none;
   }
+  /* The bar keeps its own height; the screens above it end where the update's strip or a tour's
+     offer begins. */
   @media (max-width: 37.49em) {
     .shell-shell__page:not([data-keys]) {
-      --nav: calc(var(--tabs) + var(--update-strip, 0px));
+      --nav: calc(
+        var(--tabs) +
+        var(--update-strip, 0px) +
+        var(--offer-room, 0px)
+      );
     }
   }
   @media (min-width: 37.5em) and (max-width: 47.99em) {

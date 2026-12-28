@@ -7,7 +7,7 @@
 }
 @font-face {
   font-family: Inter;
-  src: url("/fonts/inter-latin.woff2") format("woff2");
+  src: url("/fonts/inter-text.woff2") format("woff2");
   font-weight: 100 900;
   font-display: swap;
 }
@@ -239,8 +239,8 @@
     outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
-  /* A heading focused by script only parks focus; it shows no ring. */
-  h1[tabindex="-1"]:focus-visible {
+  /* A heading or a refusal focused by script only parks focus; it shows no ring. */
+  :is(h1, .refusal, .notice, .failure)[tabindex="-1"]:focus-visible {
     outline: none;
   }
   /* Focus the page gave by itself, before anyone used a key. A switch draws its ring beside it. */

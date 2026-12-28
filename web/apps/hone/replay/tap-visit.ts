@@ -17,8 +17,9 @@ export type Visit = {
   skipped: readonly string[];
   /** Taken back just now: this one is asked before the others. */
   first?: string;
-  /** Why the last press was not kept. `again`: it did not arrive, and can be sent once more. */
-  said?: { words: string; again?: TapPress };
+  /** Why the last press was not kept. `again`: it did not arrive, and can be sent once more.
+   * `thrown`: a session that ran out offers Sign in. */
+  said?: { words: string; thrown: Error; again?: TapPress };
 };
 
 export const visit = (taps: Taps): Visit => ({ taps, skipped: [] });
@@ -56,12 +57,14 @@ export const refused = (
   press: TapPress,
 ): Visit => ({
   ...now,
-  said:
-    error instanceof ApiError && error.status < 500 && !error.foreign
+  said: {
+    thrown: error as Error,
+    ...(error instanceof ApiError && error.status < 500 && !error.foreign
       ? {
           words: error.status === 429 ? tryIn(error.retryAfter) : error.message,
         }
-      : { words: "Couldn't save", again: press },
+      : { words: "Couldn't save", again: press }),
+  },
 });
 
 /** The shifts were counted anew, so the ones on the page answer to nothing. */

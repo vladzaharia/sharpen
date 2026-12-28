@@ -72,7 +72,10 @@ describe("a press that was not kept", () => {
     const now = refused(visit(three), error, me);
     expect(asks(now)?.shift).toBe("s5");
     expect(now.taps).toBe(three);
-    expect(now.said).toEqual({ words: "Another number was read there" });
+    expect(now.said).toEqual({
+      words: "Another number was read there",
+      thrown: error,
+    });
     expect(outdated(error)).toBe(false);
     expect(outdated(new ApiError("Film changed. Try again.", 400))).toBe(true);
     expect(skip(now, "s5").said).toBeUndefined();
@@ -94,6 +97,7 @@ describe("a press that was not kept", () => {
     ])
       expect(refused(visit(three), error, me).said).toEqual({
         words: "Couldn't save",
+        thrown: error,
         again: me,
       });
   });

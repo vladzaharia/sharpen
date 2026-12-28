@@ -320,7 +320,7 @@ export async function checkGrants(page, origin, guild, path) {
   await button("Review grant").click();
   await dialog.getByText("Grant 42 credits to Ice Owls?").waitFor();
   await confirm.click();
-  await dialog.getByText("Try again.", { exact: false }).waitFor();
+  await dialog.getByText("Sharpen is down", { exact: true }).waitFor();
   await confirm.click();
   await page.locator(".platform-total", { hasText: "116 left" }).waitFor();
   assert.deepEqual(grants[0], grants[1]);

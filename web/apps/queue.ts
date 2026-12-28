@@ -120,11 +120,17 @@ export function useOfflineQueue<R>(
 
   useEffect(() => {
     const replay = () => void queue.replay();
+    // Somebody who signed in in a window beside this one comes back without it having been hidden.
+    const focused = () => {
+      if (queue.ops().length) replay();
+    };
     window.addEventListener("online", replay);
+    window.addEventListener("focus", focused);
     document.addEventListener("visibilitychange", replay);
     return () => {
       queue.dispose();
       window.removeEventListener("online", replay);
+      window.removeEventListener("focus", focused);
       document.removeEventListener("visibilitychange", replay);
     };
   }, [queue]);

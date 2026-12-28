@@ -1,6 +1,7 @@
 import { RotateCw } from "lucide-react";
 import { type ComponentProps, useId } from "react";
 import { type Blockable, blockedProps } from "./blocked.js";
+import { useHeld } from "./held.js";
 
 export type ButtonLook = {
   variant?: "primary" | "secondary" | "quiet" | "danger" | "ink";
@@ -34,12 +35,15 @@ export function Button({
     working?: boolean;
   }) {
   const note = useId();
+  const held = useHeld();
+  const main =
+    variant === "primary" || variant === "danger" || type === "submit";
   return (
     <button
       {...props}
       {...(blocked && blockedProps(blocked, note, props["aria-describedby"]))}
       type={type}
-      disabled={working || disabled}
+      disabled={working || disabled || (held && main)}
       aria-busy={working || props["aria-busy"]}
       className={buttonClass({ variant, size, wide }, className)}
     >

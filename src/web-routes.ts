@@ -304,7 +304,7 @@ export function shell({
     <meta name="theme-color" content="#000000"><title>${title} · Sharpen</title>
     ${tabs}
     <link rel="preload" href="/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/fonts/inter-text.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/access.css">${themeLink(attributes["data-worn"])}${steps ? '<link rel="stylesheet" href="/entry/steps.css">' : ""}${style}${!onward ? `<script defer src="/entry/sign-in.js"></script>${person || settings ? '<script defer src="/entry/theme.js"></script>' : ""}${person ? '<script defer src="/entry/account.js"></script>' : ""}` : ""}</head>
     ${body}</body></html>`,
     {
@@ -465,7 +465,7 @@ function scenePage({
     <meta name="theme-color" content="${ground}"><title>${escapeHtml(title)} · Sharpen</title>
     ${productHead(brand, undefined)}
     <link rel="preload" href="/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/fonts/inter-text.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/scenes.css">${themeLink(attributes["data-worn"])}<script defer src="/scenes.js"></script></head>
     <body class="er-body${site ? " er-body--site" : ""}">${site && origin ? siteBar(site, origin) : ""}<main>${sceneMarkup(scene)}</main><footer class="er-legal">${legalLinks((path) => (origin ? publicUrl(path, origin) : path))}</footer></body></html>`,
     {

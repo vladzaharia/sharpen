@@ -139,7 +139,7 @@ function Sheet({
 }) {
   const key = clipKey(surface.data.practice.self?.id, player, clip.id);
   const [words, write] = useState(() => keptClipWords(key) ?? cue);
-  const [failed, fail] = useState("");
+  const [failed, fail] = useState<{ words: string; error?: Error }>();
   const [busy, setBusy] = useState(false);
   const locked = useRef(false);
   // One request for one message: a second try of it is not a second send.
@@ -149,11 +149,11 @@ function Sheet({
     if (locked.current || !online || !words.trim()) return;
     locked.current = true;
     setBusy(true);
-    fail("");
+    fail(undefined);
     const ok = await surface.tell?.(
       { action: "clip-send", player, habit, game, clip: clip.id, words },
       request.current,
-      { failed: fail },
+      { failed: (words, _, error) => fail({ words, error }) },
     );
     locked.current = false;
     setBusy(false);
@@ -170,7 +170,7 @@ function Sheet({
       unsaved={false}
       footer={
         <>
-          {failed && <Refusal>{failed}</Refusal>}
+          {failed && <Refusal error={failed.error}>{failed.words}</Refusal>}
           <p className="hone-clip-send__sees">{name} sees it</p>
           <Button
             variant="primary"

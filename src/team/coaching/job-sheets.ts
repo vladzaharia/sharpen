@@ -105,7 +105,10 @@ export async function askJobSheets(core: Core, ticket: Ticket) {
 }
 
 /** Names of the league's players who are shown to nobody. */
-const withheld = (sql: Sql, { provider, leagueRef }: SourceLink) =>
+export const withheld = (
+  sql: Sql,
+  { provider, leagueRef }: Pick<SourceLink, "provider" | "leagueRef">,
+) =>
   new Set(
     sql
       .exec<{ name: string }>(

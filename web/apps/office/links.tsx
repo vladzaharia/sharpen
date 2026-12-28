@@ -127,6 +127,7 @@ export function MergePane({
       fact={row.team || undefined}
       busy={busy}
       onClose={onClose}
+      error={error}
       refusal={error?.message}
       footer={
         <>

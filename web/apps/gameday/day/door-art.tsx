@@ -125,7 +125,12 @@ const DOORS = { locker, sweater, lever, machine } satisfies Record<
 export type Door = keyof typeof DOORS;
 
 export const DoorArt = ({ door }: { door: Door }) => (
-  <svg viewBox="0 -300 360 300" data-paint="black" aria-hidden="true">
+  <svg
+    viewBox="0 -300 360 300"
+    preserveAspectRatio="xMaxYMax meet"
+    data-paint="black"
+    aria-hidden="true"
+  >
     {DOORS[door]}
   </svg>
 );

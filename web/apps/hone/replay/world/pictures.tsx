@@ -173,7 +173,6 @@ export function usePictures({
   away,
   leave,
   toggle,
-  wake,
   film,
   span,
   asked: question,
@@ -199,7 +198,6 @@ export function usePictures({
   /** Closes it: a picture is chosen from the film. */
   leave(): void;
   toggle(): void;
-  wake?(): void;
   /** Where the film's picture looks, if it looks anywhere. */
   film?(): Camera | null | undefined;
   /** The film's span, where its index names one. */
@@ -476,7 +474,6 @@ export function usePictures({
         {...seen}
         film={previous === "film" ? film : undefined}
         tracks={tracks}
-        wake={wake}
         controls={controls}
         slot={slot}
         sample={sample}

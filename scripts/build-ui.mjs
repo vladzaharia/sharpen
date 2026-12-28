@@ -26,7 +26,7 @@ const generated = join(root, "web/generated");
 const fonts = [
   "archivo-latin.woff2",
   "Archivo-LICENSE.txt",
-  "inter-latin.woff2",
+  "inter-text.woff2",
   "Inter-LICENSE.txt",
   "sharpen-clock-blade.woff2",
   "sharpen-clock.woff2",

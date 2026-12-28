@@ -19,6 +19,7 @@ import { Action } from "../../packages/ui/src/actions-row";
 import { Button, IconButton } from "../../packages/ui/src/buttons";
 import { placed } from "../../packages/ui/src/climb";
 import { layerOpener } from "../../packages/ui/src/focus-guards";
+import { HeldScope } from "../../packages/ui/src/held";
 import { topLayer, watchLayers } from "../../packages/ui/src/layer-stack";
 import { ConfirmDialog, LayerBase, Sheet } from "../../packages/ui/src/layers";
 import { type Paint, paintProps } from "../../packages/ui/src/paint";
@@ -447,7 +448,9 @@ export type TaskProps = {
 export function Task(props: TaskProps) {
   return (
     <Suspense fallback={null}>
-      <TaskFrame {...props} />
+      <HeldScope>
+        <TaskFrame {...props} />
+      </HeldScope>
     </Suspense>
   );
 }
