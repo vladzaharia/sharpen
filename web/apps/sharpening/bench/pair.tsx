@@ -142,7 +142,6 @@ export function pairLook(event: EventRoster, pair: Waiting) {
       name: pair.name,
       fact: (
         <span
-          data-tour="grind-skater"
           data-long={
             pair.name.length > LONGER_NAME
               ? "two"
@@ -728,6 +727,7 @@ export function PairBody({
             </Action>
             {pair.booked && !low && (
               <Action
+                data-tour="grind-not-sharpened"
                 sign={<CircleSlash aria-hidden />}
                 disabled={locked || !context || !!noSignal}
                 aria-haspopup="dialog"

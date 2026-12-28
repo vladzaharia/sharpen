@@ -21,6 +21,11 @@ export type RateData = {
   /** What this viewer's ratings put last or first (section 6). */
   last: { drills: string[]; topics: Metric[] };
   first: { drills: string[]; topics: Metric[] };
+  /** What the server's votes move one place (section 7), never what the viewer rated. */
+  order?: {
+    drills: Record<string, -1 | 1>;
+    topics: Partial<Record<Metric, -1 | 1>>;
+  };
 };
 
 /** What the server stores as `subject`. Never sent to a page. */

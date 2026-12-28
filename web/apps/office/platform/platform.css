@@ -74,6 +74,12 @@
     padding: 0;
     list-style: none;
   }
+  /* A comment reads as written, lighter than a name. */
+  .office-platform .platform-words {
+    display: block;
+    font-weight: 400;
+    white-space: pre-wrap;
+  }
   .office-platform .platform-more {
     display: flex;
     align-items: center;

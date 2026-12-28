@@ -3,12 +3,14 @@ from __future__ import annotations
 import argparse
 import contextlib
 import functools
+import json
 import os
 import re
 import signal
 import subprocess
 import sys
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 from .folder import Folder, today
 from .games import PURPOSES, Allowed
@@ -218,6 +220,9 @@ def arguments() -> argparse.Namespace:
     changing.add_argument("--for", dest="purpose", choices=PURPOSES, required=True)
     commands.add_parser("list", help="what is saved and what stays out")
     commands.add_parser("log", help="every open and removal")
+    asking = commands.add_parser("cases", help="run one comparison with the cases from the thumbs")
+    asking.add_argument("folder", type=Path, help="the run's folder: it has cases.json until the program ends")
+    asking.add_argument("program", nargs=argparse.REMAINDER, help="the comparison")
     copying = commands.add_parser("copy", help="copy one game to this Mac")
     copying.add_argument("game", type=int)
     copying.add_argument("--for", dest="purpose", choices=PURPOSES, required=True)
@@ -294,6 +299,18 @@ def take(lab: Lab, folder: Folder, status: dict, options: argparse.Namespace, un
     save(lab, folder, allowed, games, functools.partial(enter, options.env), print, again, options.spend, unsaved)
 
 
+def compare(folder: Path, cases: list, program: list[str]) -> None:
+    """The cases are there for one comparison: what a removal takes from the store is in no file that stays."""
+    path = folder / "cases.json"
+    try:
+        path.write_text(json.dumps(cases), encoding="utf-8")
+        print(f"{len(cases)} cases.", flush=True)
+        if subprocess.run(program, check=False).returncode:
+            raise Stopped("The comparison failed. Its cases are deleted.")
+    finally:
+        path.unlink(missing_ok=True)
+
+
 def run(options: argparse.Namespace, unsaved: dict) -> None:
     # The folder's lock is taken first: two runs would change each other's key.
     folder = Folder()
@@ -313,6 +330,8 @@ def run(options: argparse.Namespace, unsaved: dict) -> None:
                 for row in lab.call("log"):
                     when = datetime.fromtimestamp(row["at"] / 1000).strftime("%Y-%m-%d %H:%M")
                     print(f"{when}  {row['action']}  {row['reason']}  {row['film'] or ''}  {row['file'] or ''}")
+            elif options.command == "cases":
+                cases = lab.call("cases")
             elif options.command == "copy":
                 copy(lab, folder, status, options.game, options.reason, options.purpose, print)
             elif options.command == "change":
@@ -332,6 +351,9 @@ def run(options: argparse.Namespace, unsaved: dict) -> None:
                 report(lab, folder, answer["removed"], print)
     finally:
         folder.close()
+    # After the key is replaced and the folder is free: a comparison is long.
+    if options.command == "cases":
+        compare(options.folder, cases, options.program)
 
 
 def main() -> int:

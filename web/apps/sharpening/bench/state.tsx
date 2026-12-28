@@ -102,6 +102,7 @@ export function BenchState({
               id={job.id}
               paint="steel"
               heading="h2"
+              tour="grind-upcoming"
               {...sessionLook(job.session, zone)}
             >
               <SessionBody

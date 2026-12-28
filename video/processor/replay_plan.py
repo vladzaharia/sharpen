@@ -184,7 +184,9 @@ def _clock(source: Source, offset: Fraction) -> Clock:
     # Match FFmpeg's settb rounding after subtracting the first displayed PTS.
     origin = round(offset)
     times = [origin + ((p - pts[0]) * num + den // 2) // den for p in pts]
-    require(times[-1] < offset + source.duration_ms * 1000 + 1000, "invalid_video")
+    # The last picture can begin a moment past the stated length: see below.
+    late = 1000 + round(source.frame_ticks * tick / 2)
+    require(times[-1] < offset + source.duration_ms * 1000 + late, "invalid_video")
     # Same discontinuity rule as vision.media. MP4 can report a recording pause
     # as one long sample. Never fill it by freezing the preceding frame.
     gap = max(0.375, 1.8 / source.fps) / float(source.time_base)
@@ -197,8 +199,8 @@ def _clock(source: Source, offset: Fraction) -> Clock:
                 continue
         step = length if 0 < length <= gap else source.frame_ticks
         tail = p - pts[0] + step
-        # The stated length can end right where the last picture begins: a camera that stores
-        # pictures out of order adds up their lengths in that order. The picture is there all the same.
+        # A camera that stores pictures out of order adds up their lengths in that order. A pause
+        # just before the last one leaves nothing of the stated length for it, but it is there.
         if duration is not None and duration > p - pts[0]:
             tail = min(tail, duration)
         end = math.floor(offset + tail * tick)

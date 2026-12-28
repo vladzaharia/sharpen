@@ -1000,6 +1000,17 @@ export class HoneSaver extends DurableObject<Env> {
     });
   }
 
+  /** The saved film of this sheet at this second, if the store holds one. It reads and nothing else. */
+  filmOver(sheet: number, at: number): { start: number } | null {
+    const [film] = this.rows<{ start: number }>(
+      "SELECT start FROM films WHERE sheet=? AND state='saved' AND since<=? AND until>=? ORDER BY start",
+      sheet,
+      at,
+      at,
+    );
+    return film ? { start: film.start } : null;
+  }
+
   /** For a review, only through `savedFilm`. "coming": it is bought next, and the review waits. */
   async lookFor(sheet: number, from: number, to: number): Promise<Stored> {
     const covers = (since: number, until: number) =>

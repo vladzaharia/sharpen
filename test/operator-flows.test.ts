@@ -363,6 +363,57 @@ describe("operator flows", () => {
       ),
     ).toContain("Request not found");
   });
+  it("sends a dismissal’s reason to the player, and refuses one it cannot send", async () => {
+    const ids = ["4", "5", "6"].map((n) => `10000000000000000${n}`);
+    const [a, b, c] = ids as [string, string, string];
+    await sql(
+      "INSERT INTO requests VALUES (?, 'radius-3_8', 'n', 1), (?, 'radius-3_8', 'n', 2), (?, 'radius-3_8', 'n', 3)",
+      a,
+      b,
+      c,
+    );
+    const press = (userId: string, outcome: string, reason?: unknown) =>
+      attempt((i) =>
+        i.mutate(admin, guildId, {
+          requestId: crypto.randomUUID(),
+          action: "request-resolve",
+          hollow: "radius-3_8",
+          userId,
+          outcome,
+          reason,
+        }),
+      );
+    const told = async (userId: string) =>
+      (
+        await sql<{ message: string }>(
+          "SELECT message FROM notices WHERE id LIKE 'request-%' AND user_id = ?",
+          userId,
+        )
+      )[0]?.message;
+    const long = await runInDurableObject(workshop(), async (i) => {
+      try {
+        await i.mutate(admin, guildId, {
+          requestId: crypto.randomUUID(),
+          action: "request-resolve",
+          hollow: "radius-3_8",
+          userId: a,
+          outcome: "dismissed",
+          reason: "x".repeat(201),
+        });
+      } catch (error) {
+        return (error as { field?: string }).field;
+      }
+    });
+    expect(long).toBe("reason");
+    expect(await press(a, "dismissed", 7)).toContain("in words");
+    expect(await sql("SELECT user_id FROM requests")).toHaveLength(3);
+    await press(a, "dismissed", "  No stone for it  ");
+    expect(await told(a)).toContain("No stone for it");
+    await press(b, "dismissed", "   ");
+    expect(await told(b)).toContain("was dismissed");
+    await press(c, "resolved", "Left out");
+    expect(await told(c)).not.toContain("Left out");
+  });
   it("answers only the requests that were shown, once, with one message each", async () => {
     const [a, b, left, late] = ["4", "5", "6", "7"].map(
       (n) => `10000000000000000${n}`,

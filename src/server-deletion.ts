@@ -4,6 +4,7 @@ import type { Env } from "./env";
 import { isSnowflake } from "./protocol";
 import { PACKS } from "./stick-puck/packs/index";
 import { runner } from "./team/coaching/jobs";
+import { dropAllRatings } from "./team/coaching/ratings-send";
 import { bodyRunner } from "./team/coaching/record/bodies";
 import { keyOf } from "./team/coaching/resources";
 import { teamBroken } from "./team/discord-controls";
@@ -273,6 +274,7 @@ const RUN: Record<Exclude<Step, "store">, (work: Work) => Promise<boolean>> = {
   async teaching({ storage, env, serverId }) {
     const teams = teamIdsOf(storage.sql);
     for (const forget of TEACHING_STORES) await forget(env, serverId, teams);
+    await dropAllRatings(storage, env, serverId);
     return true;
   },
   async logos({ freeLogos }) {

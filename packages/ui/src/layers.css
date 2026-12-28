@@ -85,6 +85,12 @@
       background: var(--surface);
     }
   }
+  /* Beside the directory the lower edge stops where the sheet does. */
+  @media (min-width: 48em) and (max-width: 68.74em) {
+    .sheet-viewport:has(.shell-side--sheet)::after {
+      inset-inline-start: var(--aisle, 0px);
+    }
+  }
 
   /* The head is a strip: everything on it climbs. */
   .layer-heading {

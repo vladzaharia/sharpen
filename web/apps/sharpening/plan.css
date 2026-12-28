@@ -454,4 +454,10 @@
       transition: none;
     }
   }
+  /* Five words in a phone's row: the chosen one's cut keeps clear of the next. */
+  @media (width < 30rem) {
+    .grind-plan__repeat .ui-slab__option {
+      font-size: 0.875rem;
+    }
+  }
 }

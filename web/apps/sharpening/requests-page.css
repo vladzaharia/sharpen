@@ -192,6 +192,16 @@
   .grind-requests-page__told svg {
     flex: none;
   }
+  .grind-requests-page__dismiss {
+    display: grid;
+    gap: 16px;
+  }
+  .grind-requests-page__ends {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    inline-size: 100%;
+  }
   .grind-requests-page__record {
     display: flex;
     align-items: center;
