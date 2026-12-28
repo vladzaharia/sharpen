@@ -15,6 +15,7 @@
     --rise: calc(100cqi * var(--tan));
     position: relative;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-sm);
     padding: 0 var(--pad-r) calc(var(--space) * 2) var(--pad);
   }
@@ -67,8 +68,10 @@
     font-size: clamp(2.75rem, 14cqi, 7rem);
   }
   .hone-privacy .button {
+    max-inline-size: 100%;
     margin-block-start: var(--space-sm);
     white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   /* A fact: its name on a painted strip that climbs, its sign in the lip. */

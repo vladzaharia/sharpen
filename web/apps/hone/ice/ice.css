@@ -460,17 +460,18 @@
     --still: 100%;
   }
   .hone-ice__mine {
-    display: grid;
-    grid-template-columns: 76px minmax(0, 1fr) auto;
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 12px;
     margin-block-end: 8px;
   }
   .hone-ice__mine > .ui-sweater {
-    --sweater: 100%;
+    --sweater: 76px;
   }
   .hone-ice__mine > div {
     display: grid;
+    flex: 1 1 6.5rem;
   }
   .hone-ice__mine span {
     color: var(--dim);
