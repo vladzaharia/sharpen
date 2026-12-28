@@ -56,7 +56,9 @@
     overflow: clip;
     inline-size: var(--still, 100%);
     block-size: var(--frame, 82px);
-    background: var(--hone-ice, var(--sheet));
+    /* The drawing's own ground: another colour here shows as a hair at the
+       slanted edge. */
+    background: var(--ground);
   }
   /* The strip climbs, the ice in it stands upright. */
   .hone-drills__still > svg {
