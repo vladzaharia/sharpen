@@ -368,6 +368,16 @@
       grid-template-columns: minmax(0, 34rem) minmax(13rem, max-content);
       align-items: center;
     }
+    /* A side open leaves 25rem: the result and the save row read down the page. */
+    @container shell-main (width <= 32rem) {
+      .rally-wrap-up__save,
+      .rally-wrap-up__final:has(.ui-score-entry) {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .rally-wrap-up__final:has(.ui-score-entry) > .rally-wrap-up__score {
+        grid-row: auto;
+      }
+    }
     .rally-wrap-up__star {
       min-block-size: 30cqi;
     }
