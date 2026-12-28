@@ -30,7 +30,7 @@ export function initRatingsSent(sql: Sql) {
   sql.exec(`ALTER TABLE hone_ratings ADD COLUMN sent_id TEXT;
     ALTER TABLE hone_ratings ADD COLUMN sent_at INTEGER;
     ALTER TABLE hone_ratings ADD COLUMN sent_known TEXT;
-    CREATE TABLE IF NOT EXISTS hone_ratings_gone (sent_id TEXT PRIMARY KEY) STRICT;
+    CREATE TABLE IF NOT EXISTS hone_ratings_gone (sent_id TEXT PRIMARY KEY, dropped INTEGER) STRICT;
     CREATE TABLE IF NOT EXISTS hone_ratings_choice (
       kind TEXT NOT NULL CHECK (kind IN ('drill','topic')), item TEXT NOT NULL,
       dir INTEGER NOT NULL CHECK (dir IN (-1,0,1)), since INTEGER NOT NULL, rest INTEGER NOT NULL DEFAULT 0,
@@ -61,19 +61,35 @@ const SETTLED = 3_600;
 const MOST = 200;
 const NEXT = "ratings-next";
 
-async function dropGone(sql: Sql, store: RatingStore, server: string) {
+/**
+ * Each id is dropped twice, a day apart: a `put` that timed out here may still be on its way, and can arrive after the
+ * first `drop`.
+ */
+async function dropGone(
+  sql: Sql,
+  store: RatingStore,
+  server: string,
+  now: number,
+) {
   for (;;) {
     const ids = sql
       .exec<{ sent_id: string }>(
-        "SELECT sent_id FROM hone_ratings_gone LIMIT ?",
+        "SELECT sent_id FROM hone_ratings_gone WHERE dropped IS NULL OR dropped<=? LIMIT ?",
+        now - DAY / 1000,
         MOST,
       )
       .toArray()
       .map((row) => row.sent_id);
     if (!ids.length) return;
     await within(store.drop(server, ids));
+    const these = "sent_id IN (SELECT value FROM json_each(?))";
     sql.exec(
-      "DELETE FROM hone_ratings_gone WHERE sent_id IN (SELECT value FROM json_each(?))",
+      `DELETE FROM hone_ratings_gone WHERE dropped IS NOT NULL AND ${these}`,
+      JSON.stringify(ids),
+    );
+    sql.exec(
+      `UPDATE hone_ratings_gone SET dropped=? WHERE ${these}`,
+      now,
       JSON.stringify(ids),
     );
   }
@@ -108,7 +124,6 @@ type Row = {
 
 type Play = Extract<Subject, { kind: "play" }>;
 type Known = NonNullable<NonNullable<RatingRow["film"]>["known"]>;
-type Facts = { known?: Known; color?: number };
 type Job = { id: string; level: string; starts_at: number; request: string };
 type Record = { sides: Head["sides"]; paths: PathRow[] };
 /** Each film's record is read once in a run. */
@@ -136,8 +151,8 @@ async function readRecord(
     : undefined;
 }
 
-/** Whether somebody who wears the number said "Me" to a shift that was on the ice then. */
-function saidMe(
+/** Who said "Me" to each shift that was on the ice then, and whether they wear the number. */
+function claimed(
   sql: Sql,
   team: string,
   job: string,
@@ -152,41 +167,50 @@ function saidMe(
       film,
     )
     .toArray();
-  if (!done) return false;
-  const parts = JSON.parse(done.parts) as [number, number, number, number][];
+  const parts = done
+    ? (JSON.parse(done.parts) as [number, number, number, number][])
+    : [];
   const on = new Set(
     parts.flatMap(([shift, , first, last]) =>
       first <= moment && moment <= last ? [shift] : [],
     ),
   );
   // Only "me": the rater's own "Not me" is the same voice as the thumb.
-  return sql
-    .exec<{ path: number; first: number }>(
-      `SELECT t.path,t.first FROM hone_taps t
-        JOIN (${assignedNumbers()}) v ON v.person_id=t.person_id AND v.job=?3 AND v.number%100=?4
-        WHERE t.team_id=?1 AND t.film=?2 AND t.answer='me'
+  const taps = sql
+    .exec<{ path: number; first: number; person: string; wears: number }>(
+      `SELECT t.path,t.first,t.person_id person,EXISTS(SELECT 1 FROM (${assignedNumbers()}) v
+            WHERE v.person_id=t.person_id AND v.job=?3 AND v.number%100=?4) wears
+        FROM hone_taps t WHERE t.team_id=?1 AND t.film=?2 AND t.answer='me'
           AND t.person_id NOT IN (SELECT person_id FROM lineup_excluded)`,
       team,
       film,
       job,
       number,
     )
-    .toArray()
-    .some((tap) =>
-      parts.some(
-        ([shift, path, first]) =>
-          path === tap.path && first === tap.first && on.has(shift),
-      ),
+    .toArray();
+  return [...on].map((shift) => {
+    const paths = parts.filter(([of]) => of === shift);
+    const said = taps.filter((tap) =>
+      paths.some(([, path, first]) => path === tap.path && first === tap.first),
     );
+    return {
+      paths: paths.map(([, path]) => path),
+      people: new Set(said.map((tap) => tap.person)).size,
+      wearer: said.some((tap) => tap.wears),
+    };
+  });
 }
 
-/** What the number fixes say of our number on the paths that were there then. */
-function fixed(
+/**
+ * What the server knows of who wore the number then: a number fix, or "Me". Only where one path there read the number
+ * and no two people claim its shift: else it is not clear whom either speaks of.
+ */
+function knownOf(
   sql: Sql,
   team: string,
   job: string,
   { number, moment }: { number: number; moment: number },
-  paths: number[],
+  there: number[],
 ): Known | undefined {
   const film = `game-${job}`;
   const rows = readOf(sql, team, film);
@@ -194,21 +218,29 @@ function fixed(
   // Of each path the stretch that holds the moment, else the nearest one: a number is carried past where it was read.
   const away = ([, , , , , first, last]: (typeof rows)[number]) =>
     Math.max(first - moment, moment - last, 0);
-  const said = paths.flatMap((path) => {
+  const said = [...new Set(there)].flatMap((path) => {
     const [row] = rows
       .filter((r) => r[0] === path)
       .sort((a, b) => away(a) - away(b));
-    const fix = row && fixes.find((f) => f.path === path && f.first === row[5]);
-    return fix ? [{ read: row[1], now: fix.number }] : [];
+    if (!row) return [];
+    const fix = fixes.find((f) => f.path === path && f.first === row[5]);
+    return row[1] === number || fix?.number === number
+      ? [{ path, read: row[1], fix }]
+      : [];
   });
-  if (said.some((s) => s.now === number)) return "right";
+  const [one] = said;
+  if (!one || said.length > 1) return;
+  const shifts = claimed(sql, team, job, number, moment).filter(
+    (shift) => shift.wearer || shift.paths.includes(one.path),
+  );
+  if (shifts.some((shift) => shift.people > 1)) return;
+  if (one.fix?.number === number) return "right";
   // A fix with no number says that they can't tell, which is not a no.
-  return said.some((s) => s.read === number && s.now !== null)
-    ? "wrong"
-    : undefined;
+  if (one.fix && one.fix.number !== null) return "wrong";
+  return shifts.some((shift) => shift.wearer) ? "right" : undefined;
 }
 
-/** What the server knows of a rated play. Nothing at all: the film's record cannot be read. */
+/** What the server knows of a rated "Not me". Nothing at all: the film's record cannot be read. */
 async function factsOf(
   sql: Sql,
   env: SendEnv,
@@ -217,7 +249,7 @@ async function factsOf(
   job: Job,
   subject: Play,
   records: Records,
-): Promise<Facts | undefined> {
+): Promise<{ known?: Known } | undefined> {
   if (job.level !== "own" || !env.HONE_FILM) return;
   let reading = records.get(job.id);
   if (!reading) {
@@ -228,12 +260,9 @@ async function factsOf(
   if (!record) return;
   const { sides, paths } = record;
   const own = ownColor(sql, job.id);
-  if (own === undefined || (sides.a !== own && sides.b !== own)) return {};
-  const color =
-    subject.side === "us" ? own : sides.a === own ? sides.b : sides.a;
-  const facts: Facts = color === null ? {} : { color };
   // Fixes and "Me" are of our own sweaters alone, and only our plays have a number.
-  if (subject.side !== "us" || subject.number === null) return facts;
+  if (own === undefined || subject.side !== "us" || subject.number === null)
+    return {};
   const moment = Math.floor(subject.at * RATE + 0.5);
   const there = paths.flatMap(([path, , , side, , first, last]) =>
     first <= moment && moment <= last && side && sides[side] === own
@@ -241,10 +270,8 @@ async function factsOf(
       : [],
   );
   const said = { number: subject.number, moment };
-  const known =
-    fixed(sql, team, job.id, said, there) ??
-    (saidMe(sql, team, job.id, subject.number, moment) ? "right" : undefined);
-  return known ? { ...facts, known } : facts;
+  const known = knownOf(sql, team, job.id, said, there);
+  return known ? { known } : {};
 }
 
 /** The saved film a rated play is on. Nothing is looked up for or bought. */
@@ -302,8 +329,9 @@ async function sentRow(
     subject.kind === "play" && job
       ? await filmOf(env, job, subject)
       : undefined;
+  // It is about who wore the number, so it goes with "Not me" alone.
   const facts =
-    subject.kind === "play" && job
+    subject.kind === "play" && job && row.reason === "notMe"
       ? await factsOf(sql, env, server, row.team_id, job, subject, records)
       : undefined;
   // Kept also where there is no film, so that only a change sends the row again.
@@ -350,7 +378,7 @@ async function recheck(
 ) {
   const rows = sql
     .exec<Row>(
-      `SELECT * FROM hone_ratings r WHERE sent_at IS NOT NULL AND kind='play' AND number IS NOT NULL
+      `SELECT * FROM hone_ratings r WHERE sent_at IS NOT NULL AND kind='play' AND reason='notMe' AND number IS NOT NULL
         AND (sent_known IS NOT NULL OR EXISTS(SELECT 1 FROM hone_jobs j WHERE j.team_id=r.team_id
           AND j.fixture=r.fixture AND j.state='complete' AND (
             EXISTS(SELECT 1 FROM hone_number_fixes f WHERE f.team_id=j.team_id AND f.film='game-'||j.id)
@@ -383,7 +411,7 @@ export async function sendRatings(
   if (!store) return;
   const { sql } = storage;
   takeBack(sql, "person_id IN (SELECT person_id FROM lineup_excluded)");
-  await dropGone(sql, store, server);
+  await dropGone(sql, store, server, now);
   if (!put) return;
   const records: Records = new Map();
   await recheck(sql, env, server, records);
@@ -426,7 +454,7 @@ export async function sendRatings(
           row.sent_id,
         );
   }
-  await dropGone(sql, store, server);
+  await dropGone(sql, store, server, now);
 }
 
 /** For a server that is deleted: every row it sent goes. Throws until the store has said so. */
@@ -438,7 +466,9 @@ export async function dropAllRatings(
   const store = env.HONE_RATINGS;
   if (!store) return;
   takeBack(storage.sql, "1");
-  await dropGone(storage.sql, store, server);
+  // All of them now, those already dropped once too: there is no later run.
+  storage.sql.exec("UPDATE hone_ratings_gone SET dropped=NULL");
+  await dropGone(storage.sql, store, server, Math.floor(Date.now() / 1000));
 }
 
 const has = (sql: Sql, query: string) => !!sql.exec(query).toArray().length;

@@ -186,9 +186,7 @@ describe("what the binding can do", () => {
       { ...good, film: { ...good.film, number: 100 } },
       { ...good, film: { ...good.film, observed: 1 } },
       { ...good, film: { ...good.film, known: "maybe" } },
-      { ...good, film: { ...good.film, color: 0 } },
-      { ...good, film: { ...good.film, color: 17 } },
-      { ...good, film: { ...good.film, color: "white" } },
+      { ...good, film: { ...good.film, color: 3 } },
       { ...good, film: { sheet: 1 } },
       null,
     ];
@@ -267,7 +265,6 @@ describe("cases", () => {
     number: 17,
     observed: 1,
     known: null,
-    color: 3,
     ...more,
   });
   const up = () => rated({ verdict: "up", reason: null });
@@ -276,9 +273,8 @@ describe("cases", () => {
 
   it("turns each reason into its claim", () => {
     expect(states(rated({ reason: "notMe" }))).toEqual([["notMe", "open", 1]]);
-    expect(states(rated({ reason: "wrongTeam" }))).toEqual([
-      ["wrongTeam", "open", 1],
-    ]);
+    // Its thumb is on an answer that has no film: it is only counted.
+    expect(states(rated({ reason: "wrongTeam" }))).toEqual([]);
     expect(states(rated())).toEqual([["didntHappen", "open", 1]]);
     // Without a number there is no number to be wrong, and these two say nothing about the film.
     expect(states(rated({ reason: "notMe", number: null }))).toEqual([]);
@@ -319,13 +315,14 @@ describe("cases", () => {
     expect(states(wrong, right)).toEqual([["notMe", "open", 2]]);
   });
 
-  it("judges a wrong team by the color, and counts it only without one", () => {
-    const team = rated({ reason: "wrongTeam" });
-    expect(casesOf([team])).toMatchObject([{ color: 3, state: "open" }]);
-    expect(states(team, rated({ reason: "wrongTeam", color: null }))).toEqual([
-      ["wrongTeam", "open", 1],
+  it("takes what the server knows of a number for no other claim", () => {
+    // A fix from 17 to 12 says nothing of whether the play happened.
+    expect(states(rated({ known: "wrong" }))).toEqual([
+      ["didntHappen", "open", 1],
     ]);
-    expect(states(rated({ reason: "wrongTeam", color: null }))).toEqual([]);
+    expect(states(rated({ known: "right" }), rated())).toEqual([
+      ["didntHappen", "confirmed", 2],
+    ]);
   });
 
   it("are numbered by what they say, not by who sent what first", () => {
@@ -409,7 +406,7 @@ describe("a removal", () => {
   it("at a film's end date leaves the counts and nothing of the film", async () => {
     const at = await film(1);
     await ratings().put(SERVER, [
-      play(1, at, {}, { number: 17, known: "wrong", color: 3 }),
+      play(1, at, {}, { number: 17, known: "wrong" }),
     ]);
     vi.setSystemTime(NOW + (KEEP_DAYS + 1) * 86_400_000);
     expect(await call("cases")).toEqual([]);
@@ -424,7 +421,6 @@ describe("a removal", () => {
         number: null,
         observed: null,
         known: null,
-        color: null,
       },
     ]);
     // A change to it is taken, still without film.

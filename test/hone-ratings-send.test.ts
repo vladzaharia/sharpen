@@ -214,6 +214,30 @@ describe("What leaves for the learning store", () => {
     expect(to.rows.size).toBe(0);
   });
 
+  it("takes back a row that arrives after it was dropped", async () => {
+    await seed();
+    const to = store();
+    const late: [string, RatingRow][] = [];
+    const { put } = to.env.HONE_RATINGS!;
+    // The call times out here while the row is still on its way.
+    to.env.HONE_RATINGS!.put = async (_, rows) => {
+      for (const row of rows) late.push([row.id, row]);
+      throw new Error("Timed out");
+    };
+    await db((sql) => rating(sql, "one"));
+    await expect(send(to)).rejects.toThrow("Timed out");
+    to.env.HONE_RATINGS!.put = put;
+    await db((sql) => sql.exec("DELETE FROM hone_ratings"));
+    await send(to);
+    for (const [id, row] of late) to.rows.set(id, row);
+    // Not before a day has passed.
+    await send(to, true, now + 86_399);
+    expect(to.rows.size).toBe(1);
+    await send(to, true, now + 86_400);
+    expect(to.rows.size).toBe(0);
+    await db((sql) => expect(count(sql, "hone_ratings_gone")).toBe(0));
+  });
+
   it("sends 201 rows in two calls, and takes them back the same way", async () => {
     await seed();
     const to = store();
@@ -253,6 +277,7 @@ describe("What leaves for the learning store", () => {
     await db(remove);
     await send(to);
     expect(to.rows.size).toBe(0);
+    await send(to, true, now + 86_400);
     await db((sql) => expect(count(sql, "hone_ratings_gone")).toBe(0));
   });
 
@@ -416,7 +441,8 @@ describe("What the server knows goes along", () => {
       answer,
       now,
     );
-  const shown = (number: number) => (sql: SqlStorage) =>
+  /** A "Not me" on a play that was shown with this number. */
+  const shown = (number: number) => (sql: SqlStorage) => {
     rating(sql, "one", {
       number,
       subject: {
@@ -425,6 +451,14 @@ describe("What the server knows goes along", () => {
         observed: true,
       },
     });
+    sql.exec("UPDATE hone_ratings SET reason='notMe'");
+  };
+  /** A second path on the ice then that read 9. */
+  const alsoRead = (sql: SqlStorage) =>
+    void sql.exec(
+      `INSERT INTO hone_paths(team_id,film,path,number,color,reads,sure,first,last)
+        VALUES('t','game-first',2,9,1,31,94,0,200)`,
+    );
   const only = (to: Store) => {
     const rows = [...to.rows.values()];
     expect(rows).toHaveLength(1);
@@ -439,6 +473,39 @@ describe("What the server knows goes along", () => {
     ['"Me" by the wearer', 9, tap("t-a", "me"), "right"],
     ['"Me" by somebody else', 9, tap("t-c", "me")],
     ['the person\'s own "Not me"', 9, tap("t-a", "not")],
+    [
+      '"Me" by two on one shift',
+      9,
+      (sql) => {
+        tap("t-a", "me")(sql);
+        tap("t-c", "me")(sql);
+      },
+    ],
+    [
+      "a fix on a shift two claim",
+      9,
+      (sql) => {
+        fix(22)(sql);
+        tap("t-a", "me")(sql);
+        tap("t-c", "me")(sql);
+      },
+    ],
+    [
+      "one of two paths with the number fixed",
+      9,
+      (sql) => {
+        alsoRead(sql);
+        fix(22)(sql);
+      },
+    ],
+    [
+      '"Me" where two paths read the number',
+      9,
+      (sql) => {
+        alsoRead(sql);
+        tap("t-a", "me")(sql);
+      },
+    ],
   ];
   it.each(cases)("from %s", async (_, number, say, known) => {
     await filmed();
@@ -449,10 +516,25 @@ describe("What the server knows goes along", () => {
     });
     await send(to);
     const row = only(to);
-    expect(row.film).toMatchObject({ color: 1, number });
+    expect(row.film).toMatchObject({ number });
     expect(row.film?.known).toBe(known);
     expect(row).not.toHaveProperty("role");
   });
+
+  it.each(["notUseful", "didntHappen"])(
+    "says nothing of the number on %s",
+    async (reason) => {
+      await filmed();
+      const to = store();
+      await db((sql) => {
+        shown(9)(sql);
+        sql.exec("UPDATE hone_ratings SET reason=?", reason);
+        fix(22)(sql);
+      });
+      await send(to);
+      expect(only(to).film).not.toHaveProperty("known");
+    },
+  );
 
   it("sends a row again when a fix comes, and again without it when it is taken back", async () => {
     await filmed();

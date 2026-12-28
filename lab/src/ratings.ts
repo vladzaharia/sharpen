@@ -41,7 +41,6 @@ export type Rated = {
   number: number | null;
   observed: number;
   known: "wrong" | "right" | null;
-  color: number | null;
 };
 
 export type Case = {
@@ -50,12 +49,11 @@ export type Case = {
   film: string;
   game: string;
   at: number;
-  /** `notMe`: not this number there. `didntHappen`: that play not there. `wrongTeam`: not this color. */
-  reason: "notMe" | "didntHappen" | "wrongTeam";
+  /** `notMe`: not this number there. `didntHappen`: that play not there. */
+  reason: "notMe" | "didntHappen";
   topic: string | null;
   side: "us" | "them";
   number: number | null;
-  color: number | null;
   observed: boolean;
   role: Rated["role"];
   maker: Rated["maker"];
@@ -69,14 +67,21 @@ export type Case = {
 const claimed = (row: Rated): Case["reason"] | null => {
   if (row.reason === "notMe") return row.number === null ? null : "notMe";
   if (row.reason === "didntHappen") return row.topic ? "didntHappen" : null;
-  // "us" and "them" mean nothing to the store: without the color the row counts only.
-  return row.reason === "wrongTeam" && row.color !== null ? "wrongTeam" : null;
+  return null;
 };
 
-/** The server's own facts go before the count of people. Where they disagree, neither settles it. */
-function stateOf(said: Rated[], against: number): Case["state"] {
-  const wrong = said.some((row) => row.known === "wrong");
-  const right = said.some((row) => row.known === "right");
+/**
+ * For "Not me" the server's own facts go before the count of people, and where they disagree neither settles it. They
+ * say who wore the number, nothing of whether a play happened.
+ */
+function stateOf(
+  reason: Case["reason"],
+  said: Rated[],
+  against: number,
+): Case["state"] {
+  const of = reason === "notMe" ? said : [];
+  const wrong = of.some((row) => row.known === "wrong");
+  const right = of.some((row) => row.known === "right");
   if (wrong || right)
     return wrong && right ? "open" : wrong ? "confirmed" : "refuted";
   if (said.length >= 2 && !against) return "confirmed";
@@ -93,7 +98,7 @@ export function casesOf(rows: Rated[]): Case[] {
   for (const row of rows) {
     const play = JSON.stringify([
       ...[row.server, row.film, row.at, row.topic, row.side],
-      ...[row.number, row.color, row.observed, row.maker],
+      ...[row.number, row.observed, row.maker],
     ]);
     plays.set(play, [...(plays.get(play) ?? []), row]);
   }
@@ -117,12 +122,11 @@ export function casesOf(rows: Rated[]): Case[] {
         topic: first.topic,
         side: first.side,
         number: first.number,
-        color: first.color,
         observed: first.observed === 1,
         role: said.every((row) => row.role === first.role) ? first.role : null,
         maker: first.maker,
         use: allowedUse(first, first.maker),
-        state: stateOf(said, against),
+        state: stateOf(reason, said, against),
         people: said.length,
         against,
       });
