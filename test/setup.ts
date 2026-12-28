@@ -5,6 +5,7 @@ import {
   interactionMessages,
   messageViolations,
 } from "./message-rules";
+import { holdPastAlarms } from "./past-alarms";
 import { brokenMode, registerStubs, STUB_EVENTS } from "./team-stub";
 
 // The fault-isolation run registers throwing Teams and Stick and Puck modules.
@@ -72,6 +73,7 @@ Response.prototype.json = async function <T>(this: Response): Promise<T> {
   return checkInteraction(value);
 };
 beforeEach(async () => {
+  await holdPastAlarms();
   broken.clear();
   collected.clear();
   rung.clear();
