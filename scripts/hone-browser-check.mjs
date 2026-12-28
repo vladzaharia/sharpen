@@ -952,7 +952,7 @@ async function finalReview(t, traffic) {
   await button(page, "Report a wrong jersey").click();
   await page.getByRole("dialog", { name: "Wrong jersey?" }).waitFor();
   assert.equal(traffic.writes.length, 0);
-  await button(page, "Hide observations").click();
+  await button(page, "Hide plays").click();
   await page.getByText(/Nothing from\s*this game yet/).waitFor();
   assert.equal(
     await page.getByRole("heading", { name: "Video estimates" }).count(),
@@ -2415,7 +2415,7 @@ async function skatingReview(t, traffic) {
   await heading(page, "Reviews");
   await unfold(page, "Skating");
   await button(page, "Report a wrong jersey").click();
-  await button(page, "Hide observations").click();
+  await button(page, "Hide plays").click();
   await page.locator(".hone-skate-line").waitFor({ state: "detached" });
   assert.equal(await positioning.count(), 0);
   assert.equal(traffic.writes[0]?.action, "dispute");
