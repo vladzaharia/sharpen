@@ -166,7 +166,7 @@ export async function open(
           apps: (server.apps ?? ["gameday", "player"]).map((id) => ({
             id,
             servers: [
-              { guildId, name: "Ice Owls", icon: serverIcon, context: "" },
+              { guildId, name: "Owls Hockey", icon: serverIcon, context: "" },
             ],
           })),
         },
@@ -177,7 +177,7 @@ export async function open(
           servers:
             path === "/api/servers"
               ? []
-              : [{ id: guildId, name: "Ice Owls", icon: serverIcon }],
+              : [{ id: guildId, name: "Owls Hockey", icon: serverIcon }],
         },
       });
     if (path === "/api/profile")
@@ -188,7 +188,7 @@ export async function open(
           operator: false,
           settings: false,
           enabledModules: ["team", "sharpening"],
-          server: { id: guildId, name: "Ice Owls", icon: serverIcon },
+          server: { id: guildId, name: "Owls Hockey", icon: serverIcon },
           profile: {
             discord_id: "200000000000000001",
             name: "Bombay",

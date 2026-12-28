@@ -42,7 +42,7 @@ const final = () => game("g1", { startsAt: now - 7200, status: "final" });
 
 /** A read-only captain's view. No Save, Nudge, attendance or bench action is allowed. */
 async function mockRally(page, origin) {
-  const club = { guildId, name: "Ice Owls", icon: null, context: "" };
+  const club = { guildId, name: "Owls Hockey", icon: null, context: "" };
   await mockPlayer(page, origin, {
     // Two, since one app has no menu, and the tours are asked for in the menu.
     apps: [

@@ -345,7 +345,7 @@ async function teamless(browser, origin) {
   });
   await page.getByText("Last game", { exact: true }).waitFor();
   // Nothing to ask for, so it says who does the adding.
-  await page.getByText("Ice Owls managers add players").waitFor();
+  await page.getByText("Owls Hockey managers add players").waitFor();
   await context.close();
   await unasked(browser, origin);
   await asking(browser, origin);
@@ -450,7 +450,7 @@ async function unasked(browser, origin) {
     },
   });
   await page.getByRole("list", { name: "My teams" }).waitFor();
-  await page.getByText("Ice Owls managers add players").waitFor();
+  await page.getByText("Owls Hockey managers add players").waitFor();
   await context.close();
 }
 
@@ -469,7 +469,7 @@ async function newcomer(browser, origin) {
     },
   });
   await page.getByRole("button", { name: "Register" }).waitFor();
-  await page.getByText("Ice Owls, Winter 2027").waitFor();
+  await page.getByText("Owls Hockey, Winter 2027").waitFor();
   await context.close();
 }
 
@@ -817,7 +817,7 @@ async function subAvailability(browser, origin, output) {
 
 /** The number in the header, My profile and the club switch, by what the person has. */
 async function accountHeader(browser, origin) {
-  const club = { guildId, name: "Ice Owls" };
+  const club = { guildId, name: "Owls Hockey" };
   const cases = [
     {
       number: /19$/,
@@ -869,7 +869,7 @@ async function accountHeader(browser, origin) {
     assert.equal(url.searchParams.get("guild"), guildId);
     if (switches)
       await controls
-        .getByRole("button", { name: "Switch server, Ice Owls" })
+        .getByRole("button", { name: "Switch server, Owls Hockey" })
         .waitFor();
     await page.keyboard.press("Escape");
     await controls.waitFor({ state: "hidden" });

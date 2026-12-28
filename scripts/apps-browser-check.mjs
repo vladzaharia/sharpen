@@ -1427,7 +1427,7 @@ async function checkChooser(size, viewport) {
   const page = await context.newPage();
   page.on("pageerror", (error) => failures.push(error.message));
   await fixtureMedia(page);
-  const owls = server(first, "Ice Owls", "");
+  const owls = server(first, "Owls Hockey", "");
   const harbor = {
     ...server(
       second,

@@ -46,7 +46,7 @@ async function switchClub(browser, origin, output) {
   const servers = [
     {
       guildId,
-      name: "Ice Owls",
+      name: "Owls Hockey",
       identity: { name: "Hollander", number: "24" },
     },
     {
@@ -177,7 +177,7 @@ async function switchClub(browser, origin, output) {
   );
   // A phone shows the app by its mark, which names it, and the club in words.
   assert.ok(await appSwitch(page).locator("img").isVisible());
-  const club = header.getByText("Ice Owls", { exact: true });
+  const club = header.getByText("Owls Hockey", { exact: true });
   await club.waitFor();
   assert.ok(
     await club.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
@@ -195,13 +195,15 @@ async function switchClub(browser, origin, output) {
   await trigger.focus();
   await page.keyboard.press("Enter");
   const panel = page.getByRole("dialog", { name: "My account" });
-  const server = panel.getByRole("button", { name: "Switch server, Ice Owls" });
+  const server = panel.getByRole("button", {
+    name: "Switch server, Owls Hockey",
+  });
   await panel.locator(":focus").waitFor();
   await server.press("Enter");
   const picker = page.getByRole("region", { name: "Switch server" });
   await picker.waitFor();
   await picker
-    .getByRole("button", { name: /Ice Owls.*Hollander.*#19/, pressed: true })
+    .getByRole("button", { name: /Owls Hockey.*Hollander.*#24/, pressed: true })
     .waitFor();
   await picker
     .getByRole("button", {
@@ -212,7 +214,7 @@ async function switchClub(browser, origin, output) {
   await settle(page);
   await page.screenshot({ path: `${output}/player-switch-server-390.png` });
   const northshore = picker.getByRole("button", { name: /Northshore/ });
-  await picker.getByRole("button", { name: /Ice Owls/ }).focus();
+  await picker.getByRole("button", { name: /Owls Hockey/ }).focus();
   await page.keyboard.press(tabKey(page));
   assert.ok(
     await northshore.evaluate((node) => node === document.activeElement),
@@ -283,7 +285,7 @@ async function teamShortcuts(browser, origin, output) {
   const panel = await openAccount(page);
   const goalies = panel.getByRole("group", { name: "Hone+ for Goalies" });
   await goalies
-    .getByRole("switch", { name: /Ice Owls/, checked: false })
+    .getByRole("switch", { name: /Owls Hockey/, checked: false })
     .waitFor();
   await goalies
     .getByRole("switch", { name: /Purple Team/, checked: true })
@@ -320,7 +322,7 @@ async function teamShortcuts(browser, origin, output) {
     .getByRole("switch", { name: /^Hone\+ for Goalies/, checked: true })
     .waitFor();
   assert.equal(
-    await panel.getByRole("switch", { name: /Ice Owls/ }).count(),
+    await panel.getByRole("switch", { name: /Owls Hockey/ }).count(),
     0,
   );
   await panel.getByRole("link", { name: "Settings", exact: true }).click();
@@ -607,7 +609,7 @@ export default async function ({ browser, origin, output }) {
       servers: [
         {
           guildId,
-          name: "Ice Owls",
+          name: "Owls Hockey",
           context: team.name,
           identity: { name: "Hollander", number: numeral },
         },

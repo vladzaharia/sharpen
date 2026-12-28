@@ -1361,7 +1361,7 @@ export async function mockPlayer(page, origin, initial = {}) {
           servers:
             path === "/api/servers"
               ? []
-              : [{ id: guildId, name: "Ice Owls", icon: serverIcon }],
+              : [{ id: guildId, name: "Owls Hockey", icon: serverIcon }],
         },
       });
     if (path === "/api/profile")
@@ -1380,7 +1380,7 @@ export async function mockPlayer(page, origin, initial = {}) {
             "stick-puck",
           ],
           timeZone: zone,
-          server: { id: guildId, name: "Ice Owls", icon: serverIcon },
+          server: { id: guildId, name: "Owls Hockey", icon: serverIcon },
           profile: {
             discord_id: "200000000000000001",
             name: "Hollander",
@@ -1630,14 +1630,14 @@ export async function mockPlayer(page, origin, initial = {}) {
               id: "player",
               route: "/apps/player",
               servers: [
-                { guildId, name: "Ice Owls", icon: serverIcon, context: "" },
+                { guildId, name: "Owls Hockey", icon: serverIcon, context: "" },
               ],
             },
             {
               id: "gameday",
               route: "/apps/gameday",
               servers: [
-                { guildId, name: "Ice Owls", icon: serverIcon, context: "" },
+                { guildId, name: "Owls Hockey", icon: serverIcon, context: "" },
               ],
             },
           ],

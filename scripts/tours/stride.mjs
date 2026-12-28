@@ -50,13 +50,13 @@ export async function stride({
       {
         id: "player",
         route: "/apps/player",
-        servers: [{ guildId, name: "Ice Owls", icon: null, context: "" }],
+        servers: [{ guildId, name: "Owls Hockey", icon: null, context: "" }],
       },
       // One app has no menu, and the tours are asked for in the menu.
       {
         id: "gameday",
         route: "/apps/gameday",
-        servers: [{ guildId, name: "Ice Owls", icon: null, context: "" }],
+        servers: [{ guildId, name: "Owls Hockey", icon: null, context: "" }],
       },
     ],
   });

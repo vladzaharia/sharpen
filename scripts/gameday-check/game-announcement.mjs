@@ -76,7 +76,7 @@ export async function run(h, size) {
     await page.clock.install({ time: h.now * 1000 });
     if (!home && multipleServers) {
       const servers = [
-        { guildId: h.guildId, name: "Ice Owls", icon: null },
+        { guildId: h.guildId, name: "Owls Hockey", icon: null },
         { guildId: "100000000000000003", name: "Cedar Club", icon: null },
       ];
       await page.route(`${h.origin}/api/apps`, (route) =>
