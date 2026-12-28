@@ -764,9 +764,11 @@
     padding: 0;
     list-style: none;
   }
-  /* Each stands off the seam by its own step, whatever the seam leans. */
+  /* Each stands off the seam by its own step, whatever the seam leans. No
+     sweater reaches the name of the one above it. */
   .hone-prep__us > li {
-    --size: min(17cqi, 26cqb);
+    --step: calc((100cqb - var(--mid)) * 0.58 - 26px);
+    --size: min(17cqi, var(--step) * 0.88);
     position: absolute;
     inset-block-start: calc(var(--mid) + var(--y) * (100cqb - var(--mid)));
     inset-inline-start: calc(
@@ -792,7 +794,7 @@
     --sweater: var(--size);
   }
   .hone-prep__us > [data-spot="C"] {
-    --size: min(21cqi, 31cqb);
+    --size: min(21cqi, var(--step) * 1.12);
     --off: 2cqi;
     --y: 0;
   }
@@ -819,15 +821,15 @@
   }
   /* Fewer skaters stand larger. */
   .hone-prep__us[data-out="3"] > li {
-    --size: min(19cqi, 27cqb);
+    --size: min(19cqi, var(--step) * 0.88);
     --off: 9cqi;
   }
   .hone-prep__us[data-out="3"] > [data-spot="C"] {
-    --size: min(24cqi, 33cqb);
+    --size: min(24cqi, var(--step) * 1.12);
     --off: 3cqi;
   }
   .hone-prep__us[data-out="2"] > li {
-    --size: min(24cqi, 32cqb);
+    --size: min(24cqi, var(--step) * 1.3);
     --off: 9cqi;
     --y: -0.36;
   }
@@ -955,6 +957,10 @@
     }
     .hone-prep__weigh b {
       grid-row: 1 / span 2;
+      grid-column: 1;
+    }
+    .hone-prep__weigh b:last-of-type {
+      grid-column: 3;
     }
   }
   .hone-prep__weigh b[data-lead] {
@@ -1449,49 +1455,51 @@
         clip-path: inset(50%);
       }
     }
-    /* The board stands on the left down to the page's end, its right edge
-       leaning like the seam. */
     .hone-prep__versus {
       --over: 0px;
     }
     .hone-prep__versus .ui-stack__inside > .ui-strip {
       inset-block-start: calc(var(--rise) * -0.6 + 8px);
     }
-    .hone-prep__versus
-      > .ui-stack__block
-      > .ui-stack__field
-      > .ui-stack__inside {
-      padding-block-end: 0;
-    }
-    .hone-prep__versus .ui-stack__body {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) clamp(320px, 37cqi, 480px);
-    }
-    .hone-prep__clash {
-      block-size: auto;
-      min-block-size: min(var(--screen, 100dvh) - 110px, 780px);
-    }
-    .hone-prep__halves {
-      --mid: calc(50cqb + 24px);
-      clip-path: polygon(
-        0 0,
-        100% 0,
-        calc(100% - 100cqb * var(--tan)) 100%,
-        0 100%
-      );
-    }
-    .hone-prep__them .hone-prep__club-side {
-      inset-inline-start: calc(75% - var(--lean) / 2);
-    }
-    .hone-prep__odds {
-      padding-block-start: calc(var(--head) + 16px);
-      padding-inline-start: 8px;
-    }
-    .hone-prep__weigh button {
-      min-block-size: 72px;
-    }
-    .hone-prep__weigh b {
-      font-size: calc(2 * var(--display-rem));
+    @container hone-prep (min-width: 46rem) {
+      /* The board stands on the left down to the page's end, its right edge
+         leaning like the seam. */
+      .hone-prep__versus
+        > .ui-stack__block
+        > .ui-stack__field
+        > .ui-stack__inside {
+        padding-block-end: 0;
+      }
+      .hone-prep__versus .ui-stack__body {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) clamp(320px, 37cqi, 480px);
+      }
+      .hone-prep__clash {
+        block-size: auto;
+        min-block-size: min(var(--screen, 100dvh) - 110px, 780px);
+      }
+      .hone-prep__halves {
+        --mid: calc(50cqb + 24px);
+        clip-path: polygon(
+          0 0,
+          100% 0,
+          calc(100% - 100cqb * var(--tan)) 100%,
+          0 100%
+        );
+      }
+      .hone-prep__them .hone-prep__club-side {
+        inset-inline-start: calc(75% - var(--lean) / 2);
+      }
+      .hone-prep__odds {
+        padding-block-start: calc(var(--head) + 16px);
+        padding-inline-start: 8px;
+      }
+      .hone-prep__weigh button {
+        min-block-size: 72px;
+      }
+      .hone-prep__weigh b {
+        font-size: calc(2 * var(--display-rem));
+      }
     }
     .hone-prep__calls {
       grid-template:
