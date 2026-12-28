@@ -155,11 +155,14 @@ export function DrillFilm({
       returned.disconnect();
       back.current = false;
       const { top, bottom, height } = rink.getBoundingClientRect();
-      if (top >= 0 && bottom <= innerHeight) return;
-      const target =
-        height > innerHeight ? rink.querySelector(".hone-reel") : rink;
-      target?.scrollIntoView({
-        block: "center",
+      // Steps scrolls below a heading. Centering a taller rink there
+      // would hide the button needed to open it again.
+      const sheet = rink.closest(".layer-body")?.getBoundingClientRect();
+      const start = Math.max(0, sheet?.top ?? 0);
+      const end = Math.min(innerHeight, sheet?.bottom ?? innerHeight);
+      if (top >= start && bottom <= end) return;
+      rink.scrollIntoView({
+        block: height > end - start ? "start" : "center",
         inline: "nearest",
         behavior: "instant",
       });
