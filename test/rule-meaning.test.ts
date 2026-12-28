@@ -99,43 +99,49 @@ const stockRules = () =>
   });
 
 describe("search by meaning", () => {
-  it("asks the model the examined prompt, to the letter, for all 100 questions", async () => {
-    const { league, usah } = await inSql((sql, storage) => {
-      seedRules(storage);
-      const sets = boundSets(sql);
-      return {
-        league: listRules(sql, sets, "reference"),
-        usah: listRules(sql, { ...sets, league: null }, "reference"),
-      };
-    });
-    const vectorsOf = (entries: typeof league) =>
-      Promise.all(
+  // Four parts: one alone takes several seconds on a busy machine.
+  it.each([
+    ["the league's book", false, 0],
+    ["the league's book", false, 1],
+    ["USA Hockey's book", true, 0],
+    ["USA Hockey's book", true, 1],
+  ])(
+    "asks the model the examined prompt, to the letter: %s, usah %s, half %i",
+    async (_, usah, half) => {
+      const entries = await inSql((sql, storage) => {
+        seedRules(storage);
+        const sets = boundSets(sql);
+        return listRules(
+          sql,
+          usah ? { ...sets, league: null } : sets,
+          "reference",
+        );
+      });
+      const vectors = await Promise.all(
         entries.map(async (e) =>
           words((stock as Record<string, string>)[await ruleHash(e)] as string),
         ),
       );
-    const books = {
-      league: [league, await vectorsOf(league)] as const,
-      usah: [usah, await vectorsOf(usah)] as const,
-    };
-    const unequal: string[] = [];
-    for (const one of used) {
-      const [entries, vectors] = books[one.usah ? "usah" : "league"];
-      const listed = rankByMeaning(entries, one.q, vectors, [
-        ...words(one.vector),
-      ]).slice(0, 20);
-      const sent = new TextEncoder().encode(
-        JSON.stringify(pickInput(one.q.trim().slice(0, 100), listed)),
-      );
-      const digest = await crypto.subtle.digest("SHA-256", sent);
-      const hex = [...new Uint8Array(digest, 0, 8)]
-        .map((byte) => byte.toString(16).padStart(2, "0"))
-        .join("");
-      if (hex !== one.prompt) unequal.push(one.q);
-    }
-    expect(used).toHaveLength(100);
-    expect(unequal).toEqual([]);
-  });
+      const asked = used.filter((one) => !!one.usah === usah);
+      const unequal: string[] = [];
+      for (const one of asked.filter((_, i) => i % 2 === half)) {
+        const listed = rankByMeaning(entries, one.q, vectors, [
+          ...words(one.vector),
+        ]).slice(0, 20);
+        const sent = new TextEncoder().encode(
+          JSON.stringify(pickInput(one.q.trim().slice(0, 100), listed)),
+        );
+        const digest = await crypto.subtle.digest("SHA-256", sent);
+        const hex = [...new Uint8Array(digest, 0, 8)]
+          .map((byte) => byte.toString(16).padStart(2, "0"))
+          .join("");
+        if (hex !== one.prompt) unequal.push(one.q);
+      }
+      expect(used).toHaveLength(100);
+      expect(asked.length).toBeGreaterThan(1);
+      expect(unequal).toEqual([]);
+    },
+  );
 
   it("takes only listed keys, at most three", () => {
     const listed = [...own, rule("skates", "Skates", "Sharp.")];
