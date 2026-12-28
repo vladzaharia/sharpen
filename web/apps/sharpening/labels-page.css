@@ -15,6 +15,15 @@
     gap: 12px;
     min-inline-size: 0;
   }
+  /* A table's name column is as wide as its longest word. */
+  .grind-labels-page__who {
+    flex-wrap: wrap;
+    overflow-wrap: break-word;
+  }
+  .grind-labels-page__who > span {
+    flex: 1 1 min-content;
+    min-inline-size: 0;
+  }
   .grind-labels-page__owner {
     min-block-size: 52px;
   }

@@ -609,10 +609,19 @@
   .grind-bench__rows strong {
     font-size: var(--t-body);
     font-stretch: 88%;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+  }
+  /* A name wraps between words and the outcome goes below it before a word breaks. */
+  .grind-bench__rows button {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .grind-bench__rows span:not(.ui-plate) {
+    flex-basis: min-content;
   }
   .grind-bench__rows b {
     flex: none;
+    margin-inline-start: auto;
     font: 900 1.75rem / 1 var(--heading);
     font-stretch: 70%;
   }
