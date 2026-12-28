@@ -10,6 +10,7 @@ import {
 } from "react";
 import { Slab } from "../../../packages/ui/src/slab";
 import type { Pair } from "../../../src/training/motion";
+import { useRinkBar } from "../../ice/controls";
 import { lessonColors, scriptFor } from "../../ice/lesson/plays";
 import { type Pane, PaneContext } from "../../shell/frame";
 import { Styles } from "../../shell/styles";
@@ -137,6 +138,8 @@ export function DrillFilm({
   const [shown, setShown] = useState(false);
   const frame = useRef<HTMLDivElement>(null);
   const { wide, fullscreen, expand } = useFullScreen(frame);
+  // On wider rinks the step is already above the ice.
+  useRinkBar(frame, wide, "(width <= 560px)");
   // Fullscreen takes this film out of the scrollable page. A turn can
   // also move the very same rink into or out of the side pane.
   const back = useRef(false);
