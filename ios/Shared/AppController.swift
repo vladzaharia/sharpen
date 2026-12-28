@@ -37,6 +37,8 @@ final class AppController: UIViewController {
         self.reauthentication = reauthentication
         let config = WKWebViewConfiguration()
         config.websiteDataStore = AppWebSession.store
+        // Hone+ draws the video, rink and playback controls together.
+        config.allowsInlineMediaPlayback = true
         config.applicationNameForUserAgent = product.userAgent
         SignInTap.install(in: config)
         topEdge.install(in: config)

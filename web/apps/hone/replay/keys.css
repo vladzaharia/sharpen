@@ -116,9 +116,6 @@
     font: 800 var(--t-small) / 1 var(--heading);
     font-variant-numeric: tabular-nums;
   }
-  .hone-keys__console:has(.hone-ice-row) {
-    --rows: 102px;
-  }
   .hone-keys__console {
     --ink: var(--film-ink);
     --dim: var(--film-dim);
@@ -196,6 +193,7 @@
     --icon-stroke: 3;
   }
   .hone-keys__clock {
+    display: var(--clock-display, block);
     margin-left: 9px;
     font: 850 1.375rem / 1 var(--heading);
     font-stretch: 78%;
@@ -313,7 +311,7 @@
     right: var(--edge);
     width: 264px;
     display: grid;
-    grid-auto-columns: 1fr;
+    grid-auto-columns: minmax(0, 1fr);
     grid-auto-flow: column;
     gap: 4px;
     padding: 6px;
@@ -323,7 +321,7 @@
   .hone-keys__lines button {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     height: 52px;
     padding: 0 14px 0 16px;
     background: var(--film);
@@ -340,8 +338,16 @@
   .hone-keys__lines b {
     font-weight: 850;
   }
+  .hone-keys__lines span {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .hone-keys__lines svg {
-    width: 60px;
+    flex: 1 1 0;
+    min-width: 20px;
+    max-width: 60px;
     height: 20px;
     margin-left: auto;
     overflow: visible;
@@ -378,12 +384,6 @@
     .hone-keys__play:hover::before {
       --over: color-mix(in srgb, var(--accent) 80%, var(--film-ink));
       background: var(--over);
-    }
-  }
-  /* One line only where the film itself has the room: the menu and the list take theirs. */
-  @container (min-width: 660px) {
-    .hone-keys__console:has(.hone-ice-row) {
-      --rows: 56px;
     }
   }
   @media (min-width: 48em) {
@@ -577,6 +577,60 @@
   }
   .hone-keys__console:is(.hone-room[data-drawn] *) {
     visibility: hidden;
+  }
+
+  .hone-keys button.hone-keys__passing {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 7px;
+    cursor: pointer;
+    font: 800 1.0625rem / 1 var(--heading);
+    font-stretch: 82%;
+  }
+  .hone-keys button.hone-keys__passing:disabled {
+    cursor: default;
+  }
+  .hone-keys__passing span {
+    display: none;
+  }
+  @container (min-width: 680px) {
+    .hone-keys button.hone-keys__passing {
+      padding: 0 10px;
+    }
+    .hone-keys__passing span {
+      display: inline;
+    }
+  }
+  @container (max-width: 435px) {
+    .hone-keys:has([data-passing]) .hone-keys__clock {
+      font-size: 1.0625rem;
+      margin-left: 3px;
+    }
+    .hone-keys:has([data-passing]) .hone-keys__pace {
+      display: none;
+    }
+    .hone-keys:has([data-passing]) .hone-keys__again {
+      padding: 0 4px;
+      margin-right: 0;
+    }
+    .hone-keys:has([data-passing]) .hone-keys__play {
+      width: 48px;
+    }
+  }
+  @container (max-width: 395px) {
+    .hone-keys__console:has(.hone-room__pictures-clock) {
+      --clock-display: none;
+    }
+  }
+  @media (max-width: 349px) {
+    .hone-keys:has([data-passing]) .hone-keys__play {
+      width: 44px;
+    }
+    .hone-keys:has([data-passing]) .hone-keys__again {
+      padding-inline: 1px;
+      font-size: min(1rem, 16px);
+    }
   }
   /* On its side the whole screen is the film. The keys lie over it in the
      corners the thumbs reach, on two rows of 48 px, and go while it plays. */

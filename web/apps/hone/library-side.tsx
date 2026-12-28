@@ -4,7 +4,7 @@ import { Button } from "../../../packages/ui/src";
 import { LOG, START_SESSION } from "../../../src/copy";
 import type { PracticeLog } from "../../../src/team/coaching/practice-api";
 import { elapsedSeconds } from "../../../src/training/timing";
-import { FrameContext } from "../../shell/frame";
+import { PaneContext } from "../../shell/frame";
 import { Touches } from "../../shell/side";
 import { plural } from "../../team/format";
 import { Ice } from "./lesson/ice";
@@ -23,7 +23,7 @@ import {
 } from "./practice/session";
 
 /** Whether the frame has its third pane. */
-export const useSide = () => !!useContext(FrameContext)?.pane;
+export const useSide = () => !!useContext(PaneContext)?.pane;
 
 /** Only where the frame has that pane: below it the page itself leads there. */
 export const Beside = ({ children }: { children: ReactNode }) =>

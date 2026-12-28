@@ -1,4 +1,8 @@
 import { createContext, memo, useContext } from "react";
+import {
+  type SweaterColors,
+  sweaterKit,
+} from "../../../../packages/ui/src/ice";
 import type { Point, Scene } from "../../../../src/training/motion";
 
 import { leadOf, round } from "./geometry";
@@ -67,12 +71,17 @@ export const Sweater = memo(function Sweater({
   team,
   label,
   goalie,
+  colors,
 }: {
   team: Team;
   label?: string;
   goalie?: boolean;
+  colors?: SweaterColors;
 }) {
-  const { fabric, ink, trim } = palette[team];
+  const kit = colors && sweaterKit(colors);
+  const { fabric, ink, trim } = kit
+    ? { fabric: kit.body, ink: kit.number, trim: kit.stripe }
+    : palette[team];
   const long = label && label.length > 2;
   return (
     <g data-jersey={team} strokeLinejoin="round" strokeLinecap="round">
@@ -125,12 +134,14 @@ export const Sweater = memo(function Sweater({
 
 export function JerseyKey({
   team,
+  colors,
   letter,
   number,
   goalie,
 }: {
   team: Team;
   letter?: string;
+  colors?: SweaterColors;
   number?: string;
   goalie?: boolean;
 }) {
@@ -142,7 +153,12 @@ export function JerseyKey({
       width={30}
       height={27}
     >
-      <Sweater team={team} label={number ?? letter} goalie={goalie} />
+      <Sweater
+        team={team}
+        label={number ?? letter}
+        goalie={goalie}
+        colors={colors}
+      />
     </svg>
   );
 }

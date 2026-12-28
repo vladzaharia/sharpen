@@ -2,8 +2,8 @@ import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GameRecord } from "../../../../../src/team/coaching/record/judge";
 import { Above, type AboveProps } from "./above";
-import { around, fingers, moves, step } from "./move";
-import type { Look } from "./view";
+import { fingers, around as measure, moves, step } from "./move";
+import type { Look, Moved } from "./view";
 
 // No DOM here: the view is called as a function and its handlers pressed.
 vi.mock("react", async (original) => ({
@@ -56,6 +56,38 @@ const goals: [number, number][] = [
   [189, 42.5],
 ];
 
+function around(
+  game: GameRecord,
+  now: number,
+  id: number,
+  at: [number, number],
+  moved: Moved[],
+  read: (id: number) => Look,
+  goals: [number, number][],
+) {
+  const skaters = game.present(now).ids.flatMap((path) => {
+    const here = game.show(path, now);
+    if (!here) return [];
+    const put = moved.find((p) => p.id === path);
+    const [x, y] = path === id ? at : (put?.at ?? [here.x, here.y]);
+    return [
+      {
+        id: path,
+        x,
+        y,
+        look: read(path),
+        known: here.as,
+        off: here.off,
+        chosen: false,
+        moved: !!put,
+      },
+    ];
+  });
+  const source = skaters.find((s) => s.id === id);
+  if (!source) throw Error("No passer");
+  return measure(skaters, source, goals);
+}
+
 describe("what is around a player", () => {
   it("gives whole feet to the three nearest, the net and each teammate", () => {
     const found = around(record, 0, 1, [50, 40], [], look, goals);
@@ -67,7 +99,7 @@ describe("what is around a player", () => {
     ]);
     // An opponent three feet from the line closes it.
     expect(found.lanes).toEqual([
-      { to: 2, feet: 40, open: false, block: [70, 40] },
+      { to: 2, feet: 40, open: false, block: [70, 40], blocker: 3 },
     ]);
     expect(around(record, 0, 1, [50, 10], [], look, goals).lanes[0]?.open).toBe(
       true,

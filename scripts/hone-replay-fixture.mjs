@@ -192,6 +192,8 @@ function serveRecord(route, params, worn) {
       twice: [],
       cuts: [],
     });
+  // This drawn fixture has ice positions and no optional body tracks.
+  if (what === "body") return route.fulfill({ status: 404, json: {} });
   if (what === "names") return json(recordNames);
   if (what === "mate") {
     assert.equal(params.get("side"), "a");
