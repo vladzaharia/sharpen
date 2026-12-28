@@ -40,6 +40,31 @@
     "numbers": { "398911": "choose" },
     "puck": { "398917": "choose" }
   },
+  "beside": {
+    "films": 5,
+    "longer": 1.15,
+    "every": 14,
+    "early": { "2": 3, "3": 2 },
+    "lost": 3,
+    "back": { "lower": 3, "row": 2, "large": 2, "early": 1 },
+    "numbers": {
+      "mean": 0,
+      "better": 3,
+      "fall": 5,
+      "offRoster": 1,
+      "agree": 95,
+      "agreeMargin": 1
+    },
+    "puck": {
+      "mean": 0,
+      "better": 3,
+      "fall": 5,
+      "tooFast": 0.019,
+      "twoPlaces": 0.73,
+      "outside": 6.6,
+      "hidden": 0.19
+    }
+  },
   "parts": {
     "numbers": {
       "weights": "numbers",
