@@ -348,7 +348,7 @@ export function DatePage(props: Props) {
             {waiting ? (
               <span className="hone-date__wait" data-of="poster" />
             ) : (
-              <Poster key={words} lines={[words]} as="h2" cap={0.2} />
+              <Poster key={words} lines={[words]} as="h2" />
             )}
           </div>
           {habit ? (

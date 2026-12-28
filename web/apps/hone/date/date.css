@@ -69,6 +69,10 @@
   .hone-date .hone-head__under > :first-child {
     min-inline-size: 13rem;
   }
+  /* As tall as the drawing's on a phone, where the first look ends at the bar. */
+  .hone-date__poster .ui-poster {
+    --tall: 0.07;
+  }
   .hone-date__poster {
     display: grid;
     align-items: end;
@@ -92,6 +96,13 @@
     display: grid;
     gap: 10px;
     min-inline-size: 0;
+  }
+
+  .hone-date__sides .hone-rink__ask {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
   }
 
   .hone-date__acts {
@@ -316,6 +327,9 @@
       }
       .hone-date__poster {
         font-size: 3.5rem;
+      }
+      .hone-date__poster .ui-poster {
+        --tall: 0.14;
       }
     }
   }
