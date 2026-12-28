@@ -157,7 +157,7 @@
   "access": {
     "sent": "Thu Dec 17, 6:30 PM",
     "lines": [
-      "### Jonesy needs the team's role in Discord",
+      "### Jonesy needs the team’s role in Discord",
       "{{e:team}} On the Ice Owls roster",
       "{{e:number_74}} Jonesy",
       "{{e:pos_w}} Wing"
@@ -419,7 +419,7 @@
   },
   "thread": {
     "sent": "Thu Dec 17, 6:30 PM",
-    "lines": ["**Ice Owls: Captains' messages are in #captains now**"],
+    "lines": ["**Ice Owls: Captains’ messages are in #captains now**"],
     "rows": [
       [
         {
@@ -482,7 +482,7 @@
     "rows": [
       [
         {
-          "label": "I'm late",
+          "label": "I’m late",
           "style": 2
         },
         {

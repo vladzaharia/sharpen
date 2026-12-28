@@ -1690,7 +1690,7 @@ describe("league alerts", () => {
         disallowed: ["roster"] as FeedStatus["disallowed"],
       };
       expect(notices("full", stopped)).toEqual([
-        "Can't read league games today. Try again tomorrow",
+        "Can’t read league games today. Try again tomorrow",
       ]);
       expect(notices(undefined, ctx.feed.status)).toEqual([
         "League updates are off",

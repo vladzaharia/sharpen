@@ -2063,7 +2063,7 @@ try {
         // A Captain the thread could not add: named in the badge, with Check again.
         unadded = ["Raj"];
         await page.goto(`${origin}/teams?guild=${guildId}`);
-        await teamRow(team.name).getByText("Can't add Raj").waitFor();
+        await teamRow(team.name).getByText("Can’t add Raj").waitFor();
         assert.equal(
           await page.getByRole("link", { name: "Reinstall" }).count(),
           0,
@@ -2080,7 +2080,7 @@ try {
         unadded2 = ["Kim"];
         await page.goto(`${origin}/teams?guild=${guildId}`);
         const bothRow = teamRow(team2.name);
-        await bothRow.getByText("Can't add Kim").waitFor();
+        await bothRow.getByText("Can’t add Kim").waitFor();
         assert.equal(await bothRow.getByText("No channel").count(), 1);
         await screenshot("teams-no-channel-cant-add");
         await bothRow

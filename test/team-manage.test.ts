@@ -769,7 +769,7 @@ describe("After tab", () => {
       ),
     );
     expect(text(await send(sends(id, "-", "4", "2")))).toContain(
-      "The league's score is in: 3–1. Nothing was saved",
+      "The league’s score is in: 3–1. Nothing was saved",
     );
     expect((await row(id)).goals_for).toBe(3);
   });

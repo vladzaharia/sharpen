@@ -24,7 +24,7 @@
         "type": "buttons",
         "buttons": [
           {
-            "label": "I'm late",
+            "label": "I’m late",
             "style": 2
           },
           {
