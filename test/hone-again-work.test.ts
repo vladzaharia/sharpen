@@ -46,6 +46,7 @@ import {
   numbersOf,
   tapsOfFilm,
 } from "../src/team/coaching/record/numbers";
+import { keepRink, keptRink } from "../src/team/coaching/record/rinks";
 import { keysForRecord } from "../src/team/coaching/record/store";
 import { drainReplayCleanup } from "../src/team/coaching/replay-cleanup";
 import type { ReplayManifest } from "../src/team/coaching/replay-format";
@@ -861,6 +862,31 @@ describe("a night with one film", () => {
     expect(h.mini.ran[0]).not.toHaveProperty("sheets");
     await h.until("gone");
     expect(await stands()).toBe(2);
+  });
+
+  it("takes the kept map of the film's sheet and keeps the one it drew", async () => {
+    const sheet = orders.game.night.recording;
+    const h = await night();
+    await keepRink(bucket(), sheet, "kept");
+    h.mini.empty = { again: true, sheets: true, rink: true };
+    h.mini.ends = {
+      ...{ state: "complete", record: headOf(2), numbers: numbers[2] },
+      ...{ maps: [0, 1], rink: "drawn" },
+    };
+    await h.begin();
+    await h.until("gone");
+    expect(h.mini.ran[0]?.rink).toBe("kept");
+    expect(await keptRink(bucket(), sheet)).toBe("drawn");
+    expect(await stands()).toBe(2);
+  });
+
+  it("orders the film without the map of a program that takes none", async () => {
+    const h = await night();
+    await keepRink(bucket(), orders.game.night.recording, "kept");
+    await h.begin();
+    await h.until("film");
+    while (!h.mini.ran.length) await h.step();
+    expect(h.mini.ran[0]).not.toHaveProperty("rink");
   });
 
   it("buys nothing, spends nothing and tells nobody", async () => {

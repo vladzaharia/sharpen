@@ -25,7 +25,7 @@ from vision.record.form import check_head, record_file
 from vision.record.sheet import TeamSheet
 from vision.record.sightings import Sightings
 from vision.rinkfind import alike, discover
-from vision.rinkmap import Rink, clear_picture, moments
+from vision.rinkmap import Rink, clear_picture, moments, read
 from vision.rinks import find, maps
 from vision.shape import CANVAS
 from vision.sweater import Worn
@@ -62,7 +62,8 @@ def rink_of(
 ) -> Rink | None:  # fmt: skip
     """The map of the sheet this film shows, from a few frames, or None.
 
-    plane: the film passes the fixed ice plane. made: the maps found in this job so far.
+    plane: the film passes the fixed ice plane. made: the sheet's kept map and those found
+    in this job so far.
     stop: when a new sheet is given up, so that the record keeps time for itself.
     """
     if source.panorama is None:
@@ -97,7 +98,9 @@ def rink_of(
         rink = find(picture, _shaped(maps(), high))
         if rink is None and not plane:
             frames.clear()
-            own = _shaped((m for m in made if m.sheet_id.startswith(_FOUND)), high)
+            # Each sheet once: two of its cameras fit as well, and then neither is told.
+            sheets = {m.sheet_id: m for m in made if m.sheet_id.startswith(_FOUND)}
+            own = _shaped(sheets.values(), high)
             rink = find(picture, own) if own else None
             if rink is None:
                 rink = _new_rink(picture, until if stop is None else stop, made)
@@ -161,6 +164,25 @@ def _new_rink(picture: Image, stop: float, made: Collection[Rink]) -> Rink | Non
     return replace(rink, sheet_id=_FOUND + name)
 
 
+def _kept(job: Record) -> list[Rink]:
+    """The map an earlier film of this sheet left. One that cannot be read is none."""
+    try:
+        return [read(job["rink"])] if "rink" in job else []
+    except ValueError:
+        return []
+
+
+def _new_map(job: Record, head: Record, rinks: Collection[Rink]) -> Record:
+    """The map to keep for the sheet's next film: one that this job drew.
+
+    Never from film that somebody sent: only the recording is sure to show the sheet it names.
+    """
+    name = head["rink"]["id"]
+    if job["feeds"] or not name.startswith(_FOUND) or name in {m.sheet_id for m in _kept(job)}:
+        return {}
+    return {"rink": next(m for m in rinks if m.sheet_id == name).write()}
+
+
 def find_rinks(
     job: Record,
     inputs: list[Record],
@@ -178,6 +200,7 @@ def find_rinks(
         for i, rink in (known or {}).items()
         if i in wanted and not (i in planes and rink.sheet_id.startswith(_FOUND))
     }
+    kept = _kept(job)
     # All searches for new sheets together: half the time there is. The rest is the record's.
     stop = (monotonic() + until) / 2
     for i in sorted(wanted - found.keys()):
@@ -192,7 +215,7 @@ def find_rinks(
                 ordered=i >= len(job["feeds"]),
                 timeout=min(20, ceil(left)),
             )
-            rink = rink_of(source, until, i in planes, tuple(found.values()), stop)
+            rink = rink_of(source, until, i in planes, (*kept, *found.values()), stop)
         except Exception:  # noqa: BLE001, S112 - the search never ends a review
             continue
         if rink is not None:
@@ -350,7 +373,7 @@ def record(
             if 0 not in rinks or not found or blind:
                 sources, rinks = theirs, found
                 seams = _at_seams(job, index, blind)
-        return write(
+        made = write(
             index,
             sources,
             dest,
@@ -365,6 +388,9 @@ def record(
             seams=seams,
             sheets=job.get("sheets", []),
         )
+        if "record" in made:
+            made |= _new_map(job, made["record"], rinks.values())
+        return made
 
 
 def record_path(status: Record, part: str, n: int) -> str | None:

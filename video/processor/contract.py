@@ -45,6 +45,7 @@ JOB_FIELDS = REVIEW_FIELDS | {
     "recordOnly",
     "again",
     "sheets",
+    "rink",
     "livebarnEmail",
     "livebarnPassword",
 }
@@ -81,6 +82,7 @@ def decode(body: bytes) -> Record:
 SHEET_MOST = {"skaters": 30, "goalies": 4}  # Numbers of one team on a game sheet.
 ORDER_BYTES = 512 * 1024
 FILM_BYTES = 64 * 1024**2
+RINK_BYTES = 16 * 1024  # A kept map has about three.
 MAP_BYTES = 512 * 1024
 MAX_PIECES = 1024
 MAX_SECONDS = 14400
@@ -266,6 +268,14 @@ def validate(job: Record) -> Scope:
                 for team in sheets
             ),
             "invalid_sheets",
+        )
+    # The kept map of the recording's sheet. Whether it is one, and still fits, the film says.
+    if "rink" in job:
+        require(
+            isinstance(job["rink"], str)
+            and len(job["rink"]) <= RINK_BYTES
+            and isinstance(recording, dict),
+            "invalid_rink",
         )
     if scope.colors:
         colors = job["jerseyColors"]

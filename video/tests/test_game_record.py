@@ -126,6 +126,16 @@ class RinkOfTests(Offline):
                 self.assertIs(game_record.rink_of(source, monotonic() + 60, made=[rink]), rink)
                 self.assertEqual(told.call_args.args[1], [rink])
                 new.assert_not_called()
+            # One sheet seen twice, by two cameras a hair apart, is still told by its paint.
+            twice = [_turned(known[0], by, sheet_id="found-1") for by in (0, 0.0001)]
+            with (
+                patch("processor.game_record.maps", return_value=[]),
+                patch("processor.game_record.discover") as new,
+            ):
+                rink = game_record.rink_of(source, monotonic() + 60, made=twice)
+                assert rink is not None
+                self.assertEqual(rink.sheet_id, "found-1")
+                new.assert_not_called()
             with (
                 patch("processor.game_record.find", return_value=None),
                 patch("processor.game_record.discover") as new,
@@ -338,6 +348,8 @@ class JobRecordTests(Offline):
         with self.service() as api:
             status = self.reviewed(api)
         self.assertEqual(status["record"]["rink"]["id"], found.sheet_id)
+        # Somebody sent this film: whose sheet it shows, nobody can be sure of.
+        self.assertNotIn("rink", status)
 
     def test_without_a_map_there_are_only_numbers(self) -> None:
         self.find.return_value = None
@@ -711,7 +723,9 @@ class CameraTests(Offline):
             patch("processor.game_record.probe", side_effect=lambda i, raw, **_: i)
         )
 
-    def rinks(self, found: dict[int, Rink | None], planes: frozenset[int]) -> dict[int, Rink]:
+    def rinks(
+        self, found: dict[int, Rink | None], planes: frozenset[int], **job: Any
+    ) -> dict[int, Rink]:
         def of(
             source: int, until: float, plane: bool, made: tuple[Rink, ...], stop: float
         ) -> Rink | None:
@@ -724,7 +738,7 @@ class CameraTests(Offline):
         self.asked: list[tuple[int, bool, list[str]]] = []
         with patch("processor.game_record.rink_of", of):
             return game_record.find_rinks(
-                {"feeds": []}, [{}] * 4, set(found), planes, monotonic() + 60
+                {"feeds": [], **job}, [{}] * 4, set(found), planes, monotonic() + 60
             )
 
     def test_each_camera_is_searched_in_its_own_source(self) -> None:
@@ -758,6 +772,32 @@ class CameraTests(Offline):
         self.rinks({0: new, 1: _rink(), 2: None}, frozenset({2}))
         both = ["found-1", "drawn"]
         self.assertEqual(self.asked, [(0, False, []), (1, False, ["found-1"]), (2, True, both)])
+
+    def test_the_kept_map_of_the_sheet_comes_before_those_of_this_job(self) -> None:
+        kept, new = (_turned(_rink(), by, sheet_id=f"found-{by}") for by in (0.2, 0.1))
+        found: dict[int, Rink | None] = {0: new, 1: None}
+        self.rinks(found, frozenset(), rink=kept.write())
+        first = ["found-0.2"]
+        self.assertEqual([told for *_, told in self.asked], [first, [*first, "found-0.1"]])
+        for broken in ("", "{}", "[" * 9000, '{"kind":"rink-map"}'):
+            self.rinks(found, frozenset(), rink=broken)
+            self.assertEqual([told for *_, told in self.asked], [[], ["found-0.1"]])
+
+    def test_only_a_map_drawn_from_the_recording_is_handed_out(self) -> None:
+        new, other = (_turned(_rink(), by, sheet_id=f"found-{by}") for by in (0.1, 0.2))
+        head = {"rink": {"id": new.sheet_id}}
+        out = game_record._new_map({"feeds": []}, head, [other, new])
+        self.assertEqual(read(out["rink"]), new)
+        for job, name in (
+            ({"feeds": [PANO]}, new.sheet_id),
+            ({"feeds": [], "rink": new.write()}, new.sheet_id),  # It fits, and stays.
+            ({"feeds": []}, "r1"),
+        ):
+            with self.subTest(job=list(job), name=name):
+                self.assertEqual(game_record._new_map(job, {"rink": {"id": name}}, [new]), {})
+        # The kept one fits no more: the new one takes its place.
+        moved = {"feeds": [], "rink": other.write()}
+        self.assertEqual(game_record._new_map(moved, head, [new]), out)
 
     def test_all_searches_together_leave_half_the_time_to_the_record(self) -> None:
         self.rinks({0: None, 1: None, 2: None}, frozenset())

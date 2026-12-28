@@ -30,6 +30,7 @@ import {
 } from "./again-switch";
 import type { NumberRow } from "./carry";
 import { type Head, jobHead } from "./form";
+import { keepRink, keptRink } from "./rinks";
 import { within } from "./store";
 
 const second = 1000;
@@ -84,6 +85,8 @@ type Status = {
   asks?: unknown;
   again?: unknown;
   sheets?: unknown;
+  /** That the program takes a kept map; at the end the one it drew. */
+  rink?: unknown;
   error?: unknown;
   record?: unknown;
   numbers?: unknown;
@@ -125,6 +128,7 @@ export function orderAgain(
   job: AgainJob,
   saved: Piece[],
   sheets?: TeamSheet[] | null,
+  rink?: string,
 ) {
   return {
     level: "own",
@@ -146,6 +150,7 @@ export function orderAgain(
     saved,
     again: { make: job.made, scouting: false },
     ...(sheets && { sheets }),
+    ...(rink && { rink }),
   };
 }
 
@@ -405,7 +410,7 @@ export class AgainWork {
   private async hand(
     work: Work,
     fetch: ReturnType<AgainWork["asks"]>,
-    { protocol, asks, again, sheets }: Status,
+    { protocol, asks, again, sheets, rink }: Status,
   ) {
     if (protocol !== filmProtocol || asks !== asksVersion || again !== true)
       return this.end(work, "failed");
@@ -443,10 +448,12 @@ export class AgainWork {
         ? await this.tell(work, { action: "sheets" })
         : { sheets: null };
     if (!("sheets" in answer)) return this.refused(work, answer);
+    const kept =
+      rink === true ? await keptRink(env.HONE_FILM, job.rink) : undefined;
     const reply = await fetch("/run", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(orderAgain(job, pieces, answer.sheets)),
+      body: JSON.stringify(orderAgain(job, pieces, answer.sheets, kept)),
       signal: this.limit(callWait),
     });
     if (reply.status === 202) {
@@ -487,8 +494,8 @@ export class AgainWork {
   }
 
   /** The program's answer is kept here: it is asked for once, its files as often as needed. */
-  private took(work: Work, { record, numbers, maps }: Status) {
-    const { kv } = this.on().ctx.storage;
+  private async took(work: Work, { record, numbers, maps, rink }: Status) {
+    const { ctx, env } = this.on();
     const head = jobHead(record);
     if (
       !head ||
@@ -498,7 +505,8 @@ export class AgainWork {
       !maps.every((n) => Number.isInteger(n) && n >= 0 && n < replayPartLimit)
     )
       return this.end(work, "failed");
-    kv.put<Took>("again-took", { head, maps, rows: numbers });
+    ctx.storage.kv.put<Took>("again-took", { head, maps, rows: numbers });
+    await keepRink(env.HONE_FILM, work.job.rink, rink);
     return this.next({ ...work, stage: "take", step: firstStep });
   }
   private answer(): Took {

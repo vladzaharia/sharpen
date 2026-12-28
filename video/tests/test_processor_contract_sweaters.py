@@ -6,10 +6,11 @@ import json
 import unittest
 from pathlib import Path
 
-from test_processor import EMPTY, request
+from test_processor import EMPTY, FEED, request
 
 from processor.contract import JobError, validate
 from reviewer.contract import ReviewError
+from vision.rinkmap import read
 
 
 # The job the app's tests take from its runner, and the status it was sent on.
@@ -23,8 +24,18 @@ class SweaterContractTests(unittest.TestCase):
         job.pop("fetch")
         validate(job)
         self.assertEqual(len(job["sheets"]), 2)
+        self.assertTrue(read(job["rink"]).go)
         # `test_processor` holds that the program says this in `/status`.
         self.assertLessEqual(SHEETED["status"].items(), EMPTY.items())
+
+    def test_a_kept_map_comes_with_a_recording_and_has_an_end(self) -> None:
+        job = {k: v for k, v in SHEETED["job"].items() if k != "fetch"}
+        validate({**job, "rink": "not a map"})  # Whether it is one, only the search asks.
+        sent = {k: v for k, v in job.items() if k != "recording"} | {"downloads": 0}
+        for wrong in ({**job, "rink": "x" * 16385}, {**job, "rink": {}}, {**sent, "feeds": [FEED]}):
+            with self.subTest(rink=str(wrong["rink"])[:9]), self.assertRaises(JobError) as no:
+                validate(wrong)
+            self.assertEqual(no.exception.code, "invalid_rink")
 
     def test_palette_is_optional_for_legacy_sessions_and_never_defaults(self) -> None:
         for kind in ("practice", "scrimmage"):
