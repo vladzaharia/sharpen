@@ -27,19 +27,6 @@ export const refusal = (error: unknown) =>
     ? error.message
     : "";
 
-/** Signed out, in every app: the locker is shut. The scene paints its paths. */
-const LOCKER = (
-  <svg viewBox="50 -286 226 296" aria-hidden="true">
-    <path d="M64 -272H262V0H64z" />
-    <path d="M163 -262V-10M88 -236h48M88 -218h48M88 -200h48M190 -236h48M190 -218h48M190 -200h48" />
-    <path d="M147 -118v-16q0 -18 18 -18t18 18v16" />
-    <path
-      className="er__flange"
-      d="M141 -120h48q7 0 7 7v36q0 7 -7 7h-48q-7 0 -7 -7v-36q0 -7 7 -7z"
-    />
-  </svg>
-);
-
 /** A page of which nothing could be read: the app's own picture, what is missing, and the way
  * to ask again. Without a signal nothing was asked, so nothing failed. */
 export function Failed({
@@ -77,7 +64,7 @@ export function Failed({
       key={shown}
       scene={shown}
       under={under}
-      drawing={online ? (out ? LOCKER : drawing) : undefined}
+      drawing={online ? drawing : undefined}
       words={
         online
           ? {

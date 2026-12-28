@@ -57,9 +57,10 @@
 /* An app's own still drawing keeps to the right of the words and the button, in the band's ink. */
 .er .er__stage.er__stage--drawing { inset: calc(100cqi * var(--tan) + 12px) var(--pad) calc(var(--ice) + 24px) 62%; cursor: default; pointer-events: none; }
 .er .er__stage.er__stage--drawing.is-set svg { inset: auto; position: static; width: 100%; height: 100%; }
-.er__stage--drawing :is(path, circle) { fill: var(--field); stroke: var(--ink); stroke-width: 6; stroke-linejoin: round; stroke-linecap: round; }
+.er__stage--drawing svg:not([data-paint]) :is(path, circle) { fill: var(--field); stroke: var(--ink); stroke-width: 6; stroke-linejoin: round; stroke-linecap: round; }
 .er__stage--drawing [class$="grain"], .er__stage--drawing [class$="floor"] { fill: none; }
 .er__stage--drawing [class$="flange"] { fill: var(--ink); }
+.er .er__stage.er__stage--drawing:has(> svg[data-paint]) { left: 18%; top: 44%; }
 /* The press area begins below the window's edge, also where the cut climbs highest; the picture keeps its place. */
 .er:not([data-form="card"], [data-scene="update"]) .er__stage { top: calc(100cqi * var(--tan)); }
 .er:not([data-form="card"], [data-scene="update"]) .er__stage svg { position: absolute; inset: calc(-100cqi * var(--tan)) 0 0; height: calc(100% + 100cqi * var(--tan)); }
@@ -231,6 +232,8 @@
 }
 /* An app's own colour, as its theme has it. */
 .er:is([data-frame], [data-under]):is([data-scene="unread"], [data-scene="broke"]) { --accent: var(--theme-paint, #14d6ff); --field: var(--accent); --ink: var(--theme-paint-ink, #000); --on-go: var(--ink); }
+/* In the team's light colors the theme paint can be the team's black. Stride's field stays Stride's. */
+:root[data-app="player"][data-theme="team-light"] .er[data-scene="unread"]:is([data-frame], [data-under]) { --accent: #14d6ff; --field: #14d6ff; --ink: #000; }
 .er .er__title:focus { outline: none; }
 .shell-shell:not(:has(.shell-shell__side > :not(.shell-side--touches))) .shell-shell__main:has(.er[data-frame]) { grid-column-end: -1; }
 .shell-shell:not(:has(.shell-shell__side > :not(.shell-side--touches))):has(.shell-shell__main .er[data-frame]) > :is(.shell-shell__side, .shell-shell__lit) { display: none; }
