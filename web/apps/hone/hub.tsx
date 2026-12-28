@@ -18,6 +18,7 @@ import { FilmPlace } from "./hub/doors";
 import { MoreDrills } from "./hub/drill";
 import css from "./hub/home.css?url";
 import { Library } from "./hub/library";
+import { Overview } from "./hub/overview";
 import { type Room, ToolsBeside, ToolsFoot } from "./hub/tools";
 import { FilmTouches, HoneTouches } from "./hub/touches";
 import { basicBlock } from "./hub-basic";
@@ -51,6 +52,11 @@ export type HomeProps = {
 };
 
 export function Hub(props: HomeProps) {
+  const plus = !!props.data.plus && !!props.data.hone;
+  return plus ? <Overview {...props} /> : <Basic {...props} />;
+}
+
+function Basic(props: HomeProps) {
   const { data, staff } = props;
   const plus = !!data.plus && !!data.hone;
   const selection = choices(data, staff);
