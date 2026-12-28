@@ -22,11 +22,12 @@ WORDS = {
         "test",
         "walls",
         "unclean",
+        "port",
         "stopped",
         "unknown",
     ),
     "heat": ("cool", "hot", "unknown"),
-    "ended": ("app", "walls", "busy", "program", "stopped", "stuck"),
+    "ended": ("app", "walls", "busy", "program", "stopped", "stuck", "silent"),
 }
 FLAGS = ("left",)
 LAST = {"film": (0, 600), "took": (0, 600), "others": (0, 1024)}

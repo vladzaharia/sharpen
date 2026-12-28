@@ -611,7 +611,8 @@ export class AgainWork {
   /** The machine first, then its place, then the row: whatever is cut off here is said again. */
   private async clear(work: Work) {
     const { ctx, leases } = this.on();
-    leases.end(work.end === "done" ? "done" : "stopped");
+    const done = work.end === "done";
+    leases.end(done ? "done" : "stopped", done);
     await leases.settle();
     await within(
       Promise.resolve(this.coordinator().leaveNight(ctx.id.toString())),

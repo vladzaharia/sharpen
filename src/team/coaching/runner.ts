@@ -803,7 +803,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
   private async finish(run: Run, receipt: Update) {
     // No question leaves once its cost can no longer be told.
     this.stopping.abort();
-    this.leases.end("done");
+    this.leases.end("done", receipt.action === "complete");
     if (
       receipt.action === "failed" &&
       receipt.uncertain &&
