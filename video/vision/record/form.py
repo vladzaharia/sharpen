@@ -13,6 +13,7 @@ import math
 import re
 import zlib
 from collections.abc import Callable, Mapping
+from functools import cache
 from itertools import accumulate, pairwise
 from pathlib import Path
 from typing import Any, Literal, NamedTuple, NotRequired, TypedDict, TypeGuard
@@ -84,6 +85,13 @@ class Versions(TypedDict):
     puck: int
     answers: int
     skeletons: int
+
+
+@cache
+def versions_now() -> Versions:
+    """A part's number is how many raises it has in record-versions.json, as versions.ts reads it."""
+    listed = json.loads((Path(__file__).parents[2] / "record-versions.json").read_text())
+    return {name: len(listed[name]) for name in Versions.__annotations__}  # type: ignore[return-value]
 
 
 class Head(TypedDict):
