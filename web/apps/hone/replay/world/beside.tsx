@@ -1,9 +1,11 @@
 // The other picture, small beside the film: the rink from above, or the film
 // itself while something lies over it. A press changes their places.
 import { useCallback, useMemo } from "react";
+import type { Shape } from "../../../../../src/team/coaching/clip-drawing";
 import type { SentHead } from "../../../../../src/team/coaching/record/form";
+import { InkPaths } from "../ink";
 import type { Laid, Shown } from "../trails";
-import { outlined, Rink, Shirt, units } from "./above";
+import { type Ice, outlined, Rink, Shirt, units } from "./above";
 import { stillness } from "./puck";
 import { apart, scene } from "./seen";
 import type { ViewProps } from "./view";
@@ -88,12 +90,57 @@ function People({
   );
 }
 
+/** A rink of the usual size, for a drawing on a film whose own is not known. */
+const usual: Ice = {
+  length: 200,
+  width: 85,
+  goals: [
+    [11, 42.5],
+    [189, 42.5],
+  ],
+  blue: [75, 125],
+  dots: [
+    [31, 20.5],
+    [31, 64.5],
+    [80, 20.5],
+    [80, 64.5],
+    [100, 42.5],
+    [120, 20.5],
+    [120, 64.5],
+    [169, 20.5],
+    [169, 64.5],
+  ],
+};
+
+/** The whole rink, and what is drawn on it. */
+export function SmallRink({
+  rink = usual,
+  view,
+  trails,
+  shapes,
+}: {
+  rink?: Ice;
+  view?: ViewProps;
+  trails?: { laid: Laid; shown: Shown };
+  shapes?: Shape[];
+}) {
+  const { length, width } = rink;
+  return (
+    <svg aria-hidden="true" viewBox={`-2 -2 ${length + 4} ${width + 4}`}>
+      <Rink rink={rink} />
+      {view && <People {...view} trails={trails} />}
+      {!!shapes?.length && <InkPaths shapes={shapes} rink={rink} />}
+    </svg>
+  );
+}
+
 export function Beside({
   head,
   view,
   trails,
   film,
   press,
+  shapes,
 }: {
   head: SentHead;
   /** Who is on the ice; nothing while that is not known. */
@@ -103,8 +150,9 @@ export function Beside({
   film?(canvas: HTMLCanvasElement | null): void;
   /** Nothing where there is nobody to see from above. */
   press?(): void;
+  /** What is drawn on the ice. */
+  shapes?: Shape[];
 }) {
-  const { length, width } = head.rink;
   const label = film ? "Enlarge the film" : "Enlarge the rink";
   // The column scrolls separately. Stop asking for pictures once the
   // small film leaves it, even when the main view keeps playing.
@@ -140,10 +188,12 @@ export function Beside({
       {film ? (
         <canvas ref={attach} width={856} height={374} />
       ) : (
-        <svg aria-hidden="true" viewBox={`-2 -2 ${length + 4} ${width + 4}`}>
-          <Rink rink={head.rink} />
-          {view && <People {...view} trails={trails} />}
-        </svg>
+        <SmallRink
+          rink={head.rink}
+          view={view}
+          trails={trails}
+          shapes={shapes}
+        />
       )}
     </button>
   );

@@ -44,6 +44,7 @@ import { useHoneHistory } from "./navigation";
 import { HonePages } from "./pages";
 import { RateProvider } from "./rated";
 import { ReplayAccess } from "./replay/access";
+import { Drawings } from "./replay/drawings";
 import { readReplayFile } from "./replay/media";
 import { FilmSides } from "./replay/sides";
 import type { FilmExample, ReviewProps } from "./review/model";
@@ -390,6 +391,10 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
         onChange={(detail) => select({ page: "findings", detail })}
       />
     ) : null;
+  const drawings = {
+    surface: { data, tell: write, busy, guild: data.guildId },
+    staff: !!staff,
+  };
   const review = (
     target: Pick<
       ReviewProps,
@@ -397,36 +402,38 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
     >,
     start: ReviewProps["start"] = "review",
   ) => (
-    <Review
-      {...target}
-      staff={staff}
-      color={color}
-      logo={logo}
-      start={start}
-      move={visit.move}
-      choice={{ spacing: filters?.spacing, teamNote: filters?.teamNote }}
-      prep={
-        page === "prep"
-          ? { phase: visit.phase, key: isMetric(detail) ? detail : undefined }
-          : page === "team"
-            ? { key: isMetric(detail) ? detail : undefined }
-            : start === "team" && isMetric(filters?.topic)
-              ? { key: filters.topic }
-              : undefined
-      }
-      busy={busy}
-      offline={!signal.on}
-      clip={clip}
-      onBack={back}
-      resume={resume}
-      openVisit={(target, fromReview) => navigate({ ...target, fromReview })}
-      practice={(page, detail, fromReview) =>
-        navigate({ page, detail, fromReview })
-      }
-      dispute={write}
-      tell={write}
-      guild={data.guildId}
-    />
+    <Drawings value={drawings}>
+      <Review
+        {...target}
+        staff={staff}
+        color={color}
+        logo={logo}
+        start={start}
+        move={visit.move}
+        choice={{ spacing: filters?.spacing, teamNote: filters?.teamNote }}
+        prep={
+          page === "prep"
+            ? { phase: visit.phase, key: isMetric(detail) ? detail : undefined }
+            : page === "team"
+              ? { key: isMetric(detail) ? detail : undefined }
+              : start === "team" && isMetric(filters?.topic)
+                ? { key: filters.topic }
+                : undefined
+        }
+        busy={busy}
+        offline={!signal.on}
+        clip={clip}
+        onBack={back}
+        resume={resume}
+        openVisit={(target, fromReview) => navigate({ ...target, fromReview })}
+        practice={(page, detail, fromReview) =>
+          navigate({ page, detail, fromReview })
+        }
+        dispute={write}
+        tell={write}
+        guild={data.guildId}
+      />
+    </Drawings>
   );
   const club =
     filters?.subject?.startsWith("club-") && staff && page === "watch"
@@ -598,6 +605,8 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
           <Replays
             data={data}
             staff={staff}
+            tell={write}
+            busy={busy}
             scrimmage={page === "scrimmages"}
             initialGame={game}
             // A scrimmage has no other games: its way on is the list.

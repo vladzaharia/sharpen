@@ -26,6 +26,7 @@ import { SHARE_LINK, useSharePage } from "../../page-actions";
 import { SteppedTask } from "../../step";
 import type { ScreenProps } from "../frame";
 import { methodOp, moveOp } from "../lineup-model";
+import { useRallyQueues } from "../queues";
 import { findSubSide } from "../side-paths";
 import type { LineupState } from "./state";
 
@@ -50,6 +51,7 @@ export function LineupSetup({
   const { method, enabled, roster } = it;
   const scope = useSearch({ strict: false });
   const page = useSharePage();
+  const { post } = useRallyQueues();
   const smart = enabled && game.honeEnabled !== false && method;
   const reason = !time.beforeStart
     ? LINEUP_METHOD_HELD_CLOSED
@@ -152,6 +154,20 @@ export function LineupSetup({
               game={game}
               onSwap={(from, to, evidenceVersion) =>
                 void send({ ...moveOp(game, from, to), evidenceVersion })
+              }
+              onOffer={(evidenceVersion, expectedRevision) =>
+                // Sent apart from the queue: nothing on the screen waits for it or says it failed.
+                void post(
+                  "/api/gameday/action",
+                  {
+                    action: "roster-advice-seen",
+                    gameId: game.id,
+                    evidenceVersion,
+                    expectedRevision,
+                    opId: crypto.randomUUID(),
+                  },
+                  AbortSignal.timeout(20_000),
+                ).catch(() => {})
               }
               disabled={it.busy || !time.lineupOpen || !online}
             />

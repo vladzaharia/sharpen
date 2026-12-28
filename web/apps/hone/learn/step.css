@@ -155,7 +155,10 @@
   }
   /* Three places, whatever stands in them: nothing below moves. */
   .hone-step__go[data-main] {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    grid-template-columns: repeat(
+        auto-fit,
+        minmax(min(100%, max(15rem, 40%)), 1fr)
+      );
     grid-auto-rows: 1fr;
   }
   .hone-step__go[data-main] > :first-child {

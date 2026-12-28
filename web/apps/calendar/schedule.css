@@ -259,6 +259,16 @@
         flex-wrap: wrap;
       }
     }
+    /* A side open cuts the last word of the switch: it has the row. */
+    @container calendar-head (inline-size < 24rem) {
+      .calendar-schedule__head-tools {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+      }
+      .calendar-schedule__head-tools > .ui-slab {
+        flex: 1 0 100%;
+      }
+    }
   }
   /* With nothing beside the page, the bell and the number stand over its right
      end: the row of the dates ends before them. */
@@ -555,6 +565,7 @@
   /* The second line of every row: what it says about me, and the place under the time. */
   .calendar-schedule__day-line {
     display: flex;
+    flex-wrap: wrap;
     gap: 4px 12px;
     min-inline-size: 0;
     font: 700 var(--t-body) / 1.2 var(--body);
@@ -588,10 +599,15 @@
   .calendar-schedule__day-line > [data-facts] > span {
     block-size: 1lh;
   }
-  /* The place is never cut: what the line says about me gives way first. */
+  /* The place is never cut: what the line says about me gives way first. A name
+     longer than the row takes its own line and breaks between its words. */
   .calendar-schedule__day-line > [data-place] {
     flex: none;
+    max-inline-size: 100%;
     margin-inline-start: auto;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    text-align: end;
   }
   @container (inline-size < 26rem) {
     .calendar-schedule__day-line {

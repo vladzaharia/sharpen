@@ -359,6 +359,231 @@ try {
   assert.deepEqual(still.errors, []);
   await still.context.close();
   console.log("hone views: a pressed skater and the last 3 seconds passed");
+
+  // A Captain draws on a paused picture and sends it to two on it.
+  const drawn = await open(["phone", 390, 844], undefined, {
+    hasTouch: true,
+    timezoneId: zone,
+  });
+  const pen = drawn.page;
+  const wrote = await mockHone(drawn, origin, {
+    tier: "plus",
+    drawn: true,
+    record: true,
+    behind: true,
+    sends: true,
+    staff: true,
+  });
+  let refused = 0;
+  await pen.route(
+    (url) => url.pathname === "/api/gameday/hone",
+    async (route) => {
+      const asked = route.request();
+      if (asked.method() !== "POST") return route.fallback();
+      const { action, clip } = asked.postDataJSON();
+      if (action !== "clip-send" || clip !== "sent-1" || refused)
+        return route.fallback();
+      refused++;
+      return route.fulfill({
+        status: 409,
+        json: { error: "Wu can’t get clips right now." },
+      });
+    },
+  );
+  const rally = new URL("/apps/gameday/team/hone", origin);
+  for (const [name, value] of [
+    ["guild", "100000000000000002"],
+    ["section", "replays"],
+    ["game", gameId],
+    ["team", "t1"],
+  ])
+    rally.searchParams.set(name, value);
+  await pen.goto(rally.href);
+  const pencil = pen.getByRole("button", { name: "Draw", exact: true });
+  await pen.getByRole("slider").first().waitFor();
+  await pen.keyboard.press("k");
+  for (let i = 0; i < 4; i++) await pen.keyboard.press("l");
+  await pencil.waitFor();
+  const keysTall = async () =>
+    (await pen.locator(".hone-keys__console").boundingBox()).height;
+  const tall = await keysTall();
+  await pencil.click();
+  const tools = pen.getByRole("toolbar", { name: "Drawing" });
+  await tools.waitFor();
+  assert(Math.abs((await keysTall()) - tall) < 1, "The tools take no room");
+  const pad = await pen.locator(".hone-draw").boundingBox();
+  /** How much ink is on the picture. */
+  const inked = () =>
+    pen.locator(".hone-draw__ink").evaluate((one) => {
+      const { data } = one
+        .getContext("2d")
+        .getImageData(0, 0, one.width, one.height);
+      return data.filter((alpha, i) => i % 4 === 3 && alpha > 127).length;
+    });
+  async function drag(from, to, held) {
+    const at = ([x, y]) => [pad.x + pad.width * x, pad.y + pad.height * y];
+    await pen.mouse.move(...at(from));
+    await pen.mouse.down();
+    await pen.mouse.move(...at(to), { steps: 6 });
+    await held?.();
+    await pen.mouse.up();
+  }
+  const saidDrawn = (words) =>
+    pen
+      .locator("[data-drawn-said]")
+      .filter({ hasText: words })
+      .waitFor({ state: "attached" });
+  const tool = (name) => pen.getByRole("button", { name, exact: true });
+  // Ink is taken once the picture stands, a moment after the last step.
+  const heard = pen.locator("[data-drawn-said]");
+  for (let i = 0; i < 40 && !(await heard.textContent())?.trim(); i++) {
+    await drag([0.35, 0.7], [0.6, 0.6]);
+    await pen.waitForTimeout(200);
+  }
+  await saidDrawn("Arrow drawn");
+  await tool("Circle").click();
+  await drag([0.7, 0.75], [0.78, 0.78]);
+  await saidDrawn("Circle drawn");
+  await tool("Undo").click();
+  await saidDrawn("Undone");
+  await tool("Clear").click();
+  await saidDrawn("Cleared");
+  assert.equal(await tool("Send clip").getAttribute("aria-disabled"), "true");
+  await drag([0.7, 0.75], [0.78, 0.78]);
+  await tool("Arrow").click();
+  const clear = await inked();
+  let under = 0;
+  await drag([0.35, 0.7], [0.6, 0.6], async () => {
+    for (let i = 0; i < 20 && under < clear * 1.2; i++) {
+      await pen.waitForTimeout(50);
+      under = await inked();
+    }
+  });
+  await saidDrawn("Arrow drawn");
+  assert(under >= clear * 1.2, "The arrow goes with the hand");
+  const left = await inked();
+  assert(Math.abs(under - left) < left * 0.2, "It stays as the hand left it");
+  await tool("Send clip").click();
+  const who = pen.locator(".hone-clip-send__players label");
+  await who.first().waitFor();
+  assert.equal(await who.count(), 2, "Only who is on the moment can get it");
+  for (const one of await who.all()) await one.click();
+  await tool("Send").click();
+  await pen.getByText("Wu can’t get clips right now.").waitFor();
+  const boxes = pen.locator(".hone-clip-send__players input");
+  assert.deepEqual(
+    await boxes.evaluateAll((all) => all.map((one) => one.disabled)),
+    [true, false],
+    "Who has it is done, who was refused stays chosen",
+  );
+  await tool("Send").click();
+  await pen.getByText("Sent to 2 players").waitFor();
+  await tools.waitFor({ state: "detached" });
+  const sentClips = wrote.writes.filter((one) => one.action === "clip-send");
+  assert.deepEqual(
+    sentClips.map((one) => one.clip),
+    ["sent-0", "sent-1"],
+    "Nobody gets it twice",
+  );
+  for (const { drawing } of sentClips)
+    assert.deepEqual(
+      drawing.shapes.map((shape) => shape.kind),
+      ["circle", "arrow"],
+    );
+  assert.equal(refused, 1);
+  assert.deepEqual(drawn.errors, []);
+  await drawn.context.close();
+  console.log("hone views: a drawing made and sent passed");
+
+  // The player gets it: the film stops where the Captain drew.
+  const got = await open(["phone", 390, 844], undefined, {
+    hasTouch: true,
+    timezoneId: zone,
+  });
+  const mate = got.page;
+  await mockHone(got, origin, {
+    tier: "plus",
+    drawn: true,
+    record: true,
+    behind: true,
+    sends: {
+      at: 20.4,
+      on: "ice",
+      shapes: [
+        { kind: "arrow", from: [118, 18], to: [146, 30] },
+        { kind: "circle", at: [152, 34], r: 7 },
+      ],
+    },
+  });
+  await mate.goto(playerUrl(origin, "/hone"));
+  await mate.waitForURL(/team=|guild=/);
+  const watch = new URL(mate.url());
+  for (const [name, value] of [
+    ["section", "replays"],
+    ["game", gameId],
+    ["team", "t1"],
+  ])
+    watch.searchParams.set(name, value);
+  const answer = mate.waitForResponse(
+    (one) => new URL(one.url()).pathname === "/api/player/hone",
+  );
+  await mate.goto(watch.href);
+  const [cue] = (await (await answer).json()).cues;
+  await mate.locator(".hone-cues li").waitFor();
+  await mate.getByText("From Dunlop").first().waitFor();
+  assert.equal(
+    await mate.getByRole("button", { name: "Draw", exact: true }).count(),
+    0,
+    "A player has no pencil",
+  );
+  await mate.locator(".hone-cues .hone-clip-send__still").click();
+  await mate.locator(".hone-keys__tape-drawing").waitFor({
+    state: "attached",
+  });
+  const plate = mate.locator(".hone-draw__plate");
+  await plate.filter({ hasText: "Dunlop" }).waitFor();
+  await mate
+    .locator("[data-stopped-said]")
+    .filter({ hasText: "Drawing from Dunlop" })
+    .waitFor({ state: "attached" });
+  const stands = () =>
+    mate.evaluate(() => document.querySelector("video")?.currentTime);
+  const stoodAt = await stands();
+  await mate.waitForTimeout(500);
+  assert.equal(await stands(), stoodAt, "The film stands at the drawing");
+  await mate.keyboard.press("k");
+  await plate.waitFor({ state: "detached" });
+  await mate.waitForFunction(
+    (from) => document.querySelector("video")?.currentTime > from + 0.3,
+    stoodAt,
+  );
+
+  // "Watch" in Discord opens the clip alone, and the drawing is there too.
+  const review = new URL(mate.url());
+  for (const [name, value] of [
+    ["section", "film"],
+    ["subject", "personal"],
+    ["detail", cue.habit],
+    ["game", cue.game],
+  ])
+    review.searchParams.set(name, value);
+  await mate.goto(review.href);
+  await plate.filter({ hasText: "Dunlop" }).waitFor();
+  assert(
+    await plate.evaluate((one) => {
+      const { top, bottom } = one.getBoundingClientRect();
+      return top >= 0 && bottom <= innerHeight;
+    }),
+    "The page opens where the drawing is",
+  );
+  assert.equal(
+    await mate.locator(".hone-draw__ink, .hone-draw__flat").count(),
+    1,
+    "The drawing is seen once, never only whose it is",
+  );
+  assert.deepEqual(got.errors, []);
+  await got.context.close();
+  console.log("hone views: a drawing received and stopped at passed");
 } finally {
   await browser.close();
 }

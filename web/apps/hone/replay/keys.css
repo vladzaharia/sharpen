@@ -95,6 +95,16 @@
     border-width: 4px 3px;
     pointer-events: none;
   }
+  /* A Captain drew something here. */
+  .hone-keys__tape-drawing {
+    position: absolute;
+    inset-block: 0;
+    width: 6px;
+    margin-left: -3px;
+    background: var(--film-mark);
+    box-shadow: 0 0 0 2px var(--film-mark-edge);
+    pointer-events: none;
+  }
   .hone-keys__tape-at {
     position: absolute;
     inset-block: 0;
@@ -740,6 +750,29 @@
       > :not(.hone-room__pictures) {
       translate: none;
       transition: none;
+    }
+  }
+  @media (orientation: landscape) and (max-height: 30em) {
+    /* The keys would cover the lower part of the drawing. */
+    .hone-keys__console:is(.hone-room[data-full][data-stopped] *) {
+      visibility: hidden;
+    }
+  }
+
+  /* Under a second canvas on the picture the console's slanted edge would show
+   * the page behind it, one pixel high. */
+  .hone-keys__console:is(.hone-room:is([data-drawing], [data-stopped]) *) {
+    clip-path: inset(-100vh -100vw 1px);
+  }
+  @media (orientation: landscape) {
+    /* It lies over the whole picture here; only its keys take a press. */
+    .hone-keys__console:is(.hone-room[data-full][data-drawing] *) {
+      pointer-events: none;
+      opacity: 1;
+      transition: none;
+    }
+    .hone-keys__console:is(.hone-room[data-full][data-drawing] *)::before {
+      content: none;
     }
   }
 }
