@@ -100,7 +100,7 @@ export function recording(event: IceSession) {
       ? clock(event.endsAt)
       : stamp(event.endsAt, Date.now() / 1000);
   const time = `${stamp(event.startsAt, Date.now() / 1000)} – ${end} PT`;
-  const rink = [event.venue, event.surface].join(" · ");
+  const rink = [event.venue, event.surface].join(", ");
   const kind = KIND_NAMES[event.kind];
   const label = [kind, time, rink, event.going && GOING]
     .filter(Boolean)
