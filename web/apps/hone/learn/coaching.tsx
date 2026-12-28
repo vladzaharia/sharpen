@@ -461,7 +461,7 @@ export function Coaching({
     subject,
     props: { data, change, filters, busy },
   } = selection;
-  const picks = lessons(findings);
+  const picks = lessons(findings, data.rate?.last.topics);
   const pick = picks.find(({ f }) => f.key === filters.topic) ?? picks[0];
   if (!pick)
     return recap ? (

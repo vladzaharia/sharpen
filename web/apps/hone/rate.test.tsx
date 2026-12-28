@@ -399,7 +399,7 @@ describe("What is drawn", () => {
         <textarea />
       </Ask>,
     );
-    expect(page).toContain('role="group" aria-label="What was off?"');
+    expect(page).toContain('role="dialog" aria-label="What was off?"');
     expect(page).not.toMatch(/dialog|backdrop|aria-modal|inert|autofocus/i);
     expect(said.popover).not.toHaveBeenCalled();
   });

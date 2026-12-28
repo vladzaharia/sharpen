@@ -387,6 +387,26 @@ function scrollClear(node: HTMLElement, room: number) {
   node.style.scrollMarginBlockEnd = "";
 }
 
+/** Where the thumbs still lie under the bar, because the page or the sheet
+ * ends right after them, it gets as much room at its end as they need. */
+function makeRoom(pair: HTMLElement, bar: HTMLElement) {
+  const room = bar.offsetHeight + 8;
+  // Measured where it will stand, not where it is on its way up.
+  const top = innerHeight - room;
+  scrollClear(pair, room);
+  if (pair.getBoundingClientRect().bottom <= top) return;
+  let scroller = pair.parentElement;
+  while (scroller && !/auto|scroll/.test(getComputedStyle(scroller).overflowY))
+    scroller = scroller.parentElement;
+  const node = scroller ?? document.body;
+  const before = node.style.paddingBlockEnd;
+  node.style.paddingBlockEnd = `${room}px`;
+  scrollClear(pair, room);
+  return () => {
+    node.style.paddingBlockEnd = before;
+  };
+}
+
 /** It goes with the answer: scrolled away, it closes, unless one is writing. */
 function useLeaving(
   anchor: RefObject<HTMLElement | null>,
@@ -475,8 +495,9 @@ function Bar({ label, anchor, back, onClose, children }: Asking) {
     const pair = anchor.current;
     if (!node || !pair) return;
     // Only thumbs that would lie under it are scrolled up, just above it.
-    scrollClear(pair, node.offsetHeight + 8);
+    const giveBack = makeRoom(pair, node);
     return () => {
+      giveBack?.();
       if (node.contains(document.activeElement))
         back.current?.focus({ preventScroll: true });
       // It leaves the way it came: a copy that nobody can press goes down.
@@ -498,7 +519,12 @@ function Bar({ label, anchor, back, onClose, children }: Asking) {
   }, [anchor, back]);
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
-      if (event.key === "Escape") return close.current();
+      if (event.key === "Escape") {
+        // The sheet it may stand in stays open.
+        event.preventDefault();
+        event.stopPropagation();
+        return close.current();
+      }
       if (event.key !== "Tab") return;
       const thumb = [...(anchor.current?.querySelectorAll("button") ?? [])].at(
         -1,
@@ -530,10 +556,10 @@ function Bar({ label, anchor, back, onClose, children }: Asking) {
       if (answer?.contains(at) || at.closest('[role="tab"], .hone-rate__thumb'))
         close.current();
     };
-    document.addEventListener("keydown", key);
+    addEventListener("keydown", key, true);
     document.addEventListener("click", press, true);
     return () => {
-      document.removeEventListener("keydown", key);
+      removeEventListener("keydown", key, true);
       document.removeEventListener("click", press, true);
     };
   }, [anchor]);
@@ -543,15 +569,23 @@ function Bar({ label, anchor, back, onClose, children }: Asking) {
       className="hone-rate__sheet"
       data-night={anchor.current?.closest("[data-night]") ? "" : undefined}
     >
-      {/* biome-ignore lint/a11y/useSemanticElements: it is no set of fields */}
-      <div className="hone-rate__bar" role="group" aria-label={label} ref={bar}>
+      <div
+        className="hone-rate__bar"
+        role="dialog"
+        aria-label={label}
+        ref={bar}
+      >
         {children}
       </div>
     </div>
   );
+  // In a sheet it belongs to the sheet: outside it, nothing can be pressed.
   return typeof document === "undefined"
     ? drawn
-    : createPortal(drawn, document.body);
+    : createPortal(
+        drawn,
+        anchor.current?.closest('[role="dialog"]') ?? document.body,
+      );
 }
 
 export function Ask({ wide, ...asking }: Asking & { wide: boolean }) {
