@@ -5,8 +5,10 @@ The pieces stay as they are, so the new maps and skeletons are of the very piece
 
 from __future__ import annotations
 
+import errno
 import gzip
 import json
+import shutil
 import sys
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -23,6 +25,7 @@ from .bodies import _BROKEN
 from .contract import JobError, require
 
 Stopped = Callable[[], bool]
+_HALF = 1800  # Half hours of film begin on the clock's.
 
 
 def _go_on(stopped: Stopped) -> None:
@@ -33,6 +36,31 @@ def _go_on(stopped: Stopped) -> None:
 def _refuse(why: str) -> NoReturn:
     print(f"again_refused {why}", file=sys.stderr)
     raise JobError(f"again_{why}")
+
+
+def _halves(job: Record) -> list:
+    """The half hour of film each piece is from, counted from the first: 0, 0, 1 ..."""
+    at = [(job["startsAt"] + p["offset"] + p["seconds"] / 2) // _HALF for p in job["saved"]]
+    met = sorted(set(at))
+    return [met.index(half) for half in at]
+
+
+def stretches(job: Record, inputs: list[Record]) -> tuple[list, list] | None:
+    """Each half hour as a film of its own, to look for a turned camera, and each part's
+    number among them, from 1. None where all of it is one half hour."""
+    of = _halves(job)
+    if not any(of):
+        return None
+    raw = Path(inputs[0]["path"]).parent
+    films = [
+        {
+            "path": str(raw / f"stretch-{k}.mp4"),
+            "angle": "rink",
+            "offset": job["saved"][of.index(k)]["offset"],
+        }
+        for k in range(of[-1] + 1)
+    ]
+    return films, [k + 1 for k in of]
 
 
 def joined(job: Record, raw: Path, stopped: Stopped) -> list[Record]:
@@ -56,20 +84,45 @@ def joined(job: Record, raw: Path, stopped: Stopped) -> list[Record]:
             if error.code != "invalid_video":
                 raise
             _refuse("broken")
-        if abs(film.duration_ms - piece["seconds"] * 1000) > 1000:
+        if (
+            abs(film.duration_ms - piece["seconds"] * 1000) > 1000
+            or abs(film.container_start) > 0.1  # The join puts it where the list says.
+            or film.codec != "h264"
+        ):
             _refuse("broken")
         if film.panorama is None:
             _refuse("flat")
-        size = size or (film.width, film.height)
-        if (film.width, film.height) != size:
+        size = size or film.panorama.native
+        if film.panorama.native != size:
             _refuse("shape")
     target = raw / "rink.mp4"
-    try:
-        join([(p, at["offset"]) for p, at in zip(paths, job["saved"], strict=True)], target, 0)
-    except VisionError as error:
-        if error.code != "invalid_video":
-            raise
-        _refuse("broken")
+    parts = [(p, at["offset"]) for p, at in zip(paths, job["saved"], strict=True)]
+    of = _halves(job)
+    joins = [(target, parts)]
+    if any(of):
+        joins += [
+            (raw / f"stretch-{k}.mp4", [p for p, half in zip(parts, of, strict=True) if half == k])
+            for k in range(of[-1] + 1)
+        ]
+    # The film once, and once more where it is also cut into its half hours.
+    need = sum(p.stat().st_size for p in paths) * min(len(joins), 2) + 1024**2
+
+    def full() -> bool:
+        return shutil.disk_usage(raw).free < need
+
+    if full():
+        _refuse("disk")
+    for made, some in joins:
+        _go_on(stopped)
+        try:
+            join(some, made, 0)
+        except (OSError, VisionError) as error:
+            if isinstance(error, OSError) and error.errno != errno.ENOSPC:
+                raise
+            if not isinstance(error, OSError) and error.code != "invalid_video":
+                raise
+            out_of_room = isinstance(error, OSError) or full()
+            _refuse("disk" if out_of_room else "broken")
     _go_on(stopped)
     return [{"path": str(target), "angle": "rink", "offset": job["saved"][0]["offset"]}]
 
@@ -108,12 +161,13 @@ def finish(job: Record, root: Path, dest: Path, head: Record, stopped: Stopped) 
     files = {}
     try:
         with Bodies(model, head, parts, (), chip.cpus()) as bodies:
-            for _, told in bodies.look_each(pieces()):
+            for n, told in bodies.look_each(pieces()):
                 try:
                     told()
                 except VisionError as error:
                     if error.code not in _BROKEN:
                         raise
+                    print(f"again_skipped {n} {error.code}", file=sys.stderr)
             _go_on(stopped)
             files, made = bodies.finish()
         head["parts"]["body"] = {**made, "make": make}
@@ -125,9 +179,14 @@ def finish(job: Record, root: Path, dest: Path, head: Record, stopped: Stopped) 
     files = {record_file("body", make, n, len(files)): data for n, data in files.items()}
     for n in maps:
         files[f"map-{make}/{n}.gz"] = gzip.compress((dest / f"{n}.json").read_bytes(), mtime=0)
-    for name, data in files.items():
-        _go_on(stopped)
-        (out / name).parent.mkdir(parents=True, exist_ok=True)
-        (out / name).write_bytes(data)
-    (out / "head.json").write_text(json.dumps(head, separators=(",", ":"), allow_nan=False))
+    try:
+        for name, data in files.items():
+            _go_on(stopped)
+            (out / name).parent.mkdir(parents=True, exist_ok=True)
+            (out / name).write_bytes(data)
+        (out / "head.json").write_text(json.dumps(head, separators=(",", ":"), allow_nan=False))
+    except OSError as error:
+        if error.errno != errno.ENOSPC:
+            raise
+        _refuse("disk")
     return maps

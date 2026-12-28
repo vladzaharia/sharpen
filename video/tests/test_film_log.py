@@ -24,8 +24,9 @@ MARKER = "MARKER_rink7_sweater_42"
 LINES = (
     r"record_no_rink (flat|pictures|paint)",
     r"replay_no_lens span",
-    r"again_refused (long|flat|scouting|missing|broken|shape)",
+    r"again_refused (long|flat|scouting|missing|broken|shape|disk)",
     r"again_no_bodies",
+    r"again_skipped \d+ (decode_failed|invalid_map|invalid_video)",
     r"record_no_clock",
     r"record_no_tally",
     r"record_no_puck",
@@ -58,6 +59,7 @@ WRITES = Counter(
         ("processor/replay_delivery.py", 'print("record_no_rink flat", file=sys.stderr)'): 1,
         ("processor/again.py", 'print(f"again_refused {why}", file=sys.stderr)'): 1,
         ("processor/again.py", 'print("again_no_bodies", file=sys.stderr)'): 1,
+        ("processor/again.py", 'print(f"again_skipped {n} {error.code}", file=sys.stderr)'): 1,
         ("processor/game_record.py", 'print(f"record_no_rink {why}", file=sys.stderr)'): 1,
         ("processor/game_record.py", "print(word, file=sys.stderr)"): 1,
         ("processor/job.py", 'print("puck_finders_failed", file=sys.stderr)'): 1,

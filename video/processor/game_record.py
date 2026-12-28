@@ -296,12 +296,26 @@ def record(
     sightings: Sightings | None = None,
     known: dict[int, Rink] | None = None,
     make: str | None = None,
+    stretches: tuple[list[Record], list[int]] | None = None,
 ) -> Record:
-    """Rink search and record together, stopped at until."""
+    """Rink search and record together, stopped at until.
+
+    stretches: films of the parts of one input, and each part's number among them, from 1.
+    """
     if index["seconds"] > MAX_FILM:
         return {"numbers": []}
     with times.span("record"):
         rinks = find_rinks(job, inputs, pano & set(sources), planes, until, known)
+        if stretches:
+            # A camera turned in one of them is left out, as between a job's own inputs.
+            films, theirs = stretches
+            # No ice plane for them: its stand-in is the camera as it should be.
+            each = find_rinks(
+                job, [*inputs, *films], set(range(len(films) + 1)), frozenset(), until, rinks
+            )
+            found = {i: rink for i, rink in each.items() if i}
+            if 0 not in rinks or not found or _one_camera(index, theirs, found)[1]:
+                sources, rinks = theirs, found
         return write(index, sources, dest, rinks, of, hints, reads, until, worn, sightings, make)
 
 

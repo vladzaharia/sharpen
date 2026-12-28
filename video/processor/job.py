@@ -160,6 +160,7 @@ def _record(
         sightings=sightings,
         known=archive.rinks,
         make=job["again"]["make"] if "again" in job else None,
+        stretches=again.stretches(job, inputs) if "again" in job else None,
     )
 
 

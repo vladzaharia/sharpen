@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import gzip
 import io
 import json
@@ -36,10 +37,17 @@ from vision.record.form import pack, record_file, unpack
 MAKE = "0123456789ab"
 
 
-def small(path: Path, size: str = "640x320", seconds: float = 0.2) -> None:
+def small(
+    path: Path,
+    size: str = "640x320",
+    seconds: float = 0.2,
+    codec: str = "libx264",
+    start: int = 0,
+) -> None:
     command = ["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi"]
-    command += ["-i", f"testsrc2=s={size}:r=30:d={seconds}", "-c:v", "libx264", "-bf", "0"]
+    command += ["-i", f"testsrc2=s={size}:r=30:d={seconds}", "-c:v", codec, "-bf", "0"]
     command += ["-preset", "veryfast", "-pix_fmt", "yuv420p", "-video_track_timescale", "90000"]
+    command += ["-output_ts_offset", str(start)]
     subprocess.run([*command, str(path)], check=True)
 
 
@@ -167,6 +175,26 @@ class Joining(Staged):
         self.refused(ordered(parts), "flat")
         self.assertFalse((self.raw / "rink.mp4").exists())
 
+    def test_the_size_is_the_films_own_not_the_scaled_one(self) -> None:
+        small(self.root / "big.mp4", "3840x1920")
+        small(self.root / "half.mp4", "1920x960")
+        parts = self.stage([self.root / "big.mp4", self.root / "half.mp4"], 0.2)
+        self.refused(ordered(parts), "shape")
+
+    def test_a_piece_that_begins_late_or_is_coded_otherwise_is_broken(self) -> None:
+        small(self.root / "good.mp4")
+        for name, more in (("late", {"start": 10}), ("hevc", {"codec": "libx265"})):
+            with self.subTest(name):
+                small(self.root / f"{name}.mp4", **more)
+                parts = self.stage([self.root / "good.mp4", self.root / f"{name}.mp4"], 0.2)
+                self.refused(ordered(parts), "broken")
+
+    def test_a_full_disk_is_its_own_word(self) -> None:
+        small(self.root / "one.mp4")
+        job = ordered(self.stage([self.root / "one.mp4"] * 2, 0.2))
+        with patch.object(shutil, "disk_usage", return_value=shutil._ntuple_diskusage(9, 9, 0)):
+            self.refused(job, "disk")
+
     def test_a_stop_ends_the_joining(self) -> None:
         small(self.root / "one.mp4")
         job = ordered(self.stage([self.root / "one.mp4"] * 3, 0.2))
@@ -240,6 +268,57 @@ class Whole(Staged):
         self.assertFalse((self.root / "out").exists())
 
 
+class Turned(Staged):
+    """Three half hours. The camera is turned in those that begin where `turned` says."""
+
+    def run_job(self, turned: Any) -> tuple[list, Any]:
+        small(self.root / "one.mp4", seconds=2)
+        for n in range(3):
+            shutil.copy(self.root / "one.mp4", self.raw / str(n))
+        parts = [{"start": n * 1800, "seconds": 2} for n in range(3)]
+        other = replace(RINK, camera=replace(RINK.camera, yaw=RINK.camera.yaw + 0.03))
+        near = replace(RINK, camera=replace(RINK.camera, yaw=RINK.camera.yaw + 0.001))
+
+        def find(_: Any, inputs: list, wanted: set, __: Any, ___: Any, known: Any = None) -> dict:
+            found = {i: r for i, r in (known or {}).items() if i in wanted}
+            for i in wanted - found.keys():
+                self.assertTrue(Path(inputs[i]["path"]).is_file())
+                film_of = Path(inputs[i]["path"]).name
+                at = inputs[i]["offset"]
+                usual = RINK if film_of == "rink.mp4" else near
+                found[i] = other if at in turned else usual
+            return found
+
+        def scan(*_: Any, **__: Any) -> dict:
+            report = {"complete": False, "mode": "clips", "seconds": 3602, "intervals": []}
+            report["intervals"] = [{"start": 0, "end": 3602}]
+            return {"clips": [], "coverage": report | {"sampledFrames": 5}}
+
+        job = ordered(parts, 3602, footageMinutes=90)
+        with (
+            patch.object(processor.vision, "process", scan),
+            patch.object(game_record, "find_rinks", find),
+            patch.object(game_record, "build", wraps=game_record.build) as built,
+            patch.object(again, "Bodies", Drawn),
+            patch.object(chip, "HERE", False),
+        ):
+            result = processor.execute(self.root, job)
+        self.assertEqual(result["state"], "complete", (result, self.log.getvalue()))
+        return built.call_args.kwargs["blind"], built.call_args.args[2]
+
+    def test_turned_in_the_last_third_is_left_out(self) -> None:
+        blind, rink = self.run_job((3600,))
+        self.assertEqual((blind, rink.camera.yaw), ([(3600, 3602)], RINK.camera.yaw + 0.001))
+
+    def test_turned_at_one_seam_keeps_the_camera_with_the_most_film(self) -> None:
+        blind, rink = self.run_job((1800, 3600))
+        self.assertEqual((blind, rink.camera.yaw), ([(0, 2)], RINK.camera.yaw + 0.03))
+
+    def test_not_turned_is_the_whole_films_map_and_nothing_left_out(self) -> None:
+        blind, rink = self.run_job(())
+        self.assertEqual((blind, rink), ([], RINK))
+
+
 class Skeletons(Staged):
     """Over a made-up record and its drawn people."""
 
@@ -251,7 +330,7 @@ class Skeletons(Staged):
             drawn(Path(folder) / "0.mp4")
             cls.film = (Path(folder) / "0.mp4").read_bytes()
 
-    def finish(self, stopped: Any = lambda: False) -> tuple[dict, list[int]]:
+    def finish(self, stopped: Any = lambda: False, bad: int = -1) -> tuple[dict, list[int]]:
         head, record = made_up()
         self.dest = self.root / "out" / "replay"
         self.out = self.dest / "record"
@@ -264,7 +343,7 @@ class Skeletons(Staged):
                 name.parent.mkdir(parents=True, exist_ok=True)
                 name.write_bytes(pack(rows))
         for n in (0, 1):
-            (self.raw / str(n)).write_bytes(self.film)
+            (self.raw / str(n)).write_bytes(b"not a film" if n == bad else self.film)
             (self.dest / f"{n}.json").write_bytes(ticks((3, CLOSED)))
         job = ordered([{"start": 0.0, "seconds": 2.0}, {"start": 2.0, "seconds": 2.0}], 4)
         with patch.object(again, "Bodies", Drawn), patch.object(chip, "HERE", False):
@@ -279,6 +358,24 @@ class Skeletons(Staged):
             unpack("body", (self.out / record_path(said, "body", n)).read_bytes(), head)
         self.assertEqual(sorted(p.name for p in self.out.glob(f"*-{MAKE}")).count(f"body-{MAKE}"), 1)
         self.assertEqual(json.loads((self.out / "head.json").read_text()), head)
+
+    def test_a_piece_left_out_of_the_skeletons_is_logged(self) -> None:
+        self.finish(bad=1)
+        self.assertRegex(self.log.getvalue(), r"again_skipped 1 (decode_failed|invalid_video)\n")
+
+    def test_a_full_disk_at_the_delivery_is_its_own_word(self) -> None:
+        full = OSError(errno.ENOSPC, "full")
+        write = Path.write_bytes
+
+        def fail(path: Path, data: bytes) -> int:
+            if path.parent.name.startswith("map-"):
+                raise full
+            return write(path, data)
+
+        with patch.object(Path, "write_bytes", fail), self.assertRaises(JobError) as said:
+            self.finish()
+        self.assertEqual(said.exception.code, "again_disk")
+        self.assertFalse((self.out / "head.json").exists())
 
     def test_a_second_delivery_is_the_same(self) -> None:
         def files() -> dict:

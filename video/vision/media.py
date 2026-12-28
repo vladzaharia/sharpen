@@ -127,6 +127,7 @@ class Source:
     panorama: Shape | None = None
     # A panorama ordered from the provider. Never set for an upload.
     ordered: bool = False
+    codec: str = ""
     offset_us: int | None = None
     duration_pts: int | None = None
     window: GameWindow | None = None
@@ -268,7 +269,7 @@ def probe(
             "v:0",
             "-show_entries",
             (
-                "stream=width,height,time_base,duration,duration_ts,avg_frame_rate,r_frame_rate:"
+                "stream=codec_name,width,height,time_base,duration,duration_ts,avg_frame_rate,r_frame_rate:"
                 "stream_side_data=rotation:format=duration,start_time"
             ),
             "-of",
@@ -328,6 +329,7 @@ def probe(
             start,
             panorama=shape,
             ordered=ordered,
+            codec=stream.get("codec_name", ""),
             offset_us=round(offset * 1_000_000),
             duration_pts=int(stream["duration_ts"]) if "duration_ts" in stream else None,
         )
