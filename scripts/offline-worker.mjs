@@ -28,6 +28,7 @@ const ICON_FOLDERS = {
 };
 /** What a saved file is given out as. A kind that is not here fails the build. */
 const TYPES = {
+  bin: "application/octet-stream",
   css: "text/css; charset=utf-8",
   jpg: "image/jpeg",
   js: "text/javascript; charset=utf-8",
@@ -152,8 +153,13 @@ export function offlineList(app, bundle, publicDir, pages) {
     app === "docs"
       ? { files: [], code: "", rinks: false }
       : appBuild(app, bundle);
+  // A game should not require installing both appearances, or a close-up
+  // before the first zoom. Keep just the verified public models in use.
+  const models = built.files.filter((path) => path.endsWith(".bin"));
   const files = [
-    ...built.files.filter((path) => !themeOf(bundle[path.slice(1)])),
+    ...built.files.filter(
+      (path) => !themeOf(bundle[path.slice(1)]) && !models.includes(path),
+    ),
     ...publicFiles(publicDir, "fonts"),
     ...publicFiles(publicDir, `app-icons/${ICON_FOLDERS[app]}`, (name) =>
       name.endsWith(".svg"),
@@ -196,14 +202,17 @@ export function offlineList(app, bundle, publicDir, pages) {
     themes,
     mediaVersion: hash(media),
     hashes: Object.fromEntries(
-      [...files, ...media, ...worn].map((path) => [
+      [...files, ...media, ...worn, ...models].map((path) => [
         path,
         createHash("sha256").update(content(path)).digest("hex"),
       ]),
     ),
     ...(app === "docs" && pages && { pages }),
     types: Object.fromEntries(
-      [...files, ...media, ...worn].map((path) => [path, typeOf(path)]),
+      [...files, ...media, ...worn, ...models].map((path) => [
+        path,
+        typeOf(path),
+      ]),
     ),
     mark:
       app === "docs"

@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronLeft, Minimize } from "lucide-react";
+import { ChevronDown, ChevronLeft } from "lucide-react";
 import {
   type ReactNode,
   type RefObject,
@@ -25,6 +25,7 @@ import momentsStyles from "../film/moments.css?url";
 import stillStyles from "../film/still.css?url";
 import { momentStills } from "../film/stills";
 import { FilmStyles } from "../film/styles";
+import { FullScreenButton } from "../full-screen";
 import { PlusMark } from "../mark";
 import { Angles } from "./angles";
 import anglesStyles from "./angles.css?url";
@@ -97,6 +98,8 @@ import {
   type Way,
 } from "./way";
 import { Ways } from "./ways";
+import passingStyles from "./world/passing.css?url";
+import { PassingPanel } from "./world/passing-panel";
 import { putBack, usePictures } from "./world/pictures";
 import spaceStyles from "./world/space.css?url";
 import worldStyles from "./world/world.css?url";
@@ -149,6 +152,7 @@ const sheets = [
   jerseyStyles,
   stillStyles,
   worldStyles,
+  passingStyles,
   spaceStyles,
 ];
 
@@ -187,11 +191,13 @@ export function Frame({
   room,
   desk,
   side = "film",
+  ice,
   onKeyDown,
 }: {
   view: View;
   /** Which side of an answer stands. */
   side?: AnswerSide;
+  ice?: "lesson" | "replay";
   /** Without one the film stands inside another page. */
   heading?: Heading;
   children: ReactNode;
@@ -216,12 +222,15 @@ export function Frame({
   return (
     <section
       {...paintProps("black")}
-      className="hone-room hone-stand"
+      className={
+        ice ? "hone-room hone-stand hone-rink-screen" : "hone-room hone-stand"
+      }
       aria-label="Film"
       ref={room}
       data-view={view}
       data-clip={heading ? undefined : ""}
       data-full={desk?.wide || undefined}
+      data-ice={ice}
       data-playing={desk?.state.playing || undefined}
       data-off={desk ? undefined : ""}
       data-drawn={(view === "answer" && side === "do") || undefined}
@@ -365,16 +374,32 @@ export function NoFilm({
 }
 
 /** The way back after a move. */
-function Back({ back, id }: { back(): void; id?: number }) {
+function Back({
+  field,
+}: {
+  field: NonNullable<ReturnType<typeof usePictures>["field"]>;
+}) {
+  const { compare, original, id, back } = field;
   return (
-    <button
-      type="button"
-      className="hone-room__back"
-      aria-label="Put back everybody"
-      onClick={(event) => putBack(event, id, back)}
-    >
-      Put back
-    </button>
+    <div className="hone-room__step">
+      {compare && (
+        <button
+          type="button"
+          className="hone-room__back"
+          onClick={() => compare(!original)}
+        >
+          {original ? "Moved" : "As played"}
+        </button>
+      )}
+      <button
+        type="button"
+        className="hone-room__back"
+        aria-label="Put back everybody"
+        onClick={(event) => putBack(event, id, back)}
+      >
+        Put back
+      </button>
+    </div>
   );
 }
 
@@ -396,6 +421,7 @@ export function Room({
   const [steps, setSteps] = useState<HTMLElement | null>(null);
   const [names, setNames] = useState<HTMLElement | null>(null);
   const [row, setRow] = useState<HTMLElement | null>(null);
+  const [compare, setCompare] = useState<HTMLElement | null>(null);
   const [stage, setStage] = useState<HTMLElement | null>(null);
   const [laid, lay] = useState(false);
   const [below, setBelow] = useState<HTMLElement | null>(null);
@@ -411,20 +437,28 @@ export function Room({
   // Whom the page follows. Nobody: the picture is the play's, the line is mine.
   const [who, choose] = useState<Chosen>();
   const tap = useIsYou(desk, !!heading && own);
+  const [open, set] = useState<Opened>();
+  const glass = useAwake(state.playing, !!open);
   const pictures = usePictures({
+    passingOpen: open === "passing",
     id: heading ? desk.id : "",
     recorded,
     now,
     playing: state.playing,
-    wearing: who?.number ?? desk.selected,
+    seek: desk.seekNumber,
+    sample: () => desk.deck.current?.betweenFrames(),
+    unavailable: desk.unavailable,
+    review: way === "question",
+    lesson: way === "question" && asked.side === "do",
     who,
-    away: way !== "film",
+    away: way !== "film" && way !== "question",
     // A picture is chosen from the film, so anything else closes.
     leave: () => {
       if (way !== "film") go("film");
       desk.leaveAsked();
     },
     toggle: desk.toggle,
+    wake: desk.wide && !glass.awake ? glass.stir : undefined,
     film: () => desk.image.current?.shown?.(),
     asked: desk.part && tap.question,
     answers: tap.answered,
@@ -554,8 +588,7 @@ export function Room({
     follow();
     if (desk.following) desk.image.current?.reset();
   };
-  const [open, set] = useState<Opened>();
-  const glass = useAwake(state.playing, !!open);
+  if (open === "passing" && !pictures.passing) set(undefined);
   // Whatever opens a question, a row, the line or another page, shows it.
   const stop = desk.moment ?? desk.study?.play ?? desk.highlight;
   const key = stopKey(desk.moment, desk.study?.play, desk.highlight);
@@ -612,6 +645,7 @@ export function Room({
               ? "goalie"
               : "default";
   const drawn = view === "answer" && asked.side === "do";
+  const spatial = drawn ? pictures.three : !!pictures.rink;
   const skip = (direction: 1 | -1) => {
     if (reel) return desk.hopShift(reel.at + direction);
     const entry = neighbor(log.entries, now, direction, key);
@@ -660,7 +694,7 @@ export function Room({
     // keeps its own Escape.
     if (
       key === "Escape" &&
-      open === "settings" &&
+      (open === "settings" || open === "passing") &&
       !target.closest("select, option, dialog, [role=dialog]")
     ) {
       event.preventDefault();
@@ -674,13 +708,15 @@ export function Room({
     if (key === " " && button && !button.classList.contains("hone-room__pane"))
       return;
     if (key.startsWith("Arrow") && (event.shiftKey || button)) return;
-    const { image, lockedCamera } = desk;
+    const image = pictures.rink ?? desk.image;
+    const lockedCamera = !pictures.rink && desk.lockedCamera;
     const toggle = () => asked.play.current?.toggle();
     // While the drawn play has the picture, the film's own keys rest.
     const does: Record<string, (() => void) | false | undefined> = drawn
       ? {
           " ": toggle,
           k: toggle,
+          f: desk.fullscreen,
           Escape: desk.wide && (() => desk.expand(false)),
         }
       : {
@@ -724,7 +760,11 @@ export function Room({
         };
     const pressed = key.length === 1 ? key.toLowerCase() : key;
     // What only moves or marks the film rests under another picture.
-    if (pictures.covered && "+=-0a".includes(pressed)) return;
+    if (
+      pictures.covered &&
+      (pressed === "a" || (!pictures.rink && "+=-0".includes(pressed)))
+    )
+      return;
     const action = does[pressed];
     if (!action) return;
     event.preventDefault();
@@ -750,9 +790,8 @@ export function Room({
     return () => window.removeEventListener("keydown", listen);
   }, [heading]);
   // Unlike a scroll, turning a phone on its side asks for the whole screen.
-  const { wide, expand } = desk;
   const lying = useEffectEvent((on: boolean) => {
-    if (!document.fullscreenElement && wide !== on) expand(on);
+    if (on || !spatial) desk.turnScreen(on);
   });
   // Every read of the page brings a new heading: only having one counts.
   const headed = !!heading;
@@ -833,7 +872,8 @@ export function Room({
         <Question
           desk={desk}
           asked={asked}
-          slots={{ strip: steps, names, row }}
+          three={pictures.three}
+          slots={{ strip: steps, names, row, compare }}
           embedded={!heading}
         />
       )}
@@ -971,6 +1011,7 @@ export function Room({
       room={desk.room}
       desk={desk}
       side={asked.side}
+      ice={spatial ? (drawn ? "lesson" : "replay") : undefined}
       onKeyDown={typed}
     >
       <div className="hone-room__view" {...glass.view}>
@@ -978,6 +1019,7 @@ export function Room({
           <div inert={pictures.covered}>
             <Stage
               desk={desk}
+              covered={pictures.covered}
               recenter={open === "settings"}
               awake={glass.awake}
               kits={pictures.kits}
@@ -987,18 +1029,19 @@ export function Room({
               choose={pictures.layers && people ? find : undefined}
             />
           </div>
+          {pictures.beneath && (
+            <div className="hone-room__over">{pictures.beneath}</div>
+          )}
           {pictures.over && (
-            <div className="hone-room__over">
+            <div
+              className="hone-room__over"
+              inert={pictures.pending}
+              style={pictures.pending ? { visibility: "hidden" } : undefined}
+            >
               {pictures.over}
-              {pictures.field && (
-                <div className="hone-room__moved">
-                  <p>{pictures.field.text}</p>
-                  <Back back={pictures.field.back} id={pictures.field.id} />
-                </div>
-              )}
             </div>
           )}
-          <Score desk={desk} />
+          {!(desk.wide && (spatial || pictures.field)) && <Score desk={desk} />}
           {reel && (
             <ShiftsOver
               reel={reel}
@@ -1025,6 +1068,7 @@ export function Room({
             open={open}
             set={set}
             covered={pictures.covered}
+            camera={pictures.cameraSlot}
             on={
               chosen
                 ? ice.out
@@ -1042,53 +1086,55 @@ export function Room({
           >
             {pictures.switch}
           </PictureRow>
-          <FilmStrip
-            again={desk.again}
-            range={range}
-            now={now}
-            id={desk.id}
-            log={log}
-            highlights={desk.highlights}
-            more={more}
-            passed={desk.passed}
-            seek={desk.go}
-            hold={desk.hold}
-            clip={
-              heading
-                ? undefined
-                : {
-                    spans: desk.spans,
-                    controls: desk.clockLog.controls,
-                    cuts: net?.cuts ?? [],
-                    sightings: desk.times ?? [],
-                  }
-            }
-          />
-          {heading && (
-            <GameLine
-              seconds={index.seconds}
-              spans={desk.windows}
-              log={desk.clockLog}
+          <div className="hone-room__timing" inert={open === "passing"}>
+            <FilmStrip
+              again={desk.again}
+              range={range}
               now={now}
-              cuts={net?.cuts}
-              sightings={desk.times}
-              of={
-                desk.times?.length
-                  ? "sight"
-                  : way === "events"
-                    ? marked(desk.eventFilter)
-                    : undefined
-              }
-              seek={desk.leave}
+              id={desk.id}
+              log={log}
+              highlights={desk.highlights}
+              more={more}
+              passed={desk.passed}
+              seek={desk.go}
               hold={desk.hold}
-              skip={skip}
-              open={key}
-              mine={mine}
-              reel={reel}
-              reelName={reel && started ? shiftsName : undefined}
-              hop={desk.hopShift}
+              clip={
+                heading
+                  ? undefined
+                  : {
+                      spans: desk.spans,
+                      controls: desk.clockLog.controls,
+                      cuts: net?.cuts ?? [],
+                      sightings: desk.times ?? [],
+                    }
+              }
             />
-          )}
+            {heading && (
+              <GameLine
+                seconds={index.seconds}
+                spans={desk.windows}
+                log={desk.clockLog}
+                now={now}
+                cuts={net?.cuts}
+                sightings={desk.times}
+                of={
+                  desk.times?.length
+                    ? "sight"
+                    : way === "events"
+                      ? marked(desk.eventFilter)
+                      : undefined
+                }
+                seek={desk.leave}
+                hold={desk.hold}
+                skip={skip}
+                open={key}
+                mine={mine}
+                reel={reel}
+                reelName={reel && started ? shiftsName : undefined}
+                hop={desk.hopShift}
+              />
+            )}
+          </div>
           {open === "angle" && (
             <Angles
               desk={desk}
@@ -1096,6 +1142,9 @@ export function Room({
               free={letGo}
               close={shut}
             />
+          )}
+          {open === "passing" && pictures.passing && (
+            <PassingPanel passing={pictures.passing} close={shut} />
           )}
           {open === "follow" && people && (
             <FollowList
@@ -1121,6 +1170,7 @@ export function Room({
             open={open}
             set={set}
             trails={trails}
+            passing={pictures.canPass}
             held={pictures.held}
           />
           {/* After the keys: it opens under them, never over the time line. */}
@@ -1137,18 +1187,33 @@ export function Room({
                 press={press}
               />
               <div className="hone-ice-row__line">
-                {people && (
-                  <WhoKey
-                    chosen={chosen}
-                    nameOf={nameOf}
-                    out={ice.out}
-                    me={me}
-                    open={open === "follow"}
-                    press={() => set(open === "follow" ? undefined : "follow")}
-                  />
-                )}
-                {shiftsKey && (
-                  <ShiftsKey name={shiftsName} on={!!reel} press={turnShifts} />
+                {pictures.field ? (
+                  <div className="hone-room__moved">
+                    <p>{pictures.field.text}</p>
+                    <Back field={pictures.field} />
+                  </div>
+                ) : (
+                  <>
+                    {people && (
+                      <WhoKey
+                        chosen={chosen}
+                        nameOf={nameOf}
+                        out={ice.out}
+                        me={me}
+                        open={open === "follow"}
+                        press={() =>
+                          set(open === "follow" ? undefined : "follow")
+                        }
+                      />
+                    )}
+                    {shiftsKey && (
+                      <ShiftsKey
+                        name={shiftsName}
+                        on={!!reel}
+                        press={turnShifts}
+                      />
+                    )}
+                  </>
                 )}
               </div>
             </div>
@@ -1166,12 +1231,22 @@ export function Room({
             <div ref={setSteps} />
             <div ref={setNames} />
             <div ref={setRow} />
+            {drawn && (desk.wide || spatial) && (
+              <FullScreenButton
+                className="hone-room__leave"
+                wide={desk.wide}
+                onClick={desk.fullscreen}
+              />
+            )}
           </div>
+        )}
+        {view === "answer" && desk.wide && pictures.three && (
+          <div className="hone-room__compare" ref={setCompare} />
         )}
         {aside && mapped && (
           <div className="hone-rink__stage" data-mode={way} ref={setStage} />
         )}
-        {desk.wide && !glass.awake && (
+        {desk.wide && !glass.awake && !spatial && (
           <button
             type="button"
             className="hone-room__wake"
@@ -1187,7 +1262,14 @@ export function Room({
         {aside &&
           !desk.wide &&
           pictures.beside(laid && way === "heat", desk.beside)}
-        {open === "settings" && <Knobs desk={desk} close={shut} />}
+        {open === "settings" && (
+          <Knobs
+            desk={desk}
+            covered={pictures.covered}
+            rink={pictures.rink}
+            close={shut}
+          />
+        )}
         {/* Upright, the ways to watch stand right under the film. */}
         {!tap.open && !aside && ways}
         {!tap.open && aside && !setting && ways}
@@ -1200,18 +1282,6 @@ export function Room({
           />
         )}
       </div>
-      {/* The drawn play covers the console, and with it the way out. */}
-      {drawn && desk.wide && (
-        <button
-          type="button"
-          className="hone-room__leave"
-          aria-label="Exit full screen"
-          title="Exit full screen"
-          onClick={desk.fullscreen}
-        >
-          <Minimize aria-hidden />
-        </button>
-      )}
       {heading && (
         <MiniBar
           desk={desk}

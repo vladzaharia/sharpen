@@ -1,14 +1,38 @@
-import { X } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { ChevronLeft, ChevronRight, Route, X } from "lucide-react";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Slab } from "../../../packages/ui/src/slab";
 import type { Pair } from "../../../src/training/motion";
+import { lessonColors, scriptFor } from "../../ice/lesson/plays";
+import { type Pane, PaneContext } from "../../shell/frame";
 import { Styles } from "../../shell/styles";
 import css from "./drill-page.css?url";
 import { DrillReel, DrillRuler } from "./film";
+import { FullScreenButton, useFullScreen } from "./full-screen";
 import { stopPlayback } from "./lesson";
 import { rinkCue, useJerseys } from "./lesson/jersey";
 import { Legend } from "./lesson/lesson";
 import { phaseAt, usePlayback } from "./lesson/playback";
+
+// A tablet can gain or lose its side pane when it turns. Keep the
+// fullscreen drill in the same DOM tree until it returns to the page.
+const HoldPane = createContext<((pane: Pane | null) => void) | null>(null);
+export function DrillLayout({ children }: { children: ReactNode }) {
+  const pane = useContext(PaneContext);
+  const [held, hold] = useState<Pane | null>(null);
+  return (
+    <HoldPane value={hold}>
+      <PaneContext value={held ?? pane}>{children}</PaneContext>
+    </HoldPane>
+  );
+}
 
 type Way = "show" | "avoid";
 /** One word for the mistake, wherever a drill is drawn. */
@@ -19,6 +43,14 @@ export function useDrillFilm(pair: Pair) {
   const [way, set] = useState<Way>("show");
   const [slow, setSlow] = useState(false);
   const [path, setPath] = useState(true);
+  const spatial = useMemo(
+    () =>
+      (typeof document === "undefined" ||
+        typeof WebGL2RenderingContext !== "undefined") &&
+      !!scriptFor(pair.show) &&
+      !!scriptFor(pair.avoid),
+    [pair],
+  );
   const scene = pair[way];
   const playback = usePlayback(scene, slow);
   const turn = (next: Way) => {
@@ -27,9 +59,61 @@ export function useDrillFilm(pair: Pair) {
     set(next);
   };
   const wrong = way === "avoid";
-  return { way, wrong, turn, scene, playback, slow, setSlow, path, setPath };
+  return {
+    way,
+    wrong,
+    turn,
+    scene,
+    playback,
+    slow,
+    setSlow,
+    path,
+    setPath,
+    spatial,
+    other: pair[wrong ? "show" : "avoid"],
+  };
 }
 type Film = ReturnType<typeof useDrillFilm>;
+
+/** Small boards keep their own layout and clock. Only load the Playbook
+ * renderer after a press, and only for a complete pair of movements. */
+export function DrillPreview({
+  drill: { pair, title },
+  board = false,
+}: {
+  drill: { pair: Pair; title: string };
+  board?: boolean;
+}) {
+  const film = useDrillFilm(pair);
+  if (film.spatial)
+    return (
+      <DrillFilm
+        film={film}
+        name={title}
+        bleed
+        preview={board ? "board" : "reel"}
+      />
+    );
+  return (
+    <>
+      <DrillReel
+        scene={film.scene}
+        playback={film.playback}
+        path={board}
+        bleed
+        plays
+      />
+      {!board && (
+        <DrillRuler
+          scene={film.scene}
+          playback={film.playback}
+          label={title}
+          bleed
+        />
+      )}
+    </>
+  );
+}
 
 /** The ice, its time, the head with the two ways and the three moments. The
  * drill page, the pane and a running session all show a drill with this. */
@@ -37,77 +121,196 @@ export function DrillFilm({
   film,
   name,
   bleed,
+  preview,
   children,
 }: {
   film: Film;
   name: string;
   /** Runs on to the edges of its page or sheet. */
   bleed?: boolean;
+  preview?: "board" | "reel";
   /** What one can do with it, after its moments. */
   children?: ReactNode;
 }) {
   const { way, wrong, turn, scene, playback, path } = film;
+  const [view, setView] = useState<"above" | "three">("above");
+  const [shown, setShown] = useState(false);
+  const frame = useRef<HTMLDivElement>(null);
+  const { wide, fullscreen, expand } = useFullScreen(frame);
+  const small = !!preview && !wide;
+  // A compact board's caption always describes the recommended play.
+  useLayoutEffect(() => {
+    if (small && wrong) turn("show");
+  }, [small, wrong, turn]);
+  const hold = useContext(HoldPane);
+  const pane = useContext(PaneContext);
+  useLayoutEffect(() => {
+    if (!wide || !hold) return;
+    hold(pane);
+    return () => hold(null);
+  }, [wide, hold, pane]);
   const kit = useJerseys();
   const title = rinkCue(scene.title, scene, kit);
   return (
     <div
-      className="hone-drill-page__film"
+      ref={frame}
+      className={small ? "hone-drill-page__preview" : "hone-drill-page__film"}
+      data-full={wide || undefined}
       data-bleed={bleed || undefined}
       data-wrong={wrong || undefined}
+      data-spatial={film.spatial || undefined}
     >
       <Styles href={css} />
       <div className="hone-drill-page__rink">
         <DrillReel
           scene={scene}
           playback={playback}
-          path={path}
+          three={
+            film.spatial && (preview ? wide : view === "three")
+              ? {
+                  other: film.other,
+                  onShown: setShown,
+                  failure: () => {
+                    if (wide) expand(false);
+                    setView("above");
+                  },
+                }
+              : undefined
+          }
+          path={small ? preview === "board" : path}
           wrong={wrong}
           bleed={bleed}
           plays
         />
-        <DrillRuler
-          scene={scene}
-          playback={playback}
-          label={`${name}, time`}
-          bleed={bleed}
-        />
-        <Legend scene={scene} />
-      </div>
-      <div className="hone-drill-page__act">
-        <h2 className="hone-drill-page__point">
-          {wrong ? (
-            <>
-              <span className="hone-drill-page__no">
-                <X aria-hidden /> {NOT_THIS}
-              </span>
-              <span className="hone-drill-page__what">{title}</span>
-            </>
-          ) : (
-            title
+        <div className="hone-drill-page__playback">
+          {(!small || preview !== "board") && (
+            <DrillRuler
+              scene={scene}
+              playback={playback}
+              label={small ? name : `${name}, time`}
+              bleed={bleed && !wide}
+            />
           )}
-        </h2>
-        <div className="hone-drill-page__way">
-          <Slab
-            label="Which way"
-            options={[
-              { value: "show", label: "Do this" },
-              { value: "avoid", label: NOT_THIS },
-            ]}
-            value={way}
-            onChange={turn}
-          />
+          {wide && (
+            <>
+              <button
+                type="button"
+                aria-label="Half speed"
+                title="Half speed"
+                aria-pressed={film.slow}
+                onClick={() => film.setSlow(!film.slow)}
+              >
+                ½×
+              </button>
+              <button
+                type="button"
+                aria-label="Show full path"
+                title="Show full path"
+                aria-pressed={path}
+                onClick={() => film.setPath(!path)}
+              >
+                <Route aria-hidden size={20} />
+              </button>
+            </>
+          )}
         </div>
-        <Beats film={film} />
-        {children}
+        {!wide && !preview && (
+          <Legend scene={scene} colors={shown ? lessonColors : undefined} />
+        )}
+        {(small || shown || wide) && (
+          <FullScreenButton
+            preview={small}
+            className="hone-drill-page__full"
+            wide={wide}
+            onClick={fullscreen}
+          />
+        )}
       </div>
+      {!small && (
+        <div className="hone-drill-page__act">
+          {!wide && (
+            <h2 className="hone-drill-page__point">
+              {wrong ? (
+                <>
+                  <span className="hone-drill-page__no">
+                    <X aria-hidden /> {NOT_THIS}
+                  </span>
+                  <span className="hone-drill-page__what">{title}</span>
+                </>
+              ) : (
+                title
+              )}
+            </h2>
+          )}
+          <div className="hone-drill-page__way">
+            <Slab
+              label="Which way"
+              options={[
+                { value: "show", label: "Do this" },
+                { value: "avoid", label: NOT_THIS },
+              ]}
+              value={way}
+              onChange={turn}
+            />
+            {film.spatial && !wide && (
+              <Slab
+                label="Rink view"
+                lead
+                options={[
+                  { value: "above", label: "From above" },
+                  { value: "three", label: "3D" },
+                ]}
+                value={view}
+                onChange={setView}
+              />
+            )}
+          </div>
+          <Beats film={film} wide={wide} />
+          {!wide && children}
+        </div>
+      )}
     </div>
   );
 }
 
 /** The three moments; the one on the ice is lit, and pressing one goes there. */
-function Beats({ film: { scene, playback } }: { film: Film }) {
+function Beats({
+  film: { scene, playback },
+  wide,
+}: {
+  film: Film;
+  wide: boolean;
+}) {
   const now = phaseAt(scene, playback.time);
   const kit = useJerseys();
+  const seek = (at: number) => playback.seek([0, scene.decision, 100][at] ?? 0);
+  if (wide) {
+    const cue = rinkCue(scene.beats[now], scene, kit);
+    return (
+      <div className="hone-drill-page__step">
+        <button
+          type="button"
+          aria-label="Previous step"
+          disabled={now === 0}
+          onClick={() => seek(now - 1)}
+        >
+          <ChevronLeft aria-hidden />
+        </button>
+        <span>{cue}</span>
+        <b title={cue}>
+          {now + 1} / {scene.beats.length}
+        </b>
+        <button
+          type="button"
+          aria-label="Next step"
+          disabled={now === 2}
+          onClick={() => seek(now + 1)}
+        >
+          <ChevronRight aria-hidden />
+        </button>
+      </div>
+    );
+  }
   return (
     <ol className="hone-drill-page__beats">
       {scene.beats.map((beat, at) => (
@@ -115,10 +318,7 @@ function Beats({ film: { scene, playback } }: { film: Film }) {
           <button
             type="button"
             aria-current={at === now ? "step" : undefined}
-            onClick={() => {
-              stopPlayback();
-              playback.seek([0, scene.decision, 100][at] ?? 0);
-            }}
+            onClick={() => seek(at)}
           >
             {rinkCue(beat, scene, kit)}
           </button>
