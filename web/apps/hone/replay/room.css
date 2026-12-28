@@ -156,6 +156,42 @@
     min-width: 0;
     width: min(100%, 40rem);
   }
+  /* The strip stands where the film would, from edge to edge. */
+  .hone-room__none > .hone-bare {
+    width: auto;
+    margin-block-start: 0;
+    margin-inline: calc(var(--pad, 16px) * -1);
+  }
+  .hone-room__broke {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    min-height: min(460px, 76dvh);
+    margin-bottom: calc(-24px - var(--nav, 0px) - var(--safe-bottom));
+    padding-bottom: calc(var(--nav, 0px) + var(--safe-bottom));
+    background: var(--film);
+    clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
+  }
+  /* A still drawing has no script that fits the words to the field. */
+  .hone-room__broke .er__page {
+    --n: 11.4;
+    --m: 20;
+  }
+  /* A low scene has a calmer slant than the page's head: its words stay under it. */
+  @container (min-aspect-ratio: 1.15) and (max-height: 599.98px) {
+    .hone-room__broke .er__title {
+      translate: 0 calc(100cqi * (0.0875 - var(--tan)) + 6px);
+    }
+  }
+  @media (min-width: 68.75em) {
+    .hone-room__broke {
+      grid-area: 2 / 1 / -1 / -1;
+      min-height: 0;
+      margin-bottom: 0;
+      padding-bottom: 0;
+    }
+  }
   .hone-room__games {
     margin: 0;
     padding: 0;

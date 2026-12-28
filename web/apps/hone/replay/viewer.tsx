@@ -23,7 +23,9 @@ import {
 import type { Scrimmage } from "../../../../src/team/coaching/scrimmage-types";
 import type { Film } from "../../../../src/team/film-types";
 import { useSignal } from "../../../offline/signal";
+import { Failed, refusal } from "../../../shell/failed";
 import type { ReplayReturn } from "../data";
+import { TornStrip } from "../empty/art";
 import { ReadContext, type ReadReplay } from "./context";
 import { currentStudy, type ReplayLessons } from "./film-practice";
 import { isHighlightId } from "./game-log";
@@ -60,7 +62,12 @@ export type ViewProps = {
   heading?: Heading;
 };
 
-const failure = () => (navigator.onLine ? "failed" : "lost");
+type Failure = { kind: "failed" | "lost"; error?: unknown };
+/** What went wrong, with the server's own answer where it gave one. */
+const failure = (error?: unknown): Failure => ({
+  kind: navigator.onLine ? "failed" : "lost",
+  error,
+});
 
 export function Viewer(props: ViewProps) {
   const load = useContext(ReadContext);
@@ -92,7 +99,7 @@ export function Viewer(props: ViewProps) {
     paths?: ReplayPuckPath[];
   }>();
   // "lost" is a failure for want of a signal: it opens again when that is back.
-  const [error, fail] = useState<false | "failed" | "lost">(false);
+  const [error, fail] = useState<Failure>();
   const [missing, legacy] = useState<string>();
   // Asks for the highlights again, once they stopped asking by themselves.
   const [unmarked, setUnmarked] = useState<() => void>();
@@ -104,10 +111,10 @@ export function Viewer(props: ViewProps) {
     updateExamples(undefined);
     setHighlights(undefined);
     setUnmarked(undefined);
-    fail(false);
+    fail(undefined);
   }, []);
   useEffect(() => {
-    if (error !== "lost") return;
+    if (error?.kind !== "lost") return;
     addEventListener("online", retry, { once: true });
     return () => removeEventListener("online", retry);
   }, [error, retry]);
@@ -171,7 +178,7 @@ export function Viewer(props: ViewProps) {
         const late = () =>
           void annotate().catch((error) => {
             if (signal.aborted) return;
-            if (refused(error)) return fail(failure());
+            if (refused(error)) return fail(failure(error));
             if (!askAgain(signal, tries++, late))
               setUnmarked(() => () => {
                 setUnmarked(undefined);
@@ -207,18 +214,34 @@ export function Viewer(props: ViewProps) {
       // The fallback is a separate, freshly authorized clip request. Never use
       // it to retry a rejected membership or a revoked in-flight movie.
       if (clip && !signal.aborted && e?.status === 404) legacy(id);
-      else fail(failure());
+      else fail(failure(e));
     });
     return () => controller.abort();
   }, [load, id, history, clip, error, resumeHighlight, netId]);
   if (missing === id && props.fallback) return props.fallback;
   const { heading } = props;
-  if (error)
+  if (error && heading)
     return (
       <NoFilm view="failed" heading={heading}>
+        <Failed
+          under
+          scene="broke"
+          what="the replay"
+          error={error.error}
+          online={online && error.kind === "failed"}
+          retry={retry}
+          drawing={<TornStrip />}
+        />
+      </NoFilm>
+    );
+  // Inside another page the film's own field says it, small.
+  if (error)
+    return (
+      <NoFilm view="failed">
         <p role="alert">
-          {online && error === "failed"
-            ? "Replay unavailable"
+          {online && error.kind === "failed"
+            ? refusal(error.error).replace(/\.$/, "") ||
+              "Couldn’t load the replay"
             : "Film needs a signal"}
         </p>
         <button type="button" className="button" onClick={retry}>

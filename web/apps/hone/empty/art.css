@@ -1,0 +1,184 @@
+@layer screens {
+  /* An empty page: the picture runs from edge to edge under the head, then the fact and
+     one button. All of it stands on the first screen of a phone. */
+  .hone-bare {
+    --up: calc(100cqi * var(--tan));
+    position: relative;
+    block-size: calc(clamp(150px, 27dvh, 300px) + var(--up));
+    margin: calc(var(--up) * 0.4) calc(var(--pad-r, var(--pad)) * -1) 0
+      calc(var(--pad) * -1);
+    overflow: hidden;
+    background: var(--black);
+    clip-path: polygon(
+      0 var(--up),
+      100% 0,
+      100% calc(100% - var(--up)),
+      0 100%
+    );
+  }
+  .hone-bare > svg {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    overflow: visible;
+    transform: skewY(var(--cut));
+  }
+  .hone-bare ~ .ui-poster {
+    margin-block-start: 14px;
+  }
+  .hone-bare ~ .button,
+  .hone-bare ~ .empty > .actions,
+  .hone-bare ~ * > .button {
+    inline-size: 100%;
+    max-inline-size: 26rem;
+  }
+  :is(.hone-bare, .hone-bare__torn) {
+    & [data-of="raised"] {
+      fill: var(--raised);
+    }
+    & [data-of="black"] {
+      fill: var(--black);
+    }
+    & [data-of="steel"] {
+      fill: var(--steel);
+    }
+    & [data-of="holes"] {
+      fill: none;
+      stroke: var(--black);
+      stroke-width: 12;
+      stroke-dasharray: 12 14;
+    }
+    & [data-of="blue"] {
+      fill: var(--rink-blue);
+    }
+    & [data-of="red"] {
+      fill: var(--ice-red);
+    }
+    & [data-of="center"] {
+      fill: none;
+      stroke: var(--ice-red);
+      stroke-width: 20;
+      stroke-dasharray: 46 22;
+    }
+    & [data-of="cuts"] {
+      fill: none;
+      stroke: var(--snow);
+      stroke-width: 1.5;
+      opacity: 0.22;
+    }
+    & :is([data-of="line"], [data-of="seam"]) {
+      fill: none;
+      stroke: var(--steel);
+      stroke-width: 12;
+    }
+    & [data-of="seam"] {
+      stroke: var(--snow);
+      stroke-width: 2.5;
+      opacity: 0.55;
+    }
+    & [data-of="paper"] {
+      fill: var(--rink-ice);
+    }
+    & [data-of="rule"] {
+      fill: none;
+      stroke: var(--black);
+      stroke-width: 2.5;
+      opacity: 0.28;
+    }
+    & [data-of="margin"] {
+      fill: none;
+      stroke: var(--ice-red);
+      stroke-width: 2;
+      opacity: 0.7;
+    }
+    & :is([data-of="lead"], [data-of="black"]) {
+      fill: var(--black);
+    }
+    & [data-of="wood"] {
+      fill: var(--rink-ice);
+      stroke: var(--black);
+      stroke-width: 2;
+    }
+    & [data-of="pencil"] {
+      fill: var(--hone, var(--plus));
+      stroke: var(--black);
+      stroke-width: 3;
+    }
+    & [data-of="rink"] {
+      fill: none;
+      stroke: var(--black);
+      stroke-width: 4;
+    }
+    & [data-of="red-line"] {
+      stroke: var(--ice-red);
+      stroke-width: 4;
+    }
+    & [data-of="blue-line"] {
+      stroke: var(--rink-blue);
+      stroke-width: 4;
+    }
+    & [data-of="crease"] {
+      fill: var(--rink-crease);
+      stroke: var(--ice-red);
+      stroke-width: 5;
+    }
+    & [data-of="mesh"] {
+      fill: none;
+      stroke: var(--snow);
+      stroke-width: 2;
+      opacity: 0.45;
+    }
+    & [data-of="post"] {
+      fill: none;
+      stroke: var(--ice-red);
+      stroke-width: 7;
+      stroke-linejoin: round;
+    }
+  }
+  /* The failed page's field already climbs with the cut. */
+  .hone-bare__torn {
+    & [data-part="left"] {
+      transform: translate(-8px, 6px) rotate(1.5deg);
+    }
+    & [data-part="right"] {
+      transform: translate(16px, -10px) rotate(-2.5deg);
+      transform-origin: 640px 130px;
+    }
+  }
+  /* On a low window the words and the button stand at the left of the strip. */
+  @container (min-aspect-ratio: 1.15) and (max-height: 599.98px) {
+    .hone-bare__torn {
+      translate: 26cqi 0;
+      & [data-part="left"] {
+        display: none;
+      }
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .hone-bare [data-part="all"] {
+      animation: hone-bare-in 620ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+    }
+    .hone-bare [data-part="last"] {
+      animation: hone-bare-last 520ms cubic-bezier(0.16, 1, 0.3, 1) 180ms
+        backwards;
+    }
+    .hone-bare__torn [data-part="right"] {
+      animation: hone-bare-rip 520ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+    }
+  }
+  @keyframes hone-bare-in {
+    from {
+      transform: translateX(120px);
+    }
+  }
+  @keyframes hone-bare-last {
+    from {
+      transform: translateX(-660px);
+    }
+  }
+  @keyframes hone-bare-rip {
+    from {
+      transform: none;
+    }
+  }
+}

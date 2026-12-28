@@ -10,6 +10,7 @@ import {
 import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
 import { clubDay } from "../club-zone";
 import type { HubData, ReplayReturn } from "../data";
+import { Bare } from "../empty/art";
 import { Drawings, type Drawn } from "./drawings";
 import { replayLessons } from "./film-practice";
 import { moments } from "./moments";
@@ -148,10 +149,11 @@ export function Replays({
           : ["Back to Hone+", onBack];
     return (
       <NoFilm view="empty" heading={heading}>
+        <Bare of="clips" />
         <Empty
           poster
           action={
-            <Button variant="primary" onClick={go}>
+            <Button variant="primary" size="big" wide onClick={go}>
               {on}
             </Button>
           }

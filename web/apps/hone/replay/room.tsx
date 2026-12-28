@@ -378,6 +378,13 @@ export function NoFilm({
         </div>
       </Frame>
     );
+  // Nothing plays, so there is nothing to work the film with.
+  if (view === "failed" && heading)
+    return (
+      <Frame view={view} heading={heading}>
+        <div className="hone-room__broke">{children}</div>
+      </Frame>
+    );
   return (
     <Frame view={view} heading={heading}>
       <div className="hone-room__view">
