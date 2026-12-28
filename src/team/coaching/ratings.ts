@@ -26,6 +26,7 @@ import {
   stepKey,
   type Verdict,
 } from "./rating-types";
+import { moved, serverOrder } from "./ratings-choice";
 import { groupFindings, lastly, roleOf } from "./reads";
 import { overallReview } from "./review-coach";
 import { reviewHistory } from "./review-summary";
@@ -501,12 +502,29 @@ export function ratingsFor(
   for (const topic of spent(actor, answers, goneOf(answers, mine)))
     last.topics.add(topic);
   const first = of(rows.filter((r) => r.verdict === "up"));
-  return {
+  return ordered(sql, {
     mine,
     last: { drills: [...last.drills], topics: [...last.topics] },
     first: {
       drills: [...first.drills].filter((d) => !last.drills.has(d)),
       topics: [...first.topics].filter((t) => !last.topics.has(t)),
+    },
+  });
+}
+
+/** With the server's order, less what the viewer's own ratings already place. */
+function ordered(sql: Sql, rate: RateData): RateData {
+  const order = serverOrder(sql);
+  if (!order) return rate;
+  const not = (moves: object, own: string[]) =>
+    Object.fromEntries(
+      Object.entries(moves).filter(([item]) => !own.includes(item)),
+    );
+  return {
+    ...rate,
+    order: {
+      drills: not(order.drills, [...rate.last.drills, ...rate.first.drills]),
+      topics: not(order.topics, [...rate.last.topics, ...rate.first.topics]),
     },
   };
 }
@@ -524,7 +542,11 @@ export function ratedReport(
   kept?: Kept,
 ): { report: Evidence; rate?: RateData; mark(finding: Finding): Finding } {
   const asRead = { report, mark: (f: Finding) => f };
-  if (!mayRate(sql, actor, data) || !rowsOf(sql, actor).length) return asRead;
+  if (
+    !mayRate(sql, actor, data) ||
+    (!rowsOf(sql, actor).length && !serverOrder(sql))
+  )
+    return asRead;
   const answers = new Map<string, Answer>();
   plays(sql, actor, report, answers);
   const rate = ratingsFor(sql, actor, answers);
@@ -552,7 +574,9 @@ export function ratedReport(
     ),
   });
   const list = (findings: Finding[]) =>
-    findings.map(mark).sort(lastly(rate.last.topics));
+    moved(findings.map(mark), (f) => f.key, rate.order?.topics).sort(
+      lastly(rate.last.topics),
+    );
   return {
     rate,
     mark,
@@ -583,7 +607,7 @@ export function viewRatings(
 ): RateData | undefined {
   if (!mayRate(sql, actor, data)) return;
   // Most people have rated nothing: they get it without a look at every answer.
-  if (!rowsOf(sql, actor).length) return nothing();
+  if (!rowsOf(sql, actor).length) return ordered(sql, nothing());
   return ratingsFor(sql, actor, answersOf(sql, actor, data));
 }
 

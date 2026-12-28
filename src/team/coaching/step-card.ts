@@ -45,6 +45,7 @@ export function stepCard(
     timeZone,
     last: rate?.last.drills,
     first: rate?.first.drills,
+    order: rate?.order?.drills,
     practiced: practice.log,
     exercised: (practice.strength?.log ?? []).flatMap(
       (entry) =>

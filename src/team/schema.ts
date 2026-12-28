@@ -8,6 +8,7 @@ import { initFilmNames } from "./coaching/film-hints";
 import { initForgotten, marksOfGames } from "./coaching/forgotten";
 import { initPractice } from "./coaching/practice";
 import { initRatings } from "./coaching/rating-store";
+import { initRatingsSent } from "./coaching/ratings-send";
 import { awaitOldBodies, initBodies } from "./coaching/record/bodies";
 import {
   initNumberFixes,
@@ -2619,6 +2620,13 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     name: "team-0113-hone-ratings",
     run(sql) {
       initRatings(sql);
+    },
+  },
+  {
+    // What of the thumbs left for the learning store, and the server's own choice from them.
+    name: "team-0117-hone-ratings-loop",
+    run(sql) {
+      initRatingsSent(sql);
     },
   },
 ];
