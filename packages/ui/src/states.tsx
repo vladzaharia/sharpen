@@ -53,9 +53,14 @@ function refusedWords(error: unknown, given: ReactNode): ReactNode {
       (error instanceof TypeError || globalThis.navigator?.onLine === false))
   )
     return "No signal";
-  if (status !== undefined && status >= 500) return "Sharpen is down";
-  if (!(error instanceof Error)) return given ?? message;
-  return wordsOf(error) ?? "Something went wrong";
+  if (!(error instanceof Error))
+    return status !== undefined && status >= 500
+      ? "Sharpen is down"
+      : (given ?? message);
+  const said = wordsOf(error);
+  if (said === undefined && status !== undefined && status >= 500)
+    return "Sharpen is down";
+  return said ?? "Something went wrong";
 }
 
 /** A refused save: over the button that was pressed, on the foot's own ground.
@@ -177,11 +182,12 @@ function wordsOf(error: unknown): string | undefined {
     foreign?: boolean;
     written?: boolean;
   };
-  if (status !== undefined)
-    return status > 0 && status < 500 && !foreign ? error.message : undefined;
   // The app's own sentences are plain errors, or of a kind that says it was written for a
   // person. The browser's and a library's have kinds of their own.
-  if (written || error.constructor === Error) return error.message;
+  if (written) return error.message;
+  if (status !== undefined)
+    return status > 0 && status < 500 && !foreign ? error.message : undefined;
+  if (error.constructor === Error) return error.message;
 }
 
 /** One line above what is there, never in its place. Without a signal it says

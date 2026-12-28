@@ -47,6 +47,33 @@ describe("a refused press", () => {
   });
 });
 
+describe("a save that Sharpen itself has not finished", () => {
+  const words = "The ring change is still saving. Refresh in a moment.";
+  const late = (foreign?: boolean) =>
+    new ApiError(
+      words,
+      503,
+      undefined,
+      undefined,
+      "still-saving",
+      undefined,
+      foreign,
+    );
+
+  it("says its own sentence", () => {
+    expect(said(<Refusal error={late()} />)).toContain(words);
+    expect(said(<Refusal error={late()}>{words}</Refusal>)).toContain(words);
+  });
+
+  it("stays silent for a 503 of anybody else", () => {
+    for (const error of [late(true), new ApiError(words, 503)]) {
+      const html = said(<Refusal error={error} />);
+      expect(html).toContain("Sharpen is down");
+      expect(html).not.toContain(words);
+    }
+  });
+});
+
 describe("a pane of the Front Office", () => {
   const pane = (error: Error) =>
     said(

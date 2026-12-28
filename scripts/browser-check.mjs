@@ -305,7 +305,7 @@ try {
           holdUsage = false;
           return route.fulfill({
             status: 503,
-            json: { error: "Usage is still saving." },
+            json: { error: "Usage is still saving.", code: "still-saving" },
           });
         }
         const selected = hollows.find((item) => item.id === payload.hollow);
@@ -332,6 +332,7 @@ try {
             status: 503,
             json: {
               error: "The ring change is still saving. Refresh in a moment.",
+              code: "still-saving",
             },
           });
         }

@@ -285,6 +285,10 @@ export class ApiError extends Error {
   ) {
     super(message);
   }
+  /** Sharpen's own words though the answer is a 5xx: the same press can be tried again. */
+  get written() {
+    return this.status === 503 && this.code === "still-saving" && !this.foreign;
+  }
 }
 
 /** The reader may not have this. Any other failure is only a read that did not arrive. */
