@@ -16,12 +16,17 @@ import {
 } from "../src/team/coaching/record/form";
 import { ownSweaters, recordGrant } from "../src/team/coaching/record/grant";
 import { filmTaps } from "../src/team/coaching/record/taps";
+import {
+  linkScrimmage,
+  scrimmageHistory,
+} from "../src/team/coaching/scrimmages";
 import { replayOverlaps } from "../src/team/coaching/study-pairs";
 import { saySweater } from "../src/team/coaching/sweater-asks";
 import type { Sweater } from "../src/team/coaching/sweater-types";
 import { teamModule } from "../src/team/module";
 import madeUp from "./fixtures/record/made-up.json";
 import { guildId, userId, workshop } from "./helpers";
+import { scrimmageFixture } from "./scrimmage-fixture";
 import { outbound } from "./setup";
 import { seedTeam } from "./smartmatch-golden";
 import { useTeamModule } from "./team-stub";
@@ -402,8 +407,130 @@ describe("An automatically read scrimmage", () => {
         say(sql, "a", worn(44));
         scrimmage(sql, "second");
       }),
+    ).toEqual([]);
+  });
+
+  it("keeps who spoke, and every number named, from the roster on such a date", async () => {
+    expect(
+      await names([row(9), row(17), row(22)], (sql) => {
+        say(sql, "a", worn(44));
+        say(sql, "b", { answer: "goal" });
+        say(sql, "d", worn(22));
+        scrimmage(sql, "second");
+      }),
+    ).toEqual([]);
+  });
+
+  it("names nobody by a sweater read at two places at once", async () => {
+    const rows = [row(9), row(9, WHITE, [20, 60], 2), row(17)];
+    expect(await names(rows)).toEqual(["t-b 17/1"]);
+  });
+
+  it("nor by a word about such a sweater", async () => {
+    const rows = [row(9), row(9, WHITE, [20, 60], 2), row(17)];
+    expect(await names(rows, (sql) => say(sql, "d", worn(9)))).toEqual([
+      "t-b 17/1",
+    ]);
+  });
+
+  it.each([
+    ["waitlisted", "UPDATE availability SET wait_seq=1"],
+    ["not confirmed", "UPDATE availability SET reconfirm=1"],
+    ["on Maybe", "UPDATE availability SET status='maybe'"],
+    [
+      "a no-show",
+      "INSERT INTO attendance(game_id,person_id,status,source,recorded_by,recorded_at) SELECT game_id,person_id,'no_show','roll-call','test',0 FROM availability",
+    ],
+  ])("takes no sweater by the word of somebody %s", async (_, change) => {
+    expect(
+      await names([row(9)], (sql) => {
+        say(sql, "d", worn(9));
+        sql.exec(`${change} WHERE person_id='t-d'`);
+      }),
     ).toEqual(["t-a 9/1"]);
   });
+
+  it("takes the word of who said Out and was marked here", async () => {
+    expect(
+      await names([row(9), row(44)], (sql) => {
+        say(sql, "a", worn(44));
+        sql.exec("UPDATE availability SET status='out' WHERE person_id='t-a'");
+        sql.exec(
+          "INSERT INTO attendance(game_id,person_id,status,source,recorded_by,recorded_at) VALUES('game','t-a','here','roll-call','test',0)",
+        );
+      }),
+    ).toEqual(["t-a 44/1"]);
+  });
+
+  it("asks three measurements of each of two looks", async () => {
+    expect(
+      await names([
+        [9, 9, WHITE, 1, 94, 60, 60],
+        [9, 9, WHITE, 1, 94, 300, 300],
+      ]),
+    ).toEqual([]);
+  });
+
+  it("names by two looks of three measurements", async () => {
+    expect(
+      await names([
+        [9, 9, WHITE, 3, 94, 60, 70],
+        [9, 9, WHITE, 3, 94, 300, 310],
+      ]),
+    ).toEqual(["t-a 9/1"]);
+  });
+
+  it("counts a second color too unsure to name anybody against the roster", async () => {
+    expect(
+      await names([row(9), [30, 9, YELLOW, 3, 85, 600, 610], row(17)]),
+    ).toEqual(["t-b 17/1"]);
+  });
+
+  it("gives way to a Captain who says otherwise afterwards", () =>
+    run((storage) => {
+      const { sql } = storage;
+      seed(sql);
+      say(sql, "d", worn(44));
+      film(storage, { rows: [row(44), row(17)] });
+      expect(named(sql)).toEqual(["t-b 17/1", "t-d 44/1"]);
+      const date = "2030-01-19";
+      const report = scrimmageFixture(date);
+      Object.assign(report, { startsAt: starts, endsAt: starts + HOUR });
+      report.skaters = report.skaters.map((skater, i) => ({
+        ...skater,
+        number: [44, 17][i] as number,
+      }));
+      sql.exec(
+        "INSERT INTO hone_scrimmages(team_id,local_date,report) VALUES('t',?,?)",
+        date,
+        JSON.stringify(report),
+      );
+      const captain = { ...viewer, personId: "t-c", userId: "c", staff: true };
+      linkScrimmage(sql, captain, {
+        version: scrimmageHistory(sql, captain)?.version,
+        dates: [date],
+        number: 44,
+        person: "t-c",
+      });
+      expect(named(sql)).toEqual(["t-b 17/1"]);
+      // Confirming another color than the film's takes ours away too.
+      sql.exec(
+        "INSERT OR REPLACE INTO hone_studies(team_id,source,status,due,motion) VALUES('t',?,'ready',0,?)",
+        `scrimmage-${date}`,
+        JSON.stringify({
+          jerseys: [{ number: 17, color: YELLOW, seconds: 120, at: 17 }],
+        }),
+      );
+      linkScrimmage(sql, captain, {
+        version: scrimmageHistory(sql, captain)?.version,
+        dates: [date],
+        number: 17,
+        person: "t-b",
+        sweater: YELLOW,
+        confirmed: true,
+      });
+      expect(named(sql)).toEqual([]);
+    }));
 
   it("8: leaves the numbers staff gave as they are", () =>
     run((storage) => {

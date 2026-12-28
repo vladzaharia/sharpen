@@ -2,10 +2,10 @@ import { slotKind } from "../lineup-slots";
 import { publishedSpot } from "../roster";
 import { iceRead } from "./ice-prints";
 import { iceRoster } from "./ice-roster";
-import { him, type NumberRow } from "./record/carry";
+import { enough, him, type NumberRow } from "./record/carry";
 import { printKey, validColor } from "./replay-print";
 import { chartAssignments } from "./scrimmage-conflicts";
-import { sweatersOf } from "./sweater-asks";
+import { present, wordsOf } from "./sweater-asks";
 import type { AnalysisResult } from "./video-api";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -19,79 +19,77 @@ type Print = {
   color: number;
   /** Two readers agreed on a clip. */
   reviewed: boolean;
+  /** The measurements in looks that are sure enough to name somebody, and when those began and ended. */
+  looked: number;
   first: number;
   last: number;
 };
 
-// Seconds between two looks that count as two.
+// As open ice asks: a look is three measurements, and two looks lie this many seconds apart.
+const lookReads = 3;
 const apart = 20;
 
-/** The sweaters the film shows, also those not sure enough to name anybody: they still count against a roster number. */
+/**
+ * Every sweater the film shows, also one not sure enough to name anybody: it still counts against a roster number.
+ * `twice`: read on two paths at the same moment, so two people wear it.
+ */
 function read({ clips, rows }: Reads) {
   const prints = new Map<number, Print>();
-  const add = (
-    number: number,
-    color: number,
-    from: number,
-    to: number,
-    reviewed: boolean,
-  ) => {
+  const seen = (number: number, color: number) => {
     const key = printKey(number, color);
-    const prior = prints.get(key);
-    prints.set(key, {
+    const print = prints.get(key) ?? {
       number,
       color,
-      reviewed: reviewed || !!prior?.reviewed,
-      first: Math.min(from, prior?.first ?? from),
-      last: Math.max(to, prior?.last ?? to),
-    });
+      reviewed: false,
+      looked: 0,
+      first: Number.POSITIVE_INFINITY,
+      last: Number.NEGATIVE_INFINITY,
+    };
+    prints.set(key, print);
+    return print;
   };
   for (const clip of clips) {
     if (!Array.isArray(clip?.reads) || clip.score < 75) continue;
-    for (const r of clip.reads) {
-      const at = r?.seenAt?.[0];
-      if (iceRead(clip, r) && at !== undefined)
-        add(r.number as number, r.sweater as number, at, at, true);
-    }
+    for (const r of clip.reads)
+      if (iceRead(clip, r))
+        seen(r.number as number, r.sweater as number).reviewed = true;
   }
+  const places = new Map<number, NumberRow[]>();
+  const twice = new Set<number>();
   // Rows out of form cost the record elsewhere. Here they are passed over.
   for (const row of Array.isArray(rows) ? rows : []) {
     if (!Array.isArray(row)) continue;
-    const [, number, color, , sure, first, last] = row;
+    const [path, number, color, reads, sure, first, last] = row;
     if (
-      number !== null &&
-      Number.isInteger(number) &&
-      number >= 0 &&
-      number <= 99 &&
-      validColor(color) &&
-      sure >= him &&
-      Number.isFinite(first) &&
-      Number.isFinite(last)
+      number === null ||
+      !Number.isInteger(number) ||
+      number < 0 ||
+      number > 99 ||
+      !validColor(color) ||
+      !(sure >= enough) ||
+      !Number.isFinite(first) ||
+      !Number.isFinite(last)
     )
-      add(number, color, first / 10, last / 10, false);
+      continue;
+    const print = seen(number, color);
+    const key = printKey(number, color);
+    const others = places.get(key) ?? [];
+    if (others.some((o) => o[0] !== path && o[5] <= last && first <= o[6]))
+      twice.add(key);
+    places.set(key, [...others, row as NumberRow]);
+    if (sure >= him && reads >= lookReads) {
+      print.looked += reads;
+      print.first = Math.min(print.first, first / 10);
+      print.last = Math.max(print.last, last / 10);
+    }
   }
-  return prints;
+  return { prints, twice };
 }
 
 const inGoal = (sql: Sql, game: string, person: string) => {
   const spot = publishedSpot(sql, game, person);
   return !!spot && slotKind(spot.slot) === "goal";
 };
-
-/** Who is In or marked here. */
-const present = (sql: Sql, game: string) =>
-  new Set(
-    sql
-      .exec<{ person_id: string }>(
-        `SELECT person_id FROM availability v WHERE game_id=?1 AND status='in' AND wait_seq IS NULL AND reconfirm=0
-          AND NOT EXISTS (SELECT 1 FROM attendance a
-            WHERE a.game_id=?1 AND a.person_id=v.person_id AND a.status NOT IN ('here','late'))
-        UNION SELECT person_id FROM attendance WHERE game_id=?1 AND status IN ('here','late')`,
-        game,
-      )
-      .toArray()
-      .map((row) => row.person_id),
-  );
 
 /**
  * Who wore what in a scrimmage whose review was ordered by itself, without numbers: first what players said about their
@@ -110,9 +108,11 @@ export function nameScrimmage(
       .length
   )
     return;
-  const prints = read(reads);
+  const { prints, twice } = read(reads);
   const sure = [...prints.values()].filter(
-    (p) => p.reviewed || p.last - p.first >= apart,
+    (p) =>
+      !twice.has(printKey(p.number, p.color)) &&
+      (p.reviewed || (p.looked >= 2 * lookReads && p.last - p.first >= apart)),
   );
   if (!sure.length) return;
   // Somebody can ask to be forgotten while the film is being read.
@@ -129,16 +129,18 @@ export function nameScrimmage(
     )
     .toArray();
   if (!day) return;
+  // Who spoke that date, and every number they named, is kept from the roster, also where no word can be used.
+  const { only, words } = wordsOf(sql, team, day.local_date);
   const spoken = new Set<string>();
   const numbers = new Set<number>();
   const named = new Map<number, string[]>();
-  for (const { person_id, said } of sweatersOf(sql, team, day.local_date)) {
+  for (const { person_id, said } of words) {
     if (forgotten.has(person_id) || said.answer === "skip") continue;
     spoken.add(person_id);
     if (said.answer !== "worn") continue;
     numbers.add(said.number);
     const key = printKey(said.number, said.color);
-    named.set(key, [...(named.get(key) ?? []), person_id]);
+    if (only) named.set(key, [...(named.get(key) ?? []), person_id]);
   }
   const picks = new Map<string, Print>();
   for (const print of sure) {
@@ -164,11 +166,25 @@ export function nameScrimmage(
     )
       picks.set(personId, print);
   }
-  // A confirmed chart of the evening is somebody's own entry too.
+  // A Captain's chart of the evening wins, with the color they confirmed.
   const chart = chartAssignments(sql, game);
+  const colors = new Map(
+    sql
+      .exec<{ number: number; color: number }>(
+        "SELECT number,color FROM hone_scrimmage_colors WHERE team_id=? AND local_date=?",
+        team,
+        day.local_date,
+      )
+      .toArray()
+      .map((row) => [row.number, row.color]),
+  );
   const links = [...picks]
-    .filter(([person, { number }]) =>
-      chart.every((c) => (c.person_id === person) === (c.number === number)),
+    .filter(([person, { number, color }]) =>
+      chart.every(
+        (c) =>
+          (c.person_id === person) === (c.number === number) &&
+          (c.number !== number || (colors.get(number) ?? color) === color),
+      ),
     )
     .slice(0, 50);
   for (const [person, { number, color }] of links)
