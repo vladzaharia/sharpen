@@ -19,6 +19,10 @@ export function balance(words: readonly string[], count: number): string[] {
   return best ?? [words.join(" ")];
 }
 
+/** One sentence as a headline ends without its period. */
+export const headline = (text: string) =>
+  /[.!?] /.test(text) ? text : text.replace(/\.$/, "");
+
 /** The lines in which a sentence stands largest in a box this wide and tall. */
 export function stack(text: string, width: number, height: number): string[] {
   const words = text.split(" ");

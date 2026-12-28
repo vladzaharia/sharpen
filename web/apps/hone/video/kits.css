@@ -323,6 +323,27 @@
     .kt-band[data-low] > div {
       --sweater: 136px;
     }
+    /* The page's ground is what stands against the band in every theme. */
+    .kt-undyed path {
+      fill: var(--snow);
+      stroke: var(--ground);
+      stroke-width: 2.4;
+      stroke-linejoin: round;
+      stroke-dasharray: 7 5;
+    }
+    .kt-dye input[type="color"][data-empty] {
+      background: repeating-linear-gradient(
+        to right,
+        var(--ink) 0 2px,
+        transparent 2px 7px
+      );
+    }
+    .kt-dye input[data-empty]::-webkit-color-swatch {
+      opacity: 0;
+    }
+    .kt-dye input[data-empty]::-moz-color-swatch {
+      opacity: 0;
+    }
     .kt-dye {
       display: grid;
       gap: 10px;

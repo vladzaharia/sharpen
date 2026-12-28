@@ -403,9 +403,8 @@ export function PlayerReview({
   const day = gameDays(dates.map((d) => d.at));
   const frame = {
     positions: reports?.positions,
-    picker:
-      reports?.picker ||
-      (staff && !gone && self && <strong>{self.name}</strong>),
+    picker: reports?.picker,
+    name: staff && !gone ? self?.name : undefined,
     dates,
     overall: reviewed.length > 0,
     game: gone ? null : (date?.id ?? ""),

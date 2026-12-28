@@ -49,6 +49,21 @@
     --thumb-ink: var(--solid);
   }
 
+  /* Large text on a narrow page: each date on two lines, so that all are seen. */
+  .hone-frame__games {
+    container: hone-games / inline-size;
+  }
+  @container hone-games (max-width: 16rem) {
+    .hone-frame__games > .ui-slab[data-views] {
+      grid-auto-columns: minmax(min-content, 1fr);
+    }
+    .hone-frame__games > .ui-slab[data-views] .ui-slab__words {
+      padding-inline: 6px;
+      white-space: normal;
+      text-align: center;
+    }
+  }
+
   /* The place of the choice, before the games are known */
   .hone-frame__games-wait {
     height: 48px;

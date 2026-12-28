@@ -51,6 +51,17 @@ describe("Stride's places", () => {
     expect(JSON.stringify(basic)).not.toMatch(/hone/i);
   });
 
+  it("marks Reviews for a goalie's reviews, the ice time for goalie drills", () => {
+    const entries = stridePlaces(everybody, "plus");
+    const path =
+      entries.find(({ name }) => name === "Overview")?.to.split("?")[0] ?? "";
+    const at = (search: string) => placeOf(path, entries, search)?.name;
+    expect(at("guild=1&team=t1&section=goalies&detail=findings")).toBe(
+      "Reviews",
+    );
+    expect(at("guild=1&team=t1&section=goalies")).toBe("OnIce Training");
+  });
+
   it("ends Hone+ with Credits, in place of the settings' entry", () => {
     const plus = Object.fromEntries(groups("plus"));
     expect(plus["Hone+"]?.at(-1)).toBe("Credits");

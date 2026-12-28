@@ -1,8 +1,8 @@
 import {
   COACHING,
+  GAME_FILM,
   GAME_FOCUS,
   GAME_PREP,
-  GAME_REPLAYS,
   GROUP_PLAN,
   HEAD_TO_HEAD,
   MANAGE_FILM,
@@ -220,7 +220,7 @@ function headOf(search: URLSearchParams, staff: boolean): Head | undefined {
     ice: [OPEN_ICE, "teal"],
     scrimmages: [SCRIMMAGES, "teal"],
     watch: [REVIEWED_CLIPS, "teal"],
-    replays: [GAME_REPLAYS, "black"],
+    replays: [GAME_FILM, "black"],
     prep: [staff ? OPPONENT_BRIEF : GAME_PREP, "teal"],
     findings: reviews,
     review: reviews,

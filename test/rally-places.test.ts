@@ -35,8 +35,13 @@ describe("Rally's places", () => {
   });
 
   it("marks the place that a page of Hone+ belongs to", () => {
-    const link = (path: string, values: { section?: string } = {}) =>
-      values.section ? `${path}?section=${values.section}` : path;
+    const link = (
+      path: string,
+      values: { section?: string; detail?: string } = {},
+    ) =>
+      values.section
+        ? `${path}?${new URLSearchParams({ section: values.section, ...(values.detail && { detail: values.detail }) })}`
+        : path;
     const entries = rallyPlaces({ ...now, link }, "plus");
     const path = entries.find(({ name }) => name === "Overview")?.to ?? "";
     const at = (section: string) =>
@@ -46,6 +51,7 @@ describe("Rally's places", () => {
     for (const section of ["scouting", "prep", "matchups"])
       expect(at(section), section).toBe("Scouting");
     expect(at("goalies")).toBe("OnIce Training");
+    expect(at("goalies&detail=findings")).toBe("Reviews");
   });
 
   it("opens Subs beside the page", () => {

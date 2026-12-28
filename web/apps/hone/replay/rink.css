@@ -540,6 +540,10 @@
     .hone-rink {
       gap: 14px;
     }
+    /* The list below is of its own: it keeps clear of the scale. */
+    .hone-rink > p.hone-rink__scale {
+      margin-bottom: 14px;
+    }
     .hone-rink__stage {
       display: grid;
       position: absolute;

@@ -5,9 +5,9 @@ import { Slab } from "../../../packages/ui/src/slab";
 import {
   COACHING,
   DRILLS,
+  GAME_FILM,
   GAME_FOCUS,
   GAME_PREP,
-  GAME_REPLAYS,
   GROUP_PLAN,
   HEAD_TO_HEAD,
   HONE_PLUS,
@@ -116,7 +116,7 @@ function headOf(
     case "watch":
       return plus(REVIEWED_CLIPS, "clips");
     case "replays":
-      return plus(GAME_REPLAYS, "replays", "black");
+      return plus(GAME_FILM, "replays", "black");
     case "prep":
       return plus(staff ? OPPONENT_BRIEF : GAME_PREP, "game prep");
     case "findings":
@@ -130,12 +130,9 @@ function headOf(
     case "matchups":
       return plus(HEAD_TO_HEAD, "head to head");
     default:
-      return at(
-        <Target />,
-        product,
-        product,
-        product === HONE_PLUS ? "teal" : "accent",
-      );
+      return product === HONE_PLUS
+        ? plus(product, product)
+        : at(<Target />, product, product);
   }
 }
 

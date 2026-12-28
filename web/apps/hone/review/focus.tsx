@@ -14,17 +14,20 @@ export function GameCues({
   const rows = gameFocus(data, staff, game);
   if (!rows.length) return null;
   return (
-    <RowList label="Practice cues" cells={{ last: true }}>
+    <RowList
+      label="Practice cues"
+      className="hone-prep__cues"
+      cells={{ last: true }}
+    >
       {rows.map(({ name, cue, detail, title }) => (
         <ListRow
           key={detail}
           name={
-            <span className="hr-spread">
-              {name}
-              <span className="hr-meta">{title}</span>
-            </span>
+            <>
+              <small>{name}</small> <b>{title}</b>
+            </>
           }
-          meta={<span className="hr-cue">{cue}</span>}
+          meta={cue}
           open={<button type="button" onClick={() => learn(detail)} />}
         />
       ))}
