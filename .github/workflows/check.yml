@@ -167,6 +167,9 @@ jobs:
       - uses: ./.github/actions/setup
       - run: npx tsc -p lab/tsconfig.json
       - run: npx vitest run --config lab/vitest.config.ts
+      - name: Build the film store as a deployment, without credentials
+        working-directory: lab
+        run: npx vite build && npx cf deploy --prebuilt --dry-run
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
