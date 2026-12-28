@@ -665,7 +665,7 @@ function review(c: Training, action: string) {
       );
   }
   if (!recap && !focus && !saved.lines.length && !film)
-    lines.push("No clear observations");
+    lines.push("No observations in this game");
   const rows: MessageRows = [];
   const from = Math.floor(index / 25) * 25;
   if (dates.length > 1) rows.push(games(c, dates, from, date.id));
