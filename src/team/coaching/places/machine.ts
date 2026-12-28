@@ -53,6 +53,8 @@ export type Learned = {
     | { what: "review"; part: Part }
     /** Nothing to do until the exam has this many games more. */
     | { what: "games"; needed: number }
+    /** Game records whose summary could not be read for five nights. */
+    | { what: "heads"; missing: number }
   )[];
   /** Since when work has waited with none of it done; null while nothing waits. */
   stuck: number | null;

@@ -84,14 +84,24 @@ const BAR: Record<
   open: "too much left open",
 };
 
+/** Nothing for a word this page does not know: the store may be newer than the page. */
 function exception(one: Exception) {
-  if (one.what === "games")
-    return `Nothing to do: ${one.needed} more ${one.needed === 1 ? "game" : "games"} needed for the exam`;
-  if (one.what === "review") return `${PART[one.part]}: waiting for review`;
-  return [`${PART[one.part]}: exam failed`, one.bar && BAR[one.bar]]
-    .filter(Boolean)
-    .join(", ");
+  switch (one.what) {
+    case "games":
+      return `Nothing to do: ${one.needed} more ${one.needed === 1 ? "game" : "games"} needed for the exam`;
+    case "heads":
+      return `${count(one.missing)} game ${one.missing === 1 ? "record" : "records"} can’t be read`;
+    case "review":
+      return `${PART[one.part]}: waiting for review`;
+    case "failed":
+      return [`${PART[one.part]}: exam failed`, one.bar && BAR[one.bar]]
+        .filter(Boolean)
+        .join(", ");
+  }
 }
+
+export const exceptionLines = (all: Exception[]) =>
+  all.flatMap((one) => exception(one) ?? []);
 
 const WHY: Record<NonNullable<Learned["why"]>, string> = {
   no_film: "Nothing to read",
@@ -317,17 +327,14 @@ function Machine({ machine, csrf }: { machine: MachineNow; csrf: string }) {
               meta={night(learned.night)}
             />
           )}
-          {learned?.exceptions.map((one) => {
-            const line = exception(one);
-            return (
-              <ListRow
-                key={line}
-                item={line}
-                className="list-row--wrap"
-                name={line}
-              />
-            );
-          })}
+          {exceptionLines(learned?.exceptions ?? []).map((line) => (
+            <ListRow
+              key={line}
+              item={line}
+              className="list-row--wrap"
+              name={line}
+            />
+          ))}
           {failures.map(({ at, what }) => (
             <ListRow
               key={`${at} ${what}`}
