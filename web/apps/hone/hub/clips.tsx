@@ -11,6 +11,7 @@ import {
   RowList,
 } from "../../../../packages/ui/src";
 import { REVIEWS } from "../../../../src/copy";
+import { dayLabel } from "../../../../src/core/game-clock";
 import { goalieCounters } from "../../../../src/team/coaching/reads";
 import type { ReplayListing } from "../../../../src/team/coaching/replay-format";
 import { topics } from "../../../../src/team/coaching/topics";
@@ -27,7 +28,6 @@ import {
   useStills,
 } from "../film";
 import type { HomeProps } from "../hub";
-import { dayName } from "../jobs";
 import { PlusMark } from "../mark";
 import { Answer, answered } from "../replay/answer";
 import { answerWords } from "../replay/answer-words";
@@ -69,7 +69,7 @@ export function clipsBlock(
   const { data } = props;
   const line = {
     sign: <PlusMark label="Hone+" />,
-    name: `${dayName(game.startsAt, data.now)}, ${game.opponent}`,
+    name: `${dayLabel(game.startsAt, data.now)}, ${game.opponent}`,
     fact: list.length === 1 ? "1 clip" : `${list.length} clips`,
   };
   const index = Math.min(shown.index, list.length - 1);
@@ -129,7 +129,7 @@ function Body({
       <div className="hone-home__film" ref={near}>
         <Reel
           film={film}
-          label={`${dayName(game.startsAt, data.now)}, ${game.opponent}`}
+          label={`${dayLabel(game.startsAt, data.now)}, ${game.opponent}`}
           picture={pictures.decision ?? pictures.before}
           bleed
         />

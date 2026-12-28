@@ -31,7 +31,7 @@ import {
   Segmented,
 } from "../../../../packages/ui/src";
 import { fileSize } from "../../../../packages/ui/src/upload-list";
-import { dayLabel, shortDay } from "../../../../src/core/game-clock";
+import { dayLabel } from "../../../../src/core/game-clock";
 import { features } from "../../../../src/credits/catalog";
 import type { Side } from "../../../../src/team/coaching/topics";
 import { outcome as resultLabel } from "../../../../src/team/coaching/video-status";
@@ -616,7 +616,7 @@ export function Editor({
               <h2 className="hv-versus">
                 {game.name}
                 {game.startsAt !== undefined && (
-                  <time>{shortDay(game.startsAt)}</time>
+                  <time>{dayLabel(game.startsAt, Date.now() / 1000)}</time>
                 )}
                 <span>{game.word}</span>
               </h2>

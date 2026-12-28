@@ -194,7 +194,7 @@ export function honeQuery(
     refetchOnMount: "always" as const,
   });
 }
-export { monthDay as when } from "../../../src/core/game-clock";
+export { dayLabel as when } from "../../../src/core/game-clock";
 export function iceTime(review: Pick<Recap, "seconds" | "role">) {
   return `${clock(review.seconds)} ${review.role === "goalie" ? "in net" : "on ice"}`;
 }

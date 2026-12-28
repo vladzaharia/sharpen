@@ -2,13 +2,13 @@ import { Check, SquarePen, Tv, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button, ListRow, PlanBar, RowList } from "../../../../packages/ui/src";
 import { BUILD_PLAN } from "../../../../src/copy";
+import { dayLabel } from "../../../../src/core/game-clock";
 import { topics } from "../../../../src/team/coaching/topics";
 import { Touches } from "../../../shell/side";
 import { plural } from "../../../team/format";
 import { when } from "../data";
 import { DrillStill, momentStills, type Playhead } from "../film";
 import type { HomeProps } from "../hub";
-import { dayName } from "../jobs";
 import { iceStyle } from "../lesson/ice";
 import { answerWords } from "../replay/answer-words";
 import { ClipIce } from "../replay/clip-ice";
@@ -46,7 +46,7 @@ export function FilmTouches({
   show(next: Shown): void;
 }) {
   const { game, list } = film;
-  const day = dayName(game.startsAt, data.now);
+  const day = dayLabel(game.startsAt, data.now);
   const current = list[Math.min(shown.index, list.length - 1)];
   const drill = (current && drillOf(current)) ?? fixesOf(list)[0];
   const others = list.flatMap((moment, index) =>

@@ -1,4 +1,4 @@
-import { gameDateTime, monthDay } from "../../core/game-clock";
+import { dayLabel, gameDateTime } from "../../core/game-clock";
 import { DEFAULT_TIMEZONE } from "../../zones";
 import { comparableFilm, filmClock } from "../film-facts";
 import type { DateRow } from "./reads";
@@ -47,15 +47,15 @@ export function reviewRange(dates: DateRow[]) {
   const same = year(first.at) === year(last.at);
   if (
     same &&
-    monthDay(first.at, Date.now() / 1000) ===
-      monthDay(last.at, Date.now() / 1000)
+    dayLabel(first.at, Date.now() / 1000) ===
+      dayLabel(last.at, Date.now() / 1000)
   )
-    return monthDay(first.at, Date.now() / 1000);
+    return dayLabel(first.at, Date.now() / 1000);
   return [first, last]
     .map(({ at }) =>
       same
-        ? monthDay(at, Date.now() / 1000)
-        : `${monthDay(at, null)}, ${year(at)}`,
+        ? dayLabel(at, Date.now() / 1000)
+        : `${dayLabel(at, null)}, ${year(at)}`,
     )
     .join(" – ");
 }

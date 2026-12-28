@@ -31,6 +31,7 @@ import {
   ToScale,
 } from "../../../../packages/ui/src";
 import { START_SESSION } from "../../../../src/copy";
+import { dayLabel } from "../../../../src/core/game-clock";
 import { reviewHistory } from "../../../../src/team/coaching/review-summary";
 import {
   scrimmageKey,
@@ -56,7 +57,6 @@ import { scopedSearch } from "../../../workspace";
 import { clock, when } from "../data";
 import { DraftSheet } from "../draft";
 import type { HomeProps } from "../hub";
-import { dayName } from "../jobs";
 import { canSave, draftOf } from "../practice/session";
 import { ReviewMatch } from "../scrimmages/match";
 import { scoring } from "../scrimmages/score";
@@ -89,7 +89,7 @@ export function prepBlock({ data, staff, go }: HomeProps): Built | undefined {
   if (!next) return;
   const line = {
     sign: <ClipboardList />,
-    name: `${dayName(next.startsAt, data.now)}, ${next.title}`,
+    name: `${dayLabel(next.startsAt, data.now)}, ${next.title}`,
     fact: staff ? "Opponent brief" : "Game prep",
   };
   return {

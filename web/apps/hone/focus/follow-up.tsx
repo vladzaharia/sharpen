@@ -8,7 +8,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { Button, Disclosure } from "../../../../packages/ui/src";
-import { monthDay } from "../../../../src/core/game-clock";
+import { dayLabel } from "../../../../src/core/game-clock";
 import type {
   LearningJump,
   LearningSample,
@@ -274,7 +274,7 @@ export function Practice({
       {progress && (
         <AlsoRows
           rows={done}
-          title={`Practiced since ${monthDay(focus.since, Date.now() / 1000)}`}
+          title={`Practiced since ${dayLabel(focus.since, Date.now() / 1000)}`}
           busy={busy}
         />
       )}

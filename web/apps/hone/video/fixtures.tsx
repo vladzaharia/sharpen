@@ -29,8 +29,8 @@ import { UPLOAD_GOALIE_CLIP } from "../../../../src/copy";
 import {
   blockWeekday,
   clock,
+  dayLabel,
   gameDateTime,
-  shortDay,
 } from "../../../../src/core/game-clock";
 import type {
   ScoutGame,
@@ -273,7 +273,7 @@ function Scout({
           <Reel
             games={chosen.map((g) => ({
               key: g.key,
-              name: shortDay(g.startsAt),
+              name: dayLabel(g.startsAt, Date.now() / 1000),
               seconds: g.minutes * 60,
             }))}
           />
@@ -375,7 +375,7 @@ function Scout({
         typed
           ? undefined
           : selected.length === 1 && selected[0]
-            ? shortDay(selected[0].startsAt)
+            ? dayLabel(selected[0].startsAt, Date.now() / 1000)
             : plural(selected.length, "game")
       }
       onTitle={other}
@@ -649,7 +649,7 @@ export function Fixtures({
           note="Video analysis is unavailable."
           name={gameTitle(game)}
           title={change(gameTitle(game))}
-          fact={shortDay(game.startsAt)}
+          fact={dayLabel(game.startsAt, Date.now() / 1000)}
           when={game}
           onTitle={other}
           main={<Actions>{acts}</Actions>}
@@ -661,7 +661,7 @@ export function Fixtures({
           targets={[{ game }]}
           name={gameTitle(game)}
           title={change(gameTitle(game))}
-          fact={shortDay(game.startsAt)}
+          fact={dayLabel(game.startsAt, Date.now() / 1000)}
           onTitle={other}
           acts={acts}
         />
