@@ -381,15 +381,15 @@ export function GiveDuty({
   });
   const [sending, setSending] = useState(false);
   const [refused, setRefused] = useState<{
-    words: string;
+    message: string;
     status?: number;
   }>();
   const give = async (to: string | null) => {
     setRefused(undefined);
     setSending(true);
-    const words = await choose(duty, to);
+    const answer = await choose(duty, to);
     setSending(false);
-    if (words) setRefused(words);
+    if (answer) setRefused({ message: answer.words, status: answer.status });
     else onClose();
   };
   const row = (
@@ -421,11 +421,7 @@ export function GiveDuty({
       onClose={onClose}
       footer={
         <Foot>
-          {refused && (
-            <Refusal
-              error={{ status: refused.status, message: refused.words }}
-            />
-          )}
+          {refused && <Refusal error={refused} />}
           <Button
             size="big"
             wide
