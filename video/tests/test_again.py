@@ -195,6 +195,19 @@ class Joining(Staged):
         with patch.object(shutil, "disk_usage", return_value=shutil._ntuple_diskusage(9, 9, 0)):
             self.refused(job, "disk")
 
+    def test_no_room_for_the_joins_list_is_a_full_disk_too(self) -> None:
+        small(self.root / "one.mp4")
+        job = ordered(self.stage([self.root / "one.mp4"] * 2, 0.2))
+        write = Path.write_text
+
+        def full(path: Path, *more: Any, **named: Any) -> int:
+            if path.name.startswith("join-"):
+                raise OSError(errno.ENOSPC, "full")
+            return write(path, *more, **named)
+
+        with patch.object(Path, "write_text", full):
+            self.refused(job, "disk")
+
     def test_a_stop_ends_the_joining(self) -> None:
         small(self.root / "one.mp4")
         job = ordered(self.stage([self.root / "one.mp4"] * 3, 0.2))
@@ -271,22 +284,34 @@ class Whole(Staged):
 class Turned(Staged):
     """Three half hours. The camera is turned in those that begin where `turned` says."""
 
-    def run_job(self, turned: Any) -> tuple[list, Any]:
-        small(self.root / "one.mp4", seconds=2)
-        for n in range(3):
+    def run_job(
+        self,
+        turned: Any,
+        unfound: Any = (),
+        plane: bool = False,
+        starts: tuple = (0, 1800, 3600),
+    ) -> tuple[list, Any]:
+        if not (self.root / "one.mp4").exists():
+            small(self.root / "one.mp4", seconds=2)
+        for n in range(len(starts)):
             shutil.copy(self.root / "one.mp4", self.raw / str(n))
-        parts = [{"start": n * 1800, "seconds": 2} for n in range(3)]
+        parts = [{"start": at, "seconds": 2} for at in starts]
+        planes = frozenset({0} if plane else ())
         other = replace(RINK, camera=replace(RINK.camera, yaw=RINK.camera.yaw + 0.03))
         near = replace(RINK, camera=replace(RINK.camera, yaw=RINK.camera.yaw + 0.001))
 
-        def find(_: Any, inputs: list, wanted: set, __: Any, ___: Any, known: Any = None) -> dict:
+        def find(_: Any, inputs: list, wanted: set, held: Any, __: Any, known: Any = None) -> dict:
             found = {i: r for i, r in (known or {}).items() if i in wanted}
             for i in wanted - found.keys():
                 self.assertTrue(Path(inputs[i]["path"]).is_file())
                 film_of = Path(inputs[i]["path"]).name
                 at = inputs[i]["offset"]
                 usual = RINK if film_of == "rink.mp4" else near
-                found[i] = other if at in turned else usual
+                # As the search does: with the plane passed, its stand-in is the rink.
+                if film_of == "rink.mp4" and i in held:
+                    found[i] = RINK
+                elif film_of == "rink.mp4" or at not in unfound:
+                    found[i] = other if at in turned else usual
             return found
 
         def scan(*_: Any, **__: Any) -> dict:
@@ -295,7 +320,13 @@ class Turned(Staged):
             return {"clips": [], "coverage": report | {"sampledFrames": 5}}
 
         job = ordered(parts, 3602, footageMinutes=90)
+        real = game_record.record
+
+        def record(job: Any, inputs: list, pano: set, _: Any, *more: Any, **named: Any) -> Any:
+            return real(job, inputs, pano, planes, *more, **named)
+
         with (
+            patch.object(game_record, "record", record),
             patch.object(processor.vision, "process", scan),
             patch.object(game_record, "find_rinks", find),
             patch.object(game_record, "build", wraps=game_record.build) as built,
@@ -312,11 +343,30 @@ class Turned(Staged):
 
     def test_turned_at_one_seam_keeps_the_camera_with_the_most_film(self) -> None:
         blind, rink = self.run_job((1800, 3600))
-        self.assertEqual((blind, rink.camera.yaw), ([(0, 2)], RINK.camera.yaw + 0.03))
+        self.assertEqual(
+            (blind, rink.camera.yaw), ([(0, 2), (1800, 1802)], RINK.camera.yaw + 0.03)
+        )
 
     def test_not_turned_is_the_whole_films_map_and_nothing_left_out(self) -> None:
         blind, rink = self.run_job(())
         self.assertEqual((blind, rink), ([], RINK))
+
+    def test_nothing_found_in_a_half_hour_is_no_turn_where_the_plane_passed(self) -> None:
+        blind, rink = self.run_job((), (1800,), plane=True)
+        self.assertEqual((blind, rink.camera.yaw), ([], RINK.camera.yaw))
+
+    def test_nothing_found_in_any_half_hour_keeps_the_record_too(self) -> None:
+        blind, rink = self.run_job((), (0, 1800, 3600), plane=True)
+        self.assertEqual((blind, rink), ([], RINK))
+
+    def test_a_half_hour_found_elsewhere_is_left_out_where_the_plane_passed(self) -> None:
+        blind, _ = self.run_job((3600,), (1800,), plane=True)
+        self.assertEqual(blind, [(3600, 3602)])
+
+    def test_the_pieces_by_a_turns_seam_are_left_out_and_no_others(self) -> None:
+        starts = (0, 1760, 1775, 1790, 1810, 1828, 1840, 1860, 1880)
+        blind, _ = self.run_job((0,), starts=starts)
+        self.assertEqual(blind, [(at, at + 2) for at in (0, 1760, 1775, 1790, 1810, 1828)])
 
 
 class Skeletons(Staged):

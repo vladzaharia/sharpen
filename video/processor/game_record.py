@@ -230,6 +230,27 @@ def _one_camera(
     ]
 
 
+def _at_seams(
+    job: Record, index: Record, blind: list[tuple[float, float]]
+) -> list[tuple[float, float]]:
+    """The pieces too near a turn's seam to say which side of it they are.
+
+    A recording begins some seconds before the clock's half hour, so the pieces within
+    30 s of the half hour where the camera changes are left out as well.
+    """
+    parts = [(p["start"], p["start"] + p["seconds"]) for p in index["parts"]]
+    seams = [
+        (job["startsAt"] + (a + b) / 2) // 1800 * 1800 - job["startsAt"]
+        for before, (a, b) in zip(parts, parts[1:], strict=False)
+        if (before in blind) != ((a, b) in blind)
+    ]
+    return [
+        (a, b)
+        for a, b in parts
+        if (a, b) not in blind and any(a <= at + 30 and b >= at - 30 for at in seams)
+    ]
+
+
 def write(
     index: Record,
     sources: list[int],
@@ -242,6 +263,7 @@ def write(
     worn: Worn | None = None,
     sightings: Sightings | None = None,
     make: str | None = None,
+    seams: list[tuple[float, float]] | None = None,
 ) -> Record:
     """Status fields for the record of the replay in dest; {} after a fault.
 
@@ -256,6 +278,7 @@ def write(
 
     try:
         rink, blind = _one_camera(index, sources, rinks)
+        blind = sorted([*blind, *(seams or [])])
         of = {**of, "map": f"{rink.sheet_id}.{rink.version}"}
         head, numbers = build(
             index,
@@ -306,6 +329,7 @@ def record(
         return {"numbers": []}
     with times.span("record"):
         rinks = find_rinks(job, inputs, pano & set(sources), planes, until, known)
+        seams: list[tuple[float, float]] = []
         if stretches:
             # A camera turned in one of them is left out, as between a job's own inputs.
             films, theirs = stretches
@@ -314,9 +338,17 @@ def record(
                 job, [*inputs, *films], set(range(len(films) + 1)), frozenset(), until, rinks
             )
             found = {i: rink for i, rink in each.items() if i}
-            if 0 not in rinks or not found or _one_camera(index, theirs, found)[1]:
+            # Where the whole film's looks all fit the plane, a half hour that shows
+            # nothing (snow on the paint) is no turn: only one found elsewhere is.
+            if 0 in planes and 0 in rinks:
+                found = {i: found.get(i, rinks[0]) for i in set(theirs)}
+            blind = _one_camera(index, theirs, found)[1] if found else []
+            if 0 not in rinks or not found or blind:
                 sources, rinks = theirs, found
-        return write(index, sources, dest, rinks, of, hints, reads, until, worn, sightings, make)
+                seams = _at_seams(job, index, blind)
+        return write(
+            index, sources, dest, rinks, of, hints, reads, until, worn, sightings, make, seams
+        )
 
 
 def record_path(status: Record, part: str, n: int) -> str | None:

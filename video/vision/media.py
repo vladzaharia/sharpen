@@ -390,8 +390,8 @@ def join(parts: list[tuple[Path, float]], target: Path, index: int) -> None:
         )
         if target.stat().st_size >= most:
             raise VisionError("invalid_video", index)
-    except OSError:
-        raise VisionError("media_io", index) from None
+    except OSError as error:
+        raise VisionError("media_io", index) from error
     finally:
         listed.unlink(missing_ok=True)
 

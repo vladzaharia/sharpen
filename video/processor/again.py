@@ -119,9 +119,11 @@ def joined(job: Record, raw: Path, stopped: Stopped) -> list[Record]:
         except (OSError, VisionError) as error:
             if isinstance(error, OSError) and error.errno != errno.ENOSPC:
                 raise
-            if not isinstance(error, OSError) and error.code != "invalid_video":
+            # The join's own list finds no room before any film does.
+            listed = getattr(error.__cause__, "errno", None) == errno.ENOSPC
+            if not isinstance(error, OSError) and error.code != "invalid_video" and not listed:
                 raise
-            out_of_room = isinstance(error, OSError) or full()
+            out_of_room = isinstance(error, OSError) or listed or full()
             _refuse("disk" if out_of_room else "broken")
     _go_on(stopped)
     return [{"path": str(target), "angle": "rink", "offset": job["saved"][0]["offset"]}]
