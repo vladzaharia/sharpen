@@ -270,7 +270,12 @@ import {
 import { CORE_NOTICES, welcomeMessage, welcomeOffered } from "./core/welcome";
 import type { CreditGrant } from "./credits/catalog";
 import { checkGrant, type GrantResult, giveCredits } from "./credits/grants";
-import { type CreditPage, creditStatement } from "./credits/ledger";
+import {
+  type CreditPage,
+  creditBalance,
+  creditKinds,
+  creditStatement,
+} from "./credits/ledger";
 import { platformCredits, type ReportPage } from "./credits/report";
 import {
   DiscordError,
@@ -3597,14 +3602,21 @@ export class Workshop extends DurableObject<Env> {
         const action = eventAction(this.ctx.storage.sql, who, this.env, game);
         if (action) result.eventAction = action;
       }
-      if (who.admin && result.plus && !who.review)
+      if (who.admin && result.plus && !who.review) {
+        const purse = { teamId: who.teamId, userId: null };
+        const balance = creditBalance(this.ctx.storage.sql, purse, who.now);
         return {
           result: {
             ...result,
             usage: videoUsage(this.ctx.storage.sql, who, this.env),
+            credits: {
+              balance,
+              kinds: creditKinds(this.ctx.storage.sql, purse, balance.month),
+            },
             jobs: videoJobs(this.ctx.storage.sql, who.teamId),
           },
         } as const;
+      }
       return { result } as const;
     } catch (error) {
       if (error instanceof InputError)

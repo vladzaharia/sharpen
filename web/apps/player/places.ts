@@ -1,7 +1,9 @@
 import type { CrestTeam } from "../../../packages/ui/src";
 import {
   BLOCKED_PEOPLE,
+  COACHING,
   MY_PROFILE,
+  OPEN_ICE,
   OPPONENT_FALLBACK,
   REVIEWS,
   RULEBOOK,
@@ -264,14 +266,14 @@ export function stridePlaces(
       add(
         "training",
         signFor("coaching"),
-        "Coaching",
+        COACHING,
         hone("coaching"),
         "coach notes",
       );
       add(
         "training",
         signFor("openIce"),
-        "Open ice",
+        OPEN_ICE,
         hone("ice"),
         "skate sessions",
       );

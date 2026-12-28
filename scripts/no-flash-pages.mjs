@@ -252,6 +252,15 @@ const stridePages = [
     mock: rostered("plus"),
     edit: { hone: "plus" },
   }),
+  ...[
+    ["skill plan", "development"],
+    ["TrainAway", "away"],
+  ].flatMap(([name, section]) =>
+    stride(name, `/hone?section=${section}`, {
+      mock: rostered("plus"),
+      edit: { hone: "plus" },
+    }),
+  ),
   stride("sharpening", "/sharpening"),
   stride("my season", "/profile", { mock: { meFields: {} } }),
   stride("my profile", "/me", { mock: { meFields: {} } }),

@@ -1,8 +1,10 @@
 import {
   ANNOUNCEMENTS,
   BLOCKED_PEOPLE,
+  COACHING,
   DUTIES_HEADING,
   GOALIE_TRAINING,
+  OPEN_ICE,
   RULEBOOK,
   SEASON,
   SUBS,
@@ -238,7 +240,7 @@ export function rallyPlaces(
       add(
         "training",
         signFor("coaching"),
-        "Coaching",
+        COACHING,
         hone("coaching"),
         "coach notes",
       );
@@ -255,7 +257,7 @@ export function rallyPlaces(
       add(
         "training",
         signFor("openIce"),
-        "Open ice",
+        OPEN_ICE,
         hone("ice"),
         "skate sessions",
       );

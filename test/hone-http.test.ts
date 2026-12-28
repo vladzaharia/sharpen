@@ -6,6 +6,7 @@ import {
 } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { endSession } from "../src/accounts/session";
+import { reserveCredits, settleCredits } from "../src/credits/ledger";
 import type { Env } from "../src/env";
 import {
   type Agenda,
@@ -72,6 +73,9 @@ async function setup() {
   let roles = [member];
   outbound.mockImplementation(async (input) => {
     const url = String(input);
+    // Nobody here is in the other server.
+    if (url.includes("/guilds/200000000000000077"))
+      return Response.json({ message: "Unknown Guild" }, { status: 404 });
     if (url.endsWith(`/members/${userId}`))
       return Response.json({ roles, user: { username: "Skater" } });
     if (url.endsWith("/roles"))
@@ -91,7 +95,7 @@ async function setup() {
     from = origin,
   ) => {
     const url = new URL(path, origin);
-    url.searchParams.set("guild", guildId);
+    if (!url.searchParams.has("guild")) url.searchParams.set("guild", guildId);
     if (!url.searchParams.has("team")) url.searchParams.set("team", "t");
     return SELF.fetch(url.toString(), {
       method: body ? "POST" : "GET",
@@ -1615,7 +1619,10 @@ describe("Coaching on the authenticated team routes", () => {
   it("splits Front Office controls from Rally and refuses discovery and paid work without the grants", async () => {
     const { call, as } = await setup();
     as(member, alternate);
-    expect((await call(rally)).status).toBe(200);
+    // Neither what was used nor the team's purse, for a seat without the office.
+    const captain = await (await call(rally)).json();
+    expect(captain).not.toHaveProperty("usage");
+    expect(captain).not.toHaveProperty("credits");
     expect((await call(office)).status).toBe(403);
     expect((await call(`${rally}/video?opponent=other&count=2`)).status).toBe(
       400,
@@ -1630,6 +1637,7 @@ describe("Coaching on the authenticated team routes", () => {
     });
     expect(normal).not.toHaveProperty("finance");
     expect(normal).not.toHaveProperty("usage");
+    expect(normal).not.toHaveProperty("credits");
     expect(
       (
         await call(office, {
@@ -1641,6 +1649,33 @@ describe("Coaching on the authenticated team routes", () => {
       ).status,
     ).toBe(400);
     await enable();
+    await db((sql) => {
+      const now = Math.floor(Date.now() / 1000);
+      for (const [reference, userIdOf, feature, amount] of [
+        ["one", null, "game", 15],
+        ["two", null, "game", 15],
+        ["three", null, "scrimmage", 4],
+        ["mine", userId, "stickPuck", 6],
+      ] as const) {
+        reserveCredits(
+          sql,
+          { teamId: "t", userId: userIdOf, reference, feature, amount },
+          now,
+        );
+        settleCredits(sql, "t", reference, true, now);
+      }
+    });
+    const purse = await (await call(office)).json<{ credits: object }>();
+    expect(purse.credits).toEqual({
+      balance: expect.objectContaining({ used: 34, available: 266 }),
+      kinds: [
+        { feature: "game", used: 30, count: 2 },
+        { feature: "scrimmage", used: 4, count: 1 },
+      ],
+    });
+    const elsewhere = await call(`${office}?guild=200000000000000077`);
+    expect(elsewhere.status).not.toBe(200);
+    expect(await elsewhere.text()).not.toMatch(/"(credits|usage)"/);
     for (const route of [rally, `${rally}/video`])
       expect((await call(route)).status, route).toBe(403);
     expect((await call(`${rally}/clip?id=film`)).status).toBe(404);

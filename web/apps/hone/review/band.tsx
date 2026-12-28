@@ -1,7 +1,7 @@
 import { type ReactNode, useContext } from "react";
 import { Block } from "../../../../packages/ui/src";
 import { RinkLines } from "../../../../packages/ui/src/rink-lines";
-import { REVIEWS } from "../../../../src/copy";
+import { REVIEWED_CLIPS, REVIEWS } from "../../../../src/copy";
 import { useArrival } from "../../../shell/place";
 import { StageContext, useTop } from "../../../shell/stage";
 import { FilmStyles } from "../film/styles";
@@ -15,7 +15,7 @@ export type Paint = "plus" | "steel" | "accent";
 export type Head = { id: string; title: string };
 export const MINE: Head = { id: "hone.reviews", title: REVIEWS };
 export const TEAM: Head = { id: "hone.team", title: "Reviews" };
-export const CLIPS: Head = { id: "hone.watch", title: "Reviewed clips" };
+export const CLIPS: Head = { id: "hone.watch", title: REVIEWED_CLIPS };
 
 /** The shell learns the page's name and the color under its header. */
 function Told({ head: { id, title }, paint }: { head: Head; paint: Paint }) {
