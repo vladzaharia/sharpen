@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 import unittest
 from collections.abc import Callable
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, suppress
 from dataclasses import replace
 from math import radians
 from pathlib import Path
@@ -19,7 +19,7 @@ from threading import enumerate as enumerate_threads
 from time import monotonic
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import DEFAULT, patch
+from unittest.mock import DEFAULT, Mock, patch
 
 import numpy as np
 from processor import evidence, game_record, replay_delivery, weights
@@ -311,6 +311,15 @@ class JobRecordTests(Offline):
                 with self.subTest(path=path):
                     self.assertEqual(api.call("GET", path), (404, b""))
             self.assertEqual(api.call("GET", "/record/places/0", auth="Bearer no")[0], 401)
+
+    def test_the_boards_pictures_go_with_the_record_also_where_there_is_none(self) -> None:
+        archive = OwnArchive(Path("nowhere"))
+        for fails in (False, True):
+            archive.boards = Mock()
+            whole = patch("processor.job.whole_film", side_effect=[ValueError if fails else False])
+            with whole, suppress(ValueError):
+                job_module._record({}, archive, {}, [], [], set(), None)
+            archive.boards.close.assert_called_once_with()
 
     def test_the_record_says_what_the_scoreboard_showed(self) -> None:
         def said(film: list[int], missing: str = "") -> tuple[Record, list[Any]]:

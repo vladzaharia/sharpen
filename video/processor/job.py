@@ -132,47 +132,51 @@ def _record(
     keep: int = 0,
 ) -> None:
     """Make the record beside the replay's maps, for mapped film read whole."""
-    unlensed = (archive.whole - pano).intersection(sources)
-    if not whole_film(job) or ("lens" not in replay and not unlensed):
-        return
-    # Never time that delivery, or keep seconds of later work, will need.
-    puck = build.PUCK_SECONDS if archive.pucks is not None else 0
-    made = game_record.seconds(job) + puck
-    if job.get("archiveFirst"):
-        made = max(made, STRONG_SECONDS)  # The review beside it takes as long.
-    until = monotonic() + made
-    if deadline is not None:
-        until = min(until, deadline - _DELIVERY - keep)
-    if until <= monotonic():
-        return
-    sightings = _sightings(archive, replay, sources)
     try:
-        of = {**evidence.versions(True), **weights.ran()}
-    except Exception:  # noqa: BLE001 - the replay and review stand without them
-        of = {}
-    reader = numbers.reader()
-    upto = reader.read_upto() if reader else None
-    if upto is not None:
-        of["read"] = str(int(upto))
-    archive.record = game_record.record(
-        job,
-        inputs,
-        pano | archive.whole,
-        archive.planes,
-        replay,
-        sources,
-        archive.dest,
-        of,
-        archive.hints,
-        archive.reads,
-        until,
-        worn=archive.cloth.worn,
-        sightings=sightings,
-        known=archive.rinks,
-        make=job["again"]["make"] if "again" in job else None,
-        stretches=again.stretches(job, inputs) if "again" in job else None,
-        boards=archive.boards,
-    )
+        unlensed = (archive.whole - pano).intersection(sources)
+        if not whole_film(job) or ("lens" not in replay and not unlensed):
+            return
+        # Never time that delivery, or keep seconds of later work, will need.
+        puck = build.PUCK_SECONDS if archive.pucks is not None else 0
+        made = game_record.seconds(job) + puck
+        if job.get("archiveFirst"):
+            made = max(made, STRONG_SECONDS)  # The review beside it takes as long.
+        until = monotonic() + made
+        if deadline is not None:
+            until = min(until, deadline - _DELIVERY - keep)
+        if until <= monotonic():
+            return
+        sightings = _sightings(archive, replay, sources)
+        try:
+            of = {**evidence.versions(True), **weights.ran()}
+        except Exception:  # noqa: BLE001 - the replay and review stand without them
+            of = {}
+        reader = numbers.reader()
+        upto = reader.read_upto() if reader else None
+        if upto is not None:
+            of["read"] = str(int(upto))
+        archive.record = game_record.record(
+            job,
+            inputs,
+            pano | archive.whole,
+            archive.planes,
+            replay,
+            sources,
+            archive.dest,
+            of,
+            archive.hints,
+            archive.reads,
+            until,
+            worn=archive.cloth.worn,
+            sightings=sightings,
+            known=archive.rinks,
+            make=job["again"]["make"] if "again" in job else None,
+            stretches=again.stretches(job, inputs) if "again" in job else None,
+            boards=archive.boards,
+        )
+    finally:
+        if archive.boards is not None:
+            archive.boards.close()  # Hundreds of megabytes of pictures.
 
 
 class _Beside:
@@ -891,6 +895,8 @@ def execute(
         # Nothing is counted or deleted while a half hour is still being bought or cut.
         if not halves.close():
             usage.buying = True
+        if archive.boards is not None:
+            archive.boards.close()  # A job without a record has them still.
         times.end()
         job.clear()
         for folder in ("raw", "work", "film"):

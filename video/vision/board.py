@@ -12,15 +12,18 @@ import io
 import json
 import os
 import re
+import shutil
 import tempfile
 import zipfile
 from collections import Counter
 from collections.abc import Callable, Sequence
+from contextlib import suppress
 from dataclasses import dataclass
 from functools import partial
 from hashlib import sha256
 from itertools import groupby, pairwise
 from pathlib import Path
+from threading import Thread
 from typing import IO, Any, Literal, NamedTuple
 
 import cv2 as cv
@@ -39,10 +42,14 @@ _ROOM = 24  # Pixels around the board, for a camera that has moved.
 AGREE = 0.85  # Between 0.92 for a board in sight and 0.69 for one half covered.
 FOLLOWED = 0.80  # Of the pictures with a lit clock. A board in its place has 0.85 to 0.95.
 _FULL = 18 * 60  # Every period of the league's games begins with this clock.
+_EXTRA = 5 * 60  # And overtime with this one.
+_TENS = 600  # Seconds by which a clock is wrong whose first digit is dark.
 _STANDS = 180  # Seconds. A clock that stands longer is not run.
 _WHOLE = 60  # Seconds from a clock value to a picture that shows the whole clock.
 _BYTES = 8_000_000  # Of a rink's file, packed and opened.
 _CHUNK = 128  # Pictures in memory at once.
+_SPARE = 4_000_000_000  # Bytes of the disk that stay free for the job itself.
+_LATE = 10  # Seconds for the last bytes of a reading that is over.
 
 FIELDS = ("clock", "period", "home", "guest")
 _DIGITS = {"clock": 4, "home": 2, "guest": 2, "period": 1}
@@ -393,6 +400,8 @@ def _bridge(times: NDArray[Any], clock: Numbers) -> Numbers:
     known = [(i, v) for i, v in enumerate(clock) if v is not None]
     for (a, before), (z, after) in pairwise(known):
         lost, passed = before - after, times[z] - times[a]
+        if passed >= _TENS - 2:
+            continue
         for i in range(a + 1, z):
             if lost == 0:
                 out[i] = before
@@ -617,11 +626,43 @@ def _periods(times: Sequence[float], clock: Numbers) -> list[float]:
         if v is None:
             continue
         begun = t - (_FULL - v)
-        if last is not None and v < _FULL - 2 and (not out or t - out[-1] > 600):
+        # Ten minutes down it could be a full clock without its first digit.
+        if last is not None and _FULL - _TENS < v < _FULL - 2 and (not out or t - out[-1] > 600):
             left = last[1] >= _FULL - 2 and _FULL - v <= t - last[0] + 3
             if left or (v > last[1] + 2 and begun >= last[0] - 3):
                 out.append(begun)
         last = t, v
+    return out
+
+
+def _trusted(
+    times: Sequence[float], clock: Numbers, period: Numbers, periods: Sequence[float]
+) -> Numbers:
+    """The clock while a start that was seen leads to it, falling no faster than the film
+    runs. One whose first digit went dark has fallen ten minutes at once."""
+    out: Numbers = []
+    last: tuple[float, int] | None = None  # The last one trusted.
+    before, anew = 0, False
+    starts = list(periods)
+    for t, v, number in zip(times, clock, period, strict=True):
+        while starts and starts[0] <= t:
+            last = starts.pop(0), _FULL
+        if v is None:
+            out.append(None)
+            continue
+        # Overtime starts where the clock was set up to it, in a period after the third.
+        anew = v > before + 1 or (anew and v == before)
+        before = v
+        extra = anew and number is not None and number > 3 and _EXTRA - 2 <= v <= _EXTRA
+        good = extra or _FULL - 2 <= v <= _FULL
+        if last is not None and v > last[1] + 1:
+            last = None  # Set up. What it falls to from here says nothing.
+        if last is not None and not good:
+            passed = t - last[0]
+            good = passed < _TENS - 2 and -1 <= last[1] - v <= passed + 2
+        if good:
+            last = t, v
+        out.append(v if good else None)
     return out
 
 
@@ -668,6 +709,7 @@ def _game(
     periods = _periods(times, clock)
     begin = periods[0] if periods else np.inf
     dead = _standing(times, clock)
+    values = values | {"clock": _trusted(times, clock, values["period"], periods)}
     why: dict[str, list[Why]] = {
         f: [
             "" if v is not None else "unsure" if some else "dark"
@@ -710,15 +752,27 @@ def rows(reading: Reading) -> Scoreboard:
         each = groupby(why or value for value, why in shown)
         return [(len(list(same)), one) for one, same in each] if known else []  # type: ignore[misc]
 
-    def period(at: float) -> int | None:
-        """What the board showed most from the last start before this to the next one."""
-        n = sum(start <= at for start in reading.periods) - 1
-        shown = [
-            v
-            for t, v in zip(reading.times, reading.values["period"], strict=True)
-            if v and n >= 0 and starts[n] <= t < starts[n + 1]
-        ]
-        return Counter(shown).most_common(1)[0][0] if shown else None
+    shown = [
+        (t, v)
+        for t, v in zip(reading.times, reading.values["period"], strict=True)
+        if v is not None and v > 0
+    ]
+
+    def begun(n: int) -> int | None:
+        """What the board showed most in the length of a period from its start."""
+        end = min(starts[n] + _FULL, starts[n + 1])
+        most = Counter(v for t, v in shown if starts[n] <= t < end).most_common(1)
+        return most[0][0] if most else None
+
+    def period(one: Change) -> int | None:
+        """The nearest known ones before and after, where they agree. Nor is it an earlier
+        one than the last start's: then the board was set late."""
+        before = next((v for t, v in reversed(shown) if t <= one.after), None)
+        after = next((v for t, v in shown if t >= one.by), None)
+        n = sum(start <= one.after for start in reading.periods) - 1
+        least = begun(n) if n >= 0 else None
+        sure = before == after and before is not None and (least is None or before >= least)
+        return before if sure else None
 
     return {
         "v": 1,
@@ -728,7 +782,10 @@ def rows(reading: Reading) -> Scoreboard:
         "period": runs("period"),
         "home": runs("home"),
         "guest": runs("guest"),
-        "periods": [{"at": max(0, round(t * RATE)), "period": period(t)} for t in reading.periods],
+        "periods": [
+            {"at": max(0, round(t * RATE)), "period": begun(n)}
+            for n, t in enumerate(reading.periods)
+        ],
         "changes": [
             {
                 "side": one.side,
@@ -738,7 +795,7 @@ def rows(reading: Reading) -> Scoreboard:
                 "by": round(one.by * RATE),
                 "clock": list(one.clock),
                 "ran": one.ran,
-                "period": period(one.by),
+                "period": period(one),
             }
             for one in reading.changes
         ],
@@ -794,8 +851,10 @@ class Boards:
 
     def __init__(self, boards: Sequence[Board], folder: Path) -> None:
         self._boards, self._folder = boards, folder
-        self._files: dict[tuple[int, int, bool], IO[bytes]] = {}
+        self._files: dict[tuple[int, int, bool], tuple[IO[bytes], Thread]] = {}
         self._sources: dict[int, Source] = {}
+        self._bytes = 0.0  # Of all pictures there will be.
+        self._lost = False
 
     def begin(self, src: Source) -> None:
         """Ask the film's next reading for its pictures of every board it could show."""
@@ -805,26 +864,71 @@ class Boards:
             if board.film == src.panorama.native:
                 self._sources[src.index] = src
                 src.beside += [partial(self._cut, n, still) for still in (False, True)]
+                seconds = (src.window.stop - src.window.first) * float(src.time_base)
+                (w, h, *_), (wide, high, *_) = board.cut, board.look
+                self._bytes += (seconds / EVERY + 1) * w * h * 3
+                self._bytes += (seconds / _STILL + 1) * wide * high
 
-    def _cut(self, n: int, still: bool, src: Source) -> tuple[str, int]:
+    def _cut(self, n: int, still: bool, src: Source) -> tuple[str, int] | None:
         board = self._boards[n]
         w, h, x, y = board.look if still else board.cut
-        # A file nobody else can open. It is gone with this program.
-        file = tempfile.TemporaryFile(dir=self._folder)  # noqa: SIM115
-        if old := self._files.pop((src.index, n, still), None):
-            old.close()
-        self._files[src.index, n, still] = file
+        self._drop((src.index, n, still))
+        try:
+            here = sum(os.fstat(file.fileno()).st_size for file, _ in self._files.values())
+            if shutil.disk_usage(self._folder).free < self._bytes - here + _SPARE:
+                self._lose()
+            if self._lost:
+                return None
+            # A file nobody else can open. It is gone with this program.
+            file = tempfile.TemporaryFile(dir=self._folder, buffering=0)  # noqa: SIM115
+            reads, writes = os.pipe()
+        except OSError:
+            self._lose()
+            return None
+        # Not the decoder's own file: a full disk would end its reading of the film.
+        thread = Thread(target=self._keep, args=(reads, file), daemon=True)
+        thread.start()
+        self._files[src.index, n, still] = file, thread
         step = f"/{_STILL if still else EVERY}+0.00001)"
         last = f"floor((prev_selected_t-start_t){step}"
         return (
             f"select='isnan(prev_selected_t)+gt(floor((t-start_t){step},{last})',"
             f"crop={w}:{h}:{x}:{y},format={'gray' if still else 'bgr24'}"
-        ), os.dup(file.fileno())
+        ), writes
+
+    def _keep(self, reads: int, file: IO[bytes]) -> None:
+        """Takes all there is, also what the disk has no room for."""
+        with os.fdopen(reads, "rb", 0) as pipe:
+            while piece := pipe.read(1 << 20):
+                try:
+                    if self._lost:
+                        file.truncate(0)
+                        continue
+                    left = memoryview(piece)
+                    while left:
+                        left = left[file.write(left) :]
+                except (OSError, ValueError):
+                    self._lose()
+
+    def _lose(self) -> None:
+        """Part of the pictures is as good as none, and the job needs the room."""
+        self._lost = True
+        for file, _ in list(self._files.values()):
+            with suppress(OSError, ValueError):
+                file.truncate(0)
+
+    def _drop(self, key: tuple[int, int, bool]) -> None:
+        if old := self._files.pop(key, None):
+            old[1].join(_LATE)
+            old[0].close()
 
     def _taken(self, src: Source, n: int, still: bool) -> tuple[list[int], NDArray[np.uint8]]:
         """The native times of the pictures, and the pictures."""
         assert src.window is not None
-        board, file = self._boards[n], self._files[src.index, n, still]
+        board, (file, thread) = self._boards[n], self._files[src.index, n, still]
+        thread.join(_LATE)
+        if self._lost or thread.is_alive():
+            raise OSError
         w, h = (board.look if still else board.cut)[:2]
         shape = (h, w) if still else (h, w, 3)
         pts = np.array(src.window.pts[int(src.skip_opening_frame) :], np.int64)
@@ -840,11 +944,14 @@ class Boards:
         return pts[first[:count]].tolist(), pictures
 
     def read(self, seconds: float) -> tuple[Reading, Board | None]:
-        """What the board said over a replay of this length, on its clock, and which it was."""
+        """What the board said over a replay of this length, on its clock, and which it was.
+        An OSError where the disk had no room for the pictures."""
+        if self._lost:
+            raise OSError
         sources = sorted(self._sources.values(), key=lambda s: s.offset_ms)
         best: tuple[float, Board, list[Part]] | None = None
         for n, board in enumerate(self._boards):
-            parts, agree, last = [], 1.0, -np.inf
+            parts, agree, last = [], 1.0, -1
             for src in sources:
                 if (src.index, n, True) not in self._files:
                     continue
@@ -856,11 +963,13 @@ class Boards:
                 agree = min(agree, good)
                 corners = corners + np.float32(board.look[2:]) - np.float32(board.cut[2:])
                 times = np.array([src.observed_at(p) for p in pts])
-                # Two films of one camera may both hold the seconds between them.
-                new = slice(int((times <= last).sum()), int((times <= seconds).sum()))
+                # Two films of one camera may both hold the seconds between them. The record
+                # counts in moments, and each picture has its own.
+                moments = np.round(times * RATE)
+                new = slice(int((moments <= last).sum()), int((times <= seconds).sum()))
                 if new.start < new.stop:
                     parts.append(Part(times[new], pictures[new], corners))
-                    last = times[new][-1]
+                    last = moments[new][-1]
             if parts and (best is None or agree > best[0]):
                 best = agree, board, parts
         if best is None:
@@ -871,6 +980,5 @@ class Boards:
         return read(board, parts), board
 
     def close(self) -> None:
-        for file in self._files.values():
-            file.close()
-        self._files.clear()
+        for key in list(self._files):
+            self._drop(key)

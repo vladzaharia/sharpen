@@ -487,7 +487,6 @@ class FormTests(unittest.TestCase):
                 self.assertEqual(part and part["of"]["board"], None if said else "a" * 64)
             self.assertEqual(log.getvalue(), said)
             boards.read.assert_called_once_with(20)
-            boards.close.assert_called_once_with()
 
     def test_the_puck_is_told_of_a_film_of_only_a_warmup(self) -> None:
         looks = _draw({1: _skater(1, 0)}, _times(20))

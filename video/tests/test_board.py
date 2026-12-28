@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import io
 import json
 import subprocess
@@ -10,6 +11,7 @@ import unittest
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
+from unittest import mock
 
 import cv2 as cv
 import numpy as np
@@ -17,7 +19,7 @@ from numpy.typing import NDArray
 
 from vision import board as boards
 from vision.board import Board, Boards, Part, Reading, Refused, find, opened, read
-from vision.media import decode, probe
+from vision.media import Source, decode, probe
 from vision.record.form import check_part
 
 Film = NDArray[np.uint8]
@@ -59,6 +61,7 @@ class Face(NamedTuple):
     guest: int = 0
     period: int = 1
     lit: bool = True
+    tens: bool = True  # Of the minutes.
 
 
 def _segments(face: Face) -> Film:
@@ -72,6 +75,8 @@ def _segments(face: Face) -> Film:
         "guest": f"{face.guest:2}",
         "period": str(face.period),
     }
+    if not face.tens:
+        text["clock"] = " " + text["clock"][1:]
     for field, digits in text.items():
         for (x, y, *_), digit in zip(BOXES[field], digits, strict=True):
             for one in DIGITS[int(digit)] if digit != " " else "":
@@ -91,8 +96,10 @@ def _type(face: Face) -> Film:
         (str(face.guest), 196, 100), (str(face.period), 110, 104),
     ):  # fmt: skip
         at = x
-        for one in text:
-            if one in ":.":
+        for n, one in enumerate(text):
+            if n == 0 and text is clock and left >= 600 and not face.tens:
+                at += 28
+            elif one in ":.":
                 for dy in (-20, -4) if one == ":" else (-3,):
                     cv.rectangle(picture, (at + 4, y + dy), (at + 7, y + dy + 3), (255,) * 3, -1)
                 at += 14
@@ -102,7 +109,7 @@ def _type(face: Face) -> Film:
     return picture
 
 
-def _stored(kind: str, film: Sequence[int] = (640, 320)) -> bytes:
+def _parts(kind: str, film: Sequence[int] = (640, 320)) -> tuple[dict[str, Any], dict[str, Any]]:
     """A rink's file as it is made: its shapes are the board's own digits."""
     about: dict[str, Any] = {
         "v": 1, "rink": "drawn", "kind": kind, "film": list(film), "look": [480, 288, 80, 16],
@@ -125,7 +132,11 @@ def _stored(kind: str, film: Sequence[int] = (640, 320)) -> bytes:
             found = boards._shapes(_type(Face(600, home=n)), TYPE_BOXES["home"][0], color=True)
             shapes.append(found[0][1])
     arrays["shapes"] = np.array(shapes, np.float32)
-    return _file(about, arrays)
+    return about, arrays
+
+
+def _stored(kind: str, film: Sequence[int] = (640, 320)) -> bytes:
+    return _file(*_parts(kind, film))
 
 
 def _file(about: dict[str, Any], arrays: dict[str, Any]) -> bytes:
@@ -280,6 +291,66 @@ class ReadingTests(unittest.TestCase):
                 if name == "stands from 300 s":
                     self.assertEqual(reading.why["home"][-1], "stands")
 
+    def test_bad_boards_in_type_give_nothing_wrong(self) -> None:
+        board, film = self.boards["type"], self.films["type"]
+        off = _pictures(board, lambda _: Face(0, lit=False), [0])[0]
+
+        def onward(picture: Film, t: int) -> Film:
+            out = film.copy()
+            out[t // 2 :] = picture
+            return out
+
+        def paint(x0: int, x1: int, since: int = 0, until: int = 10_000) -> Film:
+            out = film.copy()
+            out[since // 2 : until // 2, 16:-16, x0:x1] = 95, 100, 110
+            return out
+
+        middle, right = ROOM + WIDE // 2, ROOM + WIDE + 8
+        cases: dict[str, tuple[Film, str, list[Any]]] = {
+            "off": (onward(off, 0), "dark", []),
+            "off from 300 s": (onward(off, 300), "", GOALS[:1]),
+            "never run": (onward(film[-1], 0), "", []),
+            "stands from 300 s": (onward(film[149], 300), "", GOALS[:1]),
+            "left half covered": (paint(16, middle), "not_followed", []),
+            "right half covered": (paint(middle, right), "not_followed", []),
+            "covered whole": (paint(16, right), "dark", []),
+            "covered whole a while": (paint(16, right, 230, 330), "", GOALS),
+            "moved a little": (np.roll(film, (1, 2), (1, 2)), "", GOALS),
+            "moved out of place": (np.roll(film, (-16, 22), (1, 2)), "dark", []),
+        }
+        for name, (bad, whole, changes) in cases.items():
+            with self.subTest(name):
+                reading = _read(board, bad)
+                self.assertEqual(reading.whole, whole)
+                self.assertEqual(sorted(_scores(reading)), sorted(changes))
+
+    def test_a_clock_without_its_first_digit_is_not_known(self) -> None:
+        for kind, board in self.boards.items():
+            for since, until in ((300, 500), (70, 10_000), (0, 10_000)):
+                with self.subTest(kind, since=since, until=until):
+
+                    def face(t: float, a: int = since, b: int = until) -> Face:
+                        return _game(t)._replace(tens=not a <= t < b)
+
+                    reading = _read(board, _pictures(board, face))
+                    self._true(reading, face)
+                    guest = [c for c in reading.changes if c.side == "guest"]
+                    self.assertEqual(len(guest), int(since > 0))
+                    for one in guest:
+                        self.assertEqual((one.clock, one.ran), ((None, None), None))
+                    if since == 300:
+                        at = TIMES.tolist().index
+                        self.assertEqual(reading.why["clock"][at(350)], "unsure")
+                        # Known again with its digit.
+                        self.assertEqual(reading.values["clock"][at(600)], 554)
+
+    def test_a_picture_that_does_not_fit_its_neighbors_is_not_believed(self) -> None:
+        board, at = self.boards["type"], TIMES.tolist().index(300)
+        film = self.films["type"].copy()
+        film[at] = _pictures(board, lambda _: Face(100), [0])[0]
+        reading = _read(board, film)
+        self.assertAlmostEqual(reading.values["clock"][at] or 0, _game(300).clock, delta=1)
+
     def test_another_games_board_before_and_after_gives_no_score(self) -> None:
         def face(t: float) -> Face:
             if t < 40:
@@ -344,6 +415,71 @@ class ReadingTests(unittest.TestCase):
     def test_no_picture_says_nothing(self) -> None:
         none = np.zeros((0, HIGH, WIDE, 3), np.uint8)
         self.assertEqual(_read(self.boards["segment"], none, np.zeros(0)).whole, "dark")
+
+
+def _told(face: Callable[[float], Face], until: int) -> tuple[Reading, Any]:
+    """What a board that is read without a fault says of a long game."""
+    times = np.arange(0, until, 2.0)
+    faces = [face(t) for t in times]
+    values: Any = {
+        f: [int(getattr(one, f)) if one.lit else None for one in faces] for f in boards.FIELDS
+    }
+    lit = {f: np.array([[one.lit] * 4 for one in faces]) for f in boards.FIELDS}
+    reading = boards._game(times.tolist(), values, lit)
+    return reading, boards.rows(reading)
+
+
+def _long(t: float) -> Face:
+    """Three periods of 18 minutes from 100, 1300 and 2500 s, and overtime from 3700 s."""
+    n = min(3, max(0, int((t - 100) // 1200)))
+    full = 300 if n == 3 else 1080
+    return Face(max(0, full - max(0, t - 100 - 1200 * n)), period=n + 1)
+
+
+class PeriodTests(unittest.TestCase):
+    def _period(self, face: Callable[[float], Face]) -> Any:
+        (one,) = _told(face, 4000)[1]["changes"]
+        return one["period"]
+
+    def test_each_period_is_told_and_overtime_keeps_its_clock(self) -> None:
+        reading, part = _told(lambda t: _long(t)._replace(home=int(t >= 3800)), 4000)
+        self.assertEqual([one["period"] for one in part["periods"]], [1, 2, 3])
+        (goal,) = part["changes"]
+        self.assertEqual((goal["period"], goal["clock"], goal["ran"]), (4, [202, 200], True))
+        self.assertEqual(reading.values["clock"][-1], 2)
+
+    def test_five_minutes_left_is_no_overtime(self) -> None:
+        # A period begins with its first digit dark, and the board says 4 too early.
+        def face(t: float) -> Face:
+            one = _long(t)
+            if 2500 <= t < 3700:
+                left = int(one.clock)
+                return one._replace(clock=left % 600, period=4)
+            return one
+
+        reading, _ = _told(face, 3700)
+        for i, v in enumerate(reading.values["clock"]):
+            if v is not None:
+                self.assertEqual(v, int(_long(reading.times[i]).clock))
+
+    def test_a_goal_has_the_period_that_the_board_shows(self) -> None:
+        def goal(at: float, dark: tuple[float, float], late: float = 0) -> Any:
+            def face(t: float) -> Face:
+                period = _long(t - late if t > 2000 else t).period
+                return _long(t)._replace(
+                    home=int(t >= at), lit=not dark[0] <= t < dark[1], period=period
+                )
+
+            return self._period(face)
+
+        self.assertEqual(goal(3600, (0, 0)), 3)
+        self.assertEqual(goal(3800, (0, 0)), 4)
+        # The start of the third was not seen.
+        self.assertEqual(goal(3500, (2300, 3300)), 3)
+        # It fell before or after that start.
+        self.assertEqual(goal(2400, (2300, 2600)), None)
+        # The board got its 3 a minute after the start.
+        self.assertEqual(goal(2520, (0, 0), late=60), None)
 
 
 class PlaceTests(unittest.TestCase):
@@ -451,6 +587,70 @@ class FilmTests(unittest.TestCase):
             times = watched.read(7200)[0].times
             watched.close()
         self.assertEqual(times, [*map(float, range(0, 230, 2))])
+
+    def test_two_films_that_meet_have_no_moment_twice(self) -> None:
+        board = opened(_stored("segment"))
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "film.mp4"
+            self._film(path)
+            watched = Boards([board], Path(folder))
+            for n, offset in enumerate((0, 128.04)):  # The last picture of the first is at 128.
+                src = probe(n, {"path": str(path), "angle": "rink", "offset": offset}, ordered=True)
+                src.restrict(offset, 7200)
+                watched.begin(src)
+                self.assertGreater(sum(1 for _ in decode(src)), 200)
+            part = boards.rows(watched.read(7200)[0])
+            watched.close()
+        self.assertEqual(part["at"][0], 0)
+        self.assertGreater(min(part["at"][1:]), 0)
+
+    def test_the_rink_that_fits_best_is_read(self) -> None:
+        right = opened(_stored("segment"))
+        # Another rink with a film of this size, whose wall is only like this one.
+        about, arrays = _parts("segment")
+        still = arrays["still"].copy()
+        still[: still.shape[0] // 3] = still[: still.shape[0] // 3, ::-1]
+        wrong = opened(_file(about | {"rink": "other"}, arrays | {"still": still}))
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "film.mp4"
+            self._film(path)
+            for known in ([right, wrong], [wrong, right]):
+                watched = Boards(known, Path(folder))
+                src = self._watch(watched, path)
+                self.assertEqual(len(src.beside), 4)
+                self.assertIs(watched.read(7200)[1], right)
+                watched.close()
+
+    def _watch(self, watched: Boards, path: Path) -> Source:
+        src = probe(0, {"path": str(path), "angle": "rink", "offset": 0}, ordered=True)
+        src.restrict(0, 7200)
+        watched.begin(src)
+        self.assertGreater(sum(1 for _ in decode(src)), 200)
+        return src
+
+    def test_a_disk_without_room_ends_no_search(self) -> None:
+        board = opened(_stored("segment"))
+        real = tempfile.TemporaryFile
+
+        def full(**how: Any) -> Any:
+            file = real(**how)
+            broken = mock.Mock(wraps=file)
+            broken.write.side_effect = OSError(errno.ENOSPC, "full")
+            return broken
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "film.mp4"
+            self._film(path)
+            for case in (
+                mock.patch("vision.board.tempfile.TemporaryFile", side_effect=full),
+                mock.patch("vision.board.shutil.disk_usage", return_value=mock.Mock(free=10**9)),
+            ):
+                watched = Boards([board], Path(folder))
+                with case:
+                    self._watch(watched, path)
+                with self.assertRaises(OSError):
+                    watched.read(7200)
+                watched.close()
 
 
 def _quick(t: float) -> Face:

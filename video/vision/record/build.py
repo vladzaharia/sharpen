@@ -351,8 +351,6 @@ def build(
             parts.pop("scoreboard", None)
             packed.pop("scoreboard", None)
             print("record_no_scoreboard", file=sys.stderr)
-        finally:
-            boards.close()
     finders = checked(sightings, index["seconds"], rink.picture)
     judge = sightings.judge if sightings is not None else None
     # Both lists and the judge, or no puck: one list alone was never tried.
