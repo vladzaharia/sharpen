@@ -59,6 +59,8 @@ const NET = 8;
 const NEXT = 60;
 /** Seconds a clock shows the same when it stands. */
 const STANDS = 4;
+/** The clock also counts the break between two periods, from no more than this. */
+const BREAK = 5 * 60;
 /** Two goals are this far apart at least, or half of what the sheet has between them where that is less. */
 const APART = 8;
 
@@ -81,6 +83,19 @@ function known(
     const value = values[i];
     if (value != null) return { i, value };
   }
+}
+
+/** Where the clock ran out and counts the break: up again, but not to a new period. Overtime has its own number. */
+function breaks({ clock, period }: Pictures) {
+  let [on, last, number] = [false, PERIOD, 0];
+  return clock.map((left, i) => {
+    number = period[i] ?? number;
+    if (left === null) return on;
+    if (left > BREAK || number > 3) on = false;
+    else if (last <= SPARE && left > last) on = true;
+    last = left;
+    return on;
+  });
 }
 
 /** Since when the clock has stood that stands at this picture. */
@@ -160,6 +175,8 @@ export function boardGoals(
     clock: spread(part.clock),
     period: spread(part.period),
   };
+  const pause = breaks(pictures);
+  pictures.clock = pictures.clock.map((left, i) => (pause[i] ? null : left));
   const { times, clock, period } = pictures;
   // A period that falls is another game's.
   let [game, last] = [0, 0];
@@ -195,7 +212,8 @@ export function boardGoals(
     const goal: BoardGoal = {
       ...{ side: change.side, count: change.to - change.from },
       ...{ game: games[b] ?? 0, after, by, rest, puck: [] },
-      marks: first && second ? [first, second] : null,
+      // A number put up in the break does not say when the goal was.
+      marks: first && second && !pause[b] ? [first, second] : null,
       stood: stopAt(pictures, b),
     };
     return {

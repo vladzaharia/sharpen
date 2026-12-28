@@ -268,6 +268,42 @@ describe("sheet and board", () => {
     ]);
   });
 
+  it("show no goal whose number came up while the clock counted the break", () => {
+    const lines: Line[] = [
+      ...running.slice(0, 2),
+      { at: 1090, left: 60, runs: true },
+      ...running.slice(2),
+    ];
+    const board = boardGoals(
+      part(lines, 3000, [
+        change("home", 0, 1, 500),
+        change("home", 1, 2, 1110),
+        change("home", 2, 3, 1400),
+      ]),
+      ...around(3000),
+    );
+    // The break's clock shows 0:40. The goal was at 0:50 of the period.
+    const sheet = [goal(1, 590), goal(1, 50), goal(2, 885)];
+    expect(seconds(agree(board, sheet, "left").goals)).toEqual([494, 1394]);
+  });
+
+  it("agree on a goal of overtime, which starts from less than a break may have", () => {
+    const lines: Line[] = [
+      ...running,
+      { at: 3480, left: 0 },
+      { at: 3500, period: 4, left: 300, runs: true },
+    ];
+    const board = boardGoals(
+      part(lines, 3800, [
+        change("home", 0, 1, 500),
+        change("home", 1, 2, 3600),
+      ]),
+      ...around(3800),
+    );
+    const sheet = [goal(1, 590), goal(4, 205)];
+    expect(seconds(agree(board, sheet, "left").goals)).toEqual([494, 3594]);
+  });
+
   it("leave the board of another game out", () => {
     const next: Line[] = [
       ...running,
