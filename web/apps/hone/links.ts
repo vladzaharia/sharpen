@@ -28,6 +28,7 @@ export function viewPosition(
 function reviewPage({ page }: Visit) {
   return (
     page === "date" ||
+    page === "reviews" ||
     page === "findings" ||
     page === "coaching" ||
     page === "review" ||
@@ -284,18 +285,16 @@ const plain =
  * A message, a notice or a phone keeps its address: change the row, never
  * the name. A drill's number is the one address without a row. */
 const addresses: Record<string, Address> = {
-  // One date of one subject. The clip on top stays on the page that chose it.
-  reviews: (search) =>
-    search.game
-      ? {
-          page: "date",
-          game: search.game,
-          ...(isMetric(search.detail) && { detail: search.detail }),
-          ...(search.subject && { filters: { subject: search.subject } }),
-          ...(search.half === "do" && { half: "do" }),
-          ...position(search),
-        }
-      : { page: "findings", ...position(search) },
+  // One date of one subject, or all of them. The clip on top stays on the page that chose it.
+  reviews: (search) => ({
+    ...(search.game
+      ? { page: "date", game: search.game }
+      : { page: "reviews" }),
+    ...(isMetric(search.detail) && { detail: search.detail }),
+    ...(search.subject && { filters: { subject: search.subject } }),
+    ...(search.half === "do" && { half: "do" }),
+    ...position(search),
+  }),
   findings: listed("findings"),
   goalies: listed("goalies"),
   coaching: listed("coaching"),

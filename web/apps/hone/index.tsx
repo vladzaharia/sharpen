@@ -50,6 +50,8 @@ import { readReplayFile } from "./replay/media";
 import { FilmSides } from "./replay/sides";
 import type { FilmExample, ReviewProps } from "./review/model";
 import { ClipGone, FindingsWaiting, findingsAt } from "./review/waiting";
+import { inReviews } from "./reviews/model";
+import { ReviewsWaiting } from "./reviews/waiting";
 import { HoneWaiting } from "./waiting";
 import { WatchTraining } from "./watch";
 
@@ -70,6 +72,9 @@ const Review = lazy(async () => ({
 }));
 const DatePage = lazy(async () => ({
   default: (await import("./date")).DatePage,
+}));
+const Reviews = lazy(async () => ({
+  default: (await import("./reviews")).Reviews,
 }));
 const Scrimmages = lazy(async () => ({
   default: (await import("./scrimmages")).Scrimmages,
@@ -129,8 +134,25 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
   const locked = useRef<Promise<void>>(undefined);
   const [busy, setBusy] = useState(false);
   const signal = useSignal();
-  const { visit, navigate, select, back, pane, origin, nested } =
-    useHoneHistory(guild, team, query.data?.practice.self?.id);
+  const {
+    visit: asked,
+    navigate,
+    select,
+    back,
+    pane,
+    origin,
+    nested,
+  } = useHoneHistory(guild, team, query.data?.practice.self?.id);
+  // Rally still has its pages apart.
+  const visit = useMemo<Visit>(
+    () =>
+      !staff
+        ? inReviews(asked)
+        : asked.page === "reviews"
+          ? { ...asked, page: "findings" }
+          : asked,
+    [asked, staff],
+  );
   setClubZone(query.data?.timeZone);
   const {
     page,
@@ -241,6 +263,8 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
   const waiting =
     page === "date" ? (
       <DateWaiting visit={visit} onBack={back} />
+    ) : page === "reviews" ? (
+      <ReviewsWaiting visit={visit} onBack={back} />
     ) : findings ? (
       <FindingsWaiting head={findings} onBack={back} />
     ) : (
@@ -426,6 +450,31 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
     // Old bookmarks and widget links must follow the current app’s role.
     if (staff && (page === "log" || page === "away" || page === "development"))
       return home;
+    const both =
+      !staff &&
+      !!usual &&
+      !!query.data &&
+      hasReview(query.data, "goalie") &&
+      hasReview(query.data, "skater");
+    if (page === "reviews") {
+      if (!plus) return home;
+      return (
+        <Reviews
+          data={data}
+          visit={visit}
+          busy={busy}
+          offline={!signal.on}
+          both={both}
+          logo={logo ?? undefined}
+          origin={origin}
+          clip={clip}
+          send={send}
+          change={(next) => select(next, "replace")}
+          go={navigate}
+          onBack={back}
+        />
+      );
+    }
     if (page === "date") {
       if (!plus || !game) return home;
       return (
@@ -436,13 +485,7 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
             visit={visit}
             busy={busy}
             offline={!signal.on}
-            both={
-              !staff &&
-              !!usual &&
-              !!query.data &&
-              hasReview(query.data, "goalie") &&
-              hasReview(query.data, "skater")
-            }
+            both={both}
             color={color}
             logo={logo}
             origin={origin}
@@ -732,7 +775,10 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
                     go: () => select({ page: "review" }, "replace"),
                   }
                 : data.replays?.length
-                  ? { label: "Game replays", go: () => go("replays") }
+                  ? {
+                      label: staff ? "Game replays" : REVIEWS,
+                      go: () => go("replays"),
+                    }
                   : {
                       label: REVIEWS,
                       go: () => go(staff ? "team" : "findings"),
