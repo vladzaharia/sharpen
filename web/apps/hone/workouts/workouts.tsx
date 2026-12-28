@@ -180,7 +180,7 @@ export function Yours(room: Room) {
           </ul>
         </Group>
       )}
-      <RowList label="Help">
+      <RowList label="Help" cells={{ fact: true }}>
         <ListRow
           open={<button type="button" onClick={() => open("guide")} />}
           lead={<BookOpen aria-hidden />}

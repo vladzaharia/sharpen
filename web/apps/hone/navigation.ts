@@ -31,6 +31,13 @@ export function ownEntries(held: Held, who?: string) {
   return held.entries;
 }
 
+/** A drill started from outside training, until the page that runs it opens.
+ * It is held here: an address never starts a clock, and nor does a reload. */
+let starting: number | undefined;
+export function startOnArrival(drill: number) {
+  starting = drill;
+}
+
 function entryKey(state: HistoryLocation["state"]) {
   return state.honeStep?.key ?? state.__TSR_key ?? state.key ?? "initial";
 }
@@ -49,8 +56,14 @@ export function useHoneHistory(guild: string, team: string, who?: string) {
   const index = state.__TSR_index;
   const up = state.honeStep?.up ?? 0;
   const key = entryKey(state);
-  const entry = entries.get(key);
-  const visit = entry?.visit ?? honeEntry(search, hash);
+  let entry = entries.get(key);
+  const linked = entry?.visit ?? honeEntry(search, hash);
+  if (!entry && starting !== undefined && linked.page === starting) {
+    starting = undefined;
+    entry = { visit: { ...linked, run: true } };
+    entries.set(key, entry);
+  }
+  const visit = entry?.visit ?? linked;
 
   function move(target: Visit, next: Entry, from: Entry, mode: Move = "push") {
     if (!isCurrent()) return;

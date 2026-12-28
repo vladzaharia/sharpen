@@ -38,6 +38,7 @@ import { type HubData, honeQuery, type Screen } from "./data";
 import { DateWaiting } from "./date/waiting";
 import { type FilmTrouble, troubleOf } from "./film/playhead";
 import { Hub } from "./hub";
+import { startNow } from "./hub/drill";
 import { draftExample, learningVisit } from "./learning";
 import { TrainingUnread } from "./library-unread";
 import { filmLink, viewPosition } from "./links";
@@ -406,8 +407,8 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
         onBack={back}
         resume={resume}
         openVisit={(target, fromReview) => navigate({ ...target, fromReview })}
-        practice={(page, detail, fromReview) =>
-          navigate({ page, detail, fromReview })
+        practice={(page, detail, fromReview, run) =>
+          navigate({ page, detail, fromReview, run })
         }
         dispute={write}
         tell={write}
@@ -467,6 +468,7 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
           jump={jump}
           go={go}
           choose={(choose, recording) => navigate({ choose, recording })}
+          start={(i, detail) => startNow({ visit: navigate, go }, i, detail)}
           onBack={back}
         />
       );

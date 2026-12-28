@@ -133,6 +133,15 @@
   .hone-step__go > * {
     inline-size: 100%;
   }
+  .hone-step__go {
+    container-type: inline-size;
+  }
+  /* Large text: the minutes go under the name, inside the button. */
+  @container (inline-size < 16rem) {
+    .hone-step__line {
+      flex-wrap: wrap;
+    }
+  }
   .hone-step__two {
     display: grid;
     grid-template-columns: 1fr 1fr;

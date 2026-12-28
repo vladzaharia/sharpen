@@ -58,3 +58,15 @@
     );
   }
 }
+
+/* As the sign of a tool it is as high as the other signs and drawn in their ink. */
+@layer screens {
+  .hone-mark__plus:where(.ui-actions-row__item > *) {
+    --plus: currentColor;
+    --plus-room: 0;
+    --plus-tag: transparent;
+    align-content: center;
+    block-size: calc(22 * var(--icon));
+    font-size: calc(17 * var(--icon));
+  }
+}

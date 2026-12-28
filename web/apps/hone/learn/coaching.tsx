@@ -7,7 +7,6 @@ import {
   Plus,
   ScanLine,
   Target,
-  Timer,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import {
@@ -52,9 +51,11 @@ import { Touches } from "../../../shell/side";
 import { sampleScope } from "../card";
 import { clubDates, clubDay } from "../club-zone";
 import { iceTime } from "../data";
+import { StartWords } from "../drill-band";
 import { Bare as EmptyArt } from "../empty/art";
 import { DrillRow, plusPaint } from "../film";
 import { ChosenPlay, moments, Still } from "../focus/moments";
+import { startNow } from "../hub/drill";
 import { personalIce } from "../ice/model";
 import { opportunityFor } from "../learning";
 import { canSave, draftOf, samePlan, toggleDrill } from "../practice/session";
@@ -77,32 +78,33 @@ export function StartDrill({
   i,
   detail,
   named,
-  props: { go, busy },
+  props: { go, visit, busy },
 }: {
   i: number;
   detail: string;
   /** The drill's name stands large above, so the button does not say it. */
   named?: boolean;
-  props: Pick<Props, "go" | "busy">;
+  props: Pick<Props, "go" | "visit" | "busy">;
 }) {
   const x = drillOf(i, detail);
   if (!x) return null;
-  return (
+  const button = (
     <Button
       variant="primary"
       size="big"
       wide
       disabled={busy}
-      onClick={() => go(i, detail)}
+      onClick={() => startNow({ visit, go }, i, detail)}
     >
-      <span className="hl-two">
-        <span>
-          <Timer aria-hidden />
-          {named ? "Start drill" : `Start ${x.title}`}
-        </span>
-        <b>{x.minutes} min</b>
-      </span>
+      <StartWords minutes={x.minutes} />
     </Button>
+  );
+  if (named) return button;
+  return (
+    <div className="hl-start">
+      <p className="hl-drill">{x.title}</p>
+      {button}
+    </div>
   );
 }
 

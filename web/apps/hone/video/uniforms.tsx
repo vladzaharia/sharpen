@@ -19,7 +19,7 @@ import {
   SelectField,
 } from "../../../../packages/ui/src";
 import { paintProps } from "../../../../packages/ui/src/paint";
-import { Sweater } from "../../../../packages/ui/src/sweater";
+import { SHIRT, SLEEVE, Sweater } from "../../../../packages/ui/src/sweater";
 import type { PracticePerson } from "../../../../src/team/coaching/practice-api";
 import { shirtColors } from "../../../../src/team/coaching/replay-print";
 import type { Side } from "../../../../src/team/coaching/topics";
@@ -27,6 +27,7 @@ import type { JerseyColors } from "../../../../src/team/coaching/video-api";
 import { Task } from "../../../shell/side";
 import { Styles } from "../../../shell/styles";
 import { GoalieMask } from "../../calendar/signs";
+import { plusPaint } from "../film";
 import { clothOf } from "../scrimmages/cloth";
 import css from "./kits.css?url";
 import {
@@ -53,6 +54,19 @@ export const known = (p: Player, session: boolean) =>
   /^\d{1,2}$/.test(p.number) &&
   (!session || !!p.color);
 const dye = (color: string) => ({ "--kt-dye": color }) as CSSProperties;
+
+/** A sweater no color is chosen for: only its outline. */
+function Undyed() {
+  return (
+    <span className="ui-sweater kt-undyed" aria-hidden="true">
+      <svg viewBox="0 0 200 200" aria-hidden="true" focusable="false">
+        <path d={SLEEVE} />
+        <path d={SLEEVE} transform="translate(200 0) scale(-1 1)" />
+        <path d={SHIRT} />
+      </svg>
+    </span>
+  );
+}
 
 function Color({
   label,
@@ -140,7 +154,7 @@ function KitTask({
   return (
     <Task
       title={name ? `${label}, ${name}` : label}
-      paint="black"
+      paint={plusPaint}
       unsaved={changed}
       onClose={onClose}
       footer={
@@ -163,7 +177,11 @@ function KitTask({
         >
           <div className="kt-band">
             <div>
-              <Sweater number="" side="front" colors={now} />
+              {dyed(now.primary) || dyed(now.secondary) ? (
+                <Sweater number="" side="front" colors={now} />
+              ) : (
+                <Undyed />
+              )}
             </div>
           </div>
           <fieldset
@@ -470,6 +488,7 @@ function PlayerTask({
   return (
     <Task
       title={name ? `${name}, ${Number(before?.number)}` : "Link player"}
+      paint={plusPaint}
       sign={name ? undefined : <UserPlus />}
       unsaved={changed}
       onClose={onClose}

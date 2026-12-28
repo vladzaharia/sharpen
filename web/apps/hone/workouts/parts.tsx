@@ -18,7 +18,7 @@ import {
   Poster,
 } from "../../../../packages/ui/src";
 import { Slab } from "../../../../packages/ui/src/slab";
-import { LOG, TRAINING_TITLES } from "../../../../src/copy";
+import { LOG, midLine, TRAINING_TITLES } from "../../../../src/copy";
 import type { ExerciseId } from "../../../../src/training/away/catalog";
 import { estimatedSeconds } from "../../../../src/training/away/generate";
 import type { AwaySkill } from "../../../../src/training/away/skills";
@@ -534,7 +534,9 @@ export function LineRow({
       meta={[
         told && setWords(line, unit),
         paired && "Superset",
-        !told && !logged && `${gearOf(x)}, rest ${line.rest} s`,
+        !told &&
+          !logged &&
+          `${paired ? midLine(gearOf(x)) : gearOf(x)}, rest ${line.rest} s`,
         line.note,
       ]
         .filter(Boolean)

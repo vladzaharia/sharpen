@@ -132,12 +132,9 @@ function headOf(
     case "matchups":
       return plus(HEAD_TO_HEAD, "head to head");
     default:
-      return at(
-        <Target />,
-        product,
-        product,
-        product === HONE_PLUS ? "teal" : "accent",
-      );
+      return product === HONE_PLUS
+        ? plus(product, product)
+        : at(<Target />, product, product);
   }
 }
 
