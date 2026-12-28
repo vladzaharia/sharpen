@@ -136,7 +136,10 @@ export function Rail({
   const [narrow, setNarrow] = useState(false);
   const measured = useCallback((rail: HTMLDivElement | null) => {
     if (!rail) return;
-    const watch = new ResizeObserver(() => setNarrow(rail.clientWidth < 480));
+    const measure = () => setNarrow(rail.clientWidth < 480);
+    // Before the first paint, so that the rail never stands with seven first.
+    measure();
+    const watch = new ResizeObserver(measure);
     watch.observe(rail);
     return () => watch.disconnect();
   }, []);
