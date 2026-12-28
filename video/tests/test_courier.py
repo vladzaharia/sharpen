@@ -26,7 +26,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from places import courier, house, job, locks, machine, package, relay, report, settings
-from places.link import Link, Refused, exchange, store
+from places.link import Full, Link, Refused, exchange, store
 
 FIXTURES = Path(__file__).parents[2] / "test/fixtures/places"
 VALUES = json.loads((FIXTURES / "values.json").read_text())
@@ -1042,6 +1042,20 @@ class Spare(Leased):
         self.courier.ask()
         self.assertEqual(self.questions(), 2)
 
+    def test_no_room_on_the_disk_waits_before_the_store_is_asked_again(self) -> None:
+        def full(*_) -> None:
+            raise Full
+
+        self.walls.start = full
+        self.courier.ask()
+        self.assertEqual(self.store_ends(), ["busy"])
+        self.clock += settings.STORE_WAIT - 1
+        self.courier.ask()
+        self.assertEqual(self.questions(), 1)
+        self.clock += 1
+        self.courier.ask()
+        self.assertEqual(self.questions(), 2)
+
     def test_a_piece_the_program_has_no_room_for_is_not_the_films_failure(self) -> None:
         body = reply_of("call-body")[2]
         given = {
@@ -1065,6 +1079,8 @@ class Spare(Leased):
                 self.courier.ask()
                 self.assertEqual(self.store_ends(), [why])
                 self.assertEqual(self.answered(), [])
+                waits = self.courier.store_after > self.courier.now()
+                self.assertEqual(waits, status == 507)
 
     def test_the_store_has_ten_seconds_to_answer(self) -> None:
         with mock.patch.object(self.courier.store, "once", return_value=None) as once:

@@ -361,6 +361,7 @@ class Courier:
             raise
         except Full:
             log("disk_full")
+            job.full = True
             job.stop("busy")
         except Exception:  # noqa: BLE001 - whatever it was, the job ends and a word says so
             log("job_failed")
@@ -372,7 +373,7 @@ class Courier:
             self.release()
             if spare:
                 # A failure of this machine is not asked into again at once.
-                if job.why in ("program", "walls"):
+                if job.full or job.why in ("program", "walls"):
                     self.store_after = self.now() + settings.STORE_WAIT
                 # Told aside: the app hears `free` without waiting for the store.
                 self.telling = threading.Thread(target=job.tell_end, name="end", daemon=True)

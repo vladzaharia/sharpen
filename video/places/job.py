@@ -105,6 +105,7 @@ class Job:
         self.secret = secret
         self.until = until
         self.why: str | None = None
+        self.full = False  # No room on this machine, which the next job would not find either.
         self.stopped = threading.Event()
         self.running = threading.Event()
         self.running.set()
@@ -406,6 +407,7 @@ class Job:
                 # No room here, or a piece we should not have sent: the store is told that
                 # the job was cut, and not that the film failed.
                 log("give_refused", said.status)
+                self.full = self.full or said.status == 507
                 self.stop("busy" if said.status == 507 else "stopped")
             elif not dropped():
                 self.upload(call.id, said, answer, dropped)
@@ -413,6 +415,7 @@ class Job:
             pass
         except Full:
             log("disk_full")
+            self.full = True
             self.stop("busy")
         except Exception:  # noqa: BLE001 - a worker thread must not lose a fault
             log("call_failed")
