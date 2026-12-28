@@ -448,6 +448,7 @@
       border: 0;
       background: var(--film);
       color: var(--film-ink);
+      --focus: var(--film-ink);
     }
     .hone-drill-page__film[data-full] > .hone-drill-page__rink {
       position: absolute;
