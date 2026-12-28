@@ -320,6 +320,9 @@ describe("drawing a picture", () => {
     const home = await own({ number: "8", kit: "dark" });
     expect(await png(home)).toBeTruthy();
     expect(await own({ kit: "light" })).not.toEqual(home);
+    const club = await own({ number: "8", kit: "club" });
+    expect(await png(club)).toBeTruthy();
+    expect(club).not.toEqual(home);
   });
 
   it("draws a practice, clubs without logos, and names in any script", {

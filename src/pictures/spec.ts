@@ -46,7 +46,7 @@ export type GamePicture = {
   who?: string;
   number?: string;
   word?: string;
-  kit?: "dark" | "light";
+  kit?: "dark" | "light" | "club";
   /** Who is missing or was found, and the place a missing skater plays. */
   seat?: "goalie" | "skater";
   place?: string;

@@ -36,6 +36,7 @@ import {
   initSweaterColors,
 } from "./coaching/storage";
 import { initStudies, refreshScrimmageReviews } from "./coaching/study-store";
+import { initSweaterAsks } from "./coaching/sweater-asks";
 import { warningFacts } from "./discipline-record";
 import { hiddenRow } from "./league/hidden";
 import { LEAGUE_SOURCE_IDS } from "./league/sources";
@@ -2625,6 +2626,13 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     name: "team-0113-hone-ratings",
     run(sql) {
       initRatings(sql);
+    },
+  },
+  {
+    // What a player says before a scrimmage about their sweater.
+    name: "team-0114-hone-sweaters",
+    run(sql) {
+      initSweaterAsks(sql);
     },
   },
 ];
