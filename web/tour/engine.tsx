@@ -286,21 +286,6 @@ const opens = (control: HTMLElement | null | undefined) =>
     control.form
   );
 
-/** What a step's button says: the page's own word for the act. A row of several facts, or a
- * control without words, is only opened. */
-const actName = (control: HTMLElement | null | undefined) => {
-  const named = control?.getAttribute("aria-labelledby")?.split(" ")[0];
-  const words = (
-    control?.textContent?.trim() ||
-    (named && document.getElementById(named)?.textContent?.trim()) ||
-    control?.getAttribute("aria-label") ||
-    ""
-  ).replace(/\s+/g, " ");
-  return words && words.length <= 18 && !/\d{2}/.test(words)
-    ? words
-    : TOUR_COPY.open;
-};
-
 const HEADLINE = ".ui-poster";
 /** A headline's words; anything else as it stands. */
 // A headline fills its box from top to bottom but seldom from side to side. Where the box climbs,
@@ -1155,7 +1140,7 @@ export default function TourEngine({
             </Button>
           )}
           {view.step.kind === "do" ? (
-            // It presses the page's own control, under that control's name, and only one that
+            // It presses the page's own control, under the step's own verb, and only one that
             // opens something. To any other it leads the keys, and the person presses it.
             <Button
               className="tour-card__act--go"
@@ -1171,7 +1156,7 @@ export default function TourEngine({
             >
               {tour.overview
                 ? TOUR_COPY.skip
-                : actName(actionOf(anchorOf(tour, state.index)))}
+                : (view.step.act ?? TOUR_COPY.open)}
             </Button>
           ) : (
             <Button
