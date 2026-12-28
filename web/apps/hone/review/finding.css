@@ -500,5 +500,10 @@
       );
       padding-inline-end: calc(var(--pad) + var(--lean));
     }
+    /* With no jersey row the heading keeps the distance the row gives it. */
+    .hone-finding:has(.hone-clip > .hone-ruler:last-child)
+      .hone-finding__below:is(.shell-shell[data-wing="beside"] *) {
+      padding-block-start: calc(200cqi * var(--tan) + 12px);
+    }
   }
 }
