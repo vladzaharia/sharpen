@@ -1,6 +1,6 @@
 import { jobKey } from "./evidence";
 import { dropMarks, filmFolder } from "./forgotten";
-import { madeOf, readAgainTarget } from "./record/making";
+import { hurryAgain, madeOf, readAgainTarget } from "./record/making";
 import { replayPartLimit } from "./replay-format";
 import { archivePrefix, historyPrefix } from "./replays";
 import { keyOf } from "./resources";
@@ -171,6 +171,8 @@ function scope(sql: Sql, guild: string, item: Removal) {
 async function remove(sql: Sql, bucket: Bucket, guild: string, item: Removal) {
   const target = scope(sql, guild, item);
   if (!target || target.retained()) return;
+  // Nobody may ask again for a run that was reading it.
+  if (target.film) hurryAgain(sql, item.team_id, target.film);
   // One call takes 1,000 keys.
   for (let at = 0; at < (target.keys?.length ?? 0); at += 1000) {
     if (target.retained()) return;

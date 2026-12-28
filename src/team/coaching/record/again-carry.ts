@@ -39,6 +39,8 @@ const step = 4;
  * for half of the longer shift, so nobody else can have as good a claim to it, and no short piece names a long shift.
  */
 const enough = 8;
+/** Tenths of a second on either side of one moment in which its person is looked for. */
+const about = 40;
 
 /** Why something waits, or a film keeps its old record. For the log: it names nobody. */
 export type Refusal =
@@ -74,8 +76,10 @@ export type Refusal =
   | "twice";
 
 class Refused extends Error {
-  constructor(readonly why: Refusal) {
+  readonly why: Refusal;
+  constructor(why: Refusal) {
     super(why);
+    this.why = why;
   }
 }
 
@@ -112,6 +116,12 @@ export function openReading(head: Head, parts: Loaded): Reading {
     },
   };
 }
+
+/** One without its places, for what asks for none of them. They are nearly all of its size. */
+export const withoutPlaces = ({ head, minutes, paths, shifts }: Reading) => ({
+  ...openReading(head, {}),
+  ...{ minutes, paths, shifts },
+});
 
 const during = (first: number, last: number, m: number) =>
   first <= m && m <= last;
@@ -226,6 +236,34 @@ function place(was: Stood, now: Reading, old?: From) {
   // The old reading may have missed who was there then.
   if (without >= enough) throw new Refused("joined");
   return { shift, hits };
+}
+
+/** What finds the person on this path at one moment in another reading: where they stood alone around it. */
+export const tellMoment = (old: Reading, path: number, at: number) => ({
+  ...{ at, here: seen(old, path, at) },
+  was: stood(old, [[path, Math.max(0, at - about), at + about]]).filter(
+    (one) => one[3],
+  ),
+});
+
+/** The one path that is theirs at that moment. Nothing: none for certain, or more than one. */
+export function placeMoment(
+  { at, here, was }: ReturnType<typeof tellMoment>,
+  now: Reading,
+) {
+  const whose = (path: number, m: number) => shiftAt(now, path, m) ?? path;
+  const hits = was.flatMap(([m, x, y]) => {
+    const one = find(now, m, { x, y });
+    return typeof one === "number" ? whose(one, m) : [];
+  });
+  const [who, ...others] = new Set(hits);
+  if (hits.length < Math.max(enough, was.length / 2) || others.length) return;
+  const [path, ...more] = now.all(at).flatMap(([one]) => {
+    const there = whose(one, at) === who && seen(now, one, at);
+    return here && there && feet(here, there) <= near ? one : [];
+  });
+  if (path && !more.length)
+    return { path, shift: shiftAt(now, path, at)?.id ?? null };
 }
 
 type Told<T> = T & { stood: Stood };
@@ -494,6 +532,17 @@ export function carryOver(given: Given): CarriedOver | Refusing {
     if (error instanceof Refused) return { refused: error.why };
     throw error;
   }
+}
+
+/** Whether nobody corrected or answered anything in a film. */
+export function unsaid(sql: SqlStorage, team: string, film: string) {
+  const { fixes, taps } = waitingOf(sql, team, film);
+  return ![
+    fixes,
+    taps,
+    fixesOf(sql, team, film),
+    tapsOfFilm(sql, team, film),
+  ].flat().length;
 }
 
 /**

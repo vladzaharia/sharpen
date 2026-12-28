@@ -10,7 +10,13 @@ import {
   vi,
 } from "vitest";
 import type { Env } from "../src/env";
+import {
+  type AdviceMoment,
+  adviceReads,
+  saveAdvice,
+} from "../src/team/coaching/advice";
 import { forgetFilm } from "../src/team/coaching/forget";
+import { forgetOtherSide } from "../src/team/coaching/forgotten";
 import {
   type Again,
   type AgainStep,
@@ -30,6 +36,7 @@ import {
   recordKey,
   unpackPart,
 } from "../src/team/coaching/record/form";
+import type { CountedFor } from "../src/team/coaching/record/grant";
 import { holdsAgain, madeIn, madeOf } from "../src/team/coaching/record/making";
 import {
   fixesOf,
@@ -104,19 +111,22 @@ const worn = {
   4: { 2: 17 },
 };
 /** A reading's makes begin with its digit. */
-function headOf(which: Which, body = true): Head {
+function headOf(which: Which, body = true, counted = false): Head {
   const parts = Object.entries({
     places: 2,
     movement: 2,
     paths: 1,
     shifts: 1,
     ...(body && { body: 2 }),
+    ...(counted && { clock: 1, puck: 2, tally: 1, answers: 1 }),
   });
   const make = (n: number) => `${which}${n}`.padEnd(12, "0");
   const names = parts.map(([name]) => name);
   const from: Record<string, string[]> = {
     ...{ paths: ["places"], shifts: ["places", "paths"] },
     body: ["places", "paths"],
+    ...{ clock: ["places", "paths"], puck: ["paths"] },
+    answers: ["places", "paths", "shifts", "clock", "puck"],
   };
   return {
     ...madeUp,
@@ -155,7 +165,7 @@ async function skeletons() {
   ];
 }
 /** The program's answers for one reading. */
-async function program(which: Which, body = true) {
+async function program(which: Which, body = true, counted = false) {
   const { places, paths, shifts } = drawn(ways[which]);
   const files: Record<string, Uint8Array> = {
     "/record/map/0": await gz(map(which)),
@@ -170,12 +180,20 @@ async function program(which: Which, body = true) {
   if (body)
     for (const [n, one] of (await skeletons()).entries())
       files[`/record/body/${n}`] = await gz(one);
+  if (counted)
+    Object.assign(files, {
+      "/record/clock/0": await gz({ periods: [], stops: [] }),
+      "/record/puck/0": await gz({ runs: [], who: [], bends: [] }),
+      "/record/puck/1": await gz({ runs: [], who: [], bends: [] }),
+      "/record/tally/0": await gz({ list: 1, keys: [], rows: [], bins: [] }),
+      "/record/answers/0": await gz([]),
+    });
   return async (path: string) =>
     new Response(files[path] ?? null, { status: files[path] ? 200 : 404 });
 }
 
 /** A film of three seconds with its first reading, and a flat second in the middle of the third map. */
-async function store(body = true) {
+async function store(body = true, counted = false) {
   const index: ReplayManifest = {
     ...{ version: 1, seconds: 3, lens: [0, 0, 0] },
     parts: [0, 1, 2].map((start) => ({ start, seconds: 1 })),
@@ -188,8 +206,8 @@ async function store(body = true) {
     await put(`${n}.mp4`, "film");
     await put(`${n}.json`, JSON.stringify(map(1)));
   }
-  const head = headOf(1, body);
-  const ask = await program(1, body);
+  const head = headOf(1, body, counted);
+  const ask = await program(1, body, counted);
   for (const [part, made] of Object.entries(head.parts))
     for (let n = 0; n < made.files; n++)
       await bucket().put(
@@ -262,8 +280,10 @@ type Run = {
   again: Again;
   which: Which;
   body: boolean;
+  /** With the puck, and with what is counted of both sides. */
+  counted?: boolean;
   at: AgainStep | number | "closed" | "switch";
-  own?: number;
+  own?: CountedFor;
   took?: { revision: string; closed: number[] };
   end?: Awaited<ReturnType<typeof switchFilm>> | { done: true };
 };
@@ -282,11 +302,11 @@ const alive = (): Calls => ({ bucket: bucket(), call: (_, work) => work() });
 
 /** One step, as the night's runner makes it. What it learns is kept only when the step has ended. */
 async function next(it: Run, { bucket, call }: Calls = alive()) {
-  const { again, which, body, at } = it;
+  const { again, which, body, counted, at } = it;
   const limit = new AbortController().signal;
-  const ask = await program(which, body);
+  const ask = await program(which, body, counted);
   const fetch = (path: string) => call(path, () => ask(path));
-  const head = headOf(which, body);
+  const head = headOf(which, body, counted);
   const ended = (stopped: Stopped) => {
     it.end = stopped;
   };
@@ -356,6 +376,7 @@ function mortal() {
   const real = bucket();
   const film = {
     get: (key: string) => call(`get ${key}`, () => real.get(key)),
+    head: (key: string) => call(`head ${key}`, () => real.head(key)),
     list: (options: R2ListOptions) =>
       call(`list ${options.prefix}`, () => real.list(options)),
     delete: (some: string | string[]) =>
@@ -671,6 +692,7 @@ describe("a film that was read again", () => {
     const real = bucket();
     const film = {
       get: (key: string) => real.get(key),
+      head: (key: string) => real.head(key),
       list: (options: R2ListOptions) => real.list(options),
       delete: (some: string | string[]) => real.delete(some),
       put: (key: string, ...rest: [ArrayBuffer | string, R2PutOptions]) => {
@@ -694,6 +716,227 @@ describe("a film that was read again", () => {
       written.slice((heads[0] ?? 0) + 1, -1).every((k) => /body/.test(k)),
     ).toBe(true);
     expect(heads[1]).toBe(written.length - 1);
+  });
+
+  /** Ann's moment on path 1 and Bea's on path 2, both read as theirs. */
+  const advise = (sql: SqlStorage) => {
+    sql.exec(
+      "UPDATE hone_studies SET home_color=1,away_color=6 WHERE source=?",
+      film,
+    );
+    sql.exec("UPDATE hone_numbers SET number=22 WHERE person_id='t-a'");
+    const { paths, shifts } = drawn(ways[1]);
+    const moment = (path: number, at: number): AdviceMoment => ({
+      ...{ kind: "recovery", at, path, shift: path, says: 1, question: true },
+      readers: [{ answer: "yes", confidence: 90 }],
+      ...{ published: true, clip: { from: at / 10 - 1, to: at / 10 + 1 } },
+    });
+    saveAdvice(
+      ...([sql, "first", [moment(1, 200), moment(2, 300)]] as const),
+      ...([
+        { sides: madeUp.sides, paths: paths[0], shifts: shifts[0] },
+        3600,
+        now,
+      ] as const),
+    );
+  };
+  const advised = () =>
+    db((sql) =>
+      adviceReads(sql, "t", "first").map((r) => [r.at, r.person, r.jersey]),
+    );
+
+  it("keeps advice with the people it was for", async () => {
+    await store();
+    await db(advise);
+    const theirs = [
+      [20, "t-a", 22],
+      [30, "t-b", 17],
+    ];
+    expect(await advised()).toEqual(theirs);
+    expect(await all(run())).toEqual({ ok: true, waiting: [] });
+    expect(await advised()).toEqual(theirs);
+    // And back, when it is read a third time.
+    expect(await all(run(3))).toEqual({ ok: true, waiting: [] });
+    expect(await advised()).toEqual(theirs);
+  });
+
+  it("drops advice without exactly one place, with its clip, and switches all the same", async () => {
+    await store(false);
+    await db((sql) => {
+      advise(sql);
+      sql.exec("DELETE FROM hone_number_fixes");
+      sql.exec("DELETE FROM hone_taps");
+    });
+    // Ann is not in the new reading.
+    expect(await all(run(4, folder(4), false))).toEqual({
+      ok: true,
+      waiting: [],
+    });
+    expect(await advised()).toEqual([[30, "t-b", 17]]);
+    const { clips, gone } = await db((sql) => ({
+      clips: sql.exec("SELECT source FROM hone_clips").toArray(),
+      gone: sql
+        .exec(
+          "SELECT target FROM hone_replay_cleanup WHERE target LIKE 'first/%'",
+        )
+        .toArray(),
+    }));
+    expect(clips).toEqual([{ source: "advice-1" }]);
+    expect(gone).toEqual([{ target: "first/advice-0" }]);
+  });
+
+  it("begins again when somebody says the first thing of a film while it is switched", async () => {
+    await store();
+    await db((sql) => {
+      sql.exec("DELETE FROM hone_number_fixes");
+      sql.exec("DELETE FROM hone_taps");
+    });
+    const it = run();
+    await all(it, "switch");
+    const real = bucket();
+    let said = false;
+    const film0 = {
+      get: async (key: string) => {
+        // The old reading was let go by now.
+        if (!said && key.startsWith(prefix + folder(2))) {
+          said = true;
+          await db((sql) => putFix(sql, "t", film, fix()));
+        }
+        return real.get(key);
+      },
+      head: (key: string) => real.head(key),
+      list: (options: R2ListOptions) => real.list(options),
+    } as unknown as R2Bucket;
+    await next(it, { ...alive(), bucket: film0 });
+    expect(it).toMatchObject({ at: "closed" });
+    expect(await db((sql) => fixesOf(sql, "t", film))).toEqual([fix()]);
+    expect(await all(it)).toEqual({ ok: true, waiting: [] });
+    expect(await stands()).toBe(2);
+    expect(await db((sql) => fixesOf(sql, "t", film))).toEqual([
+      fix({ path: 2 }),
+    ]);
+  });
+
+  /** The parts the new reading's head names. */
+  const named = async () =>
+    Object.keys(
+      readHead(
+        await (
+          (await bucket().get(
+            headKey(`${prefix}${folder(2)}/`),
+          )) as R2ObjectBody
+        ).arrayBuffer(),
+      ).parts,
+    );
+  /** The team against itself: both sides are ours. */
+  const scrimmage = (sql: SqlStorage) => {
+    sql.exec("UPDATE hone_jobs SET kind='scrimmage'");
+    sql.exec("UPDATE games SET opponent=''");
+  };
+
+  it("keeps what is counted of a scrimmage, where both sides are ours", async () => {
+    await store(true, true);
+    await db(scrimmage);
+    const it = { ...run(), counted: true };
+    await all(it, "closed");
+    expect(it.own).toBe("both");
+    expect(await named()).toEqual(expect.arrayContaining(["tally", "answers"]));
+    expect(await all(it)).toEqual({ ok: true, waiting: [] });
+  });
+
+  it.each(["tally", "answers"] as const)(
+    "keeps the old reading while the %s that was promised did not come",
+    async (part) => {
+      await store(true, true);
+      await db(scrimmage);
+      const it: Run = { ...run(), counted: true };
+      const silent = async (path: string) =>
+        path.startsWith(`/record/${part}/`)
+          ? new Response(null, { status: 503 })
+          : undefined;
+      while (it.at !== "closed")
+        await next(it, {
+          ...alive(),
+          call: async (name, work) =>
+            ((await silent(name)) as Awaited<ReturnType<typeof work>>) ??
+            work(),
+        });
+      expect(await named()).not.toContain(part);
+      expect(await all(it)).toEqual({ refused: "less" });
+      expect(await db((sql) => madeOf(sql, "t", film))).toBeUndefined();
+      // The last step of the record once more fetches it.
+      Object.assign(it, { at: { of: "record", at: 0 }, end: undefined });
+      expect(await all(it)).toEqual({ ok: true, waiting: [] });
+      expect(await named()).toContain(part);
+    },
+  );
+
+  it("is not held back by figures of a side nobody knows", async () => {
+    await store();
+    const it = { ...run(), counted: true };
+    expect(await all(it)).toEqual({ ok: true, waiting: [] });
+    expect(it.own).toBeUndefined();
+  });
+
+  it("never stands with skeletons that were being taken again", async () => {
+    await store();
+    const it = run();
+    await all(it, "switch");
+    await db((sql) =>
+      sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES('t-b',0)"),
+    );
+    await next(it);
+    await next(it);
+    expect(it.took?.closed).toEqual([1]);
+    // Killed at the first of them, and switched as if they were done.
+    await expect(
+      next(it, {
+        ...alive(),
+        call: async (name, work) => {
+          if (name.includes("/body/")) throw new Killed(name);
+          return work();
+        },
+      }),
+    ).rejects.toThrow(Killed);
+    const early = { ...it, at: "switch" as const };
+    await next(early);
+    expect(early.end).toEqual({ refused: "less" });
+    expect(await db((sql) => madeOf(sql, "t", film))).toBeUndefined();
+    expect(await all(it)).toEqual({ ok: true, waiting: [] });
+    expect(await seen()).toEqual([2, 3]);
+  });
+
+  it("leaves nothing of a film that was withdrawn while a step was under way", async () => {
+    await store();
+    const it = run();
+    await all(it, { of: "record", at: 0 });
+    await db((sql) => {
+      sql.exec("DELETE FROM hone_clips");
+      sql.exec("UPDATE hone_jobs SET state='withdrawn',active=0");
+    });
+    await drain();
+    // The step ends now, and nobody asks for another.
+    await bucket().put(`${prefix}${folder(2)}/0.json`, "late");
+    expect(await db(holdsAgain)).toBe(true);
+    later(10 * 60_000);
+    await drain();
+    expect(await keys()).toEqual([]);
+    expect(await db(holdsAgain)).toBe(false);
+  });
+
+  it("leaves nothing of a run when somebody of the other team is taken out of the film", async () => {
+    // Without skeletons, nothing else would notice it.
+    await store(false);
+    const was = await keys();
+    const it = run(2, folder(2), false);
+    await all(it, "closed");
+    await db((sql) =>
+      forgetOtherSide(sql, { team_id: "t", film, number: 88 }, now),
+    );
+    expect(await db(holdsAgain)).toBe(true);
+    later(10 * 60_000);
+    await drain();
+    expect(await keys()).toEqual(was);
   });
 });
 
@@ -758,6 +1001,19 @@ describe("the files of the old reading", () => {
     await db((sql) => forgetFilm(sql, "t-b", now));
     expect(await db(holdsAgain)).toBe(true);
     later(10 * 60_000);
+    await drain();
+    expect(await db(holdsAgain)).toBe(false);
+    expect(await first()).toEqual(film0);
+  });
+
+  it("go at once with skeletons of somebody who was left out, and hold a removal until then", async () => {
+    await store();
+    // Nobody has compared the skeletons since.
+    await db((sql) =>
+      sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES('t-b',0)"),
+    );
+    expect(await all(run())).toEqual({ ok: true, waiting: [] });
+    expect(await db(holdsAgain)).toBe(true);
     await drain();
     expect(await db(holdsAgain)).toBe(false);
     expect(await first()).toEqual(film0);

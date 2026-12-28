@@ -425,9 +425,9 @@ describe("What leaves for the learning store", () => {
 
 describe("What the server knows goes along", () => {
   /** The drawn record: path 1 is ours, read as 9 from 6.0 to 20.0. t-a wears 9 and t-c 22. */
-  async function filmed() {
+  async function filmed(made = "") {
     await seed();
-    const prefix = archivePrefix(guildId, "t", "first", true);
+    const prefix = archivePrefix(guildId, "t", "first", true) + made;
     const film = (bindings as Env).HONE_FILM;
     await film.put(headKey(prefix), JSON.stringify(madeUp.head));
     const { make, files } = madeUp.head.parts.paths;
@@ -572,6 +572,66 @@ describe("What the server knows goes along", () => {
       expect(only(to).film).not.toHaveProperty("known");
     },
   );
+
+  describe("of a film that was read a second time", () => {
+    const made = "2".repeat(12);
+    const first = () => archivePrefix(guildId, "t", "first", true);
+    /** The film's first reading, in which nobody is on the ice then. */
+    async function before() {
+      const { parts } = madeUp.head;
+      const { make, files } = parts.paths;
+      const film = (bindings as Env).HONE_FILM;
+      await film.put(headKey(first()), JSON.stringify(madeUp.head));
+      await film.put(
+        recordKey(first(), "paths", make, 0, files),
+        await new Response(
+          new Blob(["[]"]).stream().pipeThrough(new CompressionStream("gzip")),
+        ).arrayBuffer(),
+      );
+    }
+    const stand = (sql: SqlStorage) =>
+      void sql.exec("UPDATE hone_path_films SET made=?", made);
+
+    it.each([
+      ["while the first one is still there", before],
+      ["when the first one is gone", async () => {}],
+    ])("asks the reading that stands, %s", async (_, old) => {
+      await filmed(`${made}/`);
+      await old();
+      const to = store();
+      await db((sql) => {
+        stand(sql);
+        shown(9)(sql);
+        fix(22)(sql);
+      });
+      await send(to);
+      expect(only(to).film?.known).toBe("wrong");
+    });
+
+    it("asks again when the other one came to stand meanwhile", async () => {
+      await filmed(`${made}/`);
+      await before();
+      const to = store();
+      await db((sql) => {
+        shown(9)(sql);
+        fix(22)(sql);
+      });
+      await runInDurableObject(workshop(), async (_, { storage }) => {
+        const film = to.env.HONE_FILM as R2Bucket;
+        const HONE_FILM = {
+          get: async (key: string) => {
+            const file = await film.get(key);
+            stand(storage.sql);
+            return file;
+          },
+        } as unknown as R2Bucket;
+        await sendRatings(storage, { ...to.env, HONE_FILM }, guildId, {
+          ...{ put: true, now },
+        });
+      });
+      expect(only(to).film?.known).toBe("wrong");
+    });
+  });
 
   it("sends a row again when a fix comes, and again without it when it is taken back", async () => {
     await filmed();

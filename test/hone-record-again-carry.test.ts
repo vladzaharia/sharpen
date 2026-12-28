@@ -3,8 +3,11 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { forgetFilm } from "../src/team/coaching/forget";
 import {
   carryOver,
+  placeMoment,
   type Reading,
   switchNumbers,
+  tellMoment,
+  withoutPlaces,
 } from "../src/team/coaching/record/again-carry";
 import type { NumberRow } from "../src/team/coaching/record/carry";
 import type { Side } from "../src/team/coaching/record/form";
@@ -457,6 +460,77 @@ describe("what finds no certain place", () => {
     expect(say(30)).toMatchObject({
       ...{ fixes: [{ number: null }], why: ["joined", "joined"] },
     });
+  });
+});
+
+describe("one moment of somebody", () => {
+  /** Ann at 20.0, in a new reading. */
+  const at = (now: Reading, from = old) =>
+    placeMoment(tellMoment(from, 1, 200), now);
+  const [, bea2, cat3] = three();
+  const others = [bea2, cat3] as Path[];
+
+  it("is on the path that is theirs then, whatever its id", () => {
+    expect(at(made(three([3, 1, 2])))).toEqual({ path: 3, shift: 1 });
+    // The first half of the same shift is another path.
+    const cut = [
+      { id: 1, way: ann, last: 180 },
+      { id: 4, way: ann, first: 181 },
+      ...others,
+    ];
+    const parts = cut.map(({ id }) =>
+      id === 1 ? [1, 0, 180] : id === 4 ? [4, 181, end] : [id, 0, end],
+    ) as [number, number, number][];
+    const [first, second, ...rest] = parts;
+    const joined = [[first, second], ...rest.map((part) => [part])];
+    expect(at(made(cut, joined as never))).toEqual({ path: 4, shift: 1 });
+  });
+
+  it("is not of somebody who only skates by", () => {
+    const by: Walk = (m) => [40, m - 180];
+    const passing = { id: 4, way: by, first: 191, last: 209 };
+    expect(at(made([...three(), passing]))).toEqual({ path: 1, shift: 1 });
+  });
+
+  it("is nobody's where nobody stands, or two do, or the paths swap people around then", () => {
+    expect(at(made(others))).toBeUndefined();
+    const two = made([...three(), { id: 4, way: lane(22) }]);
+    expect(at(two)).toBeUndefined();
+    const swapped = [
+      { id: 1, way: ((m) => (m < 215 ? ann(m) : bea(m))) as Walk },
+      { id: 2, way: ((m) => (m < 215 ? bea(m) : ann(m))) as Walk },
+      cat3 as Path,
+    ];
+    expect(at(made(swapped))).toBeUndefined();
+  });
+
+  it("is nobody's where they were seen only in passing, or between two paths", () => {
+    const short = { id: 1, way: ann, first: 185, last: 215 };
+    expect(at(made([short, ...others]))).toBeUndefined();
+    const [one] = three() as [Path];
+    // Nobody's before, or between two paths at the moment itself.
+    expect(at(old, made(others))).toBeUndefined();
+    const gap = [
+      { ...one, last: 199 },
+      { ...one, id: 6, first: 201 },
+    ];
+    const joined = [
+      [
+        [1, 0, 199],
+        [6, 201, end],
+      ],
+      [[2, 0, end]],
+      [[3, 0, end]],
+    ];
+    expect(at(made([...gap, ...others], joined as never))).toBeUndefined();
+  });
+
+  it("needs the places of the old reading only while it is told", () => {
+    const told = tellMoment(old, 1, 200);
+    const light = withoutPlaces(old);
+    expect(light.all(200)).toEqual([]);
+    expect(light).toMatchObject({ minutes: old.minutes, shifts: old.shifts });
+    expect(placeMoment(told, old)).toEqual({ path: 1, shift: 1 });
   });
 });
 
