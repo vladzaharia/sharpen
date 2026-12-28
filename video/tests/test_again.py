@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 import unittest
 from contextlib import redirect_stderr
-from dataclasses import replace
+from dataclasses import fields, replace
 from http.client import HTTPConnection
 from pathlib import Path
 from threading import Thread
@@ -22,12 +22,14 @@ from record_made_up import made_up
 from test_bodies_job import Drawn
 from test_bodies_make import CLOSED, RINK, network
 from test_bodies_read import drawn, ticks
+from test_panorama import _movie
 from test_pieces import film, pictures, replay
 from test_record_only import ORDER
 
+import vision
 from processor import again, game_record, weights
 from processor import job as processor
-from processor.contract import JobError, validate
+from processor.contract import JobError, validate, whole_film
 from processor.game_record import record_path
 from processor.server import Server
 from vision import chip
@@ -64,15 +66,59 @@ def ordered(parts: list[dict], seconds: int = 3600, **more: Any) -> dict:
 
 
 class Order(unittest.TestCase):
-    def test_the_order_that_the_app_makes_is_taken(self) -> None:
+    def setUp(self) -> None:
         # test/hone-again-work.test.ts makes these from requests as they are admitted, and compares them with this file.
         folder = Path(__file__).parents[2] / "test" / "fixtures" / "record"
-        orders = json.loads((folder / "again-orders.json").read_bytes())
-        self.assertEqual(set(orders), {"game", "scrimmage", "playoff", "league"})
-        self.assertEqual([kind for kind in orders if "sheets" in orders[kind]], ["league"])
-        for kind, order in orders.items():
+        self.orders = json.loads((folder / "again-orders.json").read_bytes())
+        kinds = {"game", "scrimmage", "playoff", "league", "stick-puck", "drop-in"}
+        self.assertEqual(set(self.orders), kinds)
+
+    def test_the_order_that_the_app_makes_is_taken(self) -> None:
+        nights = {kind: both["night"] for kind, both in self.orders.items()}
+        self.assertEqual([kind for kind in nights if "sheets" in nights[kind]], ["league"])
+        for kind, order in nights.items():
             with self.subTest(kind=kind):
                 validate(order)
+
+    def test_the_search_looks_at_the_film_as_it_did_the_first_time(self) -> None:
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        _movie(folder / "film.mp4", size="3840:1920", rate=30, count=4)
+
+        def told(job: dict) -> dict:
+            """All that the search knows when it begins to follow people."""
+            films = [{"path": str(folder / "film.mp4"), "offset": 0, "angle": "rink"}]
+            root = Path(tempfile.mkdtemp(dir=folder))
+            with (
+                patch.object(processor, "acquire", return_value=films),
+                patch.object(vision, "collect", side_effect=VisionError("vision_failed")) as collect,
+            ):
+                processor.execute(root, dict(job), ask=lambda *_: self.fail("a question"))
+            (sources, colors, full, observe), more = collect.call_args
+            (source,) = sources
+            known = {f.name: getattr(source, f.name) for f in fields(source)}
+            known["end_scan"] = source.end_scan is not None
+            hooks = observe is not None, "ended" in more, more["provider_start"]
+            return {**known, "colors": repr(colors), "full": full, "hooks": hooks}
+
+        for kind, both in self.orders.items():
+            first, night = both["first"], both["night"]
+            # The app's test has a film of a few seconds.
+            night |= {key: first[key] for key in ("endsAt", "footageMinutes")}
+            # The numbers of linked people only choose clips, so the night does not send them.
+            if "openIce" not in first:
+                color = {"color": 1} if kind == "scrimmage" else {}
+                first["numbers"] = [{"number": 9, "goalie": False, **color}]
+            with self.subTest(kind=kind):
+                self.assertEqual(told(night), told(first))
+                self.assertEqual(night["startsAt"], first["startsAt"])
+                self.assertEqual(night["recording"], first["recording"])
+
+    def test_a_practice_of_the_team_has_no_film_to_read_again(self) -> None:
+        both = self.orders["scrimmage"]
+        self.assertTrue(whole_film(both["first"]))
+        self.assertFalse(whole_film(both["first"] | {"kind": "practice"}))
+        with self.assertRaises(JobError):
+            validate(both["night"] | {"level": "own", "kind": "practice"})
 
     def test_hundreds_of_pieces_are_taken_only_to_be_read_again(self) -> None:
         parts = [{"start": n * 10, "seconds": 10} for n in range(300)]

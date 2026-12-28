@@ -9,6 +9,7 @@ import { DEFAULT_TIMEZONE } from "../../../zones";
 import { lineupSettings } from "../../smartmatch/method";
 import { iceRink } from "../ice-rinks";
 import { storedSheets } from "../job-sheets";
+import { privateSession } from "../jobs";
 import {
   manifestBytes,
   replayPartLimit,
@@ -17,6 +18,7 @@ import {
 import { filmReady, keyOf } from "../resources";
 import type { TeamSheet } from "../scout-side";
 import { recordOnly } from "../storage";
+import type { JerseyColors } from "../video-api";
 import {
   type Again,
   closedAgain,
@@ -65,7 +67,11 @@ export type AgainJob = Again & {
   until: number;
   seconds: number;
   startsAt: number;
+  kind: string;
+  /** Stick & puck or a drop-in, which is no game of the team. */
+  openIce?: true;
   side: unknown;
+  colors?: JerseyColors;
   rink: { venue: string; surface: string };
 };
 /** Why a try ended without a new record. `stopped` is no failure of the film. */
@@ -148,12 +154,13 @@ type Waiting = Row & {
   next_at: number;
   request: string;
   starts_at: number;
+  kind: string;
 };
 /** The films that may be due, the newest first. Of scouting nothing is kept that a person reads. */
 function waiting(sql: Sql, now?: number): Waiting | undefined {
   return sql
     .exec<Waiting>(
-      `SELECT * FROM (SELECT f.team_id,f.film,j.request,j.starts_at,
+      `SELECT * FROM (SELECT f.team_id,f.film,j.request,j.starts_at,j.kind,
           CASE WHEN a.versions=?1 THEN a.tries ELSE 0 END tries,CASE WHEN a.versions=?1 THEN a.next_at ELSE 0 END next_at
         FROM hone_path_films f JOIN hone_jobs j ON j.id=f.job AND j.team_id=f.team_id
         LEFT JOIN hone_again a ON a.team_id=f.team_id AND a.film=f.film
@@ -264,16 +271,23 @@ async function look(
 }
 
 /** Only film of a rink's own camera goes to our machine, and only where the rink is known. It goes under the names the
- * building uses, like every order. */
-function orderOf({ request, starts_at: startsAt }: Waiting) {
-  const { recording, feeds, assignment } = JSON.parse(request);
+ * building uses, like every order. What the first order said of the film is said again: the search follows and reads the
+ * players of a game, a scrimmage and open ice each in its own way. */
+function orderOf({ request, starts_at: startsAt, kind }: Waiting) {
+  const { recording, feeds, assignment, sessionId } = JSON.parse(request);
   const sheet = recording && iceRink(recording);
   if (!sheet || feeds?.length) return;
   const { venue, surface } = sheet;
-  const side = assignment?.expectedSide;
-  return { startsAt, side, rink: { venue, surface } } as Pick<
+  return {
+    startsAt,
+    kind,
+    ...(sessionId && { openIce: true }),
+    side: assignment?.expectedSide,
+    ...(!privateSession(kind) && { colors: assignment?.colors }),
+    rink: { venue, surface },
+  } as Pick<
     AgainJob,
-    "startsAt" | "side" | "rink"
+    "startsAt" | "kind" | "openIce" | "side" | "colors" | "rink"
   >;
 }
 

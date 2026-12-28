@@ -379,6 +379,10 @@ def _candidates(
     if job.get("recordOnly"):
         # Only the search of a team's own film follows its people and reads their numbers.
         options |= {"level": "own", "maxClips": _RECORD_CLIPS}
+        if own_replay(job):
+            # Read again, as it was the first time: only a search for five clips or more tells
+            # the goal posts of a session from people. None is chosen or cut.
+            options |= {"maxClips": 5, "advice": True}
     if scope.level == "medium" and job["maxClips"]:
         # The optional upgrade packet must never change which clips are
         # offered to the current review or how many audit slots it gets.
