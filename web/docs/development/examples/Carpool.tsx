@@ -19,8 +19,8 @@ export default function Carpool() {
   const [details, setDetails] = useState("");
   const stop = (name: string) =>
     north.includes(name)
-      ? "North gate · 5\u00a0PM"
-      : "South gate · 5:15\u00a0PM";
+      ? "North gate, 5\u00a0PM"
+      : "South gate, 5:15\u00a0PM";
   return (
     <div className="stack">
       <strong role="status">
