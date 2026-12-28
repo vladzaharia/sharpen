@@ -99,7 +99,8 @@
     gap: 6px;
     margin-block-start: 6px;
   }
-  .hone-step__say > p {
+  .hone-step__say > p,
+  .hone-step__say .hone-rate__beside > p {
     margin: 0;
     max-inline-size: 52ch;
     text-wrap: pretty;

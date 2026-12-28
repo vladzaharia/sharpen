@@ -586,6 +586,8 @@ import {
   type Shown,
 } from "./team/coaching/leave-out";
 import { plainName } from "./team/coaching/plain-name";
+import type { RatingWrite } from "./team/coaching/rating-types";
+import { rate } from "./team/coaching/ratings";
 import {
   filmCharges,
   filmStatus,
@@ -638,7 +640,7 @@ import {
   mediaOperation,
   videoOperation,
 } from "./team/coaching/video-service";
-import type { CoachingActor } from "./team/coaching/view";
+import { type CoachingActor, honeView } from "./team/coaching/view";
 import { contactLimits } from "./team/contact";
 import {
   applyDisciplineAction,
@@ -3741,6 +3743,31 @@ export class Workshop extends DurableObject<Env> {
       return { result };
     } catch (error) {
       if (error instanceof Busy) return { result: "busy" } as const;
+      if (error instanceof InputError) return { error: error.message, denied };
+      throw error;
+    }
+  }
+  /** A thumb on one thing Hone+ said, by the key its page has it under. Not theirs and gone are one answer. */
+  async honeRate(
+    actor: Actor,
+    surface: HoneSurface,
+    team: unknown,
+    write: RatingWrite,
+  ) {
+    let denied = true;
+    try {
+      this.pauseRefusal();
+      const who = this.honeActor(actor, surface, team)();
+      denied = false;
+      const { sql } = this.ctx.storage;
+      const saved = this.ctx.storage.transactionSync(() =>
+        rate(sql, who, honeView(sql, who), write.subject, write),
+      );
+      if ("rating" in saved) return { result: saved };
+      return "bad" in saved
+        ? { error: saved.bad, wait: saved.wait, denied }
+        : { denied: true };
+    } catch (error) {
       if (error instanceof InputError) return { error: error.message, denied };
       throw error;
     }

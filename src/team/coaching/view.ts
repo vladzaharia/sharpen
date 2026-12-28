@@ -22,10 +22,13 @@ import type { Learning, StudyKits } from "./learning-types";
 import { practiceState } from "./practice";
 import type { PracticeActor, PracticeState } from "./practice-api";
 import { trainingPosition } from "./practice-reads";
+import type { RateData } from "./rating-types";
+import { type Kept, ratedReport, viewRatings } from "./ratings";
 import {
   forGame,
   gameDates,
   goalieCounters,
+  lastly,
   roleOf,
   sharedCounters,
   staffReads,
@@ -92,6 +95,8 @@ export type HoneData = {
   replays?: ReplayListing[];
   reviews?: Recap[];
   reviewVersions?: Record<string, string>;
+  /** The viewer's own thumbs. Absent: they rate nothing. */
+  rate?: RateData;
   notes?: { game: string; title: string; at: number; note: string }[];
   corrections?: {
     id: string;
@@ -321,6 +326,7 @@ export function honeView(
   sql: Sql,
   a: CoachingActor,
   going?: GoingSessions,
+  kept?: Kept,
 ): HoneData {
   const { options, honePlusEnabled: plus } = lineupSettings(sql, a.teamId);
   const { name } = sql
@@ -345,7 +351,11 @@ export function honeView(
   const review = plus
     ? reviewEvidence(sql, a.teamId, a.now, a.personId, a.staff, next?.opponent)
     : undefined;
-  const report = review?.report;
+  // Versions and lineups go by the film as it was read, everything shown by the reader's own ratings too.
+  const asRead = review?.report;
+  const rated = asRead && ratedReport(sql, a, { plus }, asRead, kept);
+  const report = rated?.report;
+  const later = rated?.rate?.last.topics;
   const reviews = report ? sessionHistory(sql, a, report) : undefined;
   const practice = practiceState(sql, { ...a, priorities: [] }, numberFor);
   const data: HoneData = {
@@ -357,6 +367,7 @@ export function honeView(
     practice,
     next,
     last,
+    ...(rated?.rate && { rate: rated.rate }),
   };
   const eligible =
     !a.staff && report
@@ -369,10 +380,13 @@ export function honeView(
   );
   const personal =
     report?.personal.filter((f) => !eligible || roleOf(f) === eligible) ?? [];
+  const scout = report?.scouts.find((s) => s.id === next?.opponent);
+  const isLater = (f: Finding) => !!later?.includes(f.key);
+  const reads = a.staff && report ? staffReads(report) : personal;
   const priorities = report
     ? [
         ...new Set([
-          ...recommendation(a.staff ? staffReads(report) : personal),
+          ...recommendation(reads.filter((f) => !isLater(f))),
           ...(a.staff ? [] : (reviewed ?? []))
             .filter(
               (r) =>
@@ -382,7 +396,8 @@ export function honeView(
             )
             .slice(0, a.staff ? 4 : 1)
             .map((r) => r.drill),
-          ...sharedCounters(report.scouts.find((s) => s.id === next?.opponent))
+          ...[...sharedCounters(scout)]
+            .sort(lastly(later))
             .flatMap((f) => {
               const response = goalieCounters[f.key];
               return eligible === "goalie"
@@ -392,12 +407,13 @@ export function honeView(
                 : [topics[f.key].drill];
             })
             .slice(0, 2),
+          ...recommendation(reads.filter(isLater)),
         ]),
       ]
     : [];
   if (practice.self) practice.priorities = priorities;
   if (a.staff && options.honeEnabled && next)
-    data.draft = draftInsights(sql, a.teamId, next.id, a.now, report);
+    data.draft = draftInsights(sql, a.teamId, next.id, a.now, asRead);
   if (plus) {
     const snapshots = new Map<string, unknown[]>();
     const archive = scrimmageHistory(sql, a, snapshots);
@@ -429,7 +445,10 @@ export function honeView(
             };
         }
       }
-      const guide = learningState(sql, a, data, review?.recall);
+      const guide = learningState(sql, a, data, (...asked) => {
+        const found = review?.recall?.(...asked);
+        return found && rated ? rated.mark(found) : found;
+      });
       if (guide) {
         data.learning = guide;
         data.practice.priorities = practiceOrder(data, a.staff);
@@ -437,6 +456,16 @@ export function honeView(
       const kits = kitChoices(sql, a);
       if (kits.length) data.studyKits = kits;
     }
+    // What a Captain may pin was settled above, by the order the habits were read in.
+    if (report && later?.length)
+      data.evidence = {
+        ...report,
+        scouts: report.scouts.map((s) => ({
+          ...s,
+          findings: [...s.findings].sort(lastly(later)),
+          ...(s.group && { group: [...s.group].sort(lastly(later)) }),
+        })),
+      };
     if (report && !a.staff && a.personId) {
       // A released and later reclaimed jersey can produce identical findings.
       // Never allow a stale confirmation to remove the newer match.
@@ -473,7 +502,7 @@ export function honeView(
                 id,
                 snapshots.get(id),
                 reviews?.find((r) => r.gameId === id),
-                forGame(report.personal, id),
+                forGame(asRead?.personal ?? [], id),
               ]),
             ),
           ).slice(0, 24),
@@ -513,6 +542,8 @@ export function honeView(
         player: called.get(c.id) ?? "Player",
       }));
     }
+    const rate = viewRatings(sql, a, data);
+    if (rate) data.rate = rate;
   }
   return data;
 }

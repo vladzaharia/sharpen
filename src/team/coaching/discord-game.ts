@@ -16,7 +16,9 @@ import {
 } from "./discord-controls";
 import { gameCues } from "./discord-focus";
 import { drillOption } from "./discord-library";
+import { rateRow } from "./discord-rate";
 import { recordingDates } from "./practice-reads";
+import { habitKey } from "./rating-types";
 import {
   benchCall,
   benchReads,
@@ -351,7 +353,10 @@ export function scouting(c: Training) {
   const findings = forGame(side.findings, game?.id);
   const focus = findings.find((f) => f.key === selected.key);
   check(focus, "Finding unavailable.");
-  const rows: MessageRows = [];
+  // A habit that never showed in this game says nothing to rate.
+  const rows: MessageRows = focus.hits
+    ? rateRow(c, habitKey(side.id, focus.key), game ? keyOf(game.id) : "")
+    : [];
   const page = Math.floor(index / 25) * 25;
   const previous = scouts[page - 25],
     next = scouts[page + 25];

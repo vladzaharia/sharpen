@@ -154,6 +154,16 @@
     border-block-start: 1px solid var(--line);
     padding-block-start: var(--space);
   }
+  /* The button that takes the suggestion over, with its thumbs beside it. */
+  .hone-draft-take {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs) var(--space-sm);
+  }
+  .hone-draft-take > .button {
+    flex: 1 1 10rem;
+  }
   .hone-draft-exchange {
     font-size: var(--text-sm);
   }

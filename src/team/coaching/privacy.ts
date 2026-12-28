@@ -21,6 +21,7 @@ export const HONE_PRIVACY = {
       lines: [
         "From your team’s recordings we keep a replay of the whole rink, with where skaters are on the ice and the sweater numbers we can read. We match those numbers to your team’s roster. Replays stay until we are asked to delete them. Clips from an opponent’s games open for 30 days.",
         "With each replay we keep how everyone on the ice, both teams, stood and moved, so the game can be shown in 3D. Everyone is kept at the same size. Everyone who can open the replay sees it. We never use it to recognize or compare anyone. If you ask to be left out, it is taken out too, and all of it goes when the replay goes.",
+        "When you rate what Hone+ says, we keep your rating and comment to improve it. Your team never sees them, and they are deleted when you are removed.",
       ],
     },
     {

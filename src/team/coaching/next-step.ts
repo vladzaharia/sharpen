@@ -13,6 +13,8 @@ export type NextStepInput = {
   place?: Place;
   /** A step id, or a starting skill id saved earlier. */
   pick?: string;
+  /** A step and drill to stay on, whatever would be chosen now. */
+  kept?: { step: string; drill: string };
   /** Unix seconds. */
   now: number;
   timeZone: string;
@@ -22,6 +24,9 @@ export type NextStepInput = {
   exercised: readonly { at: number; id: ExerciseId }[];
   /** Left out, gear does not change the choice. */
   gear?: { net: boolean; equipment: readonly string[] };
+  /** Drills this person rated, by id. */
+  last?: readonly string[];
+  first?: readonly string[];
 };
 export type NextStep = {
   step: Step;
@@ -79,11 +84,10 @@ export function nextStep(
   list = stepList,
 ): NextStep | undefined {
   const place = input.place ?? "forward";
-  const own =
-    input.pick === undefined
-      ? undefined
-      : picked(input.pick, place === "goalie", list.steps);
-  const step = own ?? stepsFor(place, list)[0];
+  const chosen = (id: string | undefined) =>
+    id === undefined ? undefined : picked(id, place === "goalie", list.steps);
+  const own = chosen(input.pick);
+  const step = chosen(input.kept?.step) ?? own ?? stepsFor(place, list)[0];
   if (!step) return;
 
   const day = (at: number) =>
@@ -100,15 +104,20 @@ export function nextStep(
     movesAt.set(id, Math.max(at, movesAt.get(id) ?? 0));
   const doneToday = (at: number) => at > 0 && day(at) === today;
 
-  // Something done today stays on the card. Otherwise: gear on hand, solo,
-  // the longest since it was done, then the step's own order.
-  const drill = best(drillsFor(step), (d) => {
+  // Something done today stays on the card. Otherwise: not called "Not
+  // useful", gear on hand, solo, the longest since it was done, a thumb up,
+  // then the step's own order.
+  const drills = drillsFor(step);
+  const kept = drills.filter((d) => d.id === input.kept?.drill);
+  const drill = best(kept.length ? kept : drills, (d) => {
     const at = drillsAt.get(d.i) ?? 0;
     return [
       doneToday(at) ? 0 : 1,
+      input.last?.includes(d.id) ? 1 : 0,
       input.gear && !input.gear.net && netReq(d.i) ? 1 : 0,
       d.people > 1 ? 1 : 0,
       at,
+      input.first?.includes(d.id) ? 0 : 1,
       orders.indexOf(d.order),
     ];
   });
@@ -130,7 +139,7 @@ export function nextStep(
   if (!drill || !exercise) return;
   return {
     step,
-    why: own ? "Your pick" : null,
+    why: own === step ? "Your pick" : null,
     drill: {
       i: drill.i,
       id: drill.id,

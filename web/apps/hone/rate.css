@@ -1,0 +1,246 @@
+/* Thumbs on what Hone+ says. The pair takes the end of its line, and they rest
+   in the dim of whatever ground they stand on. */
+@layer screens {
+  .hone-rate {
+    --control-height: 44px;
+    /* Teal on a dark ground, the ink on a light or a colored one. */
+    --rate-chosen: var(--hone-accent, var(--ink));
+    display: flex;
+    flex: none;
+    justify-content: flex-end;
+    gap: 4px;
+    margin-inline-start: auto;
+  }
+  /* An answer's last lines with the thumbs at their end: on the same line
+     where there is room, on a short row of their own where there is not. */
+  .hone-rate__beside {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 4px 12px;
+  }
+  /* One line alone stands at the middle of the thumbs beside it. */
+  .hone-rate__beside > :first-child {
+    flex: 1 1 18rem;
+    align-content: center;
+    min-block-size: 44px;
+    min-inline-size: 0;
+  }
+  .hone-rate:is([data-scheme="light"] *, [data-paint] *) {
+    --rate-chosen: var(--ink);
+  }
+  /* The grounds that are black by themselves, in either scheme. */
+  .hone-rate:is(
+    [data-night] *,
+    [data-paint="black"] *,
+    [data-paint="steel"] *,
+    [data-paint][data-quiet] *
+  ) {
+    --rate-chosen: var(--hone);
+  }
+  .hone-rate__thumb.button.button {
+    --button-ink: var(--dim);
+    touch-action: manipulation;
+  }
+  .hone-rate__thumb.button > svg {
+    inline-size: 20px;
+    block-size: 20px;
+  }
+  .hone-rate__thumb.button.button:focus-visible {
+    --button-ink: var(--ink);
+  }
+  @media (hover: hover) {
+    .hone-rate__thumb.button.button:not(
+      :disabled,
+      [aria-pressed="true"]
+    ):hover {
+      --button-ink: var(--ink);
+    }
+  }
+  .hone-rate__thumb.button.button[aria-pressed="true"] {
+    --button-ink: var(--rate-chosen);
+  }
+  .hone-rate__thumb[aria-pressed="true"] > svg {
+    fill: currentColor;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .hone-rate__thumb[data-tip] > svg {
+      animation: hone-rate-tip 180ms ease-in-out;
+    }
+  }
+  @keyframes hone-rate-tip {
+    50% {
+      rotate: var(--tip, calc(var(--slope) * 2.4));
+    }
+  }
+  .hone-rate__thumb + .hone-rate__thumb {
+    --tip: calc(var(--slope) * -2.4);
+  }
+
+  /* Raised off the page it lies on. Wide enough for a play's three reasons in
+     one row. */
+  .hone-rate__pop.popover {
+    inline-size: min(22rem, 100vw - 2 * var(--pad));
+    gap: var(--space-xs);
+    background: var(--raised);
+  }
+  /* One step lighter than the ground they now stand on. */
+  .hone-rate__pop .ui-chips__chip,
+  .hone-rate__bar .ui-chips__chip,
+  .hone-rate__left .ui-chips__chip {
+    --chip: color-mix(in srgb, var(--raised), var(--snow) 10%);
+  }
+  .hone-rate__pop .ui-chips__chip {
+    padding-inline: 10px;
+  }
+
+  /* The low bar of a phone: over the tabs' place, under the notices, on the
+     keys while they are up. Its top climbs as a notice's does. */
+  .hone-rate__bar,
+  .hone-rate__left {
+    container: hone-rate / inline-size;
+    --control-height: 44px;
+    --rise: calc(100vw * var(--tan, 0));
+    position: fixed;
+    z-index: 56;
+    inset: auto 0
+      max(0px, 100dvh - var(--layer-height, 100dvh) - var(--layer-top, 0px));
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    /* A chip is seen 4 px inside its box, so the eye gets 8. */
+    row-gap: 4px;
+    padding: max(8px, var(--rise) - 10px)
+      max(var(--pad), env(safe-area-inset-right))
+      calc(6px + env(safe-area-inset-bottom))
+      max(var(--pad), env(safe-area-inset-left));
+    /* The line along its slope, as on a notice. */
+    background: var(--ground);
+    color: var(--snow);
+    clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
+  }
+  .hone-rate__bar::before,
+  .hone-rate__left::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: var(--raised);
+    clip-path: polygon(0 calc(var(--rise) + 3px), 100% 3px, 100% 100%, 0 100%);
+  }
+  .hone-rate__bar:is(:root[data-keyboard] *) {
+    padding-block-end: 6px;
+  }
+  /* A short screen with its keys up has room for the line one writes in. */
+  @media (max-height: 43.75em) {
+    .hone-rate__bar:is(:root[data-keyboard] *) {
+      --rise: 0px;
+      padding-block-start: 6px;
+    }
+    .hone-rate__bar:is(:root[data-keyboard] *)
+      :is(.hone-rate__head, .ui-chips) {
+      display: none;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .hone-rate__bar {
+      animation: hone-rate-up 200ms var(--ease);
+    }
+  }
+  @keyframes hone-rate-up {
+    from {
+      translate: 0 100%;
+    }
+  }
+
+  .hone-rate__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .hone-rate__head > h2 {
+    margin: 0;
+    font-size: 1.0625rem;
+  }
+  .hone-rate__head > .button {
+    --control-height: 44px;
+    margin: -4px -10px -4px 0;
+  }
+  /* One row where they fit, and none is ever cut off. */
+  .hone-rate__bar .ui-chips,
+  .hone-rate__left .ui-chips {
+    flex-wrap: wrap;
+  }
+  .hone-rate__bar .ui-chips__chip,
+  .hone-rate__left .ui-chips__chip {
+    padding-inline: 10px;
+    white-space: nowrap;
+  }
+  /* Large text: the words and the button each take a row. */
+  .hone-rate__foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-xs);
+  }
+  .hone-rate__write {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-xs);
+  }
+  .hone-rate__write .field {
+    gap: 0;
+  }
+  .hone-rate__write .field textarea {
+    min-block-size: 0;
+    padding-block: 10px;
+    resize: none;
+  }
+  .hone-rate__bar .hone-rate__write,
+  .hone-rate__left .hone-rate__write {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 8px;
+  }
+  /* In rem, so large text sends Save to its own row. */
+  .hone-rate__bar .field,
+  .hone-rate__left .field {
+    flex: 1 1 12rem;
+    min-inline-size: 0;
+  }
+  .hone-rate__bar .hone-rate__foot,
+  .hone-rate__left .hone-rate__foot {
+    margin-inline-start: auto;
+  }
+  /* Grows with the words, to three lines. */
+  .hone-rate__bar .field textarea,
+  .hone-rate__left .field textarea {
+    field-sizing: content;
+    min-block-size: var(--control-height);
+    max-block-size: calc(3lh + 20px);
+  }
+  .hone-rate__bar .field textarea::placeholder,
+  .hone-rate__left .field textarea::placeholder {
+    color: var(--muted);
+  }
+  /* Large text, by the bar's width in its own letters: the line's name has
+     its two rows. */
+  @container hone-rate (max-width: 18rem) {
+    .hone-rate__bar .field textarea,
+    .hone-rate__left .field textarea {
+      min-block-size: calc(2lh + 20px);
+    }
+  }
+  .hone-rate__foot > p:not(.sr-only) {
+    margin: 0;
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  /* Room for the sign of work, so the button keeps its width. */
+  .hone-rate__foot > .button {
+    min-inline-size: 6em;
+    margin-inline-start: auto;
+  }
+}
