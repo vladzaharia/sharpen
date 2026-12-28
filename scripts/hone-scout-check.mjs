@@ -19,7 +19,7 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
   /** @param {string} name */
   const heading = (name) =>
     page.getByRole("heading", { name, exact: true }).first().waitFor();
-  const games = page.getByRole("radiogroup", { name: "Game", exact: true });
+  const games = page.getByRole("group", { name: "Game", exact: true });
   const habits = page.getByRole("list", { name: "Habits", exact: true });
   /** @param {string} name */
   const habit = (name) =>
@@ -27,12 +27,14 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
   /** @param {string} name @param {string} seen */
   const lit = async (name, seen) => {
     await habits
-      .locator('button[aria-pressed="true"]', { hasText: name })
+      .getByRole("listitem")
+      .filter({ has: page.locator('[aria-current="true"]') })
+      .filter({ hasText: name })
       .filter({ hasText: seen })
       .waitFor();
-    assert.equal(await habits.locator('[aria-pressed="true"]').count(), 1);
+    assert.equal(await habits.locator('[aria-current="true"]').count(), 1);
   };
-  const watch = button("Watch clip");
+  const watch = button(/^Watch /);
   /** @param {string} name */
   const tab = (name) =>
     page
@@ -46,8 +48,10 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
   assert.equal(await tab("Brief").isChecked(), true);
   await tab("Habits").check({ force: true });
   assert.equal(
-    await games.getByRole("radio", { name: "All dates" }).isChecked(),
-    true,
+    await games
+      .getByRole("button", { name: /^All dates/ })
+      .getAttribute("aria-pressed"),
+    "true",
   );
   assert.equal(await habits.getByRole("button").count(), 6);
   await lit("Inside pressure", "3 of 5");
@@ -121,7 +125,7 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
   await lit("Near-post looks", "1 of 3");
   assert.equal(picked(), "scouting-game");
 
-  await games.getByRole("radio").last().check({ force: true });
+  await games.getByRole("button").last().click();
   await habit("Wide entries").click();
   await lit("Wide entries", "3 of 3");
   await page.getByText(topics.scout1.observed).waitFor();
@@ -148,11 +152,12 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
   await lit("Inside pressure", "1 of 2");
   await watch.waitFor();
   await tab("Lines").check({ force: true });
-  await page
-    .getByRole("heading", { name: /^(Who goes out\?|Lines)$/ })
-    .waitFor();
+  await page.getByRole("heading", { name: "Lines", exact: true }).waitFor();
+  assert.equal(picked(), "scouting-game");
   await tab("Habits").check({ force: true });
   await watch.waitFor();
+  assert.equal(picked(), "scouting-game");
+  await lit("Inside pressure", "1 of 2");
   deep.searchParams.set("detail", `${keyOf("unknown")}.scout3`);
   await page.goto(deep.href);
   await page

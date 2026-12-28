@@ -297,24 +297,32 @@ export function Opponent({
       label="Habits"
       empty={["No clips yet"]}
       seen={
-        read && (
-          <Seen read={read} own={data.name} zone={data.timeZone}>
-            <ByGame
-              read={read}
-              games={side.findings.find((f) => f.key === read.finding.key)}
-              own={surface}
-              open={(to) =>
-                open({
-                  name: "opponent",
-                  id,
-                  game: to,
-                  key: read.finding.key,
-                })
-              }
-            />
-            <Rated kind="habit" subject={habitKey(id, read.finding.key)} />
-          </Seen>
-        )
+        <>
+          {/* First, so that nothing that comes later moves it. */}
+          {!game && shownSkating(data, id) && (
+            <section {...paintProps("black")} className="hone-prep__list">
+              <HowTheyPlay surface={surface} id={id} arrive={habits} />
+            </section>
+          )}
+          {read && (
+            <Seen read={read} own={data.name} zone={data.timeZone}>
+              <ByGame
+                read={read}
+                games={side.findings.find((f) => f.key === read.finding.key)}
+                own={surface}
+                open={(to) =>
+                  open({
+                    name: "opponent",
+                    id,
+                    game: to,
+                    key: read.finding.key,
+                  })
+                }
+              />
+              <Rated kind="habit" subject={habitKey(id, read.finding.key)} />
+            </Seen>
+          )}
+        </>
       }
       actions={
         <>
@@ -330,11 +338,6 @@ export function Opponent({
         foot: <Recent surface={surface} />,
       }}
     >
-      {!game && shownSkating(data, id) && (
-        <section {...paintProps("black")} className="hone-prep__list">
-          <HowTheyPlay surface={surface} id={id} arrive={habits} />
-        </section>
-      )}
       {game && (
         <Part name="This game">
           <RowList label="This game">

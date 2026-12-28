@@ -210,8 +210,12 @@ describe("Game prep choices", () => {
           />,
         ),
       );
-    expect(shown(["7"])).toContain("against themSkater 7");
-    expect(shown()).toContain("against themSkater 19");
+    const sweaters = (line?: string[]) =>
+      render(
+        <Match surface={surface} page={{ name: "match", id: "s", line }} />,
+      ).match(/hone-scout__line".*?<\/ul>/)?.[0];
+    expect(sweaters(["7"])).toContain("Skater 7<");
+    expect(sweaters()).toContain("Skater 19<");
     match.units = [unit("unknown")] as never;
     expect(shown()).toContain("No line named");
     match.units = [];
@@ -258,8 +262,8 @@ describe("Game prep review", () => {
   it("says what the old scouting page said", () => {
     const surface = build(["scout1"]);
     const html = words(render(<Opponent surface={surface} id="s" />));
-    expect(html).toContain("Through ");
-    expect(html).toMatch(/\d+ clips?/);
+    expect(html).toContain("Jan 15");
+    expect(html).toContain("2 of 3");
   });
   it("shows the club the page holds, after Back too", () => {
     const surface = build(["scout1"]);
