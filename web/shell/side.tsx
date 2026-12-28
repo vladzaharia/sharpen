@@ -109,7 +109,8 @@ function holder() {
             ] as const)
           : null;
       scrolled();
-      const at = top;
+      // A section coming from the page has no panel offset to restore.
+      const at = scroller ? top : null;
       const nested = [...inner];
       scroller?.removeEventListener("scroll", scrolled);
       transfer(slot, own);
@@ -123,13 +124,13 @@ function holder() {
           field.focus({ preventScroll: true });
           if (range) caret?.setSelectionRange(...range);
         }
-        if (scroller) scroller.scrollTop = at;
+        if (scroller && at !== null) scroller.scrollTop = at;
         for (const [node, y] of nested) node.scrollTop = y;
         // Someone writing at the end keeps that line, however short the new place.
         if (field instanceof HTMLTextAreaElement)
           if (range?.[1] === field.value.length)
             field.scrollTop = field.scrollHeight;
-        top = at;
+        top = at ?? 0;
       };
       restore();
       // Again, after the new place has given its own focus. A turn is not an entrance.
@@ -236,6 +237,7 @@ export function Touches({
   news = false,
   waiting = false,
   beside = false,
+  below = false,
   tour,
   children,
 }: {
@@ -254,6 +256,8 @@ export function Touches({
   /** It is no one thing's details: it stands in the pane, and below that width there is
    * nothing to open. */
   beside?: boolean;
+  /** At smaller widths keep the same content below the main item. */
+  below?: boolean;
   children: ReactNode;
 }) {
   const { quiet: open } = usePane();
@@ -270,7 +274,7 @@ export function Touches({
   const pane = inSheet ? null : last.pane;
   const under = useContext(SideUnder);
   const details = useLayer("details");
-  const at = useMoving(wide ? "pane" : details.open ? "sheet" : null);
+  const at = useMoving(wide ? "pane" : below || details.open ? "sheet" : null);
   const [scrolled, setScrolled] = useState(false);
   // A stop of Tab only while there is something to scroll to.
   const [scrolls, setScrolls] = useState(false);
@@ -301,8 +305,8 @@ export function Touches({
     was.current = wide;
     // In the pane it shows the same. Narrower again, someone at work in it stays with it.
     if (wide) details.close();
-    else if (at.held.focused()) details.show();
-  }, [wide, details.show, details.close, at.held]);
+    else if (!below && at.held.focused()) details.show();
+  }, [wide, below, details.show, details.close, at.held]);
 
   const button = (
     <Button
@@ -327,6 +331,7 @@ export function Touches({
       {!wide &&
         !waiting &&
         !beside &&
+        !below &&
         (quiet
           ? createPortal(
               <Action
@@ -375,7 +380,10 @@ export function Touches({
           </section>,
           pane,
         )}
-      {at.in("sheet") && (
+      {at.in("sheet") && below && (
+        <div className="shell-side__slot" ref={at.sheet} />
+      )}
+      {at.in("sheet") && !below && (
         <PageSheet
           title={title}
           paint={paint}
