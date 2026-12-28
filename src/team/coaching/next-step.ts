@@ -22,6 +22,9 @@ export type NextStepInput = {
   exercised: readonly { at: number; id: ExerciseId }[];
   /** Left out, gear does not change the choice. */
   gear?: { net: boolean; equipment: readonly string[] };
+  /** Drills this person rated, by id. */
+  last?: readonly string[];
+  first?: readonly string[];
 };
 export type NextStep = {
   step: Step;
@@ -100,15 +103,18 @@ export function nextStep(
     movesAt.set(id, Math.max(at, movesAt.get(id) ?? 0));
   const doneToday = (at: number) => at > 0 && day(at) === today;
 
-  // Something done today stays on the card. Otherwise: gear on hand, solo,
-  // the longest since it was done, then the step's own order.
+  // Something done today stays on the card. Otherwise: not called "Not
+  // useful", gear on hand, solo, the longest since it was done, a thumb up,
+  // then the step's own order.
   const drill = best(drillsFor(step), (d) => {
     const at = drillsAt.get(d.i) ?? 0;
     return [
       doneToday(at) ? 0 : 1,
+      input.last?.includes(d.id) ? 1 : 0,
       input.gear && !input.gear.net && netReq(d.i) ? 1 : 0,
       d.people > 1 ? 1 : 0,
       at,
+      input.first?.includes(d.id) ? 0 : 1,
       orders.indexOf(d.order),
     ];
   });
