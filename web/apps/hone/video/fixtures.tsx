@@ -47,10 +47,11 @@ import { scopedSearch } from "../../../workspace";
 import { GoalieMask } from "../../calendar/signs";
 import { calendarLink } from "../../gameday/calendar-search";
 import { gameLink } from "../../gameday/game-links";
+import { plusPaint } from "../film";
 import { PlusMark } from "../mark";
 import { type Desk, failure, path, videoKey } from "./api";
 import { Editor } from "./editor";
-import { DeskStack, Say } from "./frame";
+import { DeskStack, Field, Say } from "./frame";
 import {
   available,
   cameraGame,
@@ -60,7 +61,6 @@ import {
 } from "./model";
 import { type Depth, SavedReports, ScoutDepth } from "./scout-depth";
 import { Reel, Table } from "./table";
-import { FixtureVenue } from "./venue";
 
 const polls = 8;
 const count = 10;
@@ -270,93 +270,96 @@ function Scout({
     opened: { sign: <PlusMark />, name: change("Scouting"), fact: team },
     children: (
       <>
-        {!quick && !typed && (
-          <Reel
-            games={chosen.map((g) => ({
-              key: g.key,
-              name: dayLabel(g.startsAt, Date.now() / 1000),
-              seconds: g.minutes * 60,
-            }))}
-          />
-        )}
-        <div className="hv-form hone-scout">
-          <ScoutDepth
-            desk={desk}
-            value={quick ? "quick" : depth}
-            change={chooseDepth}
-          />
-          {!ready && (
-            <p className="hv-meta">New video analysis is unavailable.</p>
-          )}
-          {ready && !quick && (
-            <>
-              {!typed && (
-                <SelectField
-                  label="Opponent"
-                  value={opponent}
-                  empty="Choose an opponent"
-                  disabled={busy}
-                  onValueChange={(id) => {
-                    choose(id);
-                    pick([]);
-                    review([]);
-                  }}
-                  options={options.teams.map((t) => ({
-                    value: t.id,
-                    label: t.name,
-                  }))}
-                />
-              )}
-              {!typed && opponent && !selected.length && (
-                <Recent
-                  key={opponent}
-                  desk={desk}
-                  team={team}
-                  recent={recent}
-                  games={games}
-                  picked={picked}
-                  pick={pick}
-                />
-              )}
-              {!!options.teams.length && (
-                <Button
-                  className="hone-scout__other"
-                  disabled={busy}
-                  onClick={() => enter(!manual)}
-                >
-                  {manual ? "Use recent games" : "Enter a game"}
-                </Button>
-              )}
-            </>
-          )}
-        </div>
-        {quick && <SavedReports desk={desk} choose={chooseDepth} />}
-        {ready && !quick && !typed && (
-          <div className="hv-go">
-            {(!!games?.length || !!selected.length) && (
-              <p className="hone-scout__count" role="status">
-                {chosen.length
-                  ? `${plural(chosen.length, "game")}, ${minutes} min`
-                  : "No games selected"}
-              </p>
+        <Reel
+          games={(quick || typed ? [] : chosen).map((g) => ({
+            key: g.key,
+            name: dayLabel(g.startsAt, Date.now() / 1000),
+            seconds: g.minutes * 60,
+          }))}
+        />
+        <Field>
+          <div className="hv-form hone-scout">
+            <ScoutDepth
+              desk={desk}
+              value={quick ? "quick" : depth}
+              change={chooseDepth}
+            />
+            {!ready && (
+              <p className="hv-meta">New video analysis is unavailable.</p>
             )}
-            {selected.length ? (
-              <Button size="big" disabled={busy} onClick={() => review([])}>
-                Change games
-              </Button>
-            ) : (
-              <Button
-                ref={action}
-                variant="primary"
-                size="big"
-                disabled={busy || !chosen.length}
-                onClick={() => review(chosen)}
-              >
-                Review {chosen.length ? plural(chosen.length, "game") : "games"}
-              </Button>
+            {ready && !quick && (
+              <>
+                {!typed && (
+                  <SelectField
+                    label="Opponent"
+                    hideLabel
+                    className="hone-scout__team"
+                    value={opponent}
+                    empty="Choose an opponent"
+                    disabled={busy}
+                    onValueChange={(id) => {
+                      choose(id);
+                      pick([]);
+                      review([]);
+                    }}
+                    options={options.teams.map((t) => ({
+                      value: t.id,
+                      label: t.name,
+                    }))}
+                  />
+                )}
+                {!typed && opponent && !selected.length && (
+                  <Recent
+                    key={opponent}
+                    desk={desk}
+                    team={team}
+                    recent={recent}
+                    games={games}
+                    picked={picked}
+                    pick={pick}
+                  />
+                )}
+                {!!options.teams.length && (
+                  <Button
+                    className="hone-scout__other"
+                    disabled={busy}
+                    onClick={() => enter(!manual)}
+                  >
+                    {manual ? "Use recent games" : "Enter a game"}
+                  </Button>
+                )}
+              </>
             )}
           </div>
-        )}
+          {quick && <SavedReports desk={desk} choose={chooseDepth} />}
+          {ready && !quick && !typed && (
+            <div className="hv-go">
+              {(!!games?.length || !!selected.length) && (
+                <p className="hone-scout__count" role="status">
+                  {chosen.length
+                    ? `${plural(chosen.length, "game")}, ${minutes} min`
+                    : "No games selected"}
+                </p>
+              )}
+              {selected.length ? (
+                <Button size="big" disabled={busy} onClick={() => review([])}>
+                  Change games
+                </Button>
+              ) : (
+                <Button
+                  ref={action}
+                  variant="primary"
+                  size="big"
+                  disabled={busy || !chosen.length}
+                  onClick={() => review(chosen)}
+                >
+                  Review{" "}
+                  {chosen.length ? plural(chosen.length, "game") : "games"}
+                </Button>
+              )}
+            </div>
+          )}
+        </Field>
       </>
     ),
   };
@@ -409,7 +412,7 @@ function GamesTask({
   return (
     <Task
       title="Game film"
-      paint="black"
+      paint={plusPaint}
       sign={<PlusMark />}
       onClose={onClose}
       className="hone-desk hv-pick-game"
@@ -430,8 +433,6 @@ function GamesTask({
           }}
         />
       )}
-      {/* The chosen game's rink, with the way to its guide. */}
-      {!scouting && game?.rink && <FixtureVenue game={game} />}
       {options.games.length ? (
         <RowList label="Games" cells={{ lead: true, fact: true }}>
           {options.games.map((g) => {
@@ -518,11 +519,13 @@ function Bare({
                 startsAt={when?.startsAt}
                 seconds={when && when.endsAt - when.startsAt}
               />
-              <Say lines={[word]} />
-              <div className="hv-go">
-                {note && <p className="hv-note">{note}</p>}
-                {main}
-              </div>
+              <Field>
+                <Say lines={[word]} />
+                <div className="hv-go">
+                  {note && <p className="hv-note">{note}</p>}
+                  {main}
+                </div>
+              </Field>
             </>
           ),
         },

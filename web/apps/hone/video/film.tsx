@@ -19,6 +19,7 @@ import {
 import { clock } from "../../../../src/core/game-clock";
 import type { Recording } from "../../../../src/team/coaching/video-api";
 import { Task } from "../../../shell/side";
+import { plusPaint } from "../film";
 import { PlusMark } from "../mark";
 import { duration, maxBytes, maxFeeds } from "./media";
 import {
@@ -247,7 +248,7 @@ export function BarnTask({
   return (
     <Task
       title="LiveBarn"
-      paint="black"
+      paint={plusPaint}
       sign={<PlusMark />}
       busy={busy}
       unsaved={changed}

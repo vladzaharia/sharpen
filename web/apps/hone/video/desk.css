@@ -32,6 +32,34 @@
       vertical-align: -0.28em;
     }
 
+    /* From the strip down: the field, cut along the foot of the strip and drawn
+       on past its own foot, where the block's cut ends it. */
+    .hv-field {
+      --rise: calc(100cqi * var(--tan));
+      position: relative;
+      container-type: inline-size;
+      display: flex;
+      flex: 1 1 auto;
+      flex-direction: column;
+      margin-block-start: calc(100cqi * var(--tan) * -1);
+      padding-block-start: calc(100cqi * var(--tan));
+      background: var(--block);
+      color: var(--ink);
+    }
+    .hv-field::after {
+      position: absolute;
+      inset: 100% 0 auto;
+      block-size: calc(var(--rise) + 60px);
+      background: inherit;
+      content: "";
+      pointer-events: none;
+    }
+    .lt:has(+ .hv-field),
+    :has(+ .hv-field) > .lt {
+      position: relative;
+      z-index: 1;
+    }
+
     /* One job's body: its parts one under the other, the button at the foot. */
     .hv-order,
     .hv-order > fieldset {
@@ -43,12 +71,15 @@
       padding: 0;
       border: 0;
     }
+    /* A fieldset does not hand the height it was given on to what stands in it. */
+    .hv-order > fieldset {
+      display: contents;
+    }
     .hv-go {
       display: grid;
       gap: 10px;
       inline-size: 100%;
       box-sizing: border-box;
-      margin-block-start: auto;
       padding: 18px var(--pad-r) 22px var(--pad);
     }
     .hv-form + .hv-go {
@@ -61,6 +92,10 @@
     .hv-go .button--big {
       inline-size: 100%;
       margin: 0;
+    }
+    /* A box that waits is dimmer than the rest, and still read on the paint. */
+    [data-paint]:not([data-paint="black"]) .ui-binary {
+      --muted: color-mix(in oklab, var(--ink) 68%, var(--block));
     }
     .hv-pick {
       position: relative;
@@ -87,18 +122,24 @@
     .hv-say:has(> .ui-poster) {
       margin-block-start: 28px;
     }
+    /* What there is, as large as the credits in "Start analysis?". */
     .hv-total {
       margin: 0;
       font-family: var(--heading);
       font-size: 1.5rem;
       font-weight: 800;
       font-variant-numeric: tabular-nums;
+      transform: skewY(var(--cut));
+      transform-origin: 0 100%;
     }
     .hv-total b {
-      font-size: clamp(4.5rem, 13dvh, 8.5rem);
-      font-stretch: 66%;
+      display: inline-block;
+      font-size: clamp(6rem, min(19dvh, 44cqi), 13rem);
+      font-stretch: 62%;
       font-weight: 900;
-      line-height: 0.82;
+      letter-spacing: -0.02em;
+      line-height: 0.76;
+      animation: hv-land 380ms cubic-bezier(0.2, 0.9, 0.3, 1);
     }
     .hv-ghost {
       display: block;
@@ -680,16 +721,41 @@
       inline-size: 100%;
     }
     &.hv-pick-game .ui-slab {
+      --thumb-fill: var(--snow);
+      --thumb-ink: var(--ground);
       margin-block-end: 12px;
     }
-    &.hv-pick-game .hv-venue {
+
+    /* The strip that could not be read runs through the whole failure, torn. */
+    &.hv-lost {
+      --band-top: calc(var(--head) + var(--safe-top) + 4px);
       display: flex;
-      flex-wrap: wrap;
-      gap: 4px 14px;
-      align-items: center;
-      margin-block-end: 8px;
-      color: var(--muted);
-      font-size: var(--text-sm);
+      flex-direction: column;
+      min-block-size: calc(
+        var(--screen, 100dvh) -
+        var(--nav) -
+        var(--safe-bottom)
+      );
+      margin-block-start: calc((var(--head) + var(--safe-top)) * -1);
+      @media (min-width: 68.75em) {
+        --band-top: 24px;
+        margin-block-start: -64px;
+      }
+    }
+    &.hv-lost > .ui-band > .ui-band__field {
+      padding-block-end: 4px;
+      clip-path: none;
+    }
+    &.hv-lost .er__stage--drawing > .lt {
+      margin: 0;
+    }
+    &.hv-lost .er__stage--drawing .lt__in {
+      margin: 0;
+      padding-block: 8px;
+      transform: none;
+    }
+    &.hv-lost .er__stage--drawing .lt__rule {
+      display: none;
     }
 
     @media (min-width: 48em) {
@@ -749,6 +815,10 @@
       }
     }
     @media (min-width: 68.75em) {
+      /* The number and its button stand together, the field runs on under them. */
+      .hv-field > .hv-go {
+        margin-block-start: 8px;
+      }
       .hv-set {
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 14px 24px;
@@ -799,6 +869,7 @@
       }
       .lt-tape,
       .lt-tape__left,
+      .hv-total b,
       .hv-ghost {
         transition: none;
         animation: none;
@@ -806,6 +877,13 @@
     }
   }
 
+  /* The number comes up out of its own foot. */
+  @keyframes hv-land {
+    from {
+      clip-path: inset(100% 0 0);
+      translate: 0 0.3em;
+    }
+  }
   @keyframes lt-pulse {
     to {
       opacity: 0.55;
