@@ -287,6 +287,73 @@ describe("sheet and board", () => {
     expect(seconds(agree(board, sheet, "left").goals)).toEqual([494, 1394]);
   });
 
+  /** What is shown of a goal at 8:20 and one more, on a board that goes on like this. */
+  const shown = (lines: Line[], by: number, second: number) =>
+    seconds(
+      agree(
+        boardGoals(
+          part([running[0] as Line, ...lines], 1300, [
+            change("home", 0, 1, 500),
+            change("home", 1, 2, by),
+            change("home", 2, 3, 1290),
+          ]),
+          ...around(1300),
+        ),
+        [goal(1, 590), goal(1, second), goal(2, 995)],
+        "left",
+      ).goals,
+    );
+  const next = running[2] as Line;
+
+  it("show no goal by a break that began in the dark", () => {
+    // The last reading is 0:14.
+    const lines: Line[] = [
+      { at: 1068, left: 12, dark: true },
+      { at: 1090, left: 60, runs: true },
+      { at: 1150, left: 0 },
+      next,
+    ];
+    expect(shown(lines, 1110, 50)).toEqual([494, 1284]);
+  });
+
+  it("show no goal by a clock that was dark for longer than was left", () => {
+    // The last reading is 0:50, the next one 0:49: of the break.
+    const lines: Line[] = [
+      { at: 1032, left: 48, dark: true },
+      { at: 1092, left: 49, runs: true },
+      { at: 1141, left: 0 },
+      next,
+    ];
+    expect(shown(lines, 1100, 45)).toEqual([494, 1284]);
+  });
+
+  it("agree on a goal after the clock was put back by hand", () => {
+    // From 1:20 to 1:40.
+    const lines: Line[] = [
+      { at: 1002, left: 100, runs: true },
+      { at: 1102, left: 0 },
+      next,
+    ];
+    expect(shown(lines, 1042, 65)).toEqual([494, 1036, 1284]);
+  });
+
+  it("agree on a goal after a short dark in a period", () => {
+    // Dark from 2:00 for 20 seconds.
+    const goals = (dark: boolean) =>
+      shown(
+        [
+          { at: 962, left: 118, runs: true, dark },
+          { at: 982, left: 98, runs: true },
+          { at: 1080, left: 0 },
+          next,
+        ],
+        1020,
+        65,
+      );
+    expect(goals(true)).toEqual([494, 1014, 1284]);
+    expect(goals(true)).toEqual(goals(false));
+  });
+
   it("agree on a goal of overtime, which starts from less than a break may have", () => {
     const lines: Line[] = [
       ...running,

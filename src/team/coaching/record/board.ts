@@ -85,17 +85,35 @@ function known(
   }
 }
 
-/** Where the clock ran out and counts the break: up again, but not to a new period. Overtime has its own number. */
-function breaks({ clock, period }: Pictures) {
-  let [on, last, number] = [false, PERIOD, 0];
-  return clock.map((left, i) => {
+/**
+ * Where the clock counts the break, or may: the period had time to run out since the last reading, and the clock went up,
+ * or was dark for longer than was left. Until a new period. One that goes up sooner was put back by hand.
+ */
+function breaks({ times, clock, period }: Pictures) {
+  const out = clock.map(() => false);
+  let [on, number, last] = [false, 0, -1];
+  for (const [i, left] of clock.entries()) {
     number = period[i] ?? number;
-    if (left === null) return on;
+    if (left === null) {
+      out[i] = on;
+      continue;
+    }
     if (left > BREAK || number > 3) on = false;
-    else if (last <= SPARE && left > last) on = true;
-    last = left;
-    return on;
-  });
+    else if (last >= 0) {
+      const before = clock[last] as number;
+      const gone = (times[i] as number) - (times[last] as number);
+      if (
+        left > before ? gone >= before - SPARE : i - last > 1 && gone > before
+      ) {
+        on = true;
+        // The dark before it may be the break too.
+        out.fill(true, last + 1, i);
+      }
+    }
+    out[i] = on;
+    last = i;
+  }
+  return out;
 }
 
 /** Since when the clock has stood that stands at this picture. */
