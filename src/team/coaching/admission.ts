@@ -468,9 +468,6 @@ type AutoOrder =
   | { dispatch: VideoDispatch; reason?: never }
   | { reason: FilmSkip; dispatch?: never };
 const HOUR = 3600;
-/** A game is ordered this long after it ended. LiveBarn is asked again while it
- * does not have the recording yet. */
-export const FILM_DELAY = 20 * 60;
 /** No order later than this: LiveBarn's own retention time is not known. A
  * skipped game is asked again after `FILM_RETRY`. */
 export const FILM_KEPT = 48 * HOUR;
@@ -504,11 +501,10 @@ export function admitGame(
          JOIN teams t ON t.id=g.team_id AND t.archived_at IS NULL
          WHERE g.team_id=? AND g.id=? AND g.archived_at IS NULL AND g.status IN ('scheduled','final')
          AND g.kind IN ('game','playoff','scrimmage') AND g.ends_at>h.film_from
-         AND g.ends_at<=? AND ${keptUntil("g", storage.kv.get<Span>("film-hold"))}>=?
+         AND ${keptUntil("g", storage.kv.get<Span>("film-hold"))}>=?
          AND ${recordedBy("g")}<=? AND ${askAgain("g")}<=?`,
         teamId,
         gameId,
-        now - FILM_DELAY,
         now,
         now,
         now,
