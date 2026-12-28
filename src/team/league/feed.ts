@@ -682,6 +682,7 @@ export class LeagueFeed extends DurableObject<Env> {
     const missing = row && this.cacheMissing(request.page, row.status);
     if (!row || (!missing && (row.status !== 200 || row.body === null)))
       return false;
+    if (row.fetched_at < (request.notBefore ?? 0)) return false;
     const age = now - row.fetched_at;
     const minInterval = this.minInterval;
     const fresh =
