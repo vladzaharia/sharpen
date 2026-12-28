@@ -142,6 +142,22 @@ describe("changing the focus and what is done", () => {
       "old-skill",
     );
   });
+  it("refuses a step the player's place does not have", () => {
+    for (const more of [
+      { op: "goal", skill: "snow" },
+      { op: "step", skill: "snow", done: true },
+      { op: "start", skill: "snow" },
+    ])
+      expect(() =>
+        change({ steps: { stand: 1 } }, { ...more, place: "defense" }),
+      ).toThrow("Choose a step.");
+    expect(
+      change(
+        { steps: { snow: 1 } },
+        { op: "step", skill: "snow", done: false, place: "defense" },
+      ).steps,
+    ).toEqual({});
+  });
   it("marks done once and clears the focus on it", () => {
     const first = change(
       { goals: { skater: "starts", goalie: "g" } },

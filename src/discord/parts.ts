@@ -19,6 +19,9 @@ import {
   JOIN_TAKE_BACK,
   REVIEWS,
   SHEET_WORDS,
+  START_HERE,
+  STEP_DONE,
+  STEP_NOT_DONE,
   WORKOUT_LOG,
 } from "../copy";
 import {
@@ -127,6 +130,7 @@ export const PRESS: Partial<Record<Action, EmojiName | false>> = {
   drop: "answer_out",
   undo: "undo",
   takeback: "undo",
+  stepundo: "undo",
   withdraw: "undo",
   leavelist: "waitlist",
   mine: "stats",
@@ -327,6 +331,9 @@ export const ACTIONS = {
   trainaway: ["TrainAway", "plain"],
   coachhome: ["Coaching", "plain"],
   skillplan: ["Skill plan", "plain"],
+  stepdone: [STEP_DONE, "main"],
+  stepundo: [STEP_NOT_DONE, "plain"],
+  stepstart: [START_HERE, "main"],
   reviewedclips: ["Reviewed clips", "plain"],
   fullcoaching: ["Full coaching", "plain"],
   scrimmagelist: ["Scrimmages", "plain"],

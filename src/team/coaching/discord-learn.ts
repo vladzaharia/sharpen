@@ -1,8 +1,9 @@
 import {
   counted,
   DONE_TODAY,
+  marksSteps,
   PICK_STEP,
-  SUGGESTED_STEP,
+  STEP_DONE,
   TRAINING_TITLES,
 } from "../../copy";
 import { dayLabel } from "../../core/game-clock";
@@ -31,15 +32,26 @@ import {
 } from "./practice-reads";
 import { stepKey } from "./rating-types";
 import { comparisonGames, count, sampleLabel } from "./reads";
-import { stepCard } from "./step-card";
+import { before, isAhead, namedStep, opened, rivers } from "./rivers";
+import { stepCard, stepPlace } from "./step-card";
 import { topics } from "./topics";
 
 /** The https address of a link to the site. */
 const address = (link: object) => (link as { url: string }).url;
 
-const SUGGESTED = "suggested";
+type Role = "skater" | "goalie";
 
-function skillPlan(c: Training, role: "skater" | "goalie", empty = false) {
+/** The player's place in the lineup, and what they have marked done. */
+const standing = (c: Training, role: Role) => ({
+  at: stepPlace(c.data, role) ?? "forward",
+  done: c.practice.steps ?? {},
+});
+
+function skillPlan(
+  c: Training,
+  role: Role,
+  { empty, stream }: { empty?: boolean; stream?: string } = {},
+) {
   check(!c.staff && c.data.hone && c.data.plus);
   const kept = c.kept?.subject;
   const card = stepCard(
@@ -48,7 +60,20 @@ function skillPlan(c: Training, role: "skater" | "goalie", empty = false) {
     kept?.kind === "step" ? kept : undefined,
   );
   check(card);
-  const { step, x, drill, detail, suggested, groups } = card;
+  const { step, x, drill, detail } = card;
+  const { at, done: marked } = standing(c, role);
+  const streams = rivers(at, marked);
+  const shown =
+    streams.find((s) => s.id === stream) ??
+    streams.find((s) => s.steps.some((r) => r.step.id === step.id)) ??
+    streams[0];
+  check(shown);
+  const mark =
+    marked[step.id] !== undefined
+      ? "stepundo"
+      : isAhead(step.id, at, marked)
+        ? "stepstart"
+        : "stepdone";
   const move = exercise(card.exercise.id);
   const all = relatedSkill(drill.i, role === "goalie");
   const done = (on: boolean) => (on ? `, ${DONE_TODAY.toLowerCase()}` : "");
@@ -67,20 +92,31 @@ function skillPlan(c: Training, role: "skater" | "goalie", empty = false) {
     body: [
       ...rateRow(c, stepKey(step.id, drill.id), role === "goalie" ? "g" : "s"),
       pick(
+        c.id("stepstream", role),
+        "Stream",
+        streams.map((s) => ({
+          label: s.name,
+          value: s.id,
+          note: `${s.done} of ${s.steps.length}`,
+        })),
+        shown.id,
+      ),
+      pick(
         c.id("goal", c.stamp(role)),
         PICK_STEP,
-        [
-          {
-            label: SUGGESTED_STEP,
-            value: SUGGESTED,
-            note: suggested?.name,
-          },
-          ...groups
-            .flatMap(({ steps }) => steps)
-            .map((s) => ({ label: s.name, value: s.id, note: s.cue })),
-        ],
-        card.why ? step.id : SUGGESTED,
+        shown.steps.map(({ step: s, state }) => ({
+          label: s.name,
+          value: s.id,
+          note:
+            state === "done"
+              ? STEP_DONE
+              : state === "ahead"
+                ? marksSteps(before(s.id, at, marked).length)
+                : s.cue,
+        })),
+        step.id,
       ),
+      some(press(mark, c.id(mark, c.stamp(`${role}.${step.id}`)))),
       // The skill's page has its drills and its off-ice exercise.
       some(
         all
@@ -96,6 +132,60 @@ function skillPlan(c: Training, role: "skater" | "goalie", empty = false) {
       some(...(empty && role === c.practice.position ? c.switchReviews() : [])),
     ],
     back: c.id(role === "goalie" ? "goalies" : "skills"),
+  });
+}
+
+/** Said before a step that is ahead is started: it marks what comes before. */
+function startHere(c: Training, role: Role, id: string) {
+  const { at, done } = standing(c, role);
+  const step = namedStep(id, role === "goalie");
+  check(step);
+  return panel(c, {
+    title: step.name,
+    lines: [`This ${marksSteps(before(id, at, done).length).toLowerCase()}`],
+    body: [
+      some(press("stepstart", c.id("stepstart", c.stamp(`${role}.${id}`)))),
+    ],
+    back: c.id("develop", role),
+  });
+}
+
+/** What to go on with: what the step opened, then the other streams. */
+function stepDone(c: Training, role: Role, id: string) {
+  const { at, done } = standing(c, role);
+  const step = namedStep(id, role === "goalie");
+  check(step);
+  const streams = rivers(at, done);
+  const nameOf = (stream: string) =>
+    streams.find((s) => s.id === stream)?.name ?? "";
+  const next = [
+    ...opened(id, at, done),
+    ...streams
+      .filter((s) => s.id !== step.stream)
+      .flatMap((s) => s.steps)
+      .flatMap((r) => (r.state === "open" ? [r.step] : [])),
+  ];
+  const choices = [...new Set(next)].slice(0, 25);
+  return panel(c, {
+    title: step.name,
+    lines: [STEP_DONE],
+    body: [
+      ...(choices.length
+        ? [
+            pick(
+              c.id("goal", c.stamp(role)),
+              PICK_STEP,
+              choices.map((s) => ({
+                label: s.name,
+                value: s.id,
+                note: nameOf(s.stream),
+              })),
+            ),
+          ]
+        : []),
+      some(press("stepundo", c.id("stepundo", c.stamp(`${role}.${id}`)))),
+    ],
+    back: c.id("develop", role),
   });
 }
 
@@ -224,11 +314,9 @@ function reports(c: Training, action: string) {
     if (reports && (!c.staff || !all.length))
       return scrimmageCoaching(c) ?? scrimmageAction(c, "scrimmages");
     if (!c.staff && !reports && !all.length)
-      return skillPlan(
-        c,
-        goalie ? "goalie" : trainingPosition(c.data, false),
-        true,
-      );
+      return skillPlan(c, goalie ? "goalie" : trainingPosition(c.data, false), {
+        empty: true,
+      });
     return panel(c, {
       title: goalie ? "Goalie coaching" : "Coaching",
       lines: [
@@ -384,15 +472,38 @@ export function learnAction(c: Training, action: string) {
     case "develop":
       check(c.arg === "goalie" || c.arg === "skater");
       return skillPlan(c, c.arg);
+    case "stepstream":
+      check(c.arg === "goalie" || c.arg === "skater");
+      return skillPlan(c, c.arg, { stream: c.value });
     case "goal": {
       const [, position] = c.arg.split(".");
       const { value } = c;
       check(
         !c.staff && value && (position === "goalie" || position === "skater"),
       );
-      const skill = value === SUGGESTED ? "" : value;
-      c.change({ op: "goal", position, skill }, c.stamp(position));
+      const { at, done } = standing(c, position);
+      if (done[value] === undefined && isAhead(value, at, done))
+        return startHere(c, position, value);
+      c.change(
+        { op: "goal", position, skill: value, place: at },
+        c.stamp(position),
+      );
       return skillPlan(c, position);
+    }
+    case "stepdone":
+    case "stepundo":
+    case "stepstart": {
+      const [, position, skill = ""] = c.arg.split(".");
+      check(!c.staff && (position === "goalie" || position === "skater"));
+      const { at: place } = standing(c, position);
+      const change = { position, skill, place };
+      const stamp = c.stamp(`${position}.${skill}`);
+      if (action === "stepstart") c.change({ op: "start", ...change }, stamp);
+      else
+        c.change({ op: "step", done: action === "stepdone", ...change }, stamp);
+      return action === "stepdone"
+        ? stepDone(c, position, skill)
+        : skillPlan(c, position);
     }
     case "skills":
     case "goalies":

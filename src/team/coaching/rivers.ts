@@ -201,14 +201,14 @@ export function changeRiver(
       throw new InputError("Finish the step before it first.");
   };
   const chosen = () => {
-    if (!step) throw new InputError("Choose a step.");
+    if (step?.order[place] === undefined)
+      throw new InputError("Choose a step.");
     return step.id;
   };
   if (op === "goal") {
     // Nothing goes back to the suggested step. Skills saved before there
     // were steps still count.
-    if (skill && !step && !legacy.includes(skill))
-      throw new InputError("Choose a step.");
+    if (skill && !legacy.includes(skill)) chosen();
     open();
     delete goals[position];
     if (skill) goals[position] = skill;
@@ -217,7 +217,9 @@ export function changeRiver(
     for (const up of before(id, place, steps, list)) steps[up] = now;
     goals[position] = id;
   } else {
-    const id = chosen();
+    // Taking a step back works wherever the player lines up now.
+    const id = change.done ? chosen() : step?.id;
+    if (!id) throw new InputError("Choose a step.");
     if (!change.done) delete steps[id];
     else {
       open();
