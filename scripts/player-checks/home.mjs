@@ -820,7 +820,7 @@ async function accountHeader(browser, origin) {
   const club = { guildId, name: "Owls Hockey" };
   const cases = [
     {
-      number: /19$/,
+      number: /24$/,
       mock: {
         apps: [
           { id: "player", servers: [club] },
