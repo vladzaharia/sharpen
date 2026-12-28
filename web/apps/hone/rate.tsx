@@ -31,7 +31,8 @@ import {
   type Reason,
   type Verdict,
 } from "../../../src/team/coaching/rating-types";
-import { ApiError } from "../../client";
+import { ApiError, embedded } from "../../client";
+import { signInHref } from "../../hosts";
 import { useSignal } from "../../offline/signal";
 import { useMedia } from "../../shell/standing";
 import { FilmStyles } from "./film/styles";
@@ -65,9 +66,6 @@ function after(rating: Rating | undefined, change: Change): Rating | undefined {
   return { verdict, ...(reason && { reason }), ...(noted && { noted }) };
 }
 
-const same = (a: Rating | undefined, b: Rating | undefined) =>
-  a?.verdict === b?.verdict && a?.reason === b?.reason && a?.noted === b?.noted;
-
 /** Whether later writes say again all that this one said, so its failure is moot. */
 const replaced = (change: Change, later: Change[]) =>
   later.length > 0 &&
@@ -78,9 +76,33 @@ const replaced = (change: Change, later: Change[]) =>
   (change.comment === undefined ||
     later.some((next) => next.comment !== undefined || !next.verdict));
 
+/** What a page says when the session is over: the way in, in a new tab, so what
+ * was typed stays. */
+const signIn = (scope: string, back: () => void) =>
+  embedded
+    ? { label: "Reload", run: () => location.reload() }
+    : {
+        label: "Sign in",
+        run: () => {
+          window.open(
+            signInHref(location.pathname + location.search, location),
+            "_blank",
+            "noopener,noreferrer",
+          );
+          addEventListener("focus", () => clearToasts(scope), { once: true });
+          back();
+        },
+      };
+
+/** Which review a key is of, whatever its words are now. */
+const reviewOf = (key: string | undefined) =>
+  key?.startsWith("review:") ? key.split(".", 2).join(".") : undefined;
+
+const CHANGED = "This review has changed";
+
 type Answer = {
-  /** What the last read said, and what the server has taken since. */
-  seen: Rating | undefined;
+  /** The read this was last taken from, and what the server has taken since. */
+  from: unknown;
   held: Rating | undefined;
   /** Writes under way, oldest first. */
   waiting: { change: Change }[];
@@ -95,6 +117,9 @@ export function createRatings() {
   let here: string | undefined;
   let open = false;
   let turn = 0;
+  /** The answer the question is about, and what is written there and not saved. */
+  let about: string | undefined;
+  let words = "";
   let version = 0;
   const changed = () => {
     version++;
@@ -104,7 +129,7 @@ export function createRatings() {
     let one = answers.get(key);
     if (!one) {
       one = {
-        seen: undefined,
+        from: undefined,
         held: undefined,
         waiting: [],
         last: Promise.resolve(),
@@ -115,11 +140,18 @@ export function createRatings() {
   };
   const shown = (one: Answer) =>
     one.waiting.reduce((rating, { change }) => after(rating, change), one.held);
+  /** Whether the question can stand here. One with words in it stays when the
+   * review gets other words. */
+  const holds = (key: string) =>
+    key === about ||
+    (!!words.trim() && !!reviewOf(key) && reviewOf(key) === reviewOf(about));
   /** The popover comes to the answer on screen, and only there. */
   const ask = (key: string, wanted: boolean) => {
-    if (key !== here) return;
+    if (key !== here || (!wanted && key !== about)) return;
     open = wanted;
+    about = key;
     if (wanted) turn++;
+    else words = "";
   };
 
   function write(key: string, change: Change, send: Send, asks: boolean) {
@@ -133,12 +165,21 @@ export function createRatings() {
     changed();
     const run = one.last.then(async () => {
       let taken = false;
-      let words: string | undefined;
+      let refusal: string | undefined;
+      let expired = false;
+      let gone = false;
       try {
         taken = await send(change);
       } catch (error) {
-        if (error instanceof ApiError && error.status < 500)
-          words = error.message;
+        if (error instanceof ApiError && error.status < 500) {
+          expired = error.status === 401;
+          gone = error.status === 404 && !!reviewOf(key);
+          refusal = expired
+            ? "Session expired"
+            : gone
+              ? CHANGED
+              : error.message;
+        }
       }
       const at = one.waiting.indexOf(op);
       const later = one.waiting.slice(at + 1).map((next) => next.change);
@@ -147,21 +188,33 @@ export function createRatings() {
       if (taken) {
         one.held = after(one.held, change);
         if (noted) {
-          if (key === here && turn === asked) open = false;
+          if (key === about) {
+            if (turn === asked) open = false;
+            if (words.trim() === change.comment) words = "";
+          }
           toast("Comment saved", "success", { scope });
         }
       } else if (!replaced(change, later)) {
         // A refused thumb leaves nothing to ask about. Refused words stay.
-        if (asks && key === here && turn === asked) open = false;
+        if (asks && key === about && turn === asked) open = false;
         toast(
-          words ?? `Couldn’t save ${noted ? "comment" : "rating"}`,
+          refusal ?? `Couldn’t save ${noted ? "comment" : "rating"}`,
           "error",
           {
             scope,
-            action: {
-              label: "Try again",
-              run: () => write(key, change, send, asks),
-            },
+            action: expired
+              ? signIn(scope, () => {
+                  // The press on the notice may have closed it over the words.
+                  if (!noted || key !== about) return;
+                  open = true;
+                  changed();
+                })
+              : gone
+                ? undefined
+                : {
+                    label: "Try again",
+                    run: () => write(key, change, send, asks),
+                  },
           },
         );
       }
@@ -180,21 +233,36 @@ export function createRatings() {
     at(key: string) {
       if (key === here) return;
       here = key;
-      open = false;
+      if (!holds(key)) {
+        open = false;
+        words = "";
+      }
       changed();
     },
-    read(key: string, value: Rating | undefined) {
+    /** `from` is the read that `value` came with. A new one counts, also where
+     * it says what an old one said. */
+    read(key: string, value: Rating | undefined, from: unknown) {
       const one = answer(key);
-      if (!same(one.seen, value)) {
-        one.seen = value;
+      if (one.from !== from) {
+        one.from = from;
         one.held = value;
       }
+      const its = about === undefined ? undefined : answer(about);
       return {
         rating: shown(one),
-        open: open && key === here,
+        open: open && holds(key),
         turn,
-        saving: one.waiting.some(({ change }) => change.comment !== undefined),
+        about,
+        asked: its && shown(its),
+        saving: !!its?.waiting.some(
+          ({ change }) => change.comment !== undefined,
+        ),
+        words,
       };
+    },
+    type(next: string) {
+      words = next;
+      changed();
     },
     thumb(key: string, verdict: Verdict, send: Send) {
       const next = shown(answer(key))?.verdict === verdict ? null : verdict;
@@ -208,8 +276,8 @@ export function createRatings() {
     reason(key: string, reason: Reason | null, send: Send) {
       write(key, { verdict: "down", reason }, send, false);
     },
-    comment(key: string, words: string, send: Send) {
-      const comment = words.trim().slice(0, COMMENT);
+    comment(key: string, said: string, send: Send) {
+      const comment = said.trim().slice(0, COMMENT);
       const verdict = shown(answer(key))?.verdict;
       if (comment && verdict) write(key, { verdict, comment }, send, false);
     },
@@ -229,14 +297,20 @@ function grow(field: HTMLTextAreaElement) {
   field.style.height = "auto";
   field.style.height = `${field.scrollHeight}px`;
 }
+const grown = (field: HTMLTextAreaElement | null) => {
+  if (field) grow(field);
+};
 
-/** What is asked, in the popover or in the bar. Unsaved words go with it. */
+/** What is asked, in the popover or in the bar. */
 export function Question({
   reasons,
   rating,
   on,
   saving,
   bar,
+  changed,
+  words,
+  onWords,
   onReason,
   onSave,
   onClose,
@@ -247,22 +321,25 @@ export function Question({
   saving: boolean;
   /** The low bar of a phone: one line to write in, which names who reads it. */
   bar?: boolean;
+  /** The review has other words now: what was written can only be copied. */
+  changed?: boolean;
+  words: string;
+  onWords: (words: string) => void;
   onReason: (reason: Reason | null) => void;
   onSave: (words: string) => void;
   onClose: () => void;
 }) {
-  const [words, setWords] = useState("");
   const who = useId();
   const down = rating.verdict === "down";
   return (
     <>
       <div className="hone-rate__head">
-        <h2>{asked(rating)}</h2>
+        <h2>{headOf(rating)}</h2>
         <IconButton label="Close" variant="quiet" onClick={onClose}>
           <X aria-hidden />
         </IconButton>
       </div>
-      {down && (
+      {down && !changed && (
         <Chips
           single
           label="What was off?"
@@ -281,27 +358,32 @@ export function Question({
       >
         <Field label={<span className="sr-only">Comment</span>}>
           <textarea
+            ref={grown}
             rows={bar ? 1 : 2}
             maxLength={COMMENT}
             value={words}
-            readOnly={saving}
+            readOnly={saving || changed}
             placeholder={bar ? WHO : undefined}
             aria-describedby={who}
             onChange={(event) => {
-              setWords(event.target.value);
+              onWords(event.target.value);
               grow(event.target);
             }}
           />
         </Field>
         <div className="hone-rate__foot">
-          <p id={who} className={bar ? "sr-only" : undefined}>
-            {WHO}
+          <p
+            id={who}
+            aria-live="polite"
+            className={bar && !changed ? "sr-only" : undefined}
+          >
+            {changed ? CHANGED : WHO}
           </p>
           <Button
             type="submit"
             variant="primary"
             working={saving}
-            disabled={!on || !words.trim()}
+            disabled={!on || changed || !words.trim()}
           >
             Save
           </Button>
@@ -311,11 +393,11 @@ export function Question({
   );
 }
 
-const asked = (rating: Rating) =>
+const headOf = (rating: Rating) =>
   rating.verdict === "down" ? "What was off?" : "What helped?";
 
-/** The film, and whatever else says that it is a picture. Nothing lies on it. */
-const PICTURES = "video, canvas, [data-picture]";
+/** The film. Nothing lies on it. */
+const PICTURES = "video, canvas";
 
 type Box = Pick<DOMRect, "left" | "top" | "right" | "bottom">;
 export type Side = "top" | "bottom" | "left" | "right";
@@ -615,12 +697,15 @@ export function Rate({
   kind,
   subject,
   value,
+  read,
   send,
   reasons = REASONS[kind],
 }: {
   kind: Kind;
   subject: string;
   value: Rating | undefined;
+  /** What `value` was read from: another one each time the page read again. */
+  read: unknown;
   send: Send;
   /** Fewer than the kind has, where one of them would be refused. */
   reasons?: readonly Reason[];
@@ -629,7 +714,11 @@ export function Rate({
   useSyncExternalStore(ratings.subscribe, ratings.version, ratings.version);
   const key = `${kind}:${subject}`;
   useLayoutEffect(() => ratings.at(key), [ratings, key]);
-  const { rating, open, turn, saving } = ratings.read(key, value);
+  const { rating, open, turn, about, asked, saving, words } = ratings.read(
+    key,
+    value,
+    read,
+  );
   const { on } = useSignal();
   const wide = useMedia(WIDE);
   const turned = useMedia(TURNED);
@@ -678,21 +767,24 @@ export function Rate({
           );
         })}
       </div>
-      {open && rating && !quiet && (
+      {open && asked && !quiet && (
         <Ask
-          key={`${key} ${turn} ${wide}`}
+          key={`${about} ${turn} ${wide}`}
           wide={wide}
-          label={asked(rating)}
+          label={headOf(asked)}
           anchor={anchor}
           back={back}
           onClose={ratings.close}
         >
           <Question
             reasons={reasons}
-            rating={rating}
+            rating={asked}
             on={on}
             saving={saving}
             bar={!wide}
+            changed={about !== key && !saving}
+            words={words}
+            onWords={ratings.type}
             onReason={(reason) => ratings.reason(key, reason, send)}
             onSave={(words) => ratings.comment(key, words, send)}
             onClose={ratings.close}

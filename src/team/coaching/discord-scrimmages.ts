@@ -337,7 +337,7 @@ function skater(
   const mine = !c.staff && s.myNumber === p.number;
   if (mine && c.context.core.honeTaps?.own === "failed")
     return c.page(
-      "Couldn't load shifts",
+      "Couldn’t load shifts",
       [day(s)],
       [row(c.button("scrim-compare", "Try again", `mine.${s.date}`), c.home)],
       true,

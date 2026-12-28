@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
 } from "react";
 import {
   type RateData,
@@ -15,7 +16,10 @@ import { type HubData, honeQuery } from "./data";
 import { Rate } from "./rate";
 import { type RateAt, rateSender } from "./rate-send";
 
-type Rates = RateAt & { mine: RateData["mine"] };
+type Rates = Omit<RateAt, "csrf"> & {
+  csrf: string;
+  mine: RateData["mine"];
+};
 
 const Context = createContext<Rates | undefined>(undefined);
 
@@ -102,10 +106,18 @@ export function Rated({
 
 function Thumbs({ rates, kind, subject, own }: Answer & { rates: Rates }) {
   const client = useQueryClient();
-  const { guild, team, staff, csrf } = rates;
+  const { guild, team, staff } = rates;
+  // A Try again after a new sign-in goes with what was read since.
+  const csrf = useRef(rates.csrf);
+  csrf.current = rates.csrf;
   const sender = useMemo(
-    () => rateSender(client, { guild, team, staff, csrf }, subject),
-    [client, guild, team, staff, csrf, subject],
+    () =>
+      rateSender(
+        client,
+        { guild, team, staff, csrf: () => csrf.current },
+        subject,
+      ),
+    [client, guild, team, staff, subject],
   );
   useEffect(() => {
     sender.open();
@@ -116,6 +128,7 @@ function Thumbs({ rates, kind, subject, own }: Answer & { rates: Rates }) {
       kind={kind}
       subject={subject}
       value={rates.mine[subject]}
+      read={rates.mine}
       send={sender.send}
       reasons={REASONS[kind].filter((reason) => own || reason !== "notMe")}
     />

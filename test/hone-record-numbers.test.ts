@@ -1659,7 +1659,7 @@ describe("a number on a path of a side", () => {
 });
 
 describe("a wrong number, put right by hand", () => {
-  const no = "That number can't be changed here.";
+  const no = "That number can’t be changed here.";
   const film = () => (env as Env).HONE_FILM;
   /** The drawn game with the head and paths of its record in storage. */
   async function filmed(kind = "game") {

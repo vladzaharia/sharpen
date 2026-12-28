@@ -17,7 +17,7 @@ import {
 } from "./numbers";
 import { Busy } from "./places";
 
-const refused = "That number can't be changed here.";
+const refused = "That number can’t be changed here.";
 const moved = "Film changed. Try again.";
 // Changes of one film.
 const most = 400;
