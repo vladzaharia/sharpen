@@ -313,6 +313,15 @@ export async function platformRoute(
         { headers: { "Cache-Control": "private, no-store" } },
       );
     }
+    if (url.pathname === "/api/platform/film/learning")
+      return Response.json(
+        {
+          learned:
+            (await env.HONE_COORDINATOR.getByName("installation").learned()) ??
+            null,
+        },
+        { headers: { "Cache-Control": "private, no-store" } },
+      );
     if (url.pathname === "/api/platform/ratings") {
       const cursor = url.searchParams.get("after");
       const after =

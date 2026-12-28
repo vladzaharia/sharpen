@@ -12,13 +12,20 @@ import {
   toast,
 } from "../../../../packages/ui/src";
 import { FILM_WORK } from "../../../../src/copy";
-import { length } from "../../../../src/core/game-clock";
+import {
+  dayLabel,
+  daysAway,
+  gameDateTime,
+  length,
+  weekdayOf,
+} from "../../../../src/core/game-clock";
 import type {
   Learned,
   MachineNow,
   Part,
 } from "../../../../src/team/coaching/places/machine";
 import type { StopWord } from "../../../../src/team/coaching/places/report";
+import { DEFAULT_TIMEZONE } from "../../../../src/zones";
 import { ApiError, get, post } from "../../../client";
 import { PrivateRead } from "../../../platform-read";
 import { Changes, SaveBar, useSaveShortcut } from "../../../shell/save-bar";
@@ -84,6 +91,22 @@ function exception(one: Exception) {
   return [`${PART[one.part]}: exam failed`, one.bar && BAR[one.bar]]
     .filter(Boolean)
     .join(", ");
+}
+
+const WHY: Record<NonNullable<Learned["why"]>, string> = {
+  no_film: "Nothing to read",
+  no_time: "No time left",
+  resting: "Films failed three times",
+};
+
+/** "Last night" only when it is; an older one by its day. */
+function nightName(until: number) {
+  const now = Date.now();
+  if (until > now) return "Tonight";
+  if (now - until < 24 * 60 * 60_000) return "Last night";
+  return daysAway(until / 1000, now / 1000, DEFAULT_TIMEZONE) > -7
+    ? `${weekdayOf(gameDateTime(until / 1000))} night`
+    : dayLabel(until / 1000, now / 1000);
 }
 
 const count = (value: number) => value.toLocaleString("en-US");
@@ -169,6 +192,15 @@ function Machine({ machine, csrf }: { machine: MachineNow; csrf: string }) {
   const client = useQueryClient();
   const form = useId();
   const saved = useSavedFilm();
+  // Not under the film's key: saving the word waits for what is read there.
+  const learned = useQuery({
+    queryKey: ["platform", "learning"],
+    queryFn: ({ signal }) =>
+      get<{ learned: Learned | null }>("/api/platform/film/learning", {
+        signal,
+      }),
+    refetchInterval: 60_000,
+  }).data?.learned;
   // What is chosen and not saved, and the saved word it was chosen over.
   const [draft, setDraft] = useState<{ word: StopWord; from: StopWord }>();
   const [asked, setAsked] = useState(false);
@@ -228,6 +260,7 @@ function Machine({ machine, csrf }: { machine: MachineNow; csrf: string }) {
   const { line, failed } = now(machine);
   const last = machine.last?.report?.last;
   const failures = machine.failures.slice(-5).reverse();
+  const untaught = failures.find(({ what }) => what === "learning");
   return (
     <>
       {/* Read with the page: a bar styled only once it shows changes size as it is measured. */}
@@ -274,15 +307,15 @@ function Machine({ machine, csrf }: { machine: MachineNow; csrf: string }) {
                 .join(", ")}
             />
           )}
-          {machine.learned?.night && (
+          {learned?.night && (
             <ListRow
               item="night"
               className="list-row--wrap"
-              name="Last night"
-              meta={night(machine.learned.night)}
+              name={nightName(learned.night.until)}
+              meta={night(learned.night)}
             />
           )}
-          {machine.learned?.exceptions.map((one) => {
+          {learned?.exceptions.map((one) => {
             const line = exception(one);
             return (
               <ListRow
@@ -299,7 +332,15 @@ function Machine({ machine, csrf }: { machine: MachineNow; csrf: string }) {
               item={`${at} ${what}`}
               className="list-row--wrap"
               name={FAILED[what]}
-              meta={lately(at)}
+              meta={[
+                at === untaught?.at &&
+                  what === "learning" &&
+                  learned?.why &&
+                  WHY[learned.why],
+                lately(at),
+              ]
+                .filter(Boolean)
+                .join(", ")}
             />
           ))}
           <SavedFilm query={saved} />

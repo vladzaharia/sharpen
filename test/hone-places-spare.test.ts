@@ -11,12 +11,14 @@ import worker from "../src/index";
 import { sha256Hex } from "../src/sha256";
 import { filmProtocol } from "../src/team/coaching/budget-pricing";
 import type { Choosing } from "../src/team/coaching/places/choose";
+import type { Leases } from "../src/team/coaching/places/lease";
 import type { Learned } from "../src/team/coaching/places/machine";
 import { HoneRunner } from "../src/team/coaching/runner";
 import said from "./fixtures/places-report.json";
 import { expectLogs } from "./setup";
 
 const env = bindings as unknown as Env;
+const { hand, drop } = HoneRunner.prototype;
 const current = env.HONE_PACKAGE;
 const minute = 60_000;
 const hour = 60 * minute;
@@ -36,7 +38,7 @@ const handed = { lease: "lease", pass: "pass", until: 1 };
 describe("spare time for the learning store", () => {
   const leased: string[] = [];
   const sent: string[] = [];
-  beforeEach(() => {
+  beforeEach(async () => {
     leased.length = sent.length = 0;
     vi.useFakeTimers({ toFake: ["Date"], now: night });
     vi.stubGlobal("fetch", async (_: string, init?: RequestInit) => {
@@ -51,6 +53,7 @@ describe("spare time for the learning store", () => {
       drop: () => false,
       yieldAgain: () => true,
     });
+    await settled();
   });
   afterEach(async () => {
     for (const name of ["hand", "drop", "yieldAgain"])
@@ -68,6 +71,11 @@ describe("spare time for the learning store", () => {
     await evictDurableObject(coordinator());
   });
   type Inside = { env: Env };
+  // A new object says nothing for 90 seconds.
+  const settled = async () => {
+    await runInDurableObject(coordinator(), () => {});
+    vi.setSystemTime(Date.now() + 91_000);
+  };
   const coordinator = () => env.HONE_COORDINATOR.getByName("installation");
   const runner = () => env.HONE_RUNNERS.newUniqueId().toString();
   const ask = async (state = "free", courier = 2, has = current) => {
@@ -128,7 +136,9 @@ describe("spare time for the learning store", () => {
     ["2100-01-05T07:00:00-08:00", null],
     ["2100-01-05T13:00:00-08:00", null],
   ])("at %s says until %s", async (at, until) => {
-    vi.setSystemTime(Date.parse(at));
+    await evictDurableObject(coordinator());
+    vi.setSystemTime(Date.parse(at) - 91_000);
+    await settled();
     expect((await ask("spare")).spare).toBe(until && String(until));
   });
 
@@ -187,21 +197,90 @@ describe("spare time for the learning store", () => {
     const token = runner();
     await choose(token);
     await evictDurableObject(coordinator());
+    await settled();
     expect(await ask("spare")).toEqual(none);
     expect((await ask()).status).toBe(200);
     await coordinator().free(token);
     await evictDurableObject(coordinator());
+    await settled();
     expect(await ask("spare")).toEqual(spare);
+  });
+
+  it("says nothing for 90 seconds after a restart: a job may be waiting", async () => {
+    await evictDurableObject(coordinator());
+    expect(await ask("spare")).toEqual(none);
+    later(90_000);
+    expect(await ask("spare")).toEqual(none);
+    later(1000);
+    expect(await ask("spare")).toEqual(spare);
+  });
+
+  it("does not end a begun game over a late `spare` question", async () => {
+    Object.assign(HoneRunner.prototype, { hand, drop });
+    await ask("spare");
+    const id = env.HONE_RUNNERS.newUniqueId();
+    const token = id.toString();
+    await choose(token);
+    const leases = <T>(run: (leases: Leases) => T | Promise<T>) =>
+      runInDurableObject(env.HONE_RUNNERS.get(id), (instance) =>
+        run((instance as unknown as { leases: Leases }).leases),
+      );
+    const given = await leases(async (all) => {
+      await all.open(
+        "own",
+        job as unknown as Parameters<Leases["open"]>[1],
+        { package: current, deadline: Date.now() + 360 * minute },
+        () => {},
+      );
+      return all.hand("own");
+    });
+    const body = JSON.stringify({
+      protocol: filmProtocol,
+      asks: 1,
+      package: current,
+      program: "a".repeat(32),
+      walls: true,
+    });
+    const begun = (await worker.fetch(
+      new Request(
+        `https://sharpen.here/api/film/leases/${given?.lease}/begin`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${given?.pass}`,
+            "Content-Length": String(body.length),
+          },
+          body,
+        },
+      ),
+      { ...env, HONE_OWN_KEY_HASH: hash } as typeof env,
+      createExecutionContext(),
+    )) as Response;
+    expect(begun.status).toBe(200);
+    const ended = () =>
+      runInDurableObject(
+        env.HONE_RUNNERS.get(id),
+        (_, { storage }) =>
+          storage.kv.get<{ ended?: { why: string } }[]>("leases")?.[0]?.ended
+            ?.why,
+      );
+    expect(await ask("spare")).toEqual(none);
+    expect(await ended()).toBeUndefined();
+    // The same question as `free` is the place come back from being down.
+    await ask();
+    expect(await ended()).toBe("silent");
   });
 
   const learned: Learned = {
     night: {
+      until: morning - day,
       films: 6,
       gaveWay: 2,
       teaching: [{ part: "numbers", done: 1500, of: 1500 }],
     },
     exceptions: [{ what: "review", part: "numbers" }],
     stuck: null,
+    why: "no_film",
   };
   const store = (now: () => Promise<Learned>) =>
     runInDurableObject(coordinator(), (instance) => {
@@ -214,19 +293,33 @@ describe("spare time for the learning store", () => {
   const nextDay = async () => {
     later(day);
     await ask("spare");
+    // The second run sends what the first one found.
+    await runDurableObjectAlarm(coordinator());
     await runDurableObjectAlarm(coordinator());
   };
 
-  it("gives the operator what the store says, and nothing when it fails", async () => {
+  it("gives the operator what the store says, apart from the machine", async () => {
     await ask();
-    expect(await coordinator().machine()).not.toHaveProperty("learned");
+    expect(await coordinator().learned()).toBeUndefined();
     await store(async () => learned);
-    expect((await coordinator().machine()).learned).toEqual(learned);
+    expect(await coordinator().learned()).toEqual(learned);
     expectLogs("film_learning_failed");
     await store(async () => {
       throw new Error("down");
     });
-    expect(await coordinator().machine()).not.toHaveProperty("learned");
+    expect(await coordinator().learned()).toBeUndefined();
+  });
+
+  it("waits a second for a slow store, and holds nothing else back", async () => {
+    await ask();
+    await store(() => new Promise<Learned>(() => {}));
+    expectLogs("film_learning_failed");
+    await coordinator().lost();
+    later(day);
+    await ask();
+    await runDurableObjectAlarm(coordinator());
+    expect(sent.join()).toContain("A film job ended early");
+    expect(await coordinator().learned()).toBeUndefined();
   });
 
   it("tells once after 7 days with work waiting and none done", async () => {
@@ -243,5 +336,20 @@ describe("spare time for the learning store", () => {
     expect(
       (await coordinator().machine()).failures.map(({ what }) => what),
     ).toEqual(["learning"]);
+  });
+
+  it("waits 7 days between two messages, though the wait seems another one", async () => {
+    let stuck = Date.now() - 8 * day;
+    await store(async () => ({ ...learned, stuck }));
+    await ask();
+    await nextDay();
+    expect(messages()).toHaveLength(1);
+    // The oldest film that waited was taken away.
+    stuck += 1;
+    for (let n = 0; n < 6; n++) await nextDay();
+    expect(messages()).toHaveLength(1);
+    await nextDay();
+    await nextDay();
+    expect(messages()).toHaveLength(2);
   });
 });

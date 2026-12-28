@@ -19,8 +19,8 @@ const pauses = [1, 5, 30, 60].map((minutes) => minutes * 60_000);
 const givenUp = 24 * hour;
 /** This long with work waiting and none done is told. */
 const untaught = 7 * 24 * hour;
-/** For the learning store's answer. */
-const storeWait = 5000;
+/** For the learning store's answer: nothing waits long for it. */
+const storeWait = 1000;
 
 const messages = {
   walls: "Film walls do not hold. Games go elsewhere.",
@@ -32,10 +32,14 @@ const messages = {
 export type Trouble = keyof typeof messages;
 type Owed = { what: Trouble; since: number; tries: number; next: number };
 export type Part = "numbers" | "puck";
+/** Why the store last gave the machine no film to read. */
+export type Idle = "no_film" | "no_time" | "resting";
 /** What the learning store says of itself: numbers and fixed words, nothing of any film. */
 export type Learned = {
   /** The night that ended last; null before the first. */
   night: {
+    /** Its end. */
+    until: number;
     films: number;
     gaveWay: number;
     teaching: { part: Part; done: number; of: number }[];
@@ -52,6 +56,8 @@ export type Learned = {
   )[];
   /** Since when work has waited with none of it done; null while nothing waits. */
   stuck: number | null;
+  /** Why the last night read nothing, when it gave a reason. */
+  why?: Idle;
 };
 export type LearningStore = { now(): Promise<Learned> };
 type Last = {
@@ -68,7 +74,6 @@ export type MachineNow = {
   failures: { at: number; what: Trouble }[];
   /** Since when a game is being read. Its numbers are not asked for until it ends. */
   reading?: number;
-  learned?: Learned;
 };
 
 /** The newest numbers of the place that asks for work, its failures, and who hears of them. */
@@ -157,7 +162,6 @@ export class MachineNotes {
   }
   /** The one sender: no question waits for Discord. It also finds the place away, 12 hours after a question. */
   async alarm() {
-    await this.#look();
     const last = this.#storage.kv.get<Last>("machine");
     // Once: the next question starts the 12 hours anew.
     if (last && Date.now() >= this.#awayAt()) {
@@ -165,6 +169,8 @@ export class MachineNotes {
       this.#owe("away");
     }
     await this.#send();
+    // After the others are out: what it finds is sent by the next alarm, at once.
+    await this.#look();
     await this.#schedule();
   }
   /** Nothing where no store is bound, or it does not answer. */
@@ -192,6 +198,8 @@ export class MachineNotes {
     this.#storage.kv.put("look", nightOf(Date.now()).until);
     const since = (await this.learned())?.stuck;
     if (!since || Date.now() - since < untaught) return;
+    // The oldest of what waits may be taken away, and the wait then looks like another one.
+    if (Date.now() - (this.#told().learning ?? 0) < untaught) return;
     // Once for one wait, however long it lasts.
     if (this.#storage.kv.get<number>("stuck") === since) return;
     this.#storage.kv.put("stuck", since);

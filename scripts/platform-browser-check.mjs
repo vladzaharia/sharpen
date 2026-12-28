@@ -202,6 +202,7 @@ for (const [platform, unknown] of [
   ["/platform/film", "/nothing-here"],
   ["/platform/ratings", "/nothing-here"],
   ["/api/platform/film", "/api/nothing-here"],
+  ["/api/platform/film/learning", "/api/nothing-here"],
   ["/api/platform/ratings", "/api/nothing-here"],
   ["/platform/promotion", "/nothing-here"],
   ["/api/platform/promotion?country=US", "/api/nothing-here"],
@@ -331,6 +332,7 @@ try {
       unlisted: ["Division 10A", "Division 7B Northern Conference"],
     };
     let machine = null;
+    let learned = null;
     const comment = { kind: "play", verdict: "down", reason: null };
     let ratings = {
       counts: [
@@ -458,6 +460,8 @@ try {
         );
       if (path === "/api/platform/film")
         return route.fulfill({ json: { csrf: "csrf-token", machine } });
+      if (path === "/api/platform/film/learning")
+        return route.fulfill({ json: { learned } });
       if (path === "/api/platform/ratings")
         return route.fulfill(
           ratings
@@ -1890,6 +1894,25 @@ try {
       savedFilm = full;
       await film.getByRole("button", { name: "Try again" }).click();
       await film.getByText(filled).waitFor();
+      machine = { ...machine, failures: [{ at: now, what: "learning" }] };
+      learned = {
+        night: {
+          until: Date.now() - 60_000,
+          films: 6,
+          gaveWay: 2,
+          teaching: [{ part: "numbers", done: 1500, of: 1500 }],
+        },
+        exceptions: [
+          { what: "failed", part: "numbers", bar: "offRoster" },
+          { what: "review", part: "puck" },
+          { what: "games", needed: 1 },
+        ],
+        stuck: now,
+        why: "resting",
+      };
+      // Now, the last night, three exceptions, the failure and the two lines of the month.
+      await shows("learning", "Films failed three times", 8);
+      await film.getByText("Last night", { exact: true }).waitFor();
     }
     if (runs("ratings")) {
       const shows = async (state, text) => {

@@ -154,9 +154,8 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
   lost() {
     return this.notes.tell("lease");
   }
-  /** The newest numbers of the place, its last failures and what it learned, for the operator. */
-  async machine(): Promise<MachineNow> {
-    const learned = await this.notes.learned();
+  /** The newest numbers of the place and its last failures, for the operator. */
+  machine(): MachineNow {
     const reading = this.places.reading();
     const now = this.notes.now();
     const heard = this.night()?.heard;
@@ -166,8 +165,11 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
       ...(now.last &&
         heard && { last: { ...now.last, at: Math.max(now.last.at, heard) } }),
       ...(reading && { reading }),
-      ...(learned && { learned }),
     };
+  }
+  /** Read apart from the rest: a slow store holds none of that back. */
+  learned() {
+    return this.notes.learned();
   }
   /** The operator's stop word. Under `none` a game being read ends at once and goes on elsewhere. */
   async setStopWord(to: StopWord, seen: StopWord, operatorId: string) {

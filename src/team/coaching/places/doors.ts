@@ -251,9 +251,10 @@ async function work(
   });
   const runnerOf = (id: string) =>
     env.HONE_RUNNERS.get(env.HONE_RUNNERS.idFromString(id));
-  // The place runs one job at a time and asks only between them.
+  // The place runs one job at a time and asks only between them. `spare` says nothing of that: its question
+  // may be late, and arrive after the game that followed it has begun.
   const holder = found.runner ?? found.holder;
-  const lost = !!holder && (await runnerOf(holder).drop("own"));
+  const lost = !spare && !!holder && (await runnerOf(holder).drop("own"));
   if (lost && !found.night) await coordinator.lost();
   const word = found.word ?? "all";
   if (old) return say(426, { "X-Word": word });
