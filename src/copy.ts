@@ -2590,3 +2590,12 @@ export const FILM_WORK = {
   games: "Games only",
   none: "Nothing",
 } as const;
+
+/** What a scouting report says of a whole team, read from film. */
+export const SCOUT_FIGURES = {
+  shift: "Shift length",
+  gap: "Forwards to defense",
+  length: "Up and down the ice",
+  width: "Side to side",
+  faceoffs: "Faceoffs taken",
+} as const;

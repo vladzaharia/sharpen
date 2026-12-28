@@ -247,6 +247,33 @@ class TeamTests(unittest.TestCase):
         self.assertEqual(bins(out), {(1, 1, "shift"): {2: 1}, (2, 1, "shift"): {0: 1}})
         self.assertEqual(rows(out), {})
 
+    def test_whole_shifts_of_a_team_count_only_among_four_skaters(self) -> None:
+        def change(skaters: int) -> Game:
+            game = Game().add(20, still(100, 40, 1), side="b")
+            for id in range(1, skaters + 1):
+                game.add(id, lambda m: (50, 2 if m in (100, 399) else 40, 5), 100, 399)
+            game.add(30, lambda m: (50, 2 if m in (100, 399) else 40, 5), 100, 399, kind="goalie")
+            return game
+
+        def of_team(game: Game) -> dict[tuple[int, int, str], dict[int, int]]:
+            out = bins(game.tally(listed("shift", "team_shift"), ONE))
+            return {k: v for k, v in out.items() if k[0] <= 0}
+
+        self.assertEqual(of_team(change(3)), {})
+        # Four of side a, their goalie not counted.
+        self.assertEqual(of_team(change(4)), {(0, 1, "shift"): {2: 4}})
+
+    def test_a_team_is_seen_from_four_skaters_on(self) -> None:
+        def told(skaters: int) -> dict[str, tuple[int, int]]:
+            game = Game()
+            for id in range(1, skaters + 1):
+                game.add(id, still(50, 40, 1))
+            out = rows(game.tally(listed("play"), ONE))
+            return {k[2]: v for k, v in out.items() if k[0] == 0}
+
+        self.assertEqual(told(3), {"play": (0, 550)})
+        self.assertEqual(told(4)["play"], (550, 550))
+
     def test_the_halves_of_a_game_add_up_to_the_whole(self) -> None:
         def half(game: Game, first: int, on: int, off: int) -> None:
             for n, x in enumerate((50, 55, 100, 150, 160)):

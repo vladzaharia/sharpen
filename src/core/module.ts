@@ -10,6 +10,7 @@ import type {
 import type { Actor } from "../settings";
 import { stickPuckModule } from "../stick-puck/module";
 import type { RinkPort } from "../stick-puck/types";
+import type { TapsRead } from "../team/coaching/discord-taps";
 import type { FeedStatus } from "../team/league/feed";
 import type { LeaguePort } from "../team/league/jobs";
 import type { FeedResponse } from "../team/league/provider";
@@ -71,6 +72,8 @@ export interface Core {
   league?: LeaguePort;
   /** The feed's counts for a Sync Now button, read before the synchronous route; null for any other interaction. */
   syncStatus?: FeedStatus | null;
+  /** "Is this you?" of the film a press is about, read or answered before the synchronous route. */
+  honeTaps?: TapsRead;
   /** The Worker's bindings, for work that reaches Discord (the league logo emoji). */
   env?: Env;
   /** `RinkFeed`, for the Stick and Puck tick. */

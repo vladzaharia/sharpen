@@ -242,6 +242,12 @@ export const lineOf = (layers: Layers, key?: string): Whose =>
     ? mineOf(layers)
     : { known: true, read: (from, to) => layers.trail(key, from, to) };
 
+/** One path of the record, whoever it is. */
+export const pathOf = (layers: Layers, path: number): Whose => ({
+  known: true,
+  read: (from, to) => layers.trail({ path }, from, to),
+});
+
 /** Mine, from one shift into the next: those the server marked as mine. */
 function mineOf(layers: Layers): Whose {
   const shifts = layers.myShifts();

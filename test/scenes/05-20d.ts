@@ -58,7 +58,7 @@ const morning = async (bench: Bench) => {
 };
 const asked = async (bench: Bench) => {
   await morning(bench);
-  return bench.press("That’s not me", "Moreau");
+  return bench.press("Not my number", "Moreau");
 };
 const scene = (title: string, act: Parameters<typeof stored>[1]): Scene => ({
   page: "05",
@@ -68,7 +68,7 @@ const scene = (title: string, act: Parameters<typeof stored>[1]): Scene => ({
 
 const scenes: Scene[] = [
   scene("With Hone+: from Friday to Thursday: The morning after", morning),
-  scene("That’s not me", asked),
+  scene("Not my number", asked),
   scene("Put right", async (bench) => {
     await asked(bench);
     return bench.press("Remove it", "Moreau");

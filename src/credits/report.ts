@@ -1,4 +1,5 @@
 import { namesOf, numbersOf } from "../people/facts";
+import { scoutLimit } from "../team/coaching/auto-scout";
 import { bodyCosts } from "../team/coaching/budget";
 import { teamMemberIds } from "../team/whos-in";
 import type { CreditEntry } from "./catalog";
@@ -96,6 +97,14 @@ function costs(sql: CreditSql, teamId: string, month: string, ready?: boolean) {
       month,
     )
     .one();
+  // What scouting by itself has taken of its limit, already part of the rest.
+  const { scouting } = sql
+    .exec<{ scouting: number }>(
+      "SELECT coalesce(sum(micros),0) scouting FROM hone_scout_reads WHERE team_id=? AND month=?",
+      teamId,
+      month,
+    )
+    .one();
   const bodies = bodyCosts(sql, teamId, month);
   jobs.processing += bodies.spent;
   jobs.held += bodies.held;
@@ -110,6 +119,7 @@ function costs(sql: CreditSql, teamId: string, month: string, ready?: boolean) {
     staging,
     ...jobs,
     total,
+    ...(scouting > 0 && { scouting, scoutingLimit: scoutLimit.micros }),
     ...(ready === false && { analysisUnavailable: true as const }),
   };
 }

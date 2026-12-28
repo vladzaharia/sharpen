@@ -111,6 +111,12 @@ const ROWS: Spec[] = [
   { table: "time_away", column: "person_id", key: ["id"] },
   { table: "captain_lists", column: "person_id", key: ["id"] },
   { table: "review_told", column: "person_id", key: ["game_id"] },
+  {
+    table: "hone_taps",
+    column: "person_id",
+    key: ["team_id", "film", "path", "first"],
+    unique: ["team_id", "film", "path", "first"],
+  },
   { table: "clip_sends", column: "person_id", key: ["team_id", "clip_id"] },
   {
     table: "clip_sends",

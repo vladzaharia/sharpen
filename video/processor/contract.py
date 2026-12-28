@@ -40,6 +40,7 @@ JOB_FIELDS = REVIEW_FIELDS | {
     "footageMinutes",
     "downloads",
     "upgrade",
+    "recordOnly",
     "livebarnEmail",
     "livebarnPassword",
 }
@@ -120,6 +121,11 @@ def own_replay(job: Record) -> bool:
     )
 
 
+def whole_film(job: Record) -> bool:
+    """The whole film is mapped: the team's own replay, or a game read for its record alone."""
+    return own_replay(job) or job.get("recordOnly") is True
+
+
 def validate(job: Record) -> Scope:
     require(job.keys() <= JOB_FIELDS)
     scope = settings(job)
@@ -159,9 +165,26 @@ def validate(job: Record) -> Scope:
             and count > 0
         )
         screening = ((count + 3) // 4) * per_batch
+    record_only = "recordOnly" in job
+    if record_only:
+        # Another team's game, for its record: no clip, no reader, and nothing for OpenAI.
+        require(
+            job["recordOnly"] is True
+            and scope.level == "medium"
+            and not job["upgrade"]
+            and "screenWindows" not in job
+            and limit == 0
+            and job["openaiMicros"] == 0
+            and job.get("feeds") == []
+            and isinstance(recording, dict)
+            and recording.get("view") == "pano"
+        )
     require(
-        limit > 0
-        and job["openaiMicros"] >= (OPENAI_LIMIT + VERIFICATION_LIMIT) * limit + screening,
+        record_only
+        or (
+            limit > 0
+            and job["openaiMicros"] >= (OPENAI_LIMIT + VERIFICATION_LIMIT) * limit + screening
+        ),
         "insufficient_budget",
     )
     require(
