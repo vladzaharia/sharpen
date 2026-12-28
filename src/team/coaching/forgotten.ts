@@ -57,8 +57,11 @@ export function checkForgotten(
     throw new InputError(`Choose another player for ${row.number}.`);
 }
 
-/** The film's own folder: the last piece of its prefix. */
-export const filmFolder = (prefix: string) => prefix.split("/").at(-2) ?? "";
+/** The film's own folder, also from the folder of one of its readings. */
+export const filmFolder = (prefix: string) => {
+  const pieces = prefix.split("/");
+  return (pieces[0] === "replays" ? pieces[2] : pieces.at(-2)) ?? "";
+};
 
 // Alarms read these even when the Teams module failed before installing the table.
 const installed = (sql: Sql) =>

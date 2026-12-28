@@ -154,8 +154,8 @@ const recordMates = {
 };
 
 /** The made-up game's record, answered as the server answers it.
- * @param {import("playwright").Route} route @param {URLSearchParams} params @param {number} worn my number in the film */
-function serveRecord(route, params, worn) {
+ * @param {import("playwright").Route} route @param {URLSearchParams} params @param {number} worn my number in the film @param {string[]} making the word for a later reading */
+function serveRecord(route, params, worn, making) {
   const made = JSON.parse(
     readFileSync(
       new URL("../test/fixtures/record/player-layers.json", import.meta.url),
@@ -172,7 +172,7 @@ function serveRecord(route, params, worn) {
         : ["minute"];
   assert.deepEqual(
     [...params.keys()].sort(),
-    ["guild", "id", "record", "team", ...extra].sort(),
+    ["guild", "id", "record", "team", ...extra, ...making].sort(),
   );
   const json = (/** @type {unknown} */ body) =>
     route.fulfill({ headers, json: body });
@@ -214,8 +214,8 @@ function serveRecord(route, params, worn) {
   return packed(made[what][minute]);
 }
 
-/** @param {import("playwright").Route} route @param {Hub} data @param {ReplayRead[]} log @param {typeof import("./hone-drawn-fixture.mjs").drawn} [drawn] @param {boolean | number} [record] the film has a record; a number: I wear that one in it */
-export async function serveReplay(route, data, log, drawn, record) {
+/** @param {import("playwright").Route} route @param {Hub} data @param {ReplayRead[]} log @param {typeof import("./hone-drawn-fixture.mjs").drawn} [drawn] @param {boolean | number} [record] the film has a record; a number: I wear that one in it @param {string} [reading] the film was read again, and this reading stands */
+export async function serveReplay(route, data, log, drawn, record, reading) {
   const req = route.request();
   const params = new URL(req.url()).searchParams;
   assert.equal(params.get("guild"), data.guildId);
@@ -253,12 +253,15 @@ export async function serveReplay(route, data, log, drawn, record) {
       ? 3600
       : game?.seconds;
   assert.ok(seconds && seconds % partSeconds === 0, "Unlisted replay");
+  // Maps and the record are of one reading. The movie and what was said of it stay with the film.
+  const making = reading ? ["make"] : [];
   if (params.has("record") && record) {
     log.push({ id, kind: "record" });
     return serveRecord(
       route,
       params,
       typeof record === "number" ? record : profileMine,
+      making,
     );
   }
   if (params.has("record")) {
@@ -284,17 +287,17 @@ export async function serveReplay(route, data, log, drawn, record) {
   if (part !== null) keys.push("part");
   if (params.has("map")) {
     assert.equal(params.get("tracks"), "1");
-    keys.push("map", "tracks");
+    keys.push("map", "tracks", ...making);
   }
   if (params.has("plays")) keys.push("plays");
-  if (params.has("sightings")) keys.push("sightings");
+  if (params.has("sightings")) keys.push("sightings", ...making);
   if (params.has("highlights")) keys.push("highlights");
   if (params.has("puck")) {
     assert.equal(params.get("highlights"), "1");
     assert.equal(params.get("puck"), "1");
     keys.push("puck");
   }
-  if (params.has("motion")) keys.push("motion", "jersey", "color");
+  if (params.has("motion")) keys.push("motion", "jersey", "color", ...making);
   assert.deepEqual([...params.keys()].sort(), keys.sort());
   if (params.has("highlights")) {
     assert.ok(
@@ -417,16 +420,17 @@ export async function serveReplay(route, data, log, drawn, record) {
       })),
     };
     log.push({ id, kind: "index" });
+    const told = reading ? { ...headers, "X-Replay-Making": reading } : headers;
     return route.fulfill({
       headers:
         session || id === gameId
           ? {
-              ...headers,
+              ...told,
               "X-Replay-Highlights": "1",
               "X-Replay-Puck": "1",
               ...(record && { "X-Replay-Record": "1" }),
             }
-          : headers,
+          : told,
       json: index,
     });
   }

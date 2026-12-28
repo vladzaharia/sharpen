@@ -1227,6 +1227,47 @@ export async function checkLostSignal(t) {
   assert.ok(now >= lost - 1 && now < lost + 15, `Lost ${lost}, back ${now}`);
 }
 
+/** The film is read a second time while it plays: the page asks for all of it
+ * anew, goes on where it was, and says nothing.
+ * @param {Harness} t with the film open @param {import("./hone-browser-fixture.mjs").Traffic} traffic */
+export async function checkReadAgain(t, traffic) {
+  const { page } = t;
+  const reading = "0123456789ab";
+  await advancing(page, await seconds(page));
+  /** @type {URLSearchParams[]} */
+  const asked = [];
+  page.on("request", (request) => {
+    const { pathname, searchParams } = new URL(request.url());
+    if (/\/hone\/(replay|figures|number|taps)$/.test(pathname))
+      asked.push(searchParams);
+  });
+  traffic.reading = reading;
+  const anew = () => asked.findIndex((query) => query.get("make") === reading);
+  // On, until something of the film has to be fetched again.
+  for (let i = 0; i < 60 && anew() < 0; i++) {
+    await button(page.locator(".hone-keys"), "Forward 5 seconds").click();
+    await page.waitForTimeout(100);
+  }
+  const left = await seconds(page);
+  assert.ok(left > 5, `Left at ${left}`);
+  await playback(page, "Pause").waitFor();
+  await advancing(page, await seconds(page));
+  const now = await seconds(page);
+  assert.ok(now >= left - 1 && now < left + 15, `Left ${left}, now ${now}`);
+  assert.equal(await page.getByText(/unavailable|changed/i).count(), 0);
+  const first = anew();
+  assert.ok(first > 0);
+  const kinds = ["map", "motion", "sightings", "record"];
+  const after = asked
+    .slice(first)
+    .filter((query) => kinds.some((kind) => query.has(kind)));
+  assert.ok(after.some((query) => query.has("map")));
+  assert.deepEqual(
+    after.filter((query) => query.get("make") !== reading).map(String),
+    [],
+  );
+}
+
 /** A replay opened without a signal keeps the page: what is saved of it, and
  * the other games. It opens by itself when the signal is back.
  * @param {Harness} t with the film open, on a server with three games on film */

@@ -16,6 +16,7 @@ import {
 } from "../budget";
 import { computeMicrosPerSecond } from "../budget-pricing";
 import { filmReady, keyOf } from "../resources";
+import { madeIn, madeOf } from "./making";
 import { closedIn, filmRevision, hasBodies } from "./numbers";
 import { tidyBodies } from "./store";
 
@@ -109,7 +110,9 @@ export type BodyTicket = {
 };
 /** What a try works with. `revision` stands for all of it: when it is another at the end, the result is refused. */
 export type BodyJob = BodyTicket & {
+  /** The film's folder, and the reading of it that stands: its maps and its record are the ones to work with. */
   prefix: string;
+  made?: string;
   revision: string;
   /** Paths that are closed: never looked at, never drawn. */
   closed: number[];
@@ -142,8 +145,13 @@ function revisionOf(sql: Sql, team: string, film: string) {
   );
 }
 
-const folderOf = (guild: string, { team_id, film }: Row) =>
-  `replays/${keyOf(guild, team_id)}/${film}/`;
+const folderOf = (sql: Sql, guild: string, { team_id, film }: Row) => {
+  const made = madeOf(sql, team_id, film);
+  return {
+    prefix: `replays/${keyOf(guild, team_id)}/${film}/`,
+    ...(made && { made }),
+  };
+};
 
 /** While one is under way nothing else begins, so nothing else wakes the server. */
 export function bodiesWake(sql: Sql) {
@@ -179,7 +187,7 @@ function begin(core: Core, env: Env, guild: string, now: number) {
     teamId: row.team_id,
     film: row.film,
     run,
-    prefix: folderOf(guild, row),
+    ...folderOf(sql, guild, row),
     // A film that went has no revision: the runner finds that out before it does anything.
     revision: revisionOf(sql, row.team_id, row.film) ?? "",
     closed: closedIn(sql, row.team_id, row.film) ?? [],
@@ -266,12 +274,15 @@ export async function dropStale(
   );
   for (const row of due.slice(0, dropped)) {
     let left = 0;
+    const folder = madeIn(folderOf(sql, guild, row));
     try {
-      await tidyBodies(bucket, folderOf(guild, row));
+      await tidyBodies(bucket, folder);
     } catch {
       console.error(JSON.stringify({ event: "film_bodies_not_removed" }));
       left = 1;
     }
+    // Another reading took the place meanwhile. If its files have to go too, the next alarm removes them.
+    if (madeIn(folderOf(sql, guild, row)) !== folder) continue;
     sql.exec(
       "UPDATE hone_bodies SET stale=?,next_at=? WHERE team_id=? AND film=? AND stale=1 AND state<>'running'",
       ...[left, now + (left ? resend : again.changed), row.team_id, row.film],

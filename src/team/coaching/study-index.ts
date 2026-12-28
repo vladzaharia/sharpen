@@ -14,6 +14,7 @@ import {
 } from "./observations";
 import { mapReader, type Told } from "./record/feet";
 import { isGame, ownColor, sidedRows } from "./record/grant";
+import { madeIn } from "./record/making";
 import { filmOf, numbersOf } from "./record/numbers";
 import {
   manifestBytes,
@@ -244,7 +245,7 @@ async function examine(
   /** Our color in a game, asked at each checkpoint and at the end: it can become known during a read. */
   own?: () => number | undefined,
 ) {
-  const raw = await read(bucket, `${loc.prefix}index.json`, manifestBytes);
+  const raw = await read(bucket, `${madeIn(loc)}index.json`, manifestBytes);
   if (!live()) return;
   if (
     !validReplayManifest(raw) ||
@@ -268,7 +269,7 @@ async function examine(
   let end = index.lens
     ? Math.min(work.cursor + batch, index.parts.length)
     : index.parts.length;
-  const readMap = mapReader(bucket, loc.prefix, told, (key, limit) =>
+  const readMap = mapReader(bucket, madeIn(loc), told, (key, limit) =>
     read(bucket, key, limit),
   );
   // Arrays can hold many small detections. Never decode a whole game at once.

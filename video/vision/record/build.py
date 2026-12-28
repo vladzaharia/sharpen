@@ -39,6 +39,7 @@ from .form import (
     read_stats,
     record_file,
     unpack,
+    versions_now,
 )
 from .goalies import keep
 from .judge import open_record
@@ -276,6 +277,7 @@ def build(
         },
         "sides": {"a": sides["a"], "b": sides["b"]},
         "parts": parts,
+        "versions": versions_now(),
     }
     spots = {n: unpack("places", data, head) for n, data in enumerate(packed["places"])}
     # The clock comes first, from the skaters alone: a goalie's side follows from it.

@@ -11,10 +11,12 @@ import { initPractice } from "./coaching/practice";
 import { initRatings } from "./coaching/rating-store";
 import { initRatingsSent } from "./coaching/ratings-send";
 import { awaitOldBodies, initBodies } from "./coaching/record/bodies";
+import { initMaking } from "./coaching/record/making";
 import {
   initNumberFixes,
   initNumbers,
   initTaps,
+  initWaits,
 } from "./coaching/record/numbers";
 import {
   chartNumber,
@@ -2637,6 +2639,13 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     },
   },
   {
+    // What was said of a film that was read again and has no place in it yet.
+    name: "team-0116-hone-waits",
+    run(sql) {
+      initWaits(sql);
+    },
+  },
+  {
     // What of the thumbs left for the learning store, and the server's own choice from them.
     name: "team-0117-hone-ratings-loop",
     run(sql) {
@@ -2660,6 +2669,13 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
         sql.exec(
           `CREATE TRIGGER IF NOT EXISTS hone_sheet_asks_${name} AFTER ${on} BEGIN DELETE FROM hone_sheet_asks WHERE job=OLD.id; END`,
         );
+    },
+  },
+  {
+    // Which reading of a film stands: it changes in one word with the film's numbers.
+    name: "team-0119-hone-makings",
+    run(sql) {
+      initMaking(sql);
     },
   },
 ];

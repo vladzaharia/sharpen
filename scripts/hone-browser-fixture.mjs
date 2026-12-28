@@ -38,7 +38,7 @@ const rink = fileURLToPath(
 /** @typedef {import("../src/team/coaching/view").HoneData & {guildId:string, csrf:string}} Hub */
 /** @typedef {import("../src/team/coaching/practice-api").PracticeChange} Change */
 /** @typedef {{team:string,requestId:string} & (import("../src/team/coaching/learning-types").FocusChange|import("../src/team/coaching/learning-types").KitChange|import("../src/team/coaching/scrimmage-types").ScrimmageChange|{action:"dispute",game:string,version:string}|{action:"practice",revision:number,change:Change})} Write */
-/** @typedef {{clips:string[],writes:Write[],rated:import("../src/team/coaching/rating-types").RatingWrite[],reads:number,camera?:string[],usual?:"goalie",replays:import("./hone-replay-fixture.mjs").ReplayRead[]}} Traffic */
+/** @typedef {{clips:string[],writes:Write[],rated:import("../src/team/coaching/rating-types").RatingWrite[],reads:number,camera?:string[],usual?:"goalie",replays:import("./hone-replay-fixture.mjs").ReplayRead[],reading?:string}} Traffic */
 const self = { id: person.personId, name: person.name, number: person.numeral };
 const day = hero("day", now);
 const roster = [
@@ -1426,6 +1426,20 @@ export async function mockHone(
       } else {
         assert.equal(req.method(), "GET");
         assert.equal(searchParams.get("team"), team.id);
+        // What is told of a film's paths is of the reading that stands, as on the server.
+        if (
+          (["figures", "number", "taps"].some(
+            (what) => pathname === `${base}/${what}`,
+          ) ||
+            ["map", "motion", "sightings", "record"].some((what) =>
+              searchParams.has(what),
+            )) &&
+          (searchParams.get("make") ?? undefined) !== traffic.reading
+        )
+          return route.fulfill({
+            status: 409,
+            json: { error: "Film changed. Try again." },
+          });
         // No film here has counts; hone-figures-check.mjs answers with some.
         if (pathname === `${base}/figures`)
           return route.fulfill({ json: { about: "team", figures: [] } });
@@ -1438,7 +1452,14 @@ export async function mockHone(
             json: { error: "Unavailable." },
           });
         if (pathname === `${base}/replay`)
-          return await serveReplay(route, data, traffic.replays, film, record);
+          return await serveReplay(
+            route,
+            data,
+            traffic.replays,
+            film,
+            record,
+            traffic.reading,
+          );
         // No pictures here: every still falls back to its dark field.
         if (pathname === `${base}/stills`)
           return route.fulfill(
