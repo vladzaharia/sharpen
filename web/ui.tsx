@@ -63,10 +63,11 @@ export function Pending({ page }: { page?: boolean }) {
   const level = frame?.level;
   // Three panes wide it starts at the very top, under the header; below that it starts beneath it.
   const under = useMedia(media.three);
-  const [name, paint] = headHere(level);
-  useTop(useFelt(!!page && !!frame && under) ? paint : null);
-  return page && !BARE.test(here()[1]) ? (
-    <UiPending page name={name} paint={paint} />
+  const head = page && headHere(level);
+  const felt = useFelt(!!page && !!frame && under);
+  useTop(felt && head ? head[1] : null);
+  return head && !BARE.test(here()[1]) ? (
+    <UiPending page name={head[0]} paint={head[1]} />
   ) : (
     <UiPending />
   );
