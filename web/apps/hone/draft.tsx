@@ -485,19 +485,13 @@ function Swap({
         </Button>
         <RateFrom guild={game.guildId} team={game.teamId} staff>
           {(data) => {
-            // The server rates the pair it suggests now for the next game.
-            const now =
-              data.next?.id === game.id ? data.draft?.alternative : undefined;
-            return (
-              <Rated
-                kind="lineup"
-                subject={
-                  now?.from === pair.from && now.to === pair.to
-                    ? lineupKey(game.id, pair.from, pair.to)
-                    : undefined
-                }
-              />
-            );
+            // The server rates what it suggests now for the next game.
+            const key = lineupKey(game.id, draft);
+            const current =
+              data.next?.id === game.id &&
+              data.draft &&
+              key === lineupKey(game.id, data.draft);
+            return <Rated kind="lineup" subject={current ? key : undefined} />;
           }}
         </RateFrom>
       </div>

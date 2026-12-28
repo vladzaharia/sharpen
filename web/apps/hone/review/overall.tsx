@@ -288,7 +288,7 @@ export function overallParts(props: Props) {
             {subject.kind === "personal" && !surface.staff && (
               <Rated
                 kind="review"
-                subject={reviewKey("all", "me", advice.topic ?? "film")}
+                subject={reviewKey("all", "me", advice)}
                 own
               />
             )}

@@ -400,7 +400,7 @@ describe("What is drawn", () => {
       </Ask>,
     );
     expect(page).toContain('role="dialog" aria-label="What was off?"');
-    expect(page).not.toMatch(/dialog|backdrop|aria-modal|inert|autofocus/i);
+    expect(page).not.toMatch(/backdrop|aria-modal|inert|autofocus/i);
     expect(said.popover).not.toHaveBeenCalled();
   });
 

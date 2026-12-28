@@ -2604,6 +2604,55 @@ async function checkSafari() {
   }
 }
 
+/** A reason saves at the tap, and the bar it is asked in covers no film.
+ * @param {Harness} t @param {Traffic} traffic */
+async function thumbsOnAPlay(t, traffic) {
+  const { page } = t;
+  await openFilm(t);
+  await page
+    .getByRole("button", { name: /Outlet support/ })
+    .first()
+    .click();
+  await page.getByText("Yes", { exact: true }).click();
+  await page.getByRole("button", { name: "Not helpful", exact: true }).click();
+  const bar = page.getByRole("dialog", { name: "What was off?" });
+  await bar.waitFor();
+  const before = traffic.rated.length;
+  await bar.getByText("Didn’t happen", { exact: true }).click();
+  await until(() => traffic.rated.length === before + 1);
+  assert.equal(traffic.rated.at(-1)?.comment, undefined);
+  const covered = () =>
+    page.evaluate(() => {
+      const top = document
+        .querySelector(".hone-rate__bar")
+        ?.getBoundingClientRect().top;
+      return [...document.querySelectorAll("video, [data-picture]")]
+        .map((node) => node.getBoundingClientRect())
+        .filter((film) => film.height && film.bottom > (top ?? 0)).length;
+    });
+  assert.equal(await covered(), 0, "The bar must not cover the film");
+  // The keyboard takes 336 px from the foot.
+  await bar.locator("textarea").focus();
+  await page.evaluate(() => {
+    const root = document.documentElement;
+    root.style.setProperty("--layer-height", `${innerHeight - 336}px`);
+    root.toggleAttribute("data-keyboard", true);
+  });
+  await page.waitForTimeout(400);
+  assert.equal(await covered(), 0, "Nor with the keyboard up");
+  await bar.getByRole("button", { name: "Close", exact: true }).click();
+  await bar.waitFor({ state: "detached" });
+  assert.equal(traffic.rated.length, before + 1, "Dismissing sends nothing");
+}
+
+/** @param {() => boolean} done */
+async function until(done) {
+  for (let tries = 0; !done(); tries++) {
+    assert.ok(tries < 100, "Nothing was sent");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
 async function runChecks() {
   if (process.argv.length === 2 || process.argv.includes("--safari")) {
     await parts.run("Hone film in Safari", checkSafari);
@@ -2652,6 +2701,7 @@ async function runChecks() {
   for (const size of sizes)
     await check(size, { tier: "plus", drawn: true, record: true }, checkTaps);
   await check(sizes[0], { tier: "plus", legacyLogs: true }, savedInRally);
+  await check(sizes[0], { tier: "plus", rates: true }, thumbsOnAPlay);
   await parts.run("Hone Stride watch", () => checkWatch(false));
   await parts.run("Hone Rally watch", () => checkWatch(true));
   for (const staff of [false, true]) {
