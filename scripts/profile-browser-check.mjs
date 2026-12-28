@@ -3275,7 +3275,7 @@ try {
       };
       await page.goto(`${origin}/league?guild=${guildId}`);
       await updateNow("Ice Owls").waitFor();
-      assert.equal(await updateNow("Ice Owls").count(), 0);
+      assert.equal(await updateNow("Barn Owls").count(), 0);
       leagueState = leagueStates.healthy;
       // Loading, no league connected, and a failed read.
       let release = () => {};
@@ -3317,7 +3317,7 @@ try {
       await page.goto(`${origin}/league?guild=${guildId}`);
       await teams.waitFor();
       assert.equal(await updateNow("Ice Owls").isDisabled(), true);
-      assert.equal(await updateNow("Ice Owls").isEnabled(), true);
+      assert.equal(await updateNow("Barn Owls").isEnabled(), true);
       // The device is an hour ahead. Resuming after the server's wait reopens the same action.
       await page.evaluate(() => {
         const advanced = Date.now() + 901000;
@@ -4153,10 +4153,10 @@ try {
       const labelSearch = page.getByRole("searchbox", {
         name: "Find a label",
       });
-      await labelSearch.fill("Wu");
+      await labelSearch.fill("Shoresy");
       await page.waitForURL(
         (url) =>
-          url.searchParams.get("q") === "Wu" &&
+          url.searchParams.get("q") === "Shoresy" &&
           url.searchParams.get("state") === "assigned",
       );
       await codeLink(labels[0].code).waitFor();
