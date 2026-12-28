@@ -117,6 +117,15 @@ describe("the strip under the clock", () => {
     expect(posted).toEqual(["dark"]);
   });
 
+  it("leaves a phone held upright as it was", async () => {
+    const { strip, posted } = await show([
+      [PAGE, 300],
+      [MENU, 90],
+    ]);
+    expect(strip?.display).toBe("none");
+    expect(posted).toEqual(["light"]);
+  });
+
   it.each([
     [
       "light",

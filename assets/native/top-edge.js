@@ -135,7 +135,9 @@
       // The bar has one colour of signs. Where its grounds differ in tone, no colour reads on
       // all of them, so the whole strip takes the menu's black and the signs are light.
       const first = light(stops[0].rgb);
-      const mixed = stops.some((stop) => light(stop.rgb) !== first);
+      // A phone held upright has one column, whatever small thing stands in its corner.
+      const mixed =
+        innerWidth >= 600 && stops.some((stop) => light(stop.rgb) !== first);
       strip.style.display = under || mixed ? "block" : "none";
       if (mixed)
         strip.style.background = stops.find((stop) => !light(stop.rgb)).color;
