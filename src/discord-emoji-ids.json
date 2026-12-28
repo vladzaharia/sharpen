@@ -1280,9 +1280,10 @@
       "art": "dca4de"
     },
     "helpful": {
-      "id": "",
-      "name": "",
-      "animated": false
+      "id": "1586918496321929268",
+      "name": "sharpen_helpful_b19e19",
+      "animated": false,
+      "art": "b19e19"
     },
     "history": {
       "id": "1586338321926455406",
@@ -1351,9 +1352,10 @@
       "art": "e121b4"
     },
     "not_helpful": {
-      "id": "",
-      "name": "",
-      "animated": false
+      "id": "1586918498414895196",
+      "name": "sharpen_not_helpful_6c245a",
+      "animated": false,
+      "art": "6c245a"
     },
     "note": {
       "id": "1586338340423204885",
