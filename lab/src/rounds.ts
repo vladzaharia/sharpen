@@ -35,6 +35,8 @@ const BRING = 5_000_000_000;
 const CHOOSE = 3;
 /** Broken this often the same way, a round stops. */
 const BREAKS = 3;
+/** So often a round gives way in one night. Every try hands all of its files over again. */
+const GIVES = 5;
 
 /** Put in by the build (version.ts): the teaching program, empty while there is none, and the form of its lessons. */
 declare const LAB_TEACH: { program: string; forms: Record<Part, number> };
@@ -104,10 +106,13 @@ type RoundRow = {
   exam: string | null;
   exam_night: string | null;
   wait: "reading" | "exam" | "night" | null;
+  /** The choosing games the program found worth a second reading. */
+  again: string | null;
   word: string | null;
   same: number;
   night: string | null;
   cuts: number;
+  gave_way: number;
   done: number | null;
   whole: number | null;
   counted: string | null;
@@ -142,7 +147,7 @@ const listOf = (json: string | null): string[] =>
   json ? JSON.parse(json) : [];
 const same = (a: string[], b: string[]) =>
   a.length === b.length && a.every((one) => b.includes(one));
-const weightsOf = (part: Part) =>
+export const weightsOf = (part: Part) =>
   manifest[rules.parts[part].weights as "numbers" | "puck-judge"];
 const versionsOf = (part: Part) => Object.keys(weightsOf(part).versions);
 const netKey = (sha: string) => `nets/${sha}`;
@@ -250,10 +255,12 @@ export class Rounds {
         exam TEXT,
         exam_night TEXT,
         wait TEXT CHECK (wait IN ('reading', 'exam', 'night')),
+        again TEXT,
         word TEXT,
         same INTEGER NOT NULL DEFAULT 0,
         night TEXT,
         cuts INTEGER NOT NULL DEFAULT 0,
+        gave_way INTEGER NOT NULL DEFAULT 0,
         done INTEGER,
         whole INTEGER,
         counted TEXT,
@@ -355,7 +362,10 @@ export class Rounds {
     );
   }
   /** What the start of a round was taught on. */
-  private taught({ part, base }: RoundRow): string | null {
+  private taught({
+    part,
+    base,
+  }: Pick<RoundRow, "part" | "base">): string | null {
     const [net] = this.sql
       .exec<{ taught: string }>(
         `SELECT taught FROM nets WHERE part = ? AND onnx = ?`,
@@ -373,30 +383,68 @@ export class Rounds {
       )
       .toArray()[0];
   }
-  /** Lays down where the rounds of a part begin. Its files are in the bucket already. */
+  /**
+   * Lays down where the rounds of a part begin. Its files are in the bucket already. `used` are the exams that were
+   * opened by hand: each counts like one of a round.
+   */
   begin(
     net: Omit<NetRow, "marked" | "taught"> & { taught: string[] },
     set: { sha256: string; bytes: number },
+    used: { games: string[]; night: string }[],
   ): boolean {
-    if (this.rows(net.part).some(({ state }) => state === "open")) return false;
+    const { part, onnx } = net;
+    if (this.rows(part).some(({ state }) => state === "open")) return false;
+    const now = Date.now();
+    // What it was taught once stays known, whoever enters it again.
+    const before = listOf(this.taught({ part, base: onnx }));
+    const taught = [...new Set([...before, ...net.taught])].sort();
     this.sql.exec(
       `INSERT INTO nets (part, onnx, onnx_bytes, net, net_bytes, taught, at) VALUES (?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (part, onnx) DO UPDATE SET net = excluded.net, net_bytes = excluded.net_bytes, taught = excluded.taught`,
-      net.part,
-      net.onnx,
+      part,
+      onnx,
       net.onnx_bytes,
       net.net,
       net.net_bytes,
-      JSON.stringify(net.taught),
-      Date.now(),
+      JSON.stringify(taught),
+      now,
+    );
+    // A game of it may have been taken out before it was entered.
+    this.sql.exec(
+      `UPDATE nets SET marked = coalesce(marked, ?) WHERE part = ? AND onnx = ? AND EXISTS (
+         SELECT 1 FROM json_each(taught) JOIN films ON films.game LIKE '%-' || value WHERE films.state = 'withdrawn')`,
+      now,
+      part,
+      onnx,
     );
     this.sql.exec(
       `INSERT INTO sets (part, sha256, bytes) VALUES (?, ?, ?)
        ON CONFLICT (part) DO UPDATE SET sha256 = excluded.sha256, bytes = excluded.bytes`,
-      net.part,
+      part,
       set.sha256,
       set.bytes,
     );
+    for (const { games, night } of used) {
+      const known = this.rows(part);
+      const exam = JSON.stringify([...new Set(games)].sort());
+      if (known.some((row) => row.exam === exam && row.exam_night === night))
+        continue;
+      const n = (known.at(-1)?.n ?? 0) + 1;
+      this.sql.exec(
+        `INSERT INTO rounds (name, part, n, state, began, ended, base, base_net, program, judge, package, teach, choose,
+           onnx, exam, exam_night)
+         VALUES (?1, ?2, ?3, 'closed', ?4, ?4, ?5, ?6, '', ?7, '', '[]', '[]', ?5, ?8, ?9)`,
+        `${part}-${n}`,
+        part,
+        n,
+        now,
+        onnx,
+        net.net,
+        rules.judge,
+        exam,
+        night,
+      );
+    }
     return true;
   }
 
@@ -423,9 +471,8 @@ export class Rounds {
           exam: listOf(row.exam),
           candidate: row.onnx as string,
         }),
-        ...((row.state === "passed" || row.state === "live") && {
-          passed: true,
-        }),
+        // One that is online waits for no review.
+        ...(row.state === "passed" && { passed: true }),
         ...(row.state === "refused" && { refused: true }),
       };
     });
@@ -507,15 +554,16 @@ export class Rounds {
 
   private step(row: RoundRow, films: Film[], night: Night) {
     const { part } = row;
-    if (row.night === night.day && row.cuts >= CUTS) return null;
+    const rests = row.cuts >= CUTS || row.gave_way >= GIVES;
+    if (row.night === night.day && rests) return null;
     const of = (game: string) => films.find((film) => film.game === game);
     const wanted =
       row.wait === "reading"
-        ? listOf(row.choose)
+        ? listOf(row.again)
         : row.wait === "exam"
           ? listOf(row.exam)
           : [];
-    const games = [...listOf(row.teach), ...listOf(row.choose), ...wanted];
+    const games = [row.teach, row.choose, row.exam].flatMap(listOf);
     // A film that expired is gone from a round that was made with it.
     if (!games.every(of)) {
       this.finish(row, "closed");
@@ -1001,13 +1049,15 @@ export class Rounds {
     this.leaveStates(`round = ? AND stored_at IS NULL`, turn.round);
     const row = this.row(turn.round);
     if (row.state !== "open") return row;
-    const cuts = row.night === turn.night ? row.cuts : 0;
+    const { cuts, gave_way } =
+      row.night === turn.night ? row : { cuts: 0, gave_way: 0 };
     const gaveWay = end.end === "cut" && ["busy", "night"].includes(end.why);
     // What silences the machine is asked again every night, so its nights count.
     const silent = end.end === "cut" && end.why === "silent" && !cuts;
     this.set(row.name, {
       night: turn.night,
       cuts: end.end === "cut" && !gaveWay && !silent ? cuts + 1 : cuts,
+      gave_way: gaveWay ? gave_way + 1 : gave_way,
       ...(told && { done: told.done, whole: told.of }),
     });
     if (end.end === "failed" || silent) this.trouble(row, end.why);
@@ -1051,13 +1101,17 @@ export class Rounds {
         return this.on(row, "night");
       case "wants reading": {
         const { games = [], candidate } = said.wants ?? {};
-        return row.wait !== "reading" &&
+        const choose = listOf(row.choose);
+        const fits =
+          row.wait !== "reading" &&
           part === "numbers" &&
           isLaid(candidate) &&
           games.length &&
-          same(games, listOf(row.choose))
-          ? this.on(row, "reading")
-          : this.trouble(row, "wants");
+          games.every((game) => choose.includes(game));
+        if (!fits) return this.trouble(row, "wants");
+        // The program leaves out those with too little in them.
+        this.set(row.name, { again: JSON.stringify(games) });
+        return this.on(row, "reading");
       }
       case "wants exam": {
         const { games = [], candidate } = said.wants ?? {};
@@ -1178,14 +1232,8 @@ export class Rounds {
         ({ state }) => !["nothing", "closed", "withdrawn"].includes(state),
       );
       const last = rows.at(-1);
-      const { nets } = this.sql
-        .exec<{ nets: number }>(
-          `SELECT count(*) AS nets FROM nets WHERE part = ?`,
-          part,
-        )
-        .one();
-      // A game was taken out, and no network is left that never saw it.
-      if (nets && !this.base(part))
+      // Its network was never entered, or none is left that never saw a game taken out.
+      if (LAB_TEACH.program && !this.base(part))
         return [{ what: "failed", part, bar: null }];
       switch (last?.state) {
         case "failed":
@@ -1217,6 +1265,7 @@ export class Rounds {
 
   /** The oldest candidate that waits for its review: numbers alone, and no game. */
   waiting() {
+    this.released();
     const [row] = this.sql
       .exec<RoundRow>(
         `SELECT * FROM rounds WHERE state = 'passed' ORDER BY ended LIMIT 1`,
@@ -1226,6 +1275,8 @@ export class Rounds {
     return {
       part: rules.parts[row.part].weights,
       base: row.base,
+      // Not the same after a game was taken out: then the round began from an older one.
+      live: weightsOf(row.part).live,
       sha256: row.onnx,
       bytes: row.onnx_bytes,
       judge: row.judge,
@@ -1236,6 +1287,8 @@ export class Rounds {
     };
   }
   private passed(onnx: string): RoundRow | undefined {
+    // The release that took it may be the one that asks.
+    this.released();
     return this.sql
       .exec<RoundRow>(
         `SELECT * FROM rounds WHERE state = 'passed' AND onnx = ?`,
