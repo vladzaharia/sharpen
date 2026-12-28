@@ -40,7 +40,7 @@ const people = {
   sam: { id: "100000000000000110", name: "Germaine", number: "00" },
   priya: { id: "100000000000000111", name: "Nat", number: "41" },
   jordan: { id: "100000000000000112", name: "Miigwan", number: "0" },
-  namesake: { id: "100000000000000113", name: "Germaine", number: "00" },
+  namesake: { id: "100000000000000113", name: "Germaine", number: "9" },
   alex: { id: "100000000000000114", name: "Shoresy", number: "69" },
 };
 const codes = {
@@ -421,7 +421,7 @@ const checks = {
     const pair = t.task("Germaine");
     // The pair says whose it is: the slot and the number tell two of a name apart.
     await pair.getByText(/^Slot 4,/).waitFor();
-    await pair.getByText("#9", { exact: true }).waitFor();
+    await pair.getByText("#00", { exact: true }).waitFor();
     await t.shot("label");
   },
   async "a booked pair starts from what was booked"(t) {

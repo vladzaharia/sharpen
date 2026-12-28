@@ -323,7 +323,7 @@ export const leagueBase = {
   paused: false,
   uploadTeams: [
     { id: team.id, name: team.name },
-    { id: "t-blue", name: "Ice Owls" },
+    { id: "t-blue", name: "Barn Owls" },
     { id: "t-new", name: "New Team" },
   ],
   teams: [
@@ -339,7 +339,7 @@ export const leagueBase = {
     },
     {
       id: "t-blue",
-      name: "Ice Owls",
+      name: "Barn Owls",
       leagueTeam: "Blue Line",
       season: "Fall 2026",
       lastSync: nowSeconds - 7200,
@@ -360,7 +360,7 @@ export const leagueBase = {
     },
     {
       at: nowSeconds - 7200,
-      team: "Ice Owls",
+      team: "Barn Owls",
       trigger: "Sync now",
       outcome: "applied",
       changes: 0,

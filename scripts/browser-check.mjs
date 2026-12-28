@@ -1160,7 +1160,7 @@ try {
     requested.cycles_used = requested.cycle_capacity;
     await page.reload();
     await actionsFor("Dolo").waitFor();
-    const tell = page.getByRole("button", { name: /^Tell Sam/ });
+    const tell = page.getByRole("button", { name: /^Tell Dolo/ });
     assert.equal(await tell.count(), 0);
     requested.cycles_used = 0;
     await page.reload();
