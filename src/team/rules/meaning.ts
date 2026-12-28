@@ -23,7 +23,9 @@ export const PICK_WORDING = `You match a hockey player's question to entries of 
 const BUDGET_MS = 2500;
 const LISTED = 20;
 /** The most rules one search computes vectors for; the next search goes on. */
-const RULES_A_SEARCH = 100;
+const RULES_A_RUN = 100;
+/** A batch of own rules that takes longer is left for a later search. */
+const INDEX_MS = 10_000;
 /** Weight of the word score, and what an entry loses for being of a kind the question does not name. */
 const WORD_WEIGHT = 0.005;
 const UNASKED = { adaptive: 0.05, case: 0.02, appendix: 0 };
@@ -205,8 +207,13 @@ export function rankByMeaning<T extends Ranked>(
 }
 
 /** The one place the stock file's form is read. */
-const unpack = (base64: string) =>
-  new Int16Array(Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)).buffer);
+function unpack(base64: string) {
+  // A loop: Uint8Array.from with a callback takes most of a second for the books.
+  const text = atob(base64);
+  const bytes = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+  return new Int16Array(bytes.buffer);
+}
 const STOCK = stock as Record<string, string>;
 const unpacked = new Map<string, Int16Array>();
 function stockVector(hash: string) {
@@ -236,13 +243,78 @@ async function embed(ai: Ai, texts: string[], signal: AbortSignal) {
 
 type Sql = Pick<SqlStorage, "exec">;
 
-/** Every entry's vectors: the stock books' from the file, a team's own or edited words from storage, computed once. An entry not computed yet has none. */
-async function entryVectors(
-  ai: Ai,
-  sql: Sql,
-  entries: readonly Ranked[],
-  signal: AbortSignal,
-) {
+type Batch = { hash: string; texts: string[] }[];
+
+/** The servers whose own rules are being computed: one run at a time each. */
+const indexing = new WeakSet<Sql>();
+
+/** One batch, stored if it arrives in its own time; else how many rules it left. */
+async function indexBatch(ai: Ai, sql: Sql, batch: Batch) {
+  const time = new AbortController();
+  const timer = setTimeout(() => time.abort(), INDEX_MS);
+  try {
+    const vectors = await Promise.race([
+      embed(
+        ai,
+        batch.flatMap((one) => one.texts),
+        time.signal,
+      ),
+      new Promise<never>((_, no) =>
+        time.signal.addEventListener("abort", () => no(time.signal.reason)),
+      ),
+    ]);
+    let at = 0;
+    for (const { hash, texts } of batch) {
+      const packed = packVectors(vectors.slice(at, at + texts.length));
+      at += texts.length;
+      sql.exec(
+        "INSERT OR REPLACE INTO rule_vectors (hash, vector) VALUES (?, ?)",
+        hash,
+        packed.buffer,
+      );
+    }
+    return 0;
+  } catch {
+    return batch.length;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Computes own rules apart from any search, for the searches after it. */
+async function indexOwn(ai: Ai, sql: Sql, missing: [string, Ranked][]) {
+  if (!missing.length || indexing.has(sql)) return;
+  indexing.add(sql);
+  try {
+    // Fifty texts a call; an entry's texts stay in one.
+    const batches: Batch[] = [];
+    let room = 0;
+    for (const [hash, entry] of missing.slice(0, RULES_A_RUN)) {
+      const texts = ruleTexts(entry);
+      if (texts.length > room) {
+        batches.push([]);
+        room = TEXTS;
+      }
+      batches.at(-1)?.push({ hash, texts });
+      room -= texts.length;
+    }
+    const left = await Promise.all(
+      batches.map((batch) => indexBatch(ai, sql, batch)),
+    );
+    console.log(
+      JSON.stringify({
+        event: "rule_index",
+        rules: batches.flat().length,
+        failed: left.reduce((sum, n) => sum + n, 0),
+      }),
+    );
+  } finally {
+    indexing.delete(sql);
+  }
+}
+
+/** The vectors there are now: the stock books' from the file, a team's own or edited words from storage. An entry not computed yet has none, and is computed apart. */
+async function vectorsAtHand(ai: Ai, sql: Sql, entries: readonly Ranked[]) {
   const hashes = await Promise.all(entries.map(ruleHash));
   const own = hashes.filter((hash) => !STOCK[hash]);
   const stores =
@@ -262,43 +334,14 @@ async function entryVectors(
       )
       .toArray())
       found.set(row.hash, new Int16Array(row.vector));
+    void indexOwn(
+      ai,
+      sql,
+      hashes.flatMap((hash, i): [string, Ranked][] =>
+        STOCK[hash] || found.has(hash) ? [] : [[hash, entries[i] as Ranked]],
+      ),
+    );
   }
-  // Fifty texts a call; an entry's texts stay in one.
-  const batches: { hash: string; texts: string[] }[][] = [];
-  let room = 0;
-  let rules = 0;
-  for (const [i, hash] of hashes.entries()) {
-    if (STOCK[hash] || found.has(hash)) continue;
-    if (++rules > RULES_A_SEARCH) break;
-    const texts = ruleTexts(entries[i] as Ranked);
-    if (texts.length > room) {
-      batches.push([]);
-      room = TEXTS;
-    }
-    batches.at(-1)?.push({ hash, texts });
-    room -= texts.length;
-  }
-  await Promise.all(
-    batches.map(async (batch) => {
-      const vectors = await embed(
-        ai,
-        batch.flatMap((one) => one.texts),
-        signal,
-      );
-      let at = 0;
-      for (const { hash, texts } of batch) {
-        const packed = packVectors(vectors.slice(at, at + texts.length));
-        at += texts.length;
-        found.set(hash, packed);
-        if (stores)
-          sql.exec(
-            "INSERT OR REPLACE INTO rule_vectors (hash, vector) VALUES (?, ?)",
-            hash,
-            packed.buffer,
-          );
-      }
-    }),
-  );
   const none = new Int16Array();
   return hashes.map((hash) => stockVector(hash) ?? found.get(hash) ?? none);
 }
@@ -342,8 +385,8 @@ export const asksByWords = (words: string) => /\p{L}/u.test(words);
 
 /**
  * The rules that answer these words. Within 2.5 s in all: the model's pick,
- * else the ranking's first three, else (no vectors, or no service) nothing, as
- * the word search already said.
+ * else the ranking's first three. An empty list is "nothing fits"; undefined is
+ * a search that failed: no service, or no vector of the question in time.
  */
 export async function findByMeaning<T extends Ranked>({
   ai,
@@ -360,12 +403,17 @@ export async function findByMeaning<T extends Ranked>({
   /** Narrows what may be found, not what words are weighed against. */
   among?: (entry: T) => boolean;
   budget?: number;
-}): Promise<T[]> {
+}): Promise<T[] | undefined> {
   const started = Date.now();
   const question = words.trim().slice(0, 100);
   let way = "today";
-  let found: T[] = [];
-  if (ai && entries.length && asksByWords(question)) {
+  let found: T[] | undefined = [];
+  const asks = entries.length > 0 && asksByWords(question);
+  if (asks) {
+    way = "failed";
+    found = undefined;
+  }
+  if (asks && ai) {
     // One clock for both calls; what still runs when it ends is aborted.
     const time = new AbortController();
     const timer = setTimeout(() => time.abort(), budget);
@@ -379,7 +427,7 @@ export async function findByMeaning<T extends Ranked>({
       const ready = await within(
         Promise.all([
           embed(ai, [question], time.signal),
-          entryVectors(ai, sql, entries, time.signal),
+          vectorsAtHand(ai, sql, entries),
         ] as const),
       );
       if (ready) {
@@ -414,7 +462,7 @@ export async function findByMeaning<T extends Ranked>({
     JSON.stringify({
       event: "rule_search",
       way,
-      found: found.length,
+      found: found?.length ?? 0,
       ms: Date.now() - started,
     }),
   );

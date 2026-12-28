@@ -945,6 +945,8 @@ export async function profileRoute(
       typeof topic === "string" ? topic : undefined,
     );
     if ("error" in found) throw new InputError(found.error as string);
+    // Not a refusal: the page says it failed and offers to try again.
+    if ("failed" in found) return jsonError(found.failed as string, 503);
     return Response.json(found);
   }
   if (url.pathname === "/api/tours") {

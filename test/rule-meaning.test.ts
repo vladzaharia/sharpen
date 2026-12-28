@@ -86,6 +86,14 @@ const table = (sql: SqlStorage) =>
   );
 const kept = (sql: SqlStorage) =>
   sql.exec("SELECT hash FROM rule_vectors").toArray().length;
+/** Own rules are computed apart from the search: waits for this many. */
+const stored = (sql: SqlStorage, count: number) =>
+  vi.waitFor(() => expect(kept(sql)).toBe(count));
+const stockRules = () =>
+  inSql((sql, storage) => {
+    seedRules(storage);
+    return listRules(sql, boundSets(sql), "reference");
+  });
 
 describe("search by meaning", () => {
   it("asks the model the examined prompt, to the letter, for all 100 questions", async () => {
@@ -142,17 +150,21 @@ describe("search by meaning", () => {
 
   it("sends only the words and the rules' text", async () => {
     const ai = fake("khl:coolers");
-    const found = await inSql((sql) => {
+    const found = await inSql(async (sql) => {
       table(sql);
-      return findByMeaning({
-        ai,
-        sql,
-        entries: own,
-        words: `beer box ${"x".repeat(200)}`,
-      });
+      const ask = () =>
+        findByMeaning({
+          ai,
+          sql,
+          entries: own,
+          words: `beer box ${"x".repeat(200)}`,
+        });
+      await ask();
+      await stored(sql, 2);
+      return ask();
     });
     const question = `beer box ${"x".repeat(91)}`;
-    expect(found.map((e) => e.key)).toEqual(["coolers"]);
+    expect(found?.map((e) => e.key)).toEqual(["coolers"]);
     expect(ai.calls[0]).toEqual({
       model: VECTOR_MODEL,
       input: { text: [question] },
@@ -166,11 +178,11 @@ describe("search by meaning", () => {
         "Coolers. No glass.",
       ],
     });
+    const pick = ai.calls.at(-1);
     const listed = JSON.parse(
-      (ai.calls[2]!.input as { messages: { content: string }[] }).messages[1]!
-        .content,
+      (pick!.input as { messages: { content: string }[] }).messages[1]!.content,
     ) as { entries: { key: string }[] };
-    expect(ai.calls[2]).toEqual({
+    expect(pick).toEqual({
       model: PICK_MODEL,
       input: {
         messages: [
@@ -196,22 +208,23 @@ describe("search by meaning", () => {
     });
   });
 
-  it("answers with the ranking when the pick is late, nothing when the vector is or the service is gone", async () => {
+  it("answers with the ranking when the pick is late, and fails when the vector is or the service is gone", async () => {
     // The budget is a timer: the suite's fake clock would never ring it.
     vi.useRealTimers();
+    const entries = await stockRules();
     const ask = (ai: ReturnType<typeof fake> | undefined) =>
       inSql((sql) =>
-        findByMeaning({ ai, sql, entries: own, words: "beer", budget: 200 }),
+        findByMeaning({ ai, sql, entries, words: "beer", budget: 500 }),
       );
-    expect(await ask(fake("none", "pick"))).toHaveLength(2);
-    expect(await ask(fake("none", "vector"))).toEqual([]);
-    expect(await ask(undefined)).toEqual([]);
+    expect(await ask(fake("none", "pick"))).toHaveLength(3);
+    expect(await ask(fake("none", "vector"))).toBeUndefined();
+    expect(await ask(undefined)).toBeUndefined();
     expect(
       await ask({
         calls: [],
         run: () => Promise.reject(new Error("no service")),
       }),
-    ).toEqual([]);
+    ).toBeUndefined();
   });
 
   it("keeps a team's vectors, redoes an edited rule and drops a removed one", async () => {
@@ -226,8 +239,10 @@ describe("search by meaning", () => {
             c.model === VECTOR_MODEL &&
             (c.input.text as string[])[0] !== "beer",
         ).length;
+      // Side by side, they compute each rule once.
       await Promise.all([ask(own), ask(own)]);
-      expect(kept(sql)).toBe(2);
+      await stored(sql, 2);
+      expect(embedded()).toBe(1);
       const before = embedded();
       await ask(own);
       expect(embedded()).toBe(before);
@@ -235,8 +250,8 @@ describe("search by meaning", () => {
         own[0] as (typeof own)[number],
         rule("coolers", "Coolers", "Cans."),
       ]);
+      await stored(sql, 2);
       expect(embedded()).toBe(before + 1);
-      expect(kept(sql)).toBe(2);
       await ask([own[0] as (typeof own)[number]]);
       expect(kept(sql)).toBe(1);
     });
@@ -261,17 +276,16 @@ describe("search by meaning", () => {
     expect(JSON.stringify(stored.get("rule-searches"))).not.toContain('"b"');
   });
 
-  it("throws away what comes after the time is up, and aborts it", async () => {
+  it("throws away the question's late vector, and still keeps the rules' own", async () => {
     vi.useRealTimers();
     await inSql(async (sql) => {
       table(sql);
+      sql.exec("DELETE FROM rule_vectors");
       const late: (() => void)[] = [];
       const signals: AbortSignal[] = [];
-      const models: string[] = [];
       const found = await findByMeaning({
         ai: {
-          run(model, input, options) {
-            models.push(model);
+          run(_, input, options) {
             signals.push(options!.signal);
             return new Promise((done) =>
               late.push(() =>
@@ -287,16 +301,51 @@ describe("search by meaning", () => {
         words: "beer",
         budget: 50,
       });
+      expect(found).toBeUndefined();
+      expect(signals.map((s) => s.aborted)).toEqual([true, false]);
       for (const send of late) send();
-      await new Promise((done) => setTimeout(done, 0));
-      expect(found).toEqual([]);
-      expect(signals.map((s) => s.aborted)).toEqual([true, true]);
-      expect(models).toEqual([VECTOR_MODEL, VECTOR_MODEL]);
+      await stored(sql, 2);
+    });
+  });
+
+  it("answers from the other rules at once while an own rule's vectors never come", async () => {
+    const stock = await stockRules();
+    const zamboni = own[0] as (typeof own)[number];
+    await inSql(async (sql) => {
+      table(sql);
+      sql.exec("DELETE FROM rule_vectors");
+      const indexed: AbortSignal[] = [];
+      const ask = () =>
+        findByMeaning({
+          ai: {
+            run(model, input, options) {
+              if (model !== VECTOR_MODEL)
+                return Promise.resolve({ response: "none" });
+              if ((input.text as string[])[0] === "beer")
+                return Promise.resolve({ data: [vector()] });
+              indexed.push(options!.signal);
+              return new Promise(() => {});
+            },
+          },
+          sql,
+          entries: [...stock, zamboni],
+          words: "beer",
+        });
+      // No clock moves: a search that waited for them would never return.
+      expect(await ask()).toEqual([]);
+      expect(await ask()).toEqual([]);
+      expect(indexed).toHaveLength(1);
+      // Their own clock ends the run, and a later search tries again.
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(indexed[0]?.aborted).toBe(true);
+      await ask();
+      expect(indexed).toHaveLength(2);
+      await vi.advanceTimersByTimeAsync(10_000);
       expect(kept(sql)).toBe(0);
     });
   });
 
-  it("sends at most 50 texts of a rule, and computes at most 100 rules a search", async () => {
+  it("sends at most 50 texts of a rule, and computes at most 100 rules a run", async () => {
     const long = rule("long", "Long", "Yes. ".repeat(120).trim());
     expect(ruleTexts(long)).toHaveLength(50);
     await inSql(async (sql) => {
@@ -310,14 +359,15 @@ describe("search by meaning", () => {
       ];
       const ask = () =>
         findByMeaning({ ai, sql, entries: many, words: "beer" });
+      sql.exec("DELETE FROM rule_vectors");
       await ask();
-      expect(kept(sql)).toBe(100);
+      await stored(sql, 100);
       const sizes = ai.calls
         .filter((c) => c.model === VECTOR_MODEL)
         .map((c) => (c.input.text as string[]).length);
       expect(Math.max(...sizes)).toBe(50);
       await ask();
-      expect(kept(sql)).toBe(150);
+      await stored(sql, 150);
     });
   });
 });
@@ -454,6 +504,18 @@ describe("/rules by meaning", () => {
     expect(
       ai.listed.map((key) => entries.find((e) => modelKey(e) === key)?.topic),
     ).toEqual(ai.listed.map(() => topic));
+  });
+
+  it("says a failed search failed, on the web and in Discord", async () => {
+    await setup();
+    await give(undefined as unknown as AiFake);
+    expect(await workshop().askRules(admin, "zzzzqx")).toEqual({
+      failed: "Couldn’t search the rules",
+    });
+    await workshop().handle(command("qqzzxj"));
+    const card = await delivered();
+    expect(card).toContain("Couldn’t do that");
+    expect(card).not.toContain("No rules found");
   });
 
   it("asks nothing for a review server", async () => {

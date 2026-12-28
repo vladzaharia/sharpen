@@ -1,4 +1,4 @@
-import { ruleTopicName } from "../../copy";
+import { RULES_FAILED, ruleTopicName } from "../../copy";
 import type { Core } from "../../core/module";
 import {
   type Button,
@@ -12,6 +12,7 @@ import {
   text,
   view,
 } from "../../discord/parts";
+import { refused } from "../../discord/refusals";
 import {
   currentWeb,
   escapeMarkdown,
@@ -340,6 +341,9 @@ function noMatch(lib: Library, query: string): Message {
   ]);
 }
 
+const searchFailed = (lib: Library) =>
+  refused(RULES_FAILED, [row([press("byhand", lib.id("-", "find"))])]);
+
 const searchText = (i: Interaction) => {
   const value = i.data?.options?.find((o) => o.name === "search")?.value;
   return typeof value === "string" ? value : "";
@@ -369,7 +373,7 @@ function askedLater(
   dm: boolean,
 ) {
   const who = i.member?.user.id ?? i.user?.id;
-  if (!core.env?.AI || !core.defer || !who || !asksByWords(words)) return;
+  if (!core.defer || !who || !asksByWords(words)) return;
   if (!lib.entries.length || lib.entries.some((e) => identity(e) === words))
     return;
   if (rankRules(lib.entries, words).length) return;
@@ -394,11 +398,12 @@ export async function ruleSearchAnswer(
     entries: lib.entries,
     words,
   });
-  return withWebOrigin(web.origin, web.guildId, () =>
-    found[0]
+  return withWebOrigin(web.origin, web.guildId, () => {
+    if (!found) return searchFailed(lib);
+    return found[0]
       ? searchCard(lib, found[0], found, words, "1", found.length > 1)
-      : noMatch(lib, words),
-  );
+      : noMatch(lib, words);
+  });
 }
 
 export function rulesCommand(core: Core, i: Interaction) {
