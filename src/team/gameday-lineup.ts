@@ -42,7 +42,11 @@ import {
 
 import { draftInsights } from "./smartmatch/insights";
 import { lineupOptions } from "./smartmatch/method";
-import { noteTaken } from "./smartmatch/receipts";
+import {
+  noteOffered,
+  noteTaken,
+  type OfferedSwap,
+} from "./smartmatch/receipts";
 
 /**
  * The Game Day actions of the Lineup and After tabs. Each reuses the function
@@ -56,6 +60,7 @@ export const LINEUP_ACTIONS = [
   "roster-rebuild",
   "roster-publish",
   "roster-update",
+  "roster-advice-seen",
   "alert-claim",
   "alert-apply",
   "alert-add-spare",
@@ -149,6 +154,51 @@ function rosterAt(
     : { conflict: rosterConflict(sql, gameId, roster) };
 }
 
+const adviceChanged = () =>
+  bad("Draft advice changed. Check the lineup again.");
+
+/** The swap the advice of this version offers a Captain or Alternate. */
+function adviceShown(
+  caller: LineupCaller,
+  game: { id: string; team_id: string },
+  now: number,
+  evidenceVersion: unknown,
+): OfferedSwap | undefined {
+  if (!coachingSeat(caller, game.team_id)) throw adviceChanged();
+  let swap: OfferedSwap | undefined;
+  const advice = draftInsights(
+    caller.core.storage.sql,
+    game.team_id,
+    game.id,
+    now,
+    undefined,
+    (offered) => {
+      swap = offered;
+    },
+  );
+  if (!advice || advice.evidenceVersion !== evidenceVersion)
+    throw adviceChanged();
+  return swap;
+}
+
+/** The sheet was opened on a swap: from here on it counts as offered. */
+function adviceSeenOp(
+  caller: LineupCaller,
+  now: number,
+  payload: Record<string, unknown>,
+): OpResult {
+  const sql = caller.core.storage.sql;
+  const game = openGame(caller, now, payload);
+  const swap = adviceShown(caller, game, now, payload.evidenceVersion);
+  if (swap) noteOffered(sql, game.id, swap, now);
+  return {
+    saved: true,
+    changed: false,
+    current: {},
+    revision: revisionOf(sql, game.id),
+  };
+}
+
 function moveOp(
   caller: LineupCaller,
   now: number,
@@ -160,17 +210,10 @@ function moveOp(
   const to = text(payload.to);
   const at = rosterAt(sql, game.id, payload);
   if ("conflict" in at) return at.conflict;
+  let swap: OfferedSwap | undefined;
   if (payload.evidenceVersion !== undefined) {
-    if (!coachingSeat(caller, game.team_id))
-      throw bad("Draft advice changed. Check the lineup again.");
-    const advice = draftInsights(sql, game.team_id, game.id, now);
-    if (
-      !advice ||
-      advice.evidenceVersion !== payload.evidenceVersion ||
-      advice.alternative?.from !== from ||
-      advice.alternative.to !== to
-    )
-      throw bad("Draft advice changed. Check the lineup again.");
+    swap = adviceShown(caller, game, now, payload.evidenceVersion);
+    if (swap?.from !== from || swap.to !== to) throw adviceChanged();
   }
   let next: Roster;
   try {
@@ -188,8 +231,7 @@ function moveOp(
     throw error;
   }
   const changed = next.revision !== at.roster.revision;
-  if (changed && payload.evidenceVersion !== undefined)
-    noteTaken(sql, game.id, now);
+  if (changed && swap) noteTaken(sql, game.id, swap, now);
   return {
     saved: true,
     changed,
@@ -503,6 +545,8 @@ export function applyLineupOp(
   const action = payload.action;
   if (action === "availability-for") return answerForOp(caller, now, payload);
   if (action === "roster-move") return moveOp(caller, now, payload);
+  if (action === "roster-advice-seen")
+    return adviceSeenOp(caller, now, payload);
   if (action === "roster-rebuild") return rebuildOp(caller, now, payload);
   if (action === "roster-publish" || action === "roster-update")
     return publishOp(caller, now, payload);

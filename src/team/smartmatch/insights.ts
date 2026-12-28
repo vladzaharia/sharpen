@@ -16,7 +16,7 @@ import {
   validShape,
 } from "./ranking";
 import type { DraftLine } from "./reasons";
-import { noteOffered } from "./receipts";
+import type { OfferedSwap } from "./receipts";
 import { reviewLinks } from "./review-links";
 import type { Contribution } from "./sources";
 import { levelsFor, modelVersion, pairsFor } from "./store";
@@ -137,6 +137,8 @@ export function draftInsights(
   gameId: string,
   now = Math.floor(Date.now() / 1000),
   report?: Evidence,
+  /** Told the swap this advice offers, with the kinds of reason it shows. */
+  offer?: (swap: OfferedSwap) => void,
 ): DraftInsights | null {
   const { options, honePlusEnabled } = lineupSettings(sql, teamId);
   if (!options.lineupEnabled || options.method !== "smartmatch") return null;
@@ -274,12 +276,11 @@ export function draftInsights(
     matchup = matchupAdvisory(sql, teamId, gameId, now, visible);
   }
   if (alternative)
-    noteOffered(
-      sql,
-      gameId,
-      { ...alternative, reasons: reasonKinds(alternative) },
-      now,
-    );
+    offer?.({
+      from: alternative.from,
+      to: alternative.to,
+      reasons: reasonKinds(alternative),
+    });
   const lines = draftLines(slots, current, history);
   const version = modelVersion(sql, teamId, gameId);
   const connected = lines.flatMap((line) => line.connected ?? []);

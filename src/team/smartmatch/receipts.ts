@@ -15,20 +15,20 @@ export type OfferedSwap = {
   reasons: readonly string[];
 };
 
-/** A team's rows older than this go when it next writes one. */
+/** A team's rows older than this go when it next writes one, and so do the numbers unused for as long. */
 const KEEP_DAYS = 400;
 /** A game keeps its first proposal and this many of its latest rows: about 50 KB a team a season. */
 const LATEST = 5;
 
 export function initReceipts(sql: Sql) {
   sql.exec(`CREATE TABLE IF NOT EXISTS lineup_receipt_people (
-    n INTEGER PRIMARY KEY AUTOINCREMENT, team_id TEXT NOT NULL, person_id TEXT NOT NULL)`);
+    n INTEGER PRIMARY KEY AUTOINCREMENT, team_id TEXT NOT NULL, person_id TEXT NOT NULL, at INTEGER NOT NULL)`);
   sql.exec(
     "CREATE INDEX IF NOT EXISTS lineup_receipt_people_who ON lineup_receipt_people (team_id, person_id)",
   );
   sql.exec(`CREATE TABLE IF NOT EXISTS lineup_receipts (
     id INTEGER PRIMARY KEY, team_id TEXT NOT NULL, game_id TEXT NOT NULL, kind TEXT NOT NULL,
-    at INTEGER NOT NULL, weights TEXT NOT NULL, body TEXT NOT NULL)`);
+    at INTEGER NOT NULL, generator TEXT NOT NULL, weights TEXT NOT NULL, body TEXT NOT NULL)`);
   sql.exec(
     "CREATE INDEX IF NOT EXISTS lineup_receipts_game ON lineup_receipts (team_id, game_id)",
   );
@@ -47,7 +47,12 @@ function teamOf(sql: Sql, gameId: string): string | undefined {
     .toArray()[0]?.team_id;
 }
 
-function numberOf(sql: Sql, teamId: string, personId: string): number {
+function numberOf(
+  sql: Sql,
+  teamId: string,
+  personId: string,
+  now: number,
+): number {
   const find = () =>
     sql
       .exec<{ n: number }>(
@@ -57,19 +62,29 @@ function numberOf(sql: Sql, teamId: string, personId: string): number {
       )
       .toArray()[0]?.n;
   const known = find();
-  if (known !== undefined) return known;
+  if (known !== undefined) {
+    sql.exec("UPDATE lineup_receipt_people SET at = ? WHERE n = ?", now, known);
+    return known;
+  }
   sql.exec(
-    "INSERT INTO lineup_receipt_people (team_id, person_id) VALUES (?, ?)",
+    "INSERT INTO lineup_receipt_people (team_id, person_id, at) VALUES (?, ?, ?)",
     teamId,
     personId,
+    now,
   );
   return find() as number;
 }
 
+/** A person removed on request gets no new receipt. */
+const excluded = (sql: Sql, personId: string) =>
+  sql
+    .exec("SELECT 1 FROM lineup_excluded WHERE person_id = ?", personId)
+    .toArray().length > 0;
+
 const latest = (sql: Sql, gameId: string, kinds: readonly Kind[]) =>
   sql
-    .exec<{ kind: Kind; body: string }>(
-      "SELECT kind, body FROM lineup_receipts WHERE game_id = ? AND kind IN (SELECT value FROM json_each(?)) ORDER BY id DESC LIMIT 1",
+    .exec<{ kind: Kind; generator: string; body: string }>(
+      "SELECT kind, generator, body FROM lineup_receipts WHERE game_id = ? AND kind IN (SELECT value FROM json_each(?)) ORDER BY id DESC LIMIT 1",
       gameId,
       JSON.stringify(kinds),
     )
@@ -82,13 +97,15 @@ function add(
   kind: Kind,
   body: string,
   now: number,
+  generator = "",
 ) {
   sql.exec(
-    "INSERT INTO lineup_receipts (team_id, game_id, kind, at, weights, body) VALUES (?, ?, ?, ?, ?, ?)",
+    "INSERT INTO lineup_receipts (team_id, game_id, kind, at, generator, weights, body) VALUES (?, ?, ?, ?, ?, ?, ?)",
     teamId,
     gameId,
     kind,
     now,
+    generator,
     `${MODEL_FORMAT}.${fnv1a(sourceVersion).toString(16)}`,
     body,
   );
@@ -98,9 +115,15 @@ function add(
     now - KEEP_DAYS * 86400,
   );
   sql.exec(
+    "DELETE FROM lineup_receipt_people WHERE team_id = ? AND at < ?",
+    teamId,
+    now - KEEP_DAYS * 86400,
+  );
+  sql.exec(
     `DELETE FROM lineup_receipts WHERE team_id = ?1 AND game_id = ?2
        AND id NOT IN (SELECT id FROM lineup_receipts WHERE team_id = ?1 AND game_id = ?2 ORDER BY id DESC LIMIT ?3)
-       AND id IS NOT (SELECT MIN(id) FROM lineup_receipts WHERE team_id = ?1 AND game_id = ?2 AND kind = 'proposed')`,
+       AND id IS NOT (SELECT MIN(id) FROM lineup_receipts WHERE team_id = ?1 AND game_id = ?2 AND kind = 'proposed')
+       AND id IS NOT (SELECT MAX(id) FROM lineup_receipts WHERE team_id = ?1 AND game_id = ?2 AND kind = 'published')`,
     teamId,
     gameId,
     LATEST,
@@ -108,19 +131,31 @@ function add(
 }
 
 /** "L1C:3 L1W1:4*": filled spots only; a star marks one a captain placed or locked. */
-function lineupText(sql: Sql, teamId: string, gameId: string, from: string) {
+function lineupText(
+  sql: Sql,
+  teamId: string,
+  gameId: string,
+  from: string,
+  now: number,
+) {
   return sql
     .exec<{ slot: string; person_id: string; hand: number }>(from, gameId)
     .toArray()
+    .filter((row) => !excluded(sql, row.person_id))
     .map(
       (row) =>
-        `${row.slot}:${numberOf(sql, teamId, row.person_id)}${row.hand ? "*" : ""}`,
+        `${row.slot}:${numberOf(sql, teamId, row.person_id, now)}${row.hand ? "*" : ""}`,
     )
     .join(" ");
 }
 
-/** The draft the lineup proposed; the same one twice in a row is written once. */
-export function noteProposed(sql: Sql, gameId: string, now: number) {
+/** The draft the lineup proposed and what generated it; the same one twice in a row is written once. */
+export function noteProposed(
+  sql: Sql,
+  gameId: string,
+  now: number,
+  generator: string,
+) {
   const teamId = teamOf(sql, gameId);
   if (!teamId) return;
   const body = lineupText(
@@ -128,9 +163,11 @@ export function noteProposed(sql: Sql, gameId: string, now: number) {
     teamId,
     gameId,
     "SELECT slot, person_id, (source = 'ca' OR locked) AS hand FROM roster_slots WHERE game_id = ? AND person_id IS NOT NULL ORDER BY slot",
+    now,
   );
-  if (!body || latest(sql, gameId, ["proposed"])?.body === body) return;
-  add(sql, teamId, gameId, "proposed", body, now);
+  const last = latest(sql, gameId, ["proposed"]);
+  if (!body || (last?.body === body && last.generator === generator)) return;
+  add(sql, teamId, gameId, "proposed", body, now, generator);
 }
 
 /** A captain's publish, and what became of a swap that was still on offer. */
@@ -152,6 +189,7 @@ export function notePublished(
          AND (s.source = 'ca' OR s.locked)) AS hand
      FROM rosters r, json_each(r.published_slots) p
      WHERE r.game_id = ? AND p.value ->> 'personId' IS NOT NULL ORDER BY slot`,
+    now,
   );
   add(sql, teamId, gameId, "published", body, now);
   const offer = latest(sql, gameId, ["offered", "taken", "passed"]);
@@ -173,7 +211,32 @@ export function notePublished(
   add(sql, teamId, gameId, taken ? "taken" : "passed", offer.body, now);
 }
 
-/** A swap shown to a captain; the same one for the same game is written once. */
+/** "L1C:3>L2C:4|reasons" from who holds the two spots now, or held them before the swap was made. */
+function swapText(
+  sql: Sql,
+  teamId: string,
+  gameId: string,
+  swap: OfferedSwap,
+  now: number,
+  made: boolean,
+) {
+  const holder = (slot: string) =>
+    sql
+      .exec<{ person_id: string | null }>(
+        "SELECT person_id FROM roster_slots WHERE game_id = ? AND slot = ?",
+        gameId,
+        slot,
+      )
+      .toArray()[0]?.person_id;
+  const from = holder(made ? swap.to : swap.from);
+  const to = holder(made ? swap.from : swap.to);
+  if ([from, to].some((id) => id && excluded(sql, id))) return;
+  const spot = (slot: string, personId: string | null | undefined) =>
+    `${slot}:${personId ? numberOf(sql, teamId, personId, now) : 0}`;
+  return `${spot(swap.from, from)}>${spot(swap.to, to)}|${swap.reasons.join(",")}`;
+}
+
+/** A swap a captain saw; seen again straight after, it is written once. */
 export function noteOffered(
   sql: Sql,
   gameId: string,
@@ -182,50 +245,22 @@ export function noteOffered(
 ) {
   const teamId = teamOf(sql, gameId);
   if (!teamId) return;
-  const spot = (slot: string) => {
-    const personId = sql
-      .exec<{ person_id: string | null }>(
-        "SELECT person_id FROM roster_slots WHERE game_id = ? AND slot = ?",
-        gameId,
-        slot,
-      )
-      .toArray()[0]?.person_id;
-    return `${slot}:${personId ? numberOf(sql, teamId, personId) : 0}`;
-  };
-  const body = `${spot(swap.from)}>${spot(swap.to)}|${swap.reasons.join(",")}`;
-  if (
-    sql
-      .exec(
-        "SELECT 1 FROM lineup_receipts WHERE game_id = ? AND kind = 'offered' AND body = ?",
-        gameId,
-        body,
-      )
-      .toArray().length
-  )
-    return;
+  const body = swapText(sql, teamId, gameId, swap, now, false);
+  if (!body || latest(sql, gameId, ["offered"])?.body === body) return;
   add(sql, teamId, gameId, "offered", body, now);
 }
 
-/** The captain made the swap from the advice. */
-export function noteTaken(sql: Sql, gameId: string, now: number) {
+/** The captain made this swap from the advice; call it after the move. */
+export function noteTaken(
+  sql: Sql,
+  gameId: string,
+  swap: OfferedSwap,
+  now: number,
+) {
   const teamId = teamOf(sql, gameId);
   if (!teamId) return;
-  const offer = latest(sql, gameId, ["offered"]);
-  if (offer) add(sql, teamId, gameId, "taken", offer.body, now);
-}
-
-/** A merge of two people: the absorbed person's numbers now name the survivor. */
-export function moveReceiptPerson(sql: Sql, from: string, to: string) {
-  if (
-    sql
-      .exec("SELECT 1 FROM sqlite_master WHERE name = 'lineup_receipt_people'")
-      .toArray().length
-  )
-    sql.exec(
-      "UPDATE lineup_receipt_people SET person_id = ? WHERE person_id = ?",
-      to,
-      from,
-    );
+  const body = swapText(sql, teamId, gameId, swap, now, true);
+  if (body) add(sql, teamId, gameId, "taken", body, now);
 }
 
 /** A deleted team leaves nothing behind. */

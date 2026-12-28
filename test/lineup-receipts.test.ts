@@ -1,6 +1,7 @@
 import { runInDurableObject } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Core } from "../src/core/module";
+import { runGameMerged } from "../src/team/league/game-merged";
 import { teamModule } from "../src/team/module";
 import { ensureRoster, publishRoster } from "../src/team/roster";
 import { saveGameSettings } from "../src/team/settings";
@@ -12,7 +13,6 @@ import {
 } from "../src/team/smartmatch/receipts";
 import {
   forget,
-  lineupCheck,
   markDirty,
   modelWake,
   onMerged,
@@ -93,6 +93,17 @@ function history(sql: SqlStorage) {
   }
 }
 
+/** The run's line: how much better than the average, live and walked apart. */
+function summary(run: () => void) {
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  run();
+  const lines = log.mock.calls
+    .map(([line]) => JSON.parse(line as string))
+    .filter((line) => line.event === "lineup_checked");
+  log.mockRestore();
+  return lines;
+}
+
 const count = (sql: SqlStorage, from: string) =>
   sql.exec<{ n: number }>(`SELECT count(*) AS n FROM ${from}`).one().n;
 
@@ -100,23 +111,31 @@ describe("the lineup's self-check", () => {
   it("walks finished games in order, once each, and skips one with nothing earlier", () =>
     inServer((core, sql) => {
       history(sql);
-      markDirty(sql, "t", SEC);
-      refreshModels(core, NOW);
+      const run = () => {
+        markDirty(sql, "t", SEC);
+        refreshModels(core, NOW);
+      };
+      const [line, ...more] = summary(run);
+      expect(more).toEqual([]);
       expect(
         sql
-          .exec("SELECT game_id, skaters FROM lineup_checks ORDER BY starts_at")
+          .exec(
+            "SELECT game_id, skaters, source FROM lineup_checks ORDER BY starts_at",
+          )
           .toArray(),
       ).toEqual([
-        { game_id: "g1", skaters: 0 },
-        { game_id: "g2", skaters: 4 },
+        { game_id: "g1", skaters: 0, source: "walk" },
+        { game_id: "g2", skaters: 4, source: "walk" },
       ]);
-      const first = lineupCheck(sql, "t");
-      expect(first.games).toBe(1);
+      expect(line).toMatchObject({
+        team: "t",
+        live: { games: 0, better: null },
+        walk: { games: 1 },
+      });
       // The same two scored again: the ratings saw it coming better than the average did.
-      expect(first.better).toBeGreaterThan(0);
-      markDirty(sql, "t", SEC);
-      refreshModels(core, NOW);
-      expect(lineupCheck(sql, "t")).toEqual(first);
+      expect(line.walk.better).toBeGreaterThan(0);
+      // Counted once: the next run has nothing to say.
+      expect(summary(run)).toEqual([]);
     }));
 
   it("forecasts before a league game and counts that forecast from the sheet", () =>
@@ -142,6 +161,23 @@ describe("the lineup's self-check", () => {
       const forecasts = () =>
         count(sql, "lineup_forecasts WHERE game_id = 'g3'");
       expect(forecasts()).toBe(4);
+      // Three goals a game among four skaters, shared out by who scored them.
+      const values = sql
+        .exec<{ mean: number; rated: number }>(
+          "SELECT mean, rated FROM lineup_forecasts ORDER BY person_id",
+        )
+        .toArray();
+      expect(values.map((v) => v.mean)).toEqual([0.75, 0.75, 0.75, 0.75]);
+      const [a, b, c, d] = values.map((v) => v.rated) as [
+        number,
+        number,
+        number,
+        number,
+      ];
+      expect(a).toBeGreaterThan(b);
+      expect(b).toBeGreaterThan(c);
+      expect(c).toBeCloseTo(d);
+      expect(a + b + c + d).toBeCloseTo(3);
       expect(modelWake(core, NOW)).not.toEqual([NOW]);
 
       // A removed or merged person leaves no forecast of their own behind.
@@ -153,11 +189,16 @@ describe("the lineup's self-check", () => {
       sql.exec("UPDATE games SET status = 'final' WHERE id = 'g3'");
       sheet(sql, "g3", [1, 0, 0, 0]);
       markDirty(sql, "t", SEC);
-      refreshModels(core, NOW + 3 * 3600_000);
+      const [line] = summary(() => refreshModels(core, NOW + 3 * 3600_000));
       expect(
-        sql.exec("SELECT skaters FROM lineup_checks WHERE game_id = 'g3'").one()
-          .skaters,
-      ).toBe(2);
+        sql
+          .exec(
+            "SELECT skaters, source FROM lineup_checks WHERE game_id = 'g3'",
+          )
+          .one(),
+      ).toEqual({ skaters: 2, source: "live" });
+      // One forecast made before its game, one walked over afterwards: never summed together.
+      expect(line).toMatchObject({ live: { games: 1 }, walk: { games: 1 } });
       expect(forecasts()).toBe(0);
     }));
 });
@@ -205,8 +246,8 @@ describe("lineup receipts", () => {
   it("writes a proposal once and passes over an offer published without it", () =>
     inServer((_, sql) => {
       draft(sql);
-      noteProposed(sql, "g", SEC);
-      noteProposed(sql, "g", SEC);
+      noteProposed(sql, "g", SEC, "smartmatch-1");
+      noteProposed(sql, "g", SEC, "smartmatch-1");
       noteOffered(sql, "g", swap, SEC);
       noteOffered(sql, "g", swap, SEC);
       publish(sql);
@@ -220,7 +261,7 @@ describe("lineup receipts", () => {
       // Removal takes the dictionary row, and the number is never given out again.
       sql.exec("DELETE FROM lineup_receipt_people WHERE person_id = 'b'");
       sql.exec(
-        "INSERT INTO lineup_receipt_people (team_id, person_id) VALUES ('t', 'c')",
+        "INSERT INTO lineup_receipt_people (team_id, person_id, at) VALUES ('t', 'c', 0)",
       );
       expect(
         sql
@@ -249,13 +290,49 @@ describe("lineup receipts", () => {
       draft(sql);
       noteOffered(sql, "g", swap, SEC);
       exchange(sql);
-      noteTaken(sql, "g", SEC);
+      noteTaken(sql, "g", swap, SEC);
       publish(sql);
-      expect(rows(sql).map((r) => r.kind)).toEqual([
-        "offered",
-        "taken",
-        "published",
+      expect(rows(sql).map((r) => [r.kind, r.body])).toEqual([
+        ["offered", "L1C:1>L2C:2|production,-video"],
+        ["taken", "L1C:1>L2C:2|production,-video"],
+        ["published", "L1C:2* L2C:1*"],
       ]);
+    }));
+
+  it("writes an offer again after another one, and follows a merged game", () =>
+    inServer((_, sql) => {
+      draft(sql);
+      for (const reason of ["a", "a", "b", "a"])
+        noteOffered(sql, "g", { ...swap, reasons: [reason] }, SEC);
+      expect(rows(sql).map((r) => r.body.split("|")[1])).toEqual([
+        "a",
+        "b",
+        "a",
+      ]);
+      game(sql, "kept", SEC + DAY, "scheduled");
+      runGameMerged(sql, "g", "kept", SEC);
+      expect(count(sql, "lineup_receipts WHERE game_id = 'kept'")).toBe(3);
+      expect(count(sql, "lineup_receipts WHERE game_id = 'g'")).toBe(0);
+    }));
+
+  it("keeps the latest publish, drops old numbers and skips a removed person", () =>
+    inServer((_, sql) => {
+      draft(sql);
+      publish(sql);
+      for (let i = 0; i < 8; i++)
+        noteOffered(sql, "g", { ...swap, reasons: [`r${i}`] }, SEC);
+      expect(rows(sql).filter((r) => r.kind === "published")).toHaveLength(1);
+      forget(sql, "b", SEC);
+      expect(count(sql, "lineup_receipt_people WHERE person_id = 'b'")).toBe(0);
+      noteProposed(sql, "g", SEC, "traditional-1");
+      expect(rows(sql).at(-1)).toEqual({ kind: "proposed", body: "L1C:1" });
+      noteOffered(sql, "g", swap, SEC);
+      expect(rows(sql).at(-1)?.kind).toBe("proposed");
+      sql.exec("UPDATE roster_slots SET person_id = 'c' WHERE slot = 'L1C'");
+      noteProposed(sql, "g", SEC + 401 * DAY, "traditional-1");
+      expect(
+        sql.exec("SELECT person_id FROM lineup_receipt_people").toArray(),
+      ).toEqual([{ person_id: "c" }]);
     }));
 
   it("is written when the lineup is first proposed, and keeps a game small", () =>

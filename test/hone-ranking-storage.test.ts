@@ -1,9 +1,11 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Core } from "../src/core/module";
 import { REVIEW_GUILD } from "../src/review/club";
 import { factorKeys } from "../src/team/coaching/factors";
 import { chooseFactors } from "../src/team/coaching/preferences";
 import { gamedaySnapshot } from "../src/team/gameday";
+import { applyLineupOp } from "../src/team/gameday-lineup";
 import { teamModule } from "../src/team/module";
 import { savePositions } from "../src/team/positions";
 import { setOverride } from "../src/team/ranks";
@@ -324,6 +326,46 @@ describe("Workshop draft roster labels", () => {
 });
 
 describe("Workshop draft evidence", () => {
+  it("offers a swap only once its sheet is opened", () =>
+    runInDurableObject(workshop(), (_, state) =>
+      state.storage.transactionSync(() => {
+        const sql = state.storage.sql;
+        setup(sql);
+        for (const day of [20, 25, 30]) official(sql, day);
+        sql.exec(
+          "UPDATE games SET starts_at=?, ends_at=? WHERE id='next'",
+          now + 3600,
+          now + 7200,
+        );
+        const rows = () =>
+          sql
+            .exec<{ kind: string; body: string }>(
+              "SELECT kind, body FROM lineup_receipts ORDER BY id",
+            )
+            .toArray();
+        const advice = insights(sql);
+        expect(advice?.alternative).toEqual({ from: "L1C", to: "L2C" });
+        expect(rows()).toEqual([]);
+        const open = (evidenceVersion: number | undefined) =>
+          applyLineupOp(
+            {
+              discordId: "captain",
+              personId: "t-a",
+              rank: () => "captain",
+              onTeam: () => true,
+              core: { storage: state.storage } as Core,
+            },
+            now,
+            { action: "roster-advice-seen", gameId: "next", evidenceVersion },
+          );
+        expect(() => open(1)).toThrow("Draft advice changed");
+        open(advice?.evidenceVersion);
+        open(advice?.evidenceVersion);
+        expect(rows()).toMatchObject([{ kind: "offered" }]);
+        expect(rows()[0]?.body).toMatch(/^L1C:\d+>L2C:\d+\|/);
+      }),
+    ));
+
   it("uses role-specific sheet totals, honors corrections and compares without writing or identifying anyone", () =>
     run((sql) => {
       setup(sql);

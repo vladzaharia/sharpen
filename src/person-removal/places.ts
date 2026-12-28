@@ -331,11 +331,11 @@ export const PLACES: Record<string, Place> = {
   lineup_receipt_people: {
     kind: "lineups",
     theirs: "person_id",
-    plain: "n team_id",
+    plain: "n team_id at",
   },
   lineup_receipts: {
     kind: "lineups",
-    plain: "id team_id game_id kind at weights body",
+    plain: "id team_id game_id kind at generator weights body",
   },
   lineup_forecasts: {
     kind: "lineups",
@@ -345,7 +345,7 @@ export const PLACES: Record<string, Place> = {
   lineup_checks: {
     kind: "lineups",
     plain:
-      "game_id team_id starts_at at counted_at skaters miss_mean miss_rated",
+      "game_id team_id starts_at at counted_at skaters miss_mean miss_rated source format",
   },
 
   // Suspensions and penalties.

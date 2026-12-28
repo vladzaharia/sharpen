@@ -26,7 +26,6 @@ import { refreshHone } from "./hone";
 import { mergeEvents, unmergeEvents } from "./penalties";
 import { sourcePrecedence } from "./positions";
 import { WAITING } from "./ranks";
-import { moveReceiptPerson } from "./smartmatch/receipts";
 import { onMerged, onUnmerged } from "./smartmatch/store";
 import { bumpSubLists } from "./subs";
 
@@ -307,13 +306,19 @@ const ROWS: Spec[] = [
     key: ["id"],
     remap: true,
   },
+  // A lineup receipt's number: an Unlink gives it back.
+  {
+    table: "lineup_receipt_people",
+    column: "person_id",
+    key: ["n"],
+    remap: true,
+  },
 ];
 /** Every `table.column` a merge rewrites; the guard in the tests checks no person-keyed column is missing. */
 export const MERGED_COLUMNS = [
   ...ROWS.map((s) => `${s.table}.${s.column}`),
   "rosters.published_slots",
-  // Re-keyed by their owners (`moveReceiptPerson`, `onMerged`).
-  "lineup_receipt_people.person_id",
+  // Re-keyed by its owner (`onMerged`).
   "lineup_forecasts.person_id",
   // Cleared on account changes. A new jersey association requires a fresh review.
   "hone_scrimmage_links.person_id",
@@ -1125,7 +1130,6 @@ function mergePeople(
   );
   if (discordId) repointProfile(sql, discordId, personId);
   onMerged(sql, from, personId, now);
-  moveReceiptPerson(sql, from, personId);
   for (const row of recountMoved(sql, from, personId, now))
     dropped.push({ table: "discipline_events", row });
   for (const teamId of scrimmageTeams) refreshHone(sql, now, teamId);

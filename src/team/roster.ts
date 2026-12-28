@@ -523,7 +523,10 @@ function generate(
     kept,
     version,
   );
-  if (cached !== null && cached === hash) return { slots: current, hash };
+  // What arranged these lines: the method needs a stored model, and a team without one is built as before.
+  const built = method === "smartmatch" && !version ? GENERATOR : generator;
+  if (cached !== null && cached === hash)
+    return { slots: current, hash, generator: built };
   const input = {
     gameId: game.id,
     players: players
@@ -613,7 +616,7 @@ function generate(
       vacatedBy: null,
     });
   }
-  return { slots: [...slots, ...others], hash };
+  return { slots: [...slots, ...others], hash, generator: built };
 }
 
 /** The review note a changed start time leaves; publishing the lineup clears it (design 7.6). */
@@ -776,7 +779,7 @@ export function ensureRoster(
       roster.inputHash,
     );
     if (save(sql, roster, next.slots, null, now, next.hash)) {
-      noteProposed(sql, gameId, now);
+      noteProposed(sql, gameId, now, next.generator);
       roster = readRoster(sql, gameId) as Roster;
     }
   }
@@ -872,7 +875,7 @@ export function rosterAnswered(
         roster.inputHash,
       );
       if (save(sql, roster, next.slots, null, now, next.hash))
-        noteProposed(sql, gameId, now);
+        noteProposed(sql, gameId, now, next.generator);
       return;
     }
     const isIn = registeredFor(sql, gameId).includes(personId);
@@ -982,7 +985,7 @@ export function rosterRankedMany(
           roster.inputHash,
         );
         if (save(sql, roster, next.slots, null, seconds, next.hash))
-          noteProposed(sql, game_id, seconds);
+          noteProposed(sql, game_id, seconds, next.generator);
       });
   }
 }
@@ -1120,7 +1123,7 @@ export function adoptMethod(
     );
     const next = generate(sql, game, roster.slots, generator);
     if (save(sql, roster, next.slots, null, now, next.hash))
-      noteProposed(sql, gameId, now);
+      noteProposed(sql, gameId, now, next.generator);
   });
 }
 
@@ -1214,7 +1217,7 @@ export function rebuildRoster(
   );
   const next = generate(sql, game, kept, generator);
   if (save(sql, roster, next.slots, by, now, next.hash))
-    noteProposed(sql, gameId, now);
+    noteProposed(sql, gameId, now, next.generator);
   return readRoster(sql, gameId) as Roster;
 }
 

@@ -33,6 +33,8 @@ import { Rated, RateFrom } from "./rated";
 type Props = {
   game: Game;
   onSwap: (a: string, b: string, version: number) => void;
+  /** The sheet was opened and shows a swap. */
+  onOffer: (version: number) => void;
   disabled: boolean;
 };
 
@@ -83,15 +85,24 @@ function CurrentDraft({
   draft,
   disabled,
   onSwap,
+  onOffer,
 }: Props & { draft: DraftInsights }) {
   const [open, show] = useState(false);
+  const offered =
+    !!draft.alternative &&
+    Number.isSafeInteger(draft.evidenceVersion) &&
+    ((!draft.comparison?.review && !draft.comparison?.related?.length) ||
+      game.team?.hone === "plus");
   return (
     <>
       <Button
         variant="quiet"
         className="hone-draft-check"
         aria-haspopup="dialog"
-        onClick={() => show(true)}
+        onClick={() => {
+          show(true);
+          if (offered) onOffer(draft.evidenceVersion as number);
+        }}
       >
         <span>Why these lines</span>
         <span className="hone-draft-compact">
@@ -102,21 +113,17 @@ function CurrentDraft({
       </Button>
       {open && (
         <DraftSheet draft={draft} game={game} onClose={() => show(false)}>
-          {draft.alternative &&
-            Number.isSafeInteger(draft.evidenceVersion) &&
-            ((!draft.comparison?.review &&
-              !draft.comparison?.related?.length) ||
-              game.team?.hone === "plus") && (
-              <Swap
-                game={game}
-                draft={draft}
-                disabled={disabled}
-                onSwap={(from, to, version) => {
-                  show(false);
-                  onSwap(from, to, version);
-                }}
-              />
-            )}
+          {offered && (
+            <Swap
+              game={game}
+              draft={draft}
+              disabled={disabled}
+              onSwap={(from, to, version) => {
+                show(false);
+                onSwap(from, to, version);
+              }}
+            />
+          )}
         </DraftSheet>
       )}
     </>
@@ -440,7 +447,7 @@ function Swap({
   draft,
   disabled,
   onSwap,
-}: Props & { draft: DraftInsights }) {
+}: Omit<Props, "onOffer"> & { draft: DraftInsights }) {
   const [confirm, ask] = useState(false);
   const exchange = useId();
   const { alternative: pair, comparison, tradeoffs } = draft;
