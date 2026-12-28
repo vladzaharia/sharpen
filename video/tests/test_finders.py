@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import os
 import subprocess
 import tempfile
@@ -9,7 +10,7 @@ import threading
 import time
 import unittest
 from collections.abc import Iterator
-from contextlib import closing
+from contextlib import closing, redirect_stderr
 from pathlib import Path
 from typing import NamedTuple
 from unittest.mock import Mock, call, patch
@@ -193,6 +194,7 @@ class FinderTests(unittest.TestCase):
         spans: list[tuple[int, int]] = []
         with (
             patch.object(detection, "FINDERS", finders),
+            patch.object(detection.chip, "HERE", False),
             patch.object(detection, "_whole_rink", side_effect=opened),
             patch.object(tracking, "decode", reading),
             patch.object(contacts, "collect", collected),
@@ -316,6 +318,7 @@ class OpeningTests(unittest.TestCase):
         with (
             patch.dict(os.environ, HONE_YOLOX_PATH="", HONE_MODELS="/nowhere/weights"),
             patch.object(detection, "FINDERS", 4),
+            patch.object(detection.chip, "HERE", False),
             patch.object(weights, "ready", return_value=Mock(data=b"checked", sha="ab")) as ready,
             patch.object(weights, "opened") as opened,
             patch.object(detection, "_open", return_value=session) as load,
@@ -328,11 +331,51 @@ class OpeningTests(unittest.TestCase):
                     for _, one in film:
                         self.assertEqual(detector.rink(one), [])
         ready.assert_called_once()
-        load.assert_called_once_with(b"checked")
+        load.assert_called_once_with(b"checked", chips=True)
         opened.assert_called_once_with("finder", "ab")
         # The blank one, and eight pictures of each film.
         self.assertEqual((looks[0], len(looks)), ("MainThread", 17))
         self.assertEqual(set(looks[1:]), {f"finder_{i}" for i in range(4)})
+
+    def test_a_file_that_the_chip_refuses_looks_on_the_processors(self) -> None:
+        good, bad, none = Mock(), Mock(), Mock()
+        for session in good, bad, none:
+            session.get_inputs.return_value = [Mock(shape=[1, 3, 736, 1472])]
+            session.run.return_value = [np.zeros((1, 22_218, 6), np.float32)]
+            session.get_providers.return_value = ["CoreMLExecutionProvider"]
+        none.get_providers.return_value = ["CPUExecutionProvider"]
+        bad.run.side_effect = Exception("the runtime")
+        refused = Exception("no permission to save weight.bin")
+        slow = "finder_on_processors finder\n"
+        cases = {
+            "opens on the chip": ([good], good, [True], [], "finder_on_chip finder\n"),
+            "opens without one": ([none], none, [True], [], slow),
+            "is refused as it opens": ([refused, good], good, [True, False], ["ab"], slow),
+            "fails at its first look": ([bad, good], good, [True, False], ["ab"], slow),
+            "opens nowhere": (
+                [refused, refused],
+                None,
+                [True, False],
+                [],
+                "finder_not_opened finder\n",
+            ),
+        }
+        for name, (opens, session, asked, off, word) in cases.items():
+            with (
+                self.subTest(name),
+                redirect_stderr(io.StringIO()) as said,
+                patch.dict(os.environ, HONE_MODELS="/nowhere/weights"),
+                patch.object(weights, "ready", return_value=Mock(data=b"checked", sha="ab")),
+                patch.object(weights, "opened") as opened,
+                patch.object(detection.chip, "HERE", True),
+                patch.object(detection.chip, "left") as left,
+                patch.object(detection, "_open", side_effect=opens) as load,
+            ):
+                self.assertIs(detection._whole_rink("finder"), session)
+                self.assertEqual([one.kwargs["chips"] for one in load.call_args_list], asked)
+                self.assertEqual([one.args[0] for one in left.call_args_list], [off] if off else [])
+                self.assertEqual(opened.call_count, session is not None)
+                self.assertEqual(said.getvalue(), word)
 
 
 if __name__ == "__main__":

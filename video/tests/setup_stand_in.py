@@ -91,7 +91,9 @@ def answer(name: str, words: list[str], state: dict, top: Path) -> int:
                 return 5
             state["loaded"].append(label)
             if label.endswith(".trial"):
-                said = "walls_held" if state["walls"] else "walls_failed chip"
+                said = "walls_held" if state["walls"] else "walls_failed read"
+                if not state["chip"]:
+                    said = f"chip_not_used\n{said}"
                 Path(root, "var/log/hone-courier/trial.log").write_text(said + "\n")
         case ["launchctl", "print", label]:
             label = label.split("/")[1]

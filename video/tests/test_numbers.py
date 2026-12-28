@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import tempfile
 import threading
 import unittest
+from contextlib import redirect_stderr
 from hashlib import sha256
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -213,9 +215,13 @@ class NumberTests(unittest.TestCase):
         first = net(chance(37, 0.99))
         both = numbers.Numbers(first, second, [("numbers", "a" * 64)])
         p = player()
-        with patch.object(numbers, "reader", return_value=both):
+        with (
+            patch.object(numbers, "reader", return_value=both),
+            redirect_stderr(io.StringIO()) as said,
+        ):
             impressions.attach(PICTURE, [p], {}, [BOX])
             impressions.attach(PICTURE.copy(), [p], {}, [BOX])
+        self.assertEqual(said.getvalue(), "numbers_failed\n")
         self.assertEqual((p.number, both.failed, first.forward.call_count), ("12", True, 1))
         both.named()
         self.assertEqual(weights.ran(), {})
@@ -409,8 +415,15 @@ class NumberTests(unittest.TestCase):
 
     def test_a_missing_or_wrong_file_is_no_reader(self) -> None:
         good = tiny(chance(37, 0.999))
-        for wrong in (None, b"not a model", tiny(chance(37, 0.999), 40)):
-            self.assertIsNone(self.files(numbers_first=good, numbers=wrong))
+        self.enterContext(patch.object(numbers.chip, "HERE", False))
+        for wrong, word in (
+            (None, ""),
+            (b"not a model", ""),
+            (tiny(chance(37, 0.999), 40), "numbers_not_opened\n"),
+        ):
+            with redirect_stderr(io.StringIO()) as said:
+                self.assertIsNone(self.files(numbers_first=good, numbers=wrong))
+            self.assertEqual(said.getvalue(), word)
 
 
 if __name__ == "__main__":

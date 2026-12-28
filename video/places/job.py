@@ -38,7 +38,9 @@ class Walls(Protocol):
 
     def start(self, program: Path, job: Path, listening: socket.socket) -> Process: ...
 
-    def tried(self, program: Path, job: Path, key: Path | None) -> bool: ...
+    def tried(
+        self, program: Path, job: Path, key: Path | None, kept: Path | None = None
+    ) -> bool: ...
 
     def sweep(self) -> bool:
         """Ends every process of the film's user and lets the courier delete what they wrote."""
