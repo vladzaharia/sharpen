@@ -129,3 +129,43 @@ test("one club without a logo stands as letters, two would need two files", () =
     undefined,
   );
 });
+
+test("two moved games on one weekday are told apart on their buttons", () => {
+  const labels = (...starts: number[]) => {
+    const said = JSON.stringify(
+      movedManyMessage(
+        "1",
+        starts.map(
+          (starts_at, index) =>
+            ({
+              game: {
+                id: `game-${index}`,
+                status: "scheduled",
+                team_name: "Ice Owls",
+                opponent: "Northshore",
+                starts_at,
+                time_zone: "America/Los_Angeles",
+              },
+              was: starts_at - 86_400,
+              to: starts_at,
+              status: "in",
+            }) as never,
+        ),
+      ),
+    );
+    return [...said.matchAll(/"label":"(Out [^"]+)"/g)].map(
+      ([, label]) => label,
+    );
+  };
+  const thursday = Date.UTC(2026, 11, 18, 3, 15) / 1000;
+  const day = 86_400;
+  expect(labels(thursday, thursday + 2 * day)).toEqual(["Out Thu", "Out Sat"]);
+  expect(labels(thursday, thursday + 7 * day)).toEqual([
+    "Out Thu 17",
+    "Out Thu 24",
+  ]);
+  expect(labels(thursday, thursday + 7_200)).toEqual([
+    "Out Thu 7:15 PM",
+    "Out Thu 9:15 PM",
+  ]);
+});

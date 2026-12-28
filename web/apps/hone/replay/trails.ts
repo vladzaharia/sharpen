@@ -60,13 +60,13 @@ const PUCK = {
 /** Feet a second at which my line is at its widest. */
 const FAST = 28;
 /** The ring around me on the film, in feet. */
-const RING = 3;
+export const RING = 3;
 
 const clamp = (v: number, low = 0, high = 1) =>
   Math.min(high, Math.max(low, v));
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 
-type Spot = { x: number; y: number; v: number; q: number };
+export type Spot = { x: number; y: number; v: number; q: number };
 
 /** The stretches without a hole, nothing joined across one. */
 export function pieces(
@@ -96,7 +96,7 @@ export function pieces(
 }
 
 /** The part of a line between two times, its ends between two places. */
-function between(line: Spot[], from: number, to: number): Spot[] {
+export function between(line: Spot[], from: number, to: number): Spot[] {
   const at = (q: number): Spot | undefined => {
     const i = line.findIndex((spot) => spot.q >= q);
     const [a, b] = [line[i - 1], line[i]];
@@ -114,7 +114,7 @@ function between(line: Spot[], from: number, to: number): Spot[] {
 }
 
 /** Takes the front off, so a line ends at the ring and not under the skater. */
-function short(line: Spot[], feet: number): Spot[] {
+export function short(line: Spot[], feet: number): Spot[] {
   const head = line.at(-1);
   const left = line.slice();
   const far = (spot: Spot) =>
@@ -139,24 +139,30 @@ function short(line: Spot[], feet: number): Spot[] {
 
 /** How many feet of the ice one pixel of the screen is, across a line. */
 export type Fine = (x: number, y: number, across: XY) => number;
+export type Paint = "me" | "me-edge" | "puck" | "puck-edge" | "guess";
 /** A flat piece on the ice: its outline in feet, and what it is painted with. */
-export type Shape = {
-  paint: "me" | "me-edge" | "puck" | "puck-edge" | "guess";
+export type Shape<P extends string = Paint> = {
+  paint: P;
   alpha: number;
   outline: XY[];
 };
+/** While the film stands still a tape and everybody's way lie there too. */
+export type Piece = Shape<Paint | "tape" | "way"> & {
+  /** The colour of a team, in place of the paint's own. */
+  fill?: string;
+};
 
 /** A line with its own width at each place, over its two edges. */
-function band(
+export function band<P extends string>(
   line: Spot[],
   half: (spot: Spot) => { feet: number; pixels: number },
   edge: { feet: number; pixels: number } | undefined,
   fine: Fine,
-  paint: Shape["paint"],
-  rim: Shape["paint"],
+  paint: P,
+  rim: P,
   alpha: number,
   strong = alpha,
-): Shape[] {
+): Shape<P>[] {
   if (line.length < 2) return [];
   // Two places that nearly fall together say nothing of the way: the next one
   // that is a foot off does.
@@ -204,13 +210,19 @@ function band(
   ];
 }
 
-function ring(x: number, y: number, fine: Fine): Shape {
-  const width = clamp(fine(x, y, [0, 1]) * 1.6, 0.36, 0.86);
+export function ring<P extends string>(
+  x: number,
+  y: number,
+  fine: Fine,
+  paint: P,
+  { pixels, feet, wide } = { pixels: 1.6, feet: 0.36, wide: 0.86 },
+): Shape<P> {
+  const width = clamp(fine(x, y, [0, 1]) * pixels, feet, wide);
   const turn = Array.from({ length: 49 }, (_, i) => (i / 48) * Math.PI * 2);
   const round = (r: number) =>
     turn.map((a): XY => [x + Math.cos(a) * r, y + Math.sin(a) * r]);
   return {
-    paint: "me",
+    paint,
     alpha: 0.9,
     outline: [...round(RING - width / 2), ...round(RING + width / 2).reverse()],
   };
@@ -380,7 +392,7 @@ export function trailsOf(layers: Layers, whose: Whose = lineOf(layers)) {
             );
         }
         const here = top ? undefined : me(at, false);
-        if (here) shapes.push(ring(...here, fine));
+        if (here) shapes.push(ring(...here, fine, "me"));
       }
       if (shown.puck)
         for (const whole of pieces(points.puck(), PUCK.least, fits(top))) {
@@ -417,14 +429,14 @@ export type Laid = ReturnType<typeof trailsOf>;
  * the canvas, or nothing where this picture cannot show it. */
 export function paintShapes(
   ctx: CanvasRenderingContext2D,
-  shapes: Shape[],
+  shapes: Piece[],
   place: (at: XY) => Pixel | null,
-  ink: Record<Shape["paint"], string>,
+  ink: Record<Piece["paint"], string>,
 ) {
   ctx.save();
-  for (const { paint, alpha, outline } of shapes) {
+  for (const { paint, alpha, outline, fill } of shapes) {
     ctx.globalAlpha = alpha;
-    ctx.fillStyle = ink[paint];
+    ctx.fillStyle = fill ?? ink[paint];
     ctx.beginPath();
     // Both long sides at once: what this picture cannot show ends the piece.
     const half = outline.length / 2;

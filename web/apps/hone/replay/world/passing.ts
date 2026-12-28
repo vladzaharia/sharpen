@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { SentHead } from "../../../../../src/team/coaching/record/form";
 import type { GameRecord } from "../../../../../src/team/coaching/record/judge";
-import { eligible, moves } from "./move";
+import { eligible, moves, pieceOf } from "./move";
 import type { Cuts } from "./place";
 import { type Skater, scene } from "./seen";
 import type { Look, Moved, Whose } from "./view";
@@ -37,6 +37,10 @@ type Input = {
   seek: number;
   roster?: string;
   follow?: number;
+  /** Whom a press at the pause holds: he is the chosen one, and no other. */
+  pressed?: number;
+  /** Lets him go. */
+  release(): void;
   figures: Whose;
   ours?: "a" | "b" | null;
   mine?: number;
@@ -64,6 +68,8 @@ export function usePassing({
   seek,
   roster,
   follow,
+  pressed,
+  release,
   figures,
   ours,
   mine,
@@ -83,17 +89,13 @@ export function usePassing({
   const pick = (id?: number): Picked | undefined => {
     if (id === undefined || !record?.show(id, now)) return;
     const { side, number, kind } = look(id, now);
-    let piece = -1;
-    if (cuts)
-      for (const [path, from] of cuts)
-        if (path === id && from <= Math.round(now * 10))
-          piece = Math.max(piece, from);
-    return { id, piece, side, number, kind };
+    return { id, piece: pieceOf(cuts, id, now), side, number, kind };
   };
   const keep = (p?: Picked | null) =>
     p && matches(p, pick(p.id)) ? p : undefined;
   const selected = state?.roster === roster ? state?.selected : undefined;
-  const chosen = selected === undefined ? follow : keep(selected)?.id;
+  const picked = selected === undefined ? follow : keep(selected)?.id;
+  const chosen = pressed ?? picked;
   const pin = keep(state?.pin);
   const receiver = keep(state?.receiver);
   const pass = pin?.id;
@@ -143,7 +145,7 @@ export function usePassing({
     !!pin && !!found?.skaters.some((s) => s.id === pass && eligible(s));
   const inspected = found?.targets?.find((lane) => lane.to === target);
   const lostChoice =
-    selected !== undefined && selected !== null && chosen === undefined;
+    selected !== undefined && selected !== null && picked === undefined;
   const clearReceiver =
     !!state?.receiver && (!receiver || !inspected || playing);
   const clearPin = !!state?.pin && !pinned;
@@ -186,11 +188,13 @@ export function usePassing({
   const set = (more: Partial<Selection>) => {
     if (head && manual) save({ scope: head, seek, ...state, roster, ...more });
   };
-  const choose = (id?: number) =>
+  const choose = (id?: number) => {
+    release();
     set({
       selected: pick(id) ?? null,
       ...(!pinned && { receiver: undefined }),
     });
+  };
   const move = (one?: Moved) => {
     if (playing || draft?.original) return;
     set({ draft: one ? { at: now, list: moves(moved, one) } : undefined });
@@ -226,6 +230,8 @@ export function usePassing({
     panel,
     last,
     draft,
+    /** Whoever was chosen before a press. */
+    drop: () => selected !== undefined && set({ selected: undefined }),
     clear: () => save(undefined),
   };
 }
