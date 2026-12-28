@@ -32,9 +32,7 @@ export function sessionLook(session: OtherSession, zone = DEFAULT_TIMEZONE) {
       fact: (
         <>
           {`${face.time} ${face.suffix ?? ""}`.trim()}
-          <small data-tour="grind-upcoming">
-            {dayLabel(session.startsAt, Date.now() / 1000, zone)}
-          </small>
+          <small>{dayLabel(session.startsAt, Date.now() / 1000, zone)}</small>
         </>
       ),
     },

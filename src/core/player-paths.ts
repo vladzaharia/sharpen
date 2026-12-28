@@ -71,6 +71,6 @@ export const rallySides = [
   "notices",
 ];
 /** The same beside a page of Front Office. */
-export const officeSides = ["person", "record", "league"];
+export const officeSides = ["person", "record", "league", "ring"];
 /** The same beside a page of Grind. */
 export const grindSides = ["find", "ring"];

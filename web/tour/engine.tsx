@@ -52,6 +52,7 @@ import {
   pastOf,
   placeCard,
   shortOf,
+  withLine,
 } from "./place";
 import { matches } from "./plan";
 
@@ -856,7 +857,7 @@ export default function TourEngine({
       const across = matchMedia(
         "(min-width: 33rem) and (max-height: 430px)",
       ).matches;
-      const placed = placeCard(
+      let placed = placeCard(
         frame,
         next.spot,
         next.height,
@@ -879,7 +880,19 @@ export default function TourEngine({
         measure();
         return;
       }
-      const past = raised ? 0 : pastOf(placed, next.spot, next.height);
+      // The height at which one line of the words shows.
+      const say = card.current?.querySelector<HTMLElement>(".tour-card__say");
+      const least = say
+        ? Math.ceil(
+            next.height -
+              Math.max(
+                0,
+                say.offsetHeight -
+                  Number.parseFloat(getComputedStyle(say).lineHeight),
+              ),
+          )
+        : 0;
+      const past = raised ? 0 : pastOf(placed, next.spot, next.height, least);
       if (past) {
         raised = true;
         if (raise(anchor, past)) {
@@ -887,6 +900,7 @@ export default function TourEngine({
           return;
         }
       }
+      if (least) placed = withLine(placed, least, next.spot);
       const flat = across && placed.width >= ACROSS_MIN;
       if (placed.maxHeight) tight = frame.width;
       const level = !flat && tight === frame.width;

@@ -507,6 +507,8 @@ export function ScanHost({
         type="file"
         accept="image/*"
         className="sr-only"
+        // Where the page starts: after a full-height screen it would add a scroll.
+        style={{ position: "fixed", insetBlockStart: 0 }}
         tabIndex={-1}
         onChange={({ target }) => {
           const file = target.files?.[0];
