@@ -85,7 +85,9 @@ const UNLISTED = "plus";
 const UNLISTED_NAMES = new Map([[UNLISTED, "Hone+"]]);
 // On a wide window a title ends short of the sign, which is 131 by 80 with 40px of black at each side.
 const PLUS_STYLE =
-  ".site{--accent:#12e8ca}.top38{position:relative}.hplus{position:absolute;top:7px;right:var(--side);padding:6px 16px;background:#000;color:var(--accent);clip-path:polygon(12% 0,100% 0,88% 100%,0 100%)}.hplus svg{display:block;width:auto;height:22px;fill:currentColor}@media (min-width:600px) and (max-width:1099px){.top38--page .big{padding-top:60px}}@media (min-width:1100px){.site{--mark:clamp(44px,6vw,92px)}.hplus{top:26px;padding:18px 40px}.hplus svg{height:var(--mark)}.top38 .big>span{font-size:min(var(--wide)*(97cqi - var(--mark)*1.64 - 80px)/100,var(--cap))}}}";
+  ".site{--accent:#12e8ca}.top38{position:relative}.hplus{position:absolute;top:7px;right:var(--side);padding:6px 16px;background:#000;color:var(--accent);clip-path:polygon(12% 0,100% 0,88% 100%,0 100%)}.hplus svg{display:block;width:auto;height:22px;fill:currentColor}@media (min-width:600px) and (max-width:1099px){.top38--page .big{padding-top:60px}}@media (min-width:1100px){.site{--mark:clamp(44px,6vw,92px)}.hplus{top:26px;padding:18px 40px}.hplus svg{height:var(--mark)}.top38 .big>span{font-size:min(var(--wide)*(97cqi - var(--mark)*1.64 - 80px)/100,var(--cap))}}}" +
+  // A message stands beside its words, and a table's first column holds its lines.
+  ".beside:has(>.dc){grid-template-columns:minmax(0,1fr) minmax(0,420px)}.prose .beside>.dc{grid-column:2;grid-row:1/span 2;margin:0}@media (max-width:999px){.beside:has(>.dc){grid-template-columns:minmax(0,1fr);grid-template-rows:none}.prose .beside>.dc{grid-column:1;grid-row:auto}}@media (min-width:768px){.prose .tbl td:first-child{width:1%;white-space:nowrap}}";
 const FIELDS = ["title", "description", "group", "order"];
 /** The pages outside /docs that a guide may link to. */
 const SITE_ROUTES = new Set([
@@ -804,7 +806,10 @@ for (const page of pages) {
     fail(page.file, "unexpected example scripts");
   const { html: withEmoji, used } = dev
     ? { html: page.body, used: new Set() }
-    : expandEmoji(page.file, messageExamples(page.body));
+    : expandEmoji(
+        page.file,
+        messageExamples(page.body, page.group === UNLISTED),
+      );
   // Keep example source and server-rendered React untouched. Only extract the headings.
   let body, toc;
   if (dev) {
