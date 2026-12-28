@@ -130,7 +130,7 @@ import {
   recordSubAskSent,
 } from "./sub-asks";
 import { subNoticeReady } from "./subs-discord";
-import { tickWhoComes, whoComesWake } from "./who-comes/store";
+import { shareWhoComes, whoComesWake } from "./who-comes/store";
 
 /** What the other parts of the module do when a game is called off, restored or moved: games.onChanged tells each one. */
 onGameChanged(({ sql, gameId, now, kind }) => {
@@ -303,7 +303,7 @@ export const teamModule: Module = {
       refreshModels(core, Date.now());
     });
     await runModuleStep(core.storage, "team", "tick:who-comes", async () => {
-      tickWhoComes(core, Date.now());
+      await shareWhoComes(core, Date.now());
     });
     await runModuleStep(core.storage, "team", "tick:match", async () => {
       matchTick(core);

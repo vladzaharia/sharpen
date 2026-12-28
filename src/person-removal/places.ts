@@ -1218,6 +1218,8 @@ export const PLACES: Record<string, Place> = {
       "guild_id icon installed_at removed_at suspended_at last_seen_gen last_activity_at summary updated_at deleted_at deletion_waiting_at deletion_hold_at",
   },
   platform_sync: { kind: "other", plain: "gen started_at finished_at" },
+  // Sums of answers and of who came, per server.
+  platform_who_comes: { kind: "other", plain: "guild_id at body" },
 
   // What is kept of a removed person, and of the removal.
   removed_salt: { kind: "other", plain: "id salt" },

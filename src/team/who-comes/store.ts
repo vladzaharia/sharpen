@@ -4,6 +4,8 @@
  */
 import { Temporal } from "@js-temporal/polyfill";
 import type { Core } from "../../core/module";
+import { isReviewGuild } from "../../core/review-scope";
+import { isSnowflake } from "../../protocol";
 import { DEFAULT_TIMEZONE } from "../../zones";
 import { suspendedAmong } from "../eligibility";
 import { onGameMerged } from "../league/game-merged";
@@ -446,7 +448,10 @@ function countTeam(sql: Sql, teamId: string, now: number) {
   put(sql, teamId, now, stored, silent);
 }
 
-const addLooks = (a: LookTotals | undefined, b: LookTotals): LookTotals =>
+export const addLooks = (
+  a: LookTotals | undefined,
+  b: LookTotals,
+): LookTotals =>
   a
     ? {
         kinds: addCounts(a.kinds, b.kinds),
@@ -670,13 +675,13 @@ const failed = (teamId: string | null, error: unknown) =>
 
 /**
  * One tick: the looks that are due, then from 04:00 the night's walk over the teams, five at most, and after the last
- * the verdict. `pool` is the sums of all other servers, when they were just fetched.
+ * the verdict. `pool` is the sums of all other servers, when they were just fetched. True when this tick ended the walk.
  */
 export function tickWhoComes(core: Core, nowMs: number, pool?: Pool) {
   const sql = core.storage.sql;
-  if (!present(sql)) return;
+  if (!present(sql)) return false;
   const now = Math.floor(nowMs / 1000);
-  if ((core.storage.kv.get<number>(RETRY_KEY) ?? 0) > now) return;
+  if ((core.storage.kv.get<number>(RETRY_KEY) ?? 0) > now) return false;
   try {
     core.storage.transactionSync(() => {
       dropLooks(sql);
@@ -691,7 +696,7 @@ export function tickWhoComes(core: Core, nowMs: number, pool?: Pool) {
   ).toZonedDateTimeISO(zoneOf(core));
   const date = local.toPlainDate().toString();
   const night = nightOf(core, date);
-  if (local.hour < NIGHT_HOUR || night.after === null) return;
+  if (local.hour < NIGHT_HOUR || night.after === null) return false;
   const teams = sql
     .exec<{ id: string }>(
       "SELECT id FROM teams WHERE id > ? ORDER BY id LIMIT ?",
@@ -712,10 +717,39 @@ export function tickWhoComes(core: Core, nowMs: number, pool?: Pool) {
   if (teams.length <= BATCH) {
     core.storage.transactionSync(() => judge(sql, now, pool));
     core.storage.kv.put<Night>(NIGHT_KEY, { date, after: null });
+    return true;
+  }
+  return false;
+}
+
+/** Sends this server's sums to the directory and takes the others'. Nothing when it cannot be had. */
+async function othersTotals(core: Core): Promise<Pool | undefined> {
+  const guildId = core.storage.kv.get<string>("guild-id");
+  if (!core.env || !guildId || !isSnowflake(guildId) || isReviewGuild(guildId))
+    return;
+  try {
+    const others = await core.env.WORKSHOPS.getByName(
+      "member-directory",
+    ).platformWhoComes(guildId, serverTotals(core.storage.sql));
+    // The call's type forgets that a tally is a pair.
+    return others as Pool;
+  } catch {
+    // The last totals stand until they are too old; the next night asks again.
+    return;
   }
 }
 
-/** When the alarm is next needed: the next look due, and the next 04:00 while there are games to count. */
+/** The tick, and at the end of the night's walk the exchange with the directory and the verdict over its answer. */
+export async function shareWhoComes(core: Core, nowMs: number) {
+  if (!tickWhoComes(core, nowMs)) return;
+  const pool = await othersTotals(core);
+  if (pool)
+    core.storage.transactionSync(() =>
+      judge(core.storage.sql, Math.floor(nowMs / 1000), pool),
+    );
+}
+
+/** When the alarm is next needed: the next look due, and the next 04:00 while there are games, played or coming. */
 export function whoComesWake(core: Core, nowMs: number): number[] {
   const sql = core.storage.sql;
   if (!present(sql)) return [];
@@ -728,9 +762,8 @@ export function whoComesWake(core: Core, nowMs: number): number[] {
   if (
     !sql
       .exec(
-        "SELECT 1 FROM games WHERE kind IN ('game','playoff') AND starts_at BETWEEN ? AND ? LIMIT 1",
+        "SELECT 1 FROM games WHERE kind IN ('game','playoff') AND starts_at >= ? LIMIT 1",
         now - WINDOW_DAYS * DAY,
-        now,
       )
       .toArray().length
   )
