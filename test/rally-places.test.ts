@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { placeOf } from "../src/shell/places";
 import { rallyBar, rallyPlaces } from "../web/apps/gameday/places";
 
 const now = {
@@ -31,6 +32,20 @@ describe("Rally's places", () => {
     expect(names(rallyPlaces({ ...now, team: undefined }, "plus"))).toEqual([
       "Calendar",
     ]);
+  });
+
+  it("marks the place that a page of Hone+ belongs to", () => {
+    const link = (path: string, values: { section?: string } = {}) =>
+      values.section ? `${path}?section=${values.section}` : path;
+    const entries = rallyPlaces({ ...now, link }, "plus");
+    const path = entries.find(({ name }) => name === "Overview")?.to ?? "";
+    const at = (section: string) =>
+      placeOf(path, entries, `section=${section}`)?.name;
+    for (const section of ["focus", "watch", "scrimmages", "replays", "video"])
+      expect(at(section), section).toBe("Reviews");
+    for (const section of ["scouting", "prep", "matchups"])
+      expect(at(section), section).toBe("Scouting");
+    expect(at("goalies")).toBe("Goalie training");
   });
 
   it("opens Subs beside the page", () => {
