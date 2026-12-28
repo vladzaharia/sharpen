@@ -177,17 +177,17 @@ describe("brand mark", () => {
   it("the app shell uses its own theme and licensed faces", () => {
     expect(index).toContain(`content="${GROUND}"`);
     expect(index).toContain('<meta name="color-scheme" content="dark"');
-    for (const font of ["inter", "archivo"]) {
-      expect(index).toContain(`href="/fonts/${font}-latin.woff2"`);
+    for (const font of ["inter-text", "archivo-latin"]) {
+      expect(index).toContain(`href="/fonts/${font}.woff2"`);
     }
   });
   it("the sign-in shell preloads the fonts without scripts", async () => {
     const html = await signInPage().text();
     expect(html).toContain(`content="${GROUND}"`);
     expect(html).toContain('<meta name="color-scheme" content="dark"');
-    for (const font of ["inter", "archivo"]) {
+    for (const font of ["inter-text", "archivo-latin"]) {
       expect(html).toContain(
-        `rel="preload" href="/fonts/${font}-latin.woff2" as="font"`,
+        `rel="preload" href="/fonts/${font}.woff2" as="font"`,
       );
     }
     expect(html.match(/<script[^>]*>/g)).toEqual(ENTRY_SCRIPTS);
