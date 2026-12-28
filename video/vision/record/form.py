@@ -68,6 +68,11 @@ class Cam(TypedDict):
     off: float
 
 
+# The codes of two teams whose cloth has no color's name of its own: the darker, the lighter.
+# They come after the colors and tell the sides apart, never what anybody wears.
+UNNAMED = 17, 18
+
+
 class Sides(TypedDict):
     a: int | None
     b: int | None
@@ -481,7 +486,7 @@ def check_head(raw: object) -> Head:
         or not _rink(raw["rink"])
         or not _cam(raw["cam"])
         or not _fields(raw["sides"], "a", "b")
-        or not all(c is None or _int(c, 1, 16) for c in raw["sides"].values())
+        or not all(c is None or _int(c, 1, UNNAMED[1]) for c in raw["sides"].values())
         or ("kits" in raw and not _kits(raw["kits"], raw["sides"]))
         or ("puck" in raw and not _figure(raw["puck"], raw["parts"]))
         or ("versions" in raw and not _versions(raw["versions"]))

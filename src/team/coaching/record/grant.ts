@@ -75,10 +75,10 @@ export function ownColorSet(sql: Sql, job: string) {
 }
 
 /**
- * The color a game's own film tells is ours, by its numbers and both teams' official sheets. Worked out each time, so a
- * sheet that comes later or is corrected counts at once. Nothing while it is open.
+ * The codes of our side and of theirs as a game's own film tells them, by its numbers and both teams' official sheets.
+ * Worked out each time, so a sheet that comes later or is corrected counts at once. Nothing while it is open.
  */
-function filmColor(sql: Sql, job: string) {
+function filmSides(sql: Sql, job: string) {
   const [game] = sql
     .exec<{ team: string; game: string }>(
       "SELECT team_id team,game_id game FROM hone_jobs WHERE id=? AND game_id IS NOT NULL",
@@ -103,7 +103,7 @@ function filmColor(sql: Sql, job: string) {
   const [a = null, b = null] = [...read.keys()].sort(
     (x, y) => (read.get(y)?.size ?? 0) - (read.get(x)?.size ?? 0),
   );
-  if (b === null) return;
+  if (a === null || b === null) return;
   const sides = { a, b };
   const sheets = teamSheets(sql, game.team, game.game);
   const side = scoutSide(rows, sides, ...sheets);
@@ -114,26 +114,43 @@ function filmColor(sql: Sql, job: string) {
   const alone = [...(read.get(color) ?? [])].filter(
     (n) => ours?.includes(n) && !theirs?.includes(n),
   );
-  return alone.length >= 3 ? color : undefined;
+  if (alone.length < 3) return;
+  return { ours: color, theirs: side === "a" ? b : a };
 }
 
 /** Whether a game's film is sure of another color for us than staff's word allows. Staff's stays. */
 export function colorDisputed(sql: Sql, job: string) {
   const set = colorsSet(sql, job);
-  const film = set && filmColor(sql, job);
+  const film = set && filmSides(sql, job);
   if (!set || !film) return false;
-  return validColor(set.own) ? film !== set.own : film === set.other;
+  if (!validColor(set.own)) return film.ours === set.other;
+  // A side without a color's name may well be the one staff named.
+  return validColor(film.ours)
+    ? film.ours !== set.own
+    : film.theirs === set.own;
 }
 
 /**
- * What we wear in a game: as staff set it, else as the film and the sheets tell it, else the one color read on our side
- * and never on theirs.
+ * The code of our side in a game's record: the color we wear, or the neutral one of our side where its cloth has no
+ * color's name and the numbers and the sheets settle which side is ours.
  */
 export function ownColor(sql: Sql, job: string) {
+  const film = filmSides(sql, job);
+  return film && !validColor(film.ours) && !colorDisputed(sql, job)
+    ? film.ours
+    : ownColorNamed(sql, job);
+}
+
+/**
+ * The color we wear in a game: as staff set it, else as the film and the sheets tell it, else the one color read on our
+ * side and never on theirs.
+ */
+export function ownColorNamed(sql: Sql, job: string) {
   const set = colorsSet(sql, job);
   if (set && validColor(set.own)) return ownColorSet(sql, job);
-  const film = filmColor(sql, job);
-  if (film && film !== set?.other) return film;
+  const film = filmSides(sql, job);
+  if (film && validColor(film.ours) && film.ours !== set?.other)
+    return film.ours;
   const read = sql
     .exec<{ ours: number; color: number | null }>(
       `SELECT DISTINCT r.side=j.our_side ours,
@@ -149,6 +166,7 @@ export function ownColor(sql: Sql, job: string) {
   return one?.color &&
     ours.length === 1 &&
     one.color !== set?.other &&
+    one.color !== film?.theirs &&
     !read.some((r) => !r.ours && r.color === one.color)
     ? one.color
     : undefined;

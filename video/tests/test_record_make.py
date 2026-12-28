@@ -556,8 +556,11 @@ class FormTests(unittest.TestCase):
         self.assertEqual(row[3], mate["side"])
         self.assertLess(row[4], 90)
 
-    def test_a_dark_team_without_a_color_name_has_its_side_from_start_to_end(self) -> None:
-        # Two shifts of five a side, a side changing a little after the other.
+    def _two_teams(self, named: int) -> tuple[Any, dict[str, Any], set[int], str]:
+        """A film of a white team and a black one, with every so many of the black one's looks
+        named: its head, its rows, the paths in black, and the log. Two lines of five a side,
+        one side changing a little after the other."""
+
         def off(ident: int, at: float) -> bool:
             line = int((at + (4 if ident % 2 else 0)) // 45) % 2
             return line != (ident - 1) // 10
@@ -568,14 +571,17 @@ class FormTests(unittest.TestCase):
         for at, spots in looks:
             for spot in spots or ():
                 shift = int((at + (4 if spot[0] % 2 else 0)) // 45)
-                spot[8] = 1 if spot[0] % 2 else 0
+                spot[8] = 1 if spot[0] % 2 else 5 * (round(at * 10) % named == 0)
                 spot[0] = ident.setdefault((spot[0], shift), 100 * shift + spot[0])
         dark = {path for (skater, _), path in ident.items() if skater % 2 == 0}
         rng = np.random.default_rng(3)
         worn = {}
         for path in ident.values():
             lit = rng.normal(0.04 if path in dark else 0.75, 0.004, 40).tolist()
-            worn[path] = [(0 if path in dark else 1, (v, v, v)) for v in lit]
+            worn[path] = [
+                (1 if path not in dark else 5 * (k % named == 0), (v, v, v))
+                for k, v in enumerate(lit)
+            ]
         index = {
             "version": 1,
             "seconds": 489.9,
@@ -597,15 +603,27 @@ class FormTests(unittest.TestCase):
                 part = head["parts"][name]
                 file = folder / "record" / record_file(name, part["make"], 0, part["files"])
                 read[name] = unpack(name, file.read_bytes(), head)
-        self.assertEqual(log.getvalue(), "")
-        self.assertEqual(head["sides"]["a"], 1)
-        self.assertIsNotNone(head["sides"]["b"])
+        return head, read, dark, log.getvalue()
+
+    def test_a_dark_team_without_a_color_name_has_its_side_from_start_to_end(self) -> None:
+        head, read, dark, log = self._two_teams(named=1000)
+        self.assertEqual(log, "")
+        self.assertEqual(head["sides"], {"a": 1, "b": 17})
         self.assertEqual(set(head["kits"]), {"a", "b"})
         told = {row[0]: row[3] for row in read["paths"]}
-        self.assertEqual(told, {path: "b" if path in dark else "a" for path in ident.values()})
+        self.assertEqual(told, {path: "b" if path in dark else "a" for path in told})
         for shift in read["shifts"]:
             of_path = {told[part[0]] for part in shift["parts"]}
             self.assertEqual(of_path, {shift["side"]})
+
+    def test_sides_by_cloth_that_skated_too_unevenly_give_way_to_the_names(self) -> None:
+        self.assertEqual(self._two_teams(named=3)[0]["sides"], {"a": 1, "b": 17})
+        with mock.patch.object(record_build, "lopsided", return_value=True):
+            head, read, dark, log = self._two_teams(named=3)
+        self.assertEqual(log, "record_sides_uneven\n")
+        self.assertEqual(head["sides"], {"a": 1, "b": 5})
+        told = {row[0]: row[3] for row in read["paths"]}
+        self.assertEqual(told, {path: "b" if path in dark else "a" for path in told})
 
     def test_build_writes_the_record_beside_the_maps(self) -> None:
         paths = {i + 1: _skater(i, (-70, -20, 20, 70)[i % 4]) for i in range(12)}

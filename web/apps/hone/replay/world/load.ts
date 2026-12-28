@@ -6,6 +6,7 @@ import { tryIn } from "../../../../../src/core/game-clock";
 import {
   MINUTE,
   maxId,
+  maxSide,
   type PartName,
   type PathRow,
   partBytes,
@@ -89,7 +90,7 @@ function validNumbers(
         row.length === 6 &&
         whole(row[0], 1, maxId) &&
         whole(row[1], 0, 99) &&
-        whole(row[2], 1, 16) &&
+        whole(row[2], 1, maxSide) &&
         whole(row[4], from, to) &&
         whole(row[3], from, row[4]) &&
         whole(row[5], 0, 100),

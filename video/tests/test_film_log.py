@@ -37,7 +37,7 @@ LINES = (
     r"record_shifts_hurried",
     r"record_no_time",
     r"record_sides_uneven",
-    r"record_no_sides (short|mixed|uneven|open)( (short|mixed|uneven|open))?",
+    r"record_no_sides (short|mixed|uneven|open|unsure|close)( mixed)?",
     r"puck_finders_failed",
     r"record_out_of_time(( clock)? tally( puck| answers)?| puck| answers)",
     r"record_failed",

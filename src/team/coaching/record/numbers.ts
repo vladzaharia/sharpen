@@ -17,7 +17,7 @@ import {
 } from "../storage";
 import { readStudyAgain } from "../study-store";
 import { checkRows, NoFit, type NumberRow } from "./carry";
-import { MINUTE, maxId, type PathRow, type Shift } from "./form";
+import { MINUTE, maxId, maxSide, type PathRow, type Shift } from "./form";
 import { ownColorSet } from "./grant";
 import { hurryAgain } from "./making";
 import { checkSheet } from "./sheet-check";
@@ -675,7 +675,7 @@ function readRows(rows: readonly NumberRow[], paths: readonly PathRow[]) {
       way[6] < last ||
       !between(path, 1, maxId) ||
       !between(number, 0, 99) ||
-      !(color === null || between(color, 1, 16)) ||
+      !(color === null || between(color, 1, maxSide)) ||
       !between(reads, 1, maxId) ||
       !between(sure, 0, 100) ||
       !between(first, 0, maxMinutes * MINUTE) ||

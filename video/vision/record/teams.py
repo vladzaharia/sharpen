@@ -5,30 +5,32 @@ the game itself says which: five skaters a side, at any moment of play. Cloth th
 no two such teams has no sides, and the reason is said instead of a guess.
 
 Some choice of piles fits five a side by luck. So one is chosen on each half of the film
-and judged on the other half, where luck does not repeat.
+and judged on the other half, where luck does not repeat. Goalies and who hardly moves
+take no part in that: their cloth is held against the two teams afterwards.
 """
 
 from __future__ import annotations
 
 import math
 from collections import Counter
-from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from itertools import product
 from typing import Literal, NamedTuple
 
 import numpy as np
 from numpy.typing import NDArray
 
-from ..sweater import Color, Trunk, Worn, name_of
-from .form import MINUTE, Look, PathRow, Shift
+from ..sweater import Trunk, Worn
+from .form import MINUTE, UNNAMED, Look, PathRow, Shift
 from .paths import ALIKE, MIN_COLORED, MOVING_FT, Ways, paths
 
 type Floats = NDArray[np.float64]
 type Ints = NDArray[np.int64]
 type Some = NDArray[np.bool_]  # Of the film's moments.
 # Too little play or cloth, not shared out as teams are, one side too small, too many left
-# out, or other teams in one half of the film than in the other.
-type Why = Literal["short", "mixed", "uneven", "open", "unsure"]
+# out, other teams in one half of the film than in the other, or cloth of one side that runs
+# into the other's.
+type Why = Literal["short", "mixed", "uneven", "open", "unsure", "close"]
 
 _MOST_FIVE = 0.40  # Chance is 1. Two teams come out near 0.2.
 _EVEN = 0.70  # The smaller side against the larger, in skaters on the ice.
@@ -39,6 +41,10 @@ _BLOCK = 2 * MINUTE  # By turns in one half or the other. Longer than a shift.
 _BLOCKS = 2  # At least so many with play in each half.
 _SAME = 0.95  # Of the time to which both halves give a side.
 _MOST_OPEN = 0.30  # Of the skaters' time.
+_CLEAR = 0.5  # Cloth is clearly a side's at most this much as far from it as from the other.
+_MOST_CLEAR = 0.80  # Of each side's time, at least, in cloth that is clearly its own.
+_NAMED = 0.5  # A side has a color's name if more than this share of its looks say it,
+_SHARED = 0.1  # and fewer than this share of the other side's.
 _IN_VIEW = 8, 13  # Skaters seen at once in play. More is a warm-up, fewer a stop.
 _SIDE = 5
 _TOGETHER = 6  # Fewer than this in view say nothing of how they are shared out.
@@ -198,30 +204,43 @@ def _apart(one: int, two: int) -> bool:
 
 
 def _codes(cloth: Sequence[Sequence[tuple[int, Trunk]]]) -> tuple[int, int]:
-    """A color name for each side's cloth: the one most worn, and always two that nobody
-    mistakes for one another."""
-    names = [Counter(code for code, _ in some if code) for some in cloth]
-    said = [min(c, key=lambda code: (-c[code], code)) if c else 0 for c in names]
-    if all(said) and _apart(*said):
-        return said[0], said[1]
-    kept = 0 if names[0][said[0]] >= names[1][said[1]] else 1
-    middles = [int(name_of(np.median([trunk for _, trunk in some], axis=0))) for some in cloth]
-    one = said[kept] or middles[kept]
-    others: Collection[int] = (said[1 - kept], middles[1 - kept], *map(int, Color))
-    two = next(code for code in others if code and _apart(one, code))
-    return (one, two) if kept == 0 else (two, one)
+    """A code for each side. It is a color's only where the cloth has that name and the other
+    side's has not: otherwise one team would pass for the other."""
+    names = [Counter(code for code, _ in some) for some in cloth]
+    said = [
+        next(
+            (
+                code
+                for code, n in mine.items()
+                if code and n > _NAMED * mine.total() and other[code] < _SHARED * other.total()
+            ),
+            0,
+        )
+        for mine, other in (names, names[::-1])
+    ]
+    if not _apart(*said):
+        said = [0, 0]
+    light = [np.median(_lab([trunk for _, trunk in some])[:, 0]) for some in cloth]
+    dark = int(light[1] < light[0])
+    return said[0] or UNNAMED[dark], said[1] or UNNAMED[1 - dark]
 
 
-def _chosen(piles: Sequence[Ints], on: Sequence[Sequence[Ints]], play: Some) -> Ints:
-    """The side of each path, or -1, from the piles that are nearest to five a side then."""
-    best, side = math.inf, np.zeros(0, np.int64)
+def _clearly(at: Floats, middles: Sequence[Floats]) -> Ints:
+    """The side to whose piles each cloth is clearly nearer, or -1."""
+    a, b = (_far(at, some).min(1) for some in middles)
+    return np.where(a <= _CLEAR * b, 0, np.where(b <= _CLEAR * a, 1, -1))
+
+
+def _chosen(piles: Sequence[Ints], on: Sequence[Sequence[Ints]], play: Some) -> tuple[Ints, Ints]:
+    """The piles that are nearest to five a side then: of each path, and the side of each."""
+    best, chosen = math.inf, (np.zeros(0, np.int64), np.zeros(0, np.int64))
     for pile, counts in zip(piles, on, strict=True):
         here = [count[play] for count in counts]
         for team in _teams(len(here)):
             a, b = (sum(n for n, t in zip(here, team, strict=True) if t == s) for s in (0, 1))
             if (miss := _miss(np.asarray(a), np.asarray(b))) < best - 1e-9:
-                best, side = miss, np.array(team)[pile]
-    return side
+                best, chosen = miss, (pile, np.array(team))
+    return chosen
 
 
 def _same(one: Ints, two: Ints, time: Floats) -> bool:
@@ -246,7 +265,8 @@ def split(found: Ways, worn: Worn) -> Split | Why:
     at = np.array([np.median(some, axis=0) for some in looks])
     # What one shirt scatters by along its own path is the measure of distance.
     off = np.concatenate([np.abs(some - middle) for some, middle in zip(looks, at, strict=True)])
-    at = at / np.maximum(1.48 * np.median(off, axis=0), _LEAST)
+    shirt = np.maximum(1.48 * np.median(off, axis=0), _LEAST)
+    at = at / shirt
     time = _time(found, known)
     starts = list(_starts(at, time))
 
@@ -262,15 +282,34 @@ def split(found: Ways, worn: Worn) -> Split | Why:
     def sides(chosen: Ints) -> dict[int, int]:
         return {ident: int(s) for ident, s in zip(known, chosen, strict=True) if s >= 0}
 
-    one, two = (_chosen(piles, on, play & half) for half in halves)
+    one, two = (team[pile] for pile, team in (_chosen(piles, on, play & half) for half in halves))
     for chosen, other in ((one, halves[1]), (two, halves[0])):
         if why := weigh(found, sides(chosen), other)[2]:
             return why
     if not _same(one, two, time):
         return "unsure"
-    side = sides(_chosen(piles, on, play))
-    how, on_ice, _ = weigh(found, side)
+    pile, team = _chosen(piles, on, play)
+    chosen, side = team[pile], sides(team[pile])
+    how, on_ice, why = weigh(found, side)
+    if why:
+        return why
+    middles = [
+        np.array([np.median(at[pile == n], axis=0) for n in np.unique(pile[chosen == s])])
+        for s in (0, 1)
+    ]
+    clear = _clearly(at, middles) == chosen
+    if any(np.average(clear[chosen == s], weights=time[chosen == s]) < _MOST_CLEAR for s in (0, 1)):
+        return "close"
     codes = _codes([[look for i, s in side.items() if s == n for look in worn[i]] for n in (0, 1)])
+
+    # Whoever took no part in the choice has the side his cloth is clearly nearer to.
+    for ident in sorted(found.keys() - set(known)):
+        cloth = worn.get(ident, ())
+        if found[ident].kind == "official" or len(cloth) < MIN_COLORED:
+            continue
+        middle = np.median(_lab([trunk for _, trunk in cloth]), axis=0) / shirt
+        if (s := int(_clearly(middle[None], middles)[0])) >= 0:
+            side[ident] = s
     if codes[0] > codes[1]:
         side = {ident: 1 - s for ident, s in side.items()}
         codes, on_ice = (codes[1], codes[0]), (on_ice[1], on_ice[0])
@@ -299,13 +338,13 @@ def _by_split(looks: list[Look], found: Ways, worn: Worn, cloth: Split) -> Told:
 
 
 def by_names(looks: list[Look], found: Ways, worn: Worn, why: tuple[Why, ...]) -> Told:
-    """The sides by the two color names most worn, if those are two teams."""
+    """The sides by the two color names most worn, unless the game speaks against them. Few
+    with a name, a short film or fewer than five a side do not."""
     rows, sides = paths(looks, found)
-    if sides["a"] is not None:
-        said = {ident: "ab".index(side) for ident, _, _, side, *_ in rows if side}
-        if wrong := weigh(found, said)[2]:
-            why = (*why, wrong)
-            rows, sides = paths(looks, found, ())
+    said = {ident: "ab".index(side) for ident, _, _, side, *_ in rows if side}
+    if said and weigh(found, said)[2] == "mixed":
+        why = (*why, "mixed")
+        rows, sides = paths(looks, found, ())
     named = {ident: [look for look in some if look[0]] for ident, some in worn.items()}
     return Told(looks, named, rows, sides, False, why if sides["a"] is None else ())
 
