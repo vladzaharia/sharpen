@@ -46,7 +46,7 @@ final class GameFinder {
                 continue;
             }
             String key = HockeyLink.hash(scope + ":rink:" + plan.place());
-            items.putIfAbsent(key, new Item(key, plan.place(), plan.path(), true));
+            items.putIfAbsent(key, new Item(key, RinkWords.place(plan.place()), plan.path(), true));
         }
         for (Rule rule : sample.snapshot().rules()) {
             String key = HockeyLink.hash(scope + ":rule:" + rule.id());

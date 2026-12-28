@@ -156,17 +156,21 @@ final class WidgetLayout {
         said.add(figure.label() + " " + figure.value());
         said.add(figure.label());
         int base = controls ? BUTTONS : 0;
-        boolean board = look.board() && diagram != null && wide && !full;
+        if (look.board() && diagram != null && wide && !full) {
+            if (drill(root, page, figure, look, diagram, controls)) return;
+            // A card too low for the field shows no small picture in its place.
+            if (height < 202) diagram = null;
+        }
         // The slats of an evening are drawn where each can carry its time.
         boolean timed = look.bar() != null && !look.bar().times().isEmpty();
         Bar bar = full || column || timed && !(large && wide) ? null : look.bar();
 
         // What stands below the edge. The board takes all the height that is left.
         int line = Math.round((dates ? 44 : 34) * Math.min(scale, 1.4f)), cells = 0, count = 0, strip = 0, thick = 0;
-        int margin = 14 + (controls ? 0 : 10), line0 = board ? Math.round(26 * grown) : 0;
+        int margin = 14 + (controls ? 0 : 10);
         List<Row> rows = List.of();
         if (large) {
-            int space = height - base - margin - line0 - Math.round((dates ? 108 : wide ? 146 : 104) * Math.min(scale, 1.2f));
+            int space = height - base - margin - Math.round((dates ? 108 : wide ? 146 : 104) * Math.min(scale, 1.2f));
             if (bar != null && timed && space >= slats() + 12) {
                 thick = slats() + 12;
                 space -= thick;
@@ -187,9 +191,9 @@ final class WidgetLayout {
             }
             count = Math.min(rows.size() - cells, Math.max(0, space) / line);
             for (Row row : rows.subList(0, cells + count)) said.add(row.words());
-            large = cells + count + thick + line0 > 0;
+            large = cells + count + thick > 0;
         }
-        int below = large ? margin + line0 + strip + thick + count * line : 0;
+        int below = large ? margin + strip + thick + count * line : 0;
         int field = full ? height : large || controls ? height - base - below
                 : height - Math.round(column ? 52 * grown : (look.foot().isEmpty() && bar == null ? 24 : wide ? 34 : height >= 150 ? 50 : 36) * Math.min(scale, 1.15f));
 
@@ -202,11 +206,6 @@ final class WidgetLayout {
             foot = foot.stream().filter(row -> !said.contains(row.words())).collect(Collectors.toList());
             if (foot.isEmpty()) foot = page.facts().stream().filter(row -> !said.contains(row.words())).limit(1).collect(Collectors.toList());
             pieces = column ? foot.subList(0, Math.min(1, foot.size())) : WidgetBoard.kept(context, foot, 15 * grown, wideBar);
-        } else if (board && large) {
-            // The strap over the ice names the drill.
-            String drill = look.foot().get(0).title();
-            pieces = WidgetBoard.kept(context, page.facts().stream().filter(row -> !row.words().equals(drill)).limit(4).collect(Collectors.toList()),
-                    15 * grown, wideBar);
         }
         for (Row piece : pieces) said.add(piece.words());
 
@@ -225,18 +224,7 @@ final class WidgetLayout {
             root.setViewVisibility(R.id.widget_edge, View.VISIBLE);
             root.setViewPadding(R.id.widget_edge, 0, 0, 0, px(height - field - width * 0.021f));
         }
-        if (board) {
-            box(root, R.id.widget_diagram, 0, 0, 0, height - field);
-            root.setImageViewBitmap(R.id.widget_diagram, WidgetBoard.diagram(context, diagram, width, field));
-            Row drill = new Row(look.foot().get(0).title(), figure.value().toString());
-            Lettering strap = WidgetBoard.strap(context, drill, (field > 150 ? 17 : 15) * Math.min(scale, 1.3f), inset,
-                    width * 0.9f);
-            root.setViewVisibility(R.id.widget_number, View.VISIBLE);
-            root.setImageViewBitmap(R.id.widget_number, strap.image());
-            root.setContentDescription(R.id.widget_number, drill.words());
-            root.setInt(R.id.widget_number, "setColorFilter", 0);
-            root.setViewPadding(R.id.widget_number, 0, 0, 0, px(height - field + 12));
-        } else words(root, page, figure, look, diagram, field, count * line >= 60, large, ink, Float.MAX_VALUE);
+        words(root, page, figure, look, diagram, field, count * line >= 60, large, ink, Float.MAX_VALUE);
 
         // The bar, the times and the rows.
         if (bar != null && (large ? thick > 0 : sloped || aside)) {
@@ -252,7 +240,7 @@ final class WidgetLayout {
             Lettering foot = column ? WidgetBoard.stacked(context, pieces.get(0), size, lit, color(R.color.widget_snow), wideBar)
                     : WidgetBoard.foot(context, pieces, size, lit, color(R.color.widget_snow), wideBar, sloped);
             float at = column ? 13 : sloped ? (height - field - size * 0.96f) / 2 + inset * SLOPE
-                    : board && large ? base + (controls ? 0 : 10) + strip + count * line + line0 * 0.4f : 29;
+                    : 29;
             root.setViewVisibility(R.id.widget_foot, View.VISIBLE);
             root.setImageViewBitmap(R.id.widget_foot, foot.image());
             StringJoiner names = new StringJoiner(". ");
@@ -261,7 +249,7 @@ final class WidgetLayout {
             root.setViewPadding(R.id.widget_foot, px(inset), 0, 0, px(at - foot.below() / density));
         }
         int picture = 0;
-        if (diagram != null && !board && large && count * line >= 60) {
+        if (diagram != null && large && count * line >= 60) {
             picture = Math.min(Math.round(width * 0.36f), Math.min(110, count * line - 12) * diagram.getWidth() / diagram.getHeight());
             int high = picture * diagram.getHeight() / diagram.getWidth();
             box(root, R.id.widget_diagram, width - inset - picture, height - base - 6 - (controls ? 0 : 10) - high, inset,
@@ -274,6 +262,97 @@ final class WidgetLayout {
         for (int i = cells; i < cells + count; i++) {
             root.addView(R.id.widget_lines, dates ? appointment(rows.get(i), line, width) : row(rows.get(i), line, width - picture));
         }
+    }
+
+    /**
+     * A drill on the ice: the drawing flush with the upper and right edge, down to the slope at that end, with the minutes
+     * on the ice beside it or, on a tall card, below it. The name heads the dark part. False where the field is too low.
+     */
+    private boolean drill(RemoteViews root, Page page, Figure figure, Look look, Bitmap diagram, boolean controls) {
+        int base = controls ? BUTTONS : 0, head = Math.round(24 * grown), second = Math.round(26 * grown);
+        float aspect = (float) diagram.getWidth() / diagram.getHeight(), rise = width * SLOPE;
+        if (height - base - head - rise < 70) return false;
+
+        // The facts and then the equipment follow the name where the drawing stays large.
+        List<Row> facts = new ArrayList<>(page.facts());
+        facts.removeIf(fact -> fact.words().equals(look.foot().get(0).words()));
+        int line = Math.round(34 * Math.min(scale, 1.4f)), dark = base + head;
+        boolean more = !facts.isEmpty() && height - dark - second - rise >= 80;
+        if (more) dark += second;
+        boolean listed = more && !page.rows().isEmpty() && height - dark - line - width / aspect >= 110;
+        if (listed) dark += line;
+        int field = height - dark;
+
+        float high = field - rise, across = high * aspect, left = width - across;
+        boolean tall = across > width - 84 && field - width / aspect >= 90;
+        if (tall) {
+            across = width;
+            high = width / aspect;
+            left = 0;
+        }
+        // The word over the minutes is the first to go, and the drawing takes the whole field when they do not fit.
+        boolean named = tall || left >= 84;
+        float edge = named ? inset : 10, room = tall ? width - 2 * inset : left - edge - (named ? 8 : 3);
+        float top = tall ? high + 4 : 8, bottom = named ? Math.max(14, Math.min(22, field * 0.11f)) : 12;
+        CharSequence value = figure.value();
+        float lede = 0, size = 0, space = 8;
+        if (room > 0) {
+            if (named) lede = Math.min((field > 150 ? 21 : 17) * grown, WidgetBoard.largest(context, figure.label(), room, false));
+            float widest = WidgetBoard.largest(context, value, room, true);
+            float free = field - top - bottom - edge * SLOPE - (named ? lede * 0.7f + space : 0);
+            size = Math.min(Math.min(116, widest), free / (WidgetBoard.CAP + room / widest * SLOPE));
+        }
+        boolean beside = size >= 20;
+        if (!beside) {
+            high = field - rise;
+            across = Math.min(width, high * aspect);
+            high = across / aspect;
+            left = (width - across) / 2;
+        }
+
+        int ice = color(R.color.widget_rink), ink = color(R.color.widget_ink);
+        root.setViewPadding(R.id.widget_figure, 0, 0, 0, px(height - field));
+        for (int id : new int[]{R.id.widget_paint, R.id.widget_slope}) {
+            root.setViewVisibility(id, View.VISIBLE);
+            root.setInt(id, "setColorFilter", ice);
+        }
+        root.setImageViewResource(R.id.widget_paint, R.drawable.widget_board);
+        box(root, R.id.widget_diagram, 0, 0, 0, height - field);
+        root.setImageViewBitmap(R.id.widget_diagram, WidgetBoard.diagram(context, diagram, width, field, left, across, high));
+
+        if (beside) {
+            float baseline = height - field + edge * SLOPE + bottom;
+            Lettering word = WidgetBoard.lettering(context, value, size, true, bottom, true);
+            letters(root, R.id.widget_number, value, word, ink);
+            root.setViewPadding(R.id.widget_number, px(edge), 0, 0, px(baseline - word.below() / density));
+            if (named) {
+                Lettering over = WidgetBoard.lettering(context, figure.label(), lede, false, space, true);
+                letters(root, R.id.widget_label, figure.label(), over, ink);
+                root.setViewPadding(R.id.widget_label, px(edge), 0, 0,
+                        px(baseline + size * WidgetBoard.CAP + space - over.below() / density));
+            }
+        }
+
+        int lit = color(R.color.accent), words = color(R.color.widget_snow), under = base + (listed ? line : 0) + 8;
+        float small = 15 * grown, space2 = width - 2 * inset;
+        if (more) {
+            List<Row> kept = WidgetBoard.kept(context, facts, small, space2);
+            line(root, R.id.widget_meter, WidgetBoard.foot(context, kept, small, lit, words, space2, false), under);
+            under += second;
+        }
+        Row drill = new Row(look.foot().get(0).title(), beside ? "" : value.toString());
+        line(root, R.id.widget_foot, WidgetBoard.foot(context, List.of(drill), 17 * grown, lit, words, space2, false), under);
+        root.setContentDescription(R.id.widget_foot, drill.words());
+        if (listed) root.addView(R.id.widget_lines, row(page.rows().get(0), line, width));
+        root.setViewPadding(R.id.widget_lines, 0, 0, 0, controls ? 0 : px(10));
+        return true;
+    }
+
+    /** A drawn line of the dark part with its baseline this far above the bottom. */
+    private void line(RemoteViews root, int id, Lettering line, float baseline) {
+        root.setViewVisibility(id, View.VISIBLE);
+        root.setImageViewBitmap(id, line.image());
+        root.setViewPadding(id, px(inset), 0, 0, px(baseline - line.below() / density));
     }
 
     /** Lay a picture into the bottom right corner of a box measured from the sides. */

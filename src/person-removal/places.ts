@@ -638,7 +638,7 @@ export const PLACES: Record<string, Place> = {
     gone: "owner",
     // Without the person and the sweater number.
     inside: "goalie_camera",
-    plain: "id team_id created bytes upload parts completed job",
+    plain: "id team_id created bytes upload parts completed job held",
   },
   hone_options: {
     kind: "film",

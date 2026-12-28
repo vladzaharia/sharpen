@@ -12,6 +12,7 @@ import {
 } from "react";
 import { toast } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
+import { refusalWords } from "../../../packages/ui/src/states";
 import { REVIEWS, TRAINING } from "../../../src/copy";
 import { trainingName } from "../../../src/shell/level";
 import type { LearningJump } from "../../../src/team/coaching/learning-types";
@@ -305,14 +306,10 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
       client.setQueryData(options.queryKey, saved);
       return true;
     } catch (error) {
-      // Only the server's own words are shown, never the browser's.
+      // A refusal is the server's answer; anything else may be the signal.
       const refused = error instanceof ApiError && !error.foreign;
       const trouble = refused ? undefined : troubleOf(error, navigator.onLine);
-      const message = refused
-        ? error.message
-        : trouble === "signal"
-          ? "No signal"
-          : "Couldn’t save changes";
+      const message = refusalWords(error);
       // A page that says it itself, with a way on, is not talked over.
       if (failed) failed(message, trouble, error as Error);
       else if (!inlineFailure) toast(message, "error");

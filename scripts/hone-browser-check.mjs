@@ -23,7 +23,7 @@ import {
 } from "./hone-browser-fixture.mjs";
 import { checkDesk } from "./hone-desk-check.mjs";
 import { checkFigures, checkNumbers } from "./hone-figures-check.mjs";
-import { checkGoalie } from "./hone-goalie-check.mjs";
+import { checkGoalie, checkHeld } from "./hone-goalie-check.mjs";
 import { checkIce } from "./hone-ice-check.mjs";
 import { checkLearning, checkTeaching } from "./hone-learning-check.mjs";
 import {
@@ -2701,6 +2701,12 @@ async function runChecks() {
         { tier: "plus", starter: true, goalie: true, scenario: "quiet-ice" },
         checkGoalie(capture),
       );
+      for (const staff of [false, true])
+        await check(
+          size,
+          { tier: "plus", starter: true, staff, goalie: true },
+          checkHeld(capture),
+        );
       if (size[0] === "tablet")
         await check(
           size,

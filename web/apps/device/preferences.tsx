@@ -8,7 +8,7 @@ import {
 } from "../../../src/mobile/planner";
 import { Button, Checkbox, Fieldset, Form, Switch } from "../../ui";
 import { previewTrip } from "./plans";
-import { clock, dateLabel, TripSummary } from "./timeline";
+import { BlockTimes, dateLabel, TripSummary } from "./timeline";
 import { UsualTimes } from "./trip-minutes";
 import styles from "./trip-settings.css?url";
 
@@ -66,7 +66,7 @@ function BusyPreview({
   const intervals = planned(agenda, settings).plans.filter(
     (p) => p.kind === "busy" && p.end > agenda.at,
   );
-  if (!intervals.length) return <span>No upcoming busy blocks.</span>;
+  if (!intervals.length) return <span>No upcoming busy blocks</span>;
   return (
     <div className="trip-stack">
       <dl className="trip-timeline" aria-label="Busy blocks">
@@ -74,13 +74,7 @@ function BusyPreview({
           <Fragment key={p.id}>
             <dt>{dateLabel(p)}</dt>
             <dd>
-              <time dateTime={new Date(p.start).toISOString()}>
-                {clock(p, p.start)}
-              </time>{" "}
-              –{" "}
-              <time dateTime={new Date(p.end).toISOString()}>
-                {clock(p, p.end)}
-              </time>
+              <BlockTimes block={p} />
             </dd>
           </Fragment>
         ))}

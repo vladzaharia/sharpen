@@ -259,7 +259,7 @@ try {
   await goOn.waitFor();
   await at.keyboard.press("l");
   const told = at.locator("[data-distances]");
-  const plates = at.locator(".hone-plate");
+  const plates = at.locator(".hone-pause__plate");
   const three =
     /^23, Germaine: \d+ ft to you, \d+ ft to the nearest opponent, \d+ ft to the net$/;
   /** A press in the middle of what is drawn there. */

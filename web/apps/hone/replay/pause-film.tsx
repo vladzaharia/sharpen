@@ -39,7 +39,7 @@ export function Plates({ plates }: { plates: Plate[] }) {
         <span
           key={to}
           aria-hidden
-          className="hone-plate"
+          className="hone-pause__plate"
           data-to={to}
           style={{
             width: box.w,

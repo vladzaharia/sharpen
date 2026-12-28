@@ -336,7 +336,7 @@ const stridePages = [
 /** `film` is what Hone's own fixture serves instead of the plain hub. */
 /** Two people waiting for an answer. */
 const askers = (team) =>
-  ["Ann Ray", "Ben Ode"].map((name, i) => ({
+  ["Reilly", "Crosby"].map((name, i) => ({
     id: `j${i}`,
     team,
     teamName: "Ice Owls",

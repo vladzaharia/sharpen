@@ -20,12 +20,12 @@ import {
   toast,
 } from "../../../../packages/ui/src";
 import { feel } from "../../../../packages/ui/src/feel";
+import { refusalWords } from "../../../../packages/ui/src/states";
 import { wearOf } from "../../../../packages/ui/src/wear";
 import { clock } from "../../../../src/core/game-clock";
 import { playerHollow } from "../../../../src/hollows";
 import type { Profile } from "../../../../src/profiles";
 import {
-  ApiError,
   directoryQuery,
   type EventRoster,
   profileQuery,
@@ -207,16 +207,12 @@ export function WalkInBody({
           ? "Nobody wears that"
           : undefined;
   const unread = search.error ?? (player ? read.error : null);
-  const refused =
-    write.error instanceof ApiError && write.error.status < 500
-      ? write.error.message
-      : "Couldn’t save";
   return (
     <div className="grind-bench__walkin">
       {bench.fault ??
         (write.error ? (
           <Fault
-            said={refused}
+            said={refusalWords(write.error)}
             fix={<Button onClick={() => void add()}>Try again</Button>}
           />
         ) : (
