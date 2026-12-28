@@ -152,6 +152,7 @@ class SkaterScopeTests(unittest.TestCase):
             patch("vision.contacts.collect", side_effect=candidates),
             patch("vision.tracking.dark_points", wraps=dark_points) as masks,
             patch("vision.tracking.ReplayTracker", autospec=True) as replay,
+            patch("vision.crew.size", return_value=1),  # Nothing of this is in a helper.
         ):
             baseline = deepcopy(list(scan(src, detector, None)))
             masks.reset_mock()

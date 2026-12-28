@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 from collections import deque
 from collections.abc import Callable, Sequence
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
 
@@ -17,6 +18,7 @@ import cv2 as cv
 import numpy as np
 
 from .media import Image
+from .rinkfind import goal_line
 from .rinkmap import Rink, read, seen, seen_turned
 
 MAPS = Path(__file__).with_name("rinks")
@@ -51,12 +53,16 @@ def find(
     fits = [got for rink in known if (got := seen(rink, gray))]
     if not fits:
         # Only a camera nobody finds where it hung is looked for further away.
-        name = sha256(b"".join([gray.tobytes(), *(r.write().encode() for r in known)])).digest()
+        name = sha256(b"".join([picture.tobytes(), *(r.write().encode() for r in known)])).digest()
         if name in _missed:
             return None
         far = [got for rink in known if (got := seen_turned(rink, gray, check))]
         if len(far) == 1:
             return far[0]
+        # On some sheets the goal lines are too thin for gray. The map was drawn from their red.
+        thin = partial(goal_line, picture)
+        fits = [] if far else [got for rink in known if (got := seen(rink, gray, thin))]
+    if not fits:
         _missed.append(name)
         return None
     fits.sort(key=lambda got: got[1])

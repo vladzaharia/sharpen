@@ -73,7 +73,7 @@ export function checkGoalie(capture) {
       if (t.size[0] === "desktop") {
         await visitHone(page, "TrainAway Training");
         await heading("TrainAway Training");
-        await page.locator(".hone-workouts__said").waitFor();
+        await page.locator(".hone-workouts__said").first().waitFor();
         await skillPlan();
         await stream("Stance and recovery").waitFor();
         assert.equal(await add.count(), 0);

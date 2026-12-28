@@ -39,6 +39,7 @@ EMPTY = {
     "saved": True,
     "again": True,
     "sheets": True,
+    "rink": True,
 }
 AUTH = "Bearer processor-test"
 FEED = {"offset": 0, "angle": "rink", "seconds": 4}

@@ -29,7 +29,7 @@ export function checkTeaching(capture) {
         .click();
     await lesson.waitFor();
     const body = (await lesson.textContent()) ?? "";
-    assert.match(body, /highlight/);
+    assert.match(body, /Jan 12, 2025/);
     assert.doesNotMatch(body, /My focus|Game focus/);
     assert.equal(body.includes("During shift 1"), !staff);
     // What to train stands first, the scrimmages under it, and the film review
@@ -144,7 +144,11 @@ export function checkTeaching(capture) {
     await back.click();
     const opened = traffic.replays.length;
     await drill.locator("button.ui-strip__press").click();
-    await page.getByRole("button", { name: /^Watch \d+:\d\d$/ }).click();
+    // A Captain's second button is another drill: the play is behind its row.
+    if (staff) {
+      await lesson.getByRole("button").click();
+      await page.getByRole("button", { name: "Full screen" }).click();
+    } else await page.getByRole("button", { name: /^Watch \d+:\d\d$/ }).click();
     await checkAutoplay(page, 10.2);
     await frame(page, "blue");
     const clock = page.getByRole("slider", { name: /^The whole game/ });

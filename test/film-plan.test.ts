@@ -32,7 +32,7 @@ describe("film coaching", () => {
       review({ personId: "other" }),
     ]);
     expect(first.before).toContain("Scan early");
-    expect(first.strength).toContain("100%");
+    expect(first.strength).toContain("more time in your end");
     expect(first.drill).toContain("rim");
     const repeated = filmPlan([latest, review({ gameId: "old" })]);
     expect(repeated.strength).toContain("2:56");

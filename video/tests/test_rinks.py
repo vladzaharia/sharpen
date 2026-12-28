@@ -124,12 +124,33 @@ class FindTests(unittest.TestCase):
             image = _draw(ONE, SIZE)
             image[np.hypot(x - 69, y - 22) < 2] = 215
             image[np.hypot(x - at, y - 22) < 1] = 208
+            # Its goal line is there in red, and would speak for this end as well.
+            image[(np.abs(x - 89) < 1) & (np.abs(y) < 31)] = 215
             with self.subTest(at=at):
                 gray = np.asarray(cv.cvtColor(image, cv.COLOR_BGR2GRAY), np.uint8)
                 self.assertIsNone(seen(self.known[0], gray))
                 rink = find(image, self.known)
                 self.assertEqual(rink is not None, there)
                 if rink is not None:
+                    self.assertLess(max(_miss(rink, ONE)), 0.35)
+
+    def test_goal_lines_too_thin_for_gray_are_found_by_their_red(self) -> None:
+        v, u = np.mgrid[0 : SIZE[1], 0 : SIZE[0]].astype(float)
+        x, y = ONE.feet(u, v)
+        for at, there in ((89, True), (86, False)):
+            image = _draw(ONE, SIZE)
+            image[(np.abs(x - 89) < 1) & (np.abs(y) < 31)] = 215
+            image[np.hypot(x - 69, y + 22) < 2] = 215
+            # As light as the ice, only redder.
+            image[(np.abs(x - at) < 0.25) & (np.abs(y) < 31)] = (200, 205, 236)
+            with self.subTest(at=at):
+                gray = np.asarray(cv.cvtColor(image, cv.COLOR_BGR2GRAY), np.uint8)
+                self.assertIsNone(seen(self.known[0], gray))
+                self.assertIsNone(seen_turned(self.known[0], gray))
+                rink = find(image, self.known)
+                self.assertEqual(rink is not None, there)
+                if rink is not None:
+                    self.assertEqual(rink.sheet_id, "one")
                     self.assertLess(max(_miss(rink, ONE)), 0.35)
 
     def test_faint_paint_alone_does_not_speak_for_an_end(self) -> None:
@@ -217,15 +238,20 @@ class MapTests(unittest.TestCase):
         self.assertEqual(rink.sheet_id, "r1")
         self.assertIsNone(find(_draw(_camera(home.picture), home.picture)))
 
-    def test_the_other_kept_map_is_found_from_paint_and_on_no_other_sheet(self) -> None:
-        kept = next(r for r in maps() if r.sheet_id == "r4")
-        self.assertEqual((len(kept.marks), kept.picture), (21, (3840, 960)))
-        self.assertLess(kept.errors["middle"] or 9, 0.3)
-        self.assertLess(kept.errors["ends"] or 9, 0.3)
-        rink = find(_as_marked(kept))
-        assert rink is not None
-        self.assertEqual(rink.sheet_id, "r4")
-        self.assertIsNone(find(_draw(_camera(kept.picture), kept.picture)))
+    def test_each_other_kept_map_is_found_from_paint_and_on_no_other_sheet(self) -> None:
+        for sheet, marks, high, middle, ends in (
+            ("r4", 21, 960, 0.3, 0.3),
+            ("r5", 19, 1920, 0.3, 0.5),
+        ):
+            with self.subTest(sheet):
+                kept = next(r for r in maps() if r.sheet_id == sheet)
+                self.assertEqual((len(kept.marks), kept.picture), (marks, (3840, high)))
+                self.assertLess(kept.errors["middle"] or 9, middle)
+                self.assertLess(kept.errors["ends"] or 9, ends)
+                rink = find(_as_marked(kept))
+                assert rink is not None
+                self.assertEqual(rink.sheet_id, sheet)
+                self.assertIsNone(find(_draw(_camera(kept.picture), kept.picture)))
 
     def test_only_the_newest_map_of_a_sheet_that_gives_positions_counts(self) -> None:
         rink = _map("r2", ONE)

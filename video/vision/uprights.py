@@ -23,14 +23,14 @@ class _End:
         self.history: deque[tuple[int, Image, int, int]] = deque(maxlen=9)
         self.last: int | None = None
 
-    def observe(self, plane: Image, ms: int) -> None:
-        if self.last is None or ms - self.last >= 1000:
+    def observe(self, plane: Image, ms: int | None) -> None:
+        if ms is not None and (self.last is None or ms - self.last >= 1000):
             self.last = ms
             post = goal_frame(plane)
             if post:
                 self.history.append((ms, plane.copy(), *post))
 
-    def bare(self, plane: Image, box: Box, ms: int) -> bool:
+    def bare(self, plane: Image, box: Box, ms: int | None) -> bool:
         left, top, width, height = box
         right, bottom = left + width, top + height
         if not (
@@ -48,6 +48,8 @@ class _End:
         brightest = cv.dilate(middle, _BODY, borderType=cv.BORDER_CONSTANT, borderValue=255)
         if ice < 140 or brightest.min() < 0.75 * ice:
             return False
+        if ms is None:
+            return True
         matched = 0
         for at, background, x, y in self.history:
             if not 2000 <= ms - at <= 15000:
@@ -85,13 +87,15 @@ class Uprights:
     def __init__(self) -> None:
         self.ends = (_End(), _End())
 
-    def filter(self, image: Image, players: list[Player], ms: int) -> list[Player]:
+    def filter(self, image: Image, players: list[Player], ms: int | None) -> list[Player]:
         return self.screen(image, players, ms)[0]
 
     def screen(
-        self, image: Image, players: list[Player], ms: int
+        self, image: Image, players: list[Player], ms: int | None
     ) -> tuple[list[Player], Callable[[Box], bool]]:
-        """Observe once and reuse this exposure's bare-post test for anonymous boxes."""
+        """Observe once and reuse this exposure's bare-post test for anonymous boxes.
+        No `ms`: whatever may be a post by this picture alone, and nothing is observed.
+        """
         if image.shape != (1920, 3840, 3):
             return players, lambda _: False
         planes: list[Image] = []
