@@ -5,8 +5,10 @@ import type {
   RatingRow,
 } from "../../src/team/coaching/rating-row";
 import type {
+  Handed,
   SavedGame,
   SavedSheet,
+  Wanted,
 } from "../../src/team/coaching/saved-sheet";
 import list from "../leagues.json";
 import {
@@ -70,15 +72,47 @@ const ZONE = "America/Los_Angeles";
 
 type Cut = Pick<Piece, "at" | "offset" | "length">;
 
-/** A game by its start to the minute and its two teams, whichever is home. Null: both have one name. */
-function tieOf({ start, home, away }: SavedGame): string | null {
-  const teams = [teamKey(home), teamKey(away)].sort();
-  return teams[0] === teams[1]
-    ? null
-    : [start.slice(0, 16), ...teams].join(" ");
+const meeting = ({ start, home, away }: SavedGame) => ({
+  start: start.slice(0, 16),
+  teams: [teamKey(home), teamKey(away)],
+});
+type Meeting = ReturnType<typeof meeting>;
+
+/**
+ * The place of each game's film, -1 for none. Two teams do not meet twice on one day, and one team does not play two games
+ * at once. So a film is a game's when the day and both names agree; or the start to the minute and one name, and neither
+ * other name is known from anywhere else. Exactly one film and one game, or nothing.
+ */
+function filmsOf(games: SavedGame[], films: SavedGame[]): number[] {
+  const given = games.map(meeting);
+  const held = films.map(meeting);
+  const known = (list: Meeting[], than: Meeting, name?: string) =>
+    list.some((one) => one !== than && one.teams.some((team) => team === name));
+  const same = (game: Meeting, film: Meeting) => {
+    if (
+      game.start.slice(0, 10) !== film.start.slice(0, 10) ||
+      [game, film].some(({ teams }) => teams[0] === teams[1])
+    )
+      return false;
+    const [ours, ...more] = game.teams.filter((t) => !film.teams.includes(t));
+    const theirs = film.teams.find((t) => !game.teams.includes(t));
+    return (
+      !ours ||
+      (!more.length &&
+        game.start === film.start &&
+        !known(held, film, ours) &&
+        !known(given, game, theirs))
+    );
+  };
+  const fit = given.map((game) =>
+    held.flatMap((film, place) => (same(game, film) ? [place] : [])),
+  );
+  return fit.map(([film = -1, ...more]) =>
+    !more.length && fit.filter((places) => places.includes(film)).length === 1
+      ? film
+      : -1,
+  );
 }
-const once = <T>(list: readonly T[], one: T) =>
-  list.indexOf(one) === list.lastIndexOf(one);
 
 /** When a piece begins and ends, and when the kept time does, in seconds. */
 function timesOf(kept: Kept, piece: Cut) {
@@ -979,57 +1013,54 @@ export class HoneLab extends DurableObject<Env> {
 
   // What the app's binding `Sheets` calls, and the look at it from the public address (`sheets`).
 
-  /** The films a game may be tied to: here, and with nobody left out. */
+  /** The films of league games: here, and with nobody left out. A session's two sides are one team of the calendar. */
   private tieable() {
     return this.sql
       .exec<{
         id: string;
         game: string;
-        starts_at: string;
+        start: string;
         home: string;
         away: string;
         numbers: string | null;
       }>(
-        `SELECT id, game, starts_at, home, away, numbers FROM films LEFT JOIN dressed ON film_id = id
-         WHERE state IN ('saving', 'saved') AND expires_at > ? ORDER BY game`,
+        `SELECT id, game, starts_at AS start, home, away, numbers FROM films LEFT JOIN dressed ON film_id = id
+         WHERE state IN ('saving', 'saved') AND expires_at > ? AND home_id <> away_id ORDER BY game`,
         Date.now(),
       )
       .toArray()
-      .filter((row) => !this.isLeftOut(row.home, row.away, row.starts_at));
+      .filter((row) => !this.isLeftOut(row.home, row.away, row.start));
   }
 
-  /** Never by guess: a game counts when it is the only one given that fits, and one film alone fits it. */
-  wantsSheets(games: SavedGame[]): number[] {
-    const given = games.map(tieOf);
+  wantsSheets(games: SavedGame[]): Wanted {
     const films = this.tieable();
-    const held = films.map((row) => tieOf({ ...row, start: row.starts_at }));
-    return given.flatMap((tie, i) => {
-      const film = films[held.indexOf(tie)];
-      return tie &&
-        film?.numbers === null &&
-        once(given, tie) &&
-        once(held, tie)
-        ? [i]
-        : [];
-    });
+    const lacks = (place: number) => films[place]?.numbers === null;
+    return {
+      films: films.filter((_, place) => lacks(place)).length,
+      games: filmsOf(games, films).flatMap((film, i) =>
+        lacks(film) ? [i] : [],
+      ),
+    };
   }
 
-  putSheet(game: SavedGame, sheet: SavedSheet): { kept: boolean } {
-    const tie = tieOf(game);
-    const films = this.tieable().filter(
-      (row) => tieOf({ ...row, start: row.starts_at }) === tie,
-    );
-    const [film] = films;
-    if (!tie || !film || films.length > 1) return { kept: false };
-    // The calendar and the league may each call another team the home team.
-    const { home, away } = sheet;
-    const same = teamKey(film.home) === teamKey(game.home);
-    this.sql.exec(
-      `INSERT OR REPLACE INTO dressed (film_id, numbers) VALUES (?, ?)`,
-      film.id,
-      JSON.stringify(same ? { home, away } : { home: away, away: home }),
-    );
-    return { kept: true };
+  putSheets(games: SavedGame[], sheets: Handed[]) {
+    const films = this.tieable();
+    const places = filmsOf(games, films);
+    for (const { game: place, sheet } of sheets) {
+      const game = games[place];
+      const film = films[places[place] ?? -1];
+      if (!game || !film) continue;
+      const { home, away } = sheet;
+      // The calendar and the league may each call another team the home team.
+      const turned =
+        teamKey(film.home) === teamKey(game.away) ||
+        teamKey(film.away) === teamKey(game.home);
+      this.sql.exec(
+        `INSERT OR REPLACE INTO dressed (film_id, numbers) VALUES (?, ?)`,
+        film.id,
+        JSON.stringify(turned ? { home: away, away: home } : { home, away }),
+      );
+    }
   }
 
   private sheets(input: unknown) {

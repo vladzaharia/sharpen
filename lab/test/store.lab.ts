@@ -1501,8 +1501,12 @@ describe("the numbers beside a saved game", () => {
   const sheets = () => (exports as unknown as { Sheets: Sheets }).Sheets;
   // Awaited here: a refusal handed straight to `expect` is also reported as unhandled.
   const wants = async (...games: SavedGame[]) => await sheets().wants(games);
-  const hand = async (one: SavedGame, sheet: SavedSheet) =>
-    await sheets().put(one, sheet);
+  const hand = async (
+    one: SavedGame,
+    sheet: SavedSheet,
+    ...more: SavedGame[]
+  ) => await sheets().put([one, ...more], [{ game: 0, sheet }]);
+  const NONE = { films: 0, games: [] };
   const forTheMac = async () => (await send("sheets", "{}")).json();
   const uuid = (n: number) =>
     `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -1557,39 +1561,83 @@ describe("the numbers beside a saved game", () => {
 
   it("keeps both teams' numbers by the film's sides and gives them to the Mac", async () => {
     await film(1);
-    expect(await wants({ ...GAME, home: "Ice Ducks" }, GAME)).toEqual([1]);
-    expect(await hand(GAME, SHEET)).toEqual({ kept: true });
-    expect(await wants(GAME)).toEqual([]);
+    const other = { ...GAME, start: "2026-12-11T20:00" };
+    expect(await wants(other, GAME)).toEqual({ films: 1, games: [1] });
+    await sheets().put([other, GAME], [{ game: 1, sheet: SHEET }]);
+    expect(await wants(GAME)).toEqual(NONE);
     const all = [{ game: "kraken-1", home: SIX, away: BROS }];
     expect(await forTheMac()).toEqual(all);
     // The league calls the other team home, and the sheet comes a second time.
-    expect(await hand(TURNED, { home: BROS, away: SIX })).toEqual({
-      kept: true,
-    });
+    await hand(TURNED, { home: BROS, away: SIX });
     expect(await forTheMac()).toEqual(all);
     expect(await stored()).toHaveLength(1);
   });
 
-  it.each<[string, Record<string, string | number>, SavedGame]>([
-    ["a minute later", {}, { ...GAME, start: "2026-12-10T20:01" }],
-    ["another team", {}, { ...GAME, away: "Hanson" }],
-    ["one team twice", { away: "Shoresy's Six" }, { ...GAME, away: GAME.home }],
-    ["film taken out", { state: "withdrawn" }, GAME],
-    ["film that ended", { expires_at: NOW }, GAME],
-  ])("ties nothing: %s", async (_, more, one) => {
-    await film(1, more);
-    expect(await wants(one)).toEqual([]);
-    expect(await hand(one, SHEET)).toEqual({ kept: false });
-    expect(await stored()).toEqual([]);
+  it.each<[string, SavedGame, boolean?]>([
+    ["another minute of the day", { ...GAME, start: "2026-12-10T21:30" }],
+    ["one name, the minute", { ...GAME, away: "The Hansons" }],
+    ["the other name, the minute", { ...GAME, home: "The Six" }],
+    ["one name, turned", { ...TURNED, home: "The Hansons" }, true],
+  ])("ties a game and its film by %s", async (_, one, turned) => {
+    await film(1);
+    // Others of the same day change nothing.
+    await film(2, { home: "Ice Ducks", away: "Mighty Ducks" });
+    const more = { ...GAME, home: "Chiefs", away: "Long Island" };
+    expect(await wants(one, more)).toEqual({ films: 2, games: [0] });
+    await hand(one, turned ? { home: BROS, away: SIX } : SHEET, more);
+    expect(await forTheMac()).toEqual([
+      { game: "kraken-1", home: SIX, away: BROS },
+    ]);
   });
 
-  it("ties nothing where two games or two films fit", async () => {
-    await film(1);
-    expect(await wants(GAME, TURNED)).toEqual([]);
-    await film(2, { sheet: 2 });
-    expect(await wants(GAME)).toEqual([]);
-    expect(await hand(GAME, SHEET)).toEqual({ kept: false });
-  });
+  const HANSONS = { ...GAME, away: "The Hansons" };
+  const NEXT_DAY = "2026-12-11T20:00";
+  it.each<
+    [
+      string,
+      SavedGame,
+      { film?: object; films?: object[]; games?: SavedGame[] },
+    ]
+  >([
+    ["another day", { ...GAME, start: NEXT_DAY }, {}],
+    ["one name a minute later", { ...HANSONS, start: "2026-12-10T20:01" }, {}],
+    ["no name", { ...HANSONS, home: "The Six" }, {}],
+    [
+      "one team twice",
+      { ...GAME, away: GAME.home },
+      { film: { away: "Shoresy's Six" } },
+    ],
+    ["a session", GAME, { film: { away_id: 11 } }],
+    ["film taken out", GAME, { film: { state: "withdrawn" } }],
+    ["film that ended", GAME, { film: { expires_at: NOW } }],
+    [
+      "one name, the league's other known from another film",
+      HANSONS,
+      { films: [{ away: "The Hansons", starts_at: `${NEXT_DAY}:00` }] },
+    ],
+    [
+      "one name, the calendar's other known from another game",
+      HANSONS,
+      { games: [{ start: NEXT_DAY, home: "Ice Ducks", away: "Hanson Bros" }] },
+    ],
+    ["two games of one day", GAME, { games: [TURNED] }],
+    [
+      "one name in two games",
+      HANSONS,
+      { games: [{ ...GAME, away: "Ice Ducks" }] },
+    ],
+    ["two films", GAME, { films: [{ sheet: 2 }] }],
+  ])(
+    "ties nothing: %s",
+    async (_, one, { film: own, films = [], games = [] }) => {
+      await film(1, own as Record<string, string | number>);
+      for (const [i, more] of films.entries())
+        await film(2 + i, more as Record<string, string | number>);
+      expect((await wants(one, ...games)).games).toEqual([]);
+      await hand(one, SHEET, ...games);
+      expect(await stored()).toEqual([]);
+    },
+  );
 
   it.each<[string, Record<string, string>, () => Promise<unknown>]>([
     [
@@ -1629,17 +1677,20 @@ describe("the numbers beside a saved game", () => {
     ],
   ])("lets the numbers go when the film %s", async (_, more, go) => {
     await film(1, more);
-    expect(await hand(GAME, SHEET)).toEqual({ kept: true });
+    await hand(GAME, SHEET);
+    expect(await stored()).toHaveLength(1);
     await go();
     expect(await stored()).toEqual([]);
     expect(await forTheMac()).toEqual([]);
-    expect(await wants(GAME)).toEqual([]);
-    expect(await hand(GAME, SHEET)).toEqual({ kept: false });
+    expect(await wants(GAME)).toEqual(NONE);
+    await hand(GAME, SHEET);
+    expect(await stored()).toEqual([]);
   });
 
   it("lets them go with a saving that broke off", async () => {
     await film(1, { state: "saving" });
-    expect(await hand(GAME, SHEET)).toEqual({ kept: true });
+    await hand(GAME, SHEET);
+    expect(await stored()).toHaveLength(1);
     await call("drop", { film: uuid(1) });
     expect(await stored()).toEqual([]);
   });

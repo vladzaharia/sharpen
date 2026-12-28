@@ -386,8 +386,9 @@ export const teamModule: Module = {
     scoutResponse(core, jobId, response);
     autoScoutResponse(core, response);
     jobSheetsResponse(core, response);
+    leagueJobResponse(core, jobId, response);
+    // Last: it looks at the results the page has brought.
     savedSheetsResponse(core, response);
-    return leagueJobResponse(core, jobId, response);
   },
   // The profile card is the member's own, shown to them alone.
   profileSection: (core, personId) =>

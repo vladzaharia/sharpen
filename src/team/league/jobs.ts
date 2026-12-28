@@ -40,6 +40,7 @@ import {
   dropMissingStandings,
   finishDivisionRead,
   seasonOpen,
+  startsMissing,
 } from "./division";
 import { type FeedStatus, type LeagueFeed, leagueDay } from "./feed";
 import { linkHash, linkKeys, linkServers } from "./link-secret";
@@ -1055,7 +1056,7 @@ export function leagueWake(core: Core, nowMs = Date.now()): number[] {
     times.push(leagueDay(nowMs).endsAt);
     times.push(...nextRounds(core, nowMs));
     // A deploy that has not retired the old cadence's jobs plans at once.
-    if (!retired(core)) times.push(nowMs);
+    if (!retired(core) || startsMissing(core.storage)) times.push(nowMs);
     if (core.storage.kv.get(REPLAN_KEY) !== undefined) times.push(nowMs);
     // A link with no import planned yet: planning has not seen it.
     else if (

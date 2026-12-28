@@ -4,18 +4,19 @@ import type {
   RatingRow,
 } from "../../src/team/coaching/rating-row";
 import type {
+  Handed,
   SavedGame,
-  SavedSheet,
+  Wanted,
 } from "../../src/team/coaching/saved-sheet";
 import { HoneLab, MAX_PART, type ServerRemoved, sendPart } from "./lab";
 import {
   type FilmAt,
+  handedSheet,
   id,
   type Piece,
   Refusal,
   rating,
   savedGame,
-  savedSheet,
   serverId,
   several,
   whole,
@@ -72,16 +73,16 @@ export class Ratings extends WorkerEntrypoint<Env> {
  * other one.
  */
 export class Sheets extends WorkerEntrypoint<Env> {
-  /** Which of these games, by their place in the list, have film here and no numbers. At most 500. */
-  async wants(games: SavedGame[]): Promise<number[]> {
-    const checked = several(games, 500).map(savedGame);
-    return storeOf(this.env).wantsSheets(checked);
+  /** How many films of league games lack their numbers, and which of these games, by place, they are. At most 500. */
+  async wants(games: SavedGame[]): Promise<Wanted> {
+    return storeOf(this.env).wantsSheets(several(games, 500).map(savedGame));
   }
 
-  /** A second time replaces the first. `kept` is false when no film fits, or no longer. */
-  async put(game: SavedGame, sheet: SavedSheet): Promise<{ kept: boolean }> {
-    const [one, numbers] = [savedGame(game), savedSheet(sheet)];
-    return storeOf(this.env).putSheet(one, numbers);
+  /** Sheets of these games, by place. A second one replaces the first, and one without film is let go. */
+  async put(games: SavedGame[], sheets: Handed[]): Promise<void> {
+    const known = several(games, 500).map(savedGame);
+    const handed = several(sheets, 500).map(handedSheet);
+    await storeOf(this.env).putSheets(known, handed);
   }
 }
 

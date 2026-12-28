@@ -564,7 +564,8 @@ export const PLACES: Record<string, Place> = {
   hone_sheet_asks: { kind: "film", plain: "job key ask" },
   hone_saved_sheets: {
     kind: "film",
-    plain: "provider league_ref season_ref game_ref key tries next_at numbers",
+    plain:
+      "provider league_ref season_ref game_ref key tries next_at numbers outcome",
   },
   hone_film_sides: {
     kind: "film",

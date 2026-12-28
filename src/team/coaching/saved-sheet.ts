@@ -10,3 +10,7 @@ export type SavedGame = {
 type Dressed = { skaters: number[]; goalies: number[] };
 /** The sweater numbers both teams dressed, without a name. */
 export type SavedSheet = { home: Dressed; away: Dressed };
+/** How many films lack their numbers, and the games among those asked about, by place, that are one of them. */
+export type Wanted = { films: number; games: number[] };
+/** The sheet of the game at this place of the list. */
+export type Handed = { game: number; sheet: SavedSheet };

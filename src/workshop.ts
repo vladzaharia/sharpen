@@ -743,6 +743,7 @@ import {
   activeWhere,
   fetchChoiceOpen,
 } from "./team/league/active";
+import { startsMissing } from "./team/league/division";
 import type { FeedStatus } from "./team/league/feed";
 import {
   checkAgain,
@@ -1225,7 +1226,8 @@ export class Workshop extends DurableObject<Env> {
         scrubWake(ctx.storage) !== undefined ||
         replayCleanupWake(ctx.storage.sql) !== undefined ||
         studyAlarm(ctx.storage.sql) !== undefined ||
-        removalWake(ctx.storage) !== undefined
+        removalWake(ctx.storage) !== undefined ||
+        (!teamBroken({ storage: ctx.storage }) && startsMissing(ctx.storage))
       )
         await this.schedule();
       await this.afterMigrations();

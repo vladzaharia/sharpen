@@ -5,6 +5,7 @@ import type {
   Verdict,
 } from "../../src/team/coaching/rating-types";
 import type {
+  Handed,
   SavedGame,
   SavedSheet,
 } from "../../src/team/coaching/saved-sheet";
@@ -251,6 +252,11 @@ function dressed(value: unknown) {
 export function savedSheet(value: unknown): SavedSheet {
   const found = fields(value, ["home", "away"]);
   return { home: dressed(found.home), away: dressed(found.away) };
+}
+
+export function handedSheet(value: unknown): Handed {
+  const { game, sheet } = fields(value, ["game", "sheet"]);
+  return { game: whole(game, 0, 499), sheet: savedSheet(sheet) };
 }
 
 /** An object with these keys, any of those, and no other. */

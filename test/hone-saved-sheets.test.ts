@@ -12,7 +12,11 @@ import {
 } from "vitest";
 import type { Core } from "../src/core/module";
 import type { Env } from "../src/env";
-import type { SavedGame, SavedSheet } from "../src/team/coaching/saved-sheet";
+import type {
+  Handed,
+  SavedGame,
+  SavedSheet,
+} from "../src/team/coaching/saved-sheet";
 import {
   initSavedSheets,
   savedSheetsDay,
@@ -53,7 +57,7 @@ function store() {
   const films = new Set<string>();
   const kept = new Map<string, SavedSheet>();
   const asked: SavedGame[][] = [];
-  const puts: SavedGame[] = [];
+  const puts: string[] = [];
   const state = { down: false, lose: false };
   return {
     films,
@@ -64,17 +68,20 @@ function store() {
     async wants(games: SavedGame[]) {
       if (state.down) throw new Error("Down");
       asked.push(games);
-      return games.flatMap(({ start }, i) =>
-        films.has(start) && !kept.has(start) ? [i] : [],
-      );
+      const lacks = (start: string) => films.has(start) && !kept.has(start);
+      return {
+        films: [...films].filter(lacks).length,
+        games: games.flatMap(({ start }, i) => (lacks(start) ? [i] : [])),
+      };
     },
-    async put(game: SavedGame, numbers: SavedSheet) {
+    async put(games: SavedGame[], sheets: Handed[]) {
       if (state.down) throw new Error("Down");
-      puts.push(game);
-      const has = films.has(game.start);
-      if (has) kept.set(game.start, numbers);
+      for (const { game, sheet } of sheets) {
+        const { start } = games[game] as SavedGame;
+        puts.push(start);
+        if (films.has(start)) kept.set(start, sheet);
+      }
       if (state.lose) throw new Error("Lost");
-      return { kept: has };
     },
   };
 }
@@ -262,7 +269,7 @@ describe("the numbers dressed in a saved league game", () => {
       ctx.to.state.lose = true;
       await ctx.day();
       expect(ctx.stored()).toHaveLength(1);
-      expect(ctx.wake()).toEqual([NOW + HOUR, NOW + DAY]);
+      expect(ctx.wake()).toEqual([NOW + HOUR, NOW + HOUR]);
       ctx.to.state.lose = false;
       later(HOUR);
       await ctx.day();
@@ -392,10 +399,10 @@ describe("the numbers dressed in a saved league game", () => {
       );
       later(DAY);
       await ctx.day();
-      expect(ctx.to.asked).toHaveLength(1);
+      expect(ctx.to.asked[1]).toEqual([]);
     }));
 
-  it("asks for at most twenty a day, newest first, and the rest on the next", () =>
+  it("asks for at most twenty at a time, newest first, and the rest an hour later", () =>
     run(async (ctx) => {
       for (let n = 1; n <= 24; n++) {
         const start = `2029-12-${String(n).padStart(2, "0")}T20:00`;
@@ -405,10 +412,107 @@ describe("the numbers dressed in a saved league game", () => {
       await ctx.day();
       expect(ctx.sent).toHaveLength(20);
       expect(ctx.sent[1]?.id).toBe("saved-sheet:624");
-      later(DAY);
+      expect(ctx.wake()).toEqual([NOW + HOUR]);
+      later(HOUR);
       await ctx.day();
       expect(ctx.sent).toHaveLength(25);
       expect(new Set(ctx.sent.map((one) => one.key)).size).toBe(25);
+    }));
+
+  /** Any page of the league that is no sheet, after which a game has its start. */
+  const page = { guild, id: "other", key: "other", cls: 0 };
+
+  it("runs again at once when a results page has brought new games, and only then", () =>
+    run(async (ctx) => {
+      ctx.answer({}, page);
+      await ctx.day();
+      expect(ctx.wake()).toEqual([NOW + DAY]);
+      ctx.answer({}, page);
+      game(ctx.sql, "53472", null);
+      ctx.answer({}, page);
+      expect(ctx.wake()).toEqual([NOW + DAY]);
+      game(ctx.sql, "53471", "2030-01-14T20:00");
+      ctx.to.films.add("2030-01-14T20:00");
+      ctx.answer({}, page);
+      expect(ctx.wake()).toEqual([NOW + 100]);
+      await ctx.day();
+      expect(ctx.sent.map((one) => one.id)).toEqual([
+        "saved-sheet:53470",
+        "saved-sheet:53471",
+      ]);
+      expect(ctx.wake()).toEqual([NOW + DAY]);
+    }));
+
+  it("does not lose new games that come while it runs", () =>
+    run(async (ctx) => {
+      const { wants } = ctx.to;
+      vi.spyOn(ctx.to, "wants").mockImplementationOnce(async (games) => {
+        game(ctx.sql, "53471", "2030-01-14T20:00");
+        ctx.answer({}, page);
+        return wants(games);
+      });
+      await ctx.day();
+      expect(ctx.wake()).toEqual([NOW + 100]);
+      await ctx.day();
+      expect(ctx.to.asked.map((games) => games.length)).toEqual([1, 2]);
+      expect(ctx.wake()).toEqual([NOW + DAY]);
+    }));
+
+  it("logs the counts without a name, when one has changed", () =>
+    run(async (ctx) => {
+      const log = vi.spyOn(console, "log").mockImplementation(() => {});
+      const line = (films: number, tied: number, rest: object) => ({
+        event: "saved_sheets",
+        films,
+        tied,
+        ...{ came: 0, partial: 0, refused: 0 },
+        ...rest,
+      });
+      const lines = () =>
+        log.mock.calls
+          .splice(0)
+          .map(([said]) => JSON.parse(said as string))
+          .filter(({ event }) => event === "saved_sheets");
+      const starts = ["2030-01-08T20:00", "2030-01-09T20:00"];
+      game(ctx.sql, "53468", starts[0] as string);
+      game(ctx.sql, "53469", starts[1] as string);
+      // One film is of a game this server does not know.
+      for (const start of [...starts, "2030-01-07T20:00"])
+        ctx.to.films.add(start);
+      await ctx.day();
+      expect(lines()).toEqual([line(4, 3, {})]);
+      const [whole, partial, refused] = ctx.sent;
+      ctx.answer({}, whole);
+      ctx.answer({}, whole);
+      for (let twice = 0; twice < 2; twice++) {
+        ctx.answer({ status: 404, body: "" }, partial);
+        ctx.answer({ status: 0, body: "", refused: "disallowed" }, refused);
+      }
+      await ctx.day();
+      expect(lines()).toEqual([
+        line(3, 2, { came: 1, partial: 1, refused: 1 }),
+      ]);
+      later(DAY);
+      await ctx.day();
+      expect(lines()).toEqual([]);
+    }));
+
+  it("says so when no game has a start to be tied by", () =>
+    run(async (ctx) => {
+      const log = vi.spyOn(console, "log").mockImplementation(() => {});
+      ctx.sql.exec("UPDATE division_results SET local_start=NULL");
+      await ctx.day();
+      expect(log.mock.calls.flat().map((said) => JSON.parse(said))).toEqual([
+        {
+          event: "saved_sheets",
+          films: 1,
+          tied: 0,
+          came: 0,
+          partial: 0,
+          refused: 0,
+        },
+      ]);
+      expect(ctx.sent).toEqual([]);
     }));
 
   it("never wakes a server without the store, the table or a game", () =>

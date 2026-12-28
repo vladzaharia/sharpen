@@ -4,7 +4,7 @@ import { ACTIVE_FROM, activeWhere, teamZone } from "./active";
 import { visibleDivisionPlayer } from "./division-rows";
 import { DAY_S, leagueDate, type Planner, resolver } from "./plan";
 import type { LeagueDivisionRecord } from "./provider";
-import { jobId, leagueSource } from "./source";
+import { type JobSpec, jobId, leagueSource } from "./source";
 import type { JobPayload } from "./sync";
 
 /**
@@ -167,14 +167,15 @@ export function dropMissingStandings(sql: Sql, payload: JobPayload) {
     );
 }
 
-/** Only a whole read can establish that the division is thin enough to borrow a neighbour. */
+/** Only a whole read can establish that the division is thin enough to borrow a neighbour. A page of no week is none. */
 export function finishDivisionRead(sql: Sql, payload: JobPayload, now: number) {
   if (
+    !payload.week ||
     sql
       .exec(
         "SELECT 1 FROM league_jobs WHERE kind = 'division-stats' AND state <> 'done' AND json_extract(payload, '$.provider') = ? AND json_extract(payload, '$.leagueRef') = ? AND json_extract(payload, '$.seasonRef') = ? AND json_extract(payload, '$.divisionRef') = ? AND json_extract(payload, '$.week') = ? LIMIT 1",
         ...keyOf(payload),
-        payload.week ?? "",
+        payload.week,
       )
       .toArray().length
   )
@@ -288,6 +289,55 @@ export function applyDivision(
       );
   }
   return null;
+}
+
+const STARTS_READ = "division-starts-read";
+/** Results stored before a game's start was kept, whose pages have not been read again. */
+export const startsMissing = ({
+  kv,
+  sql,
+}: Pick<Core["storage"], "kv" | "sql">) =>
+  kv.get(STARTS_READ) === undefined &&
+  sql
+    .exec("SELECT 1 FROM division_results WHERE local_start IS NULL LIMIT 1")
+    .toArray().length > 0;
+
+/** Reads the results pages whose games lack a start once more. Outside the week's read, which keeps its day. */
+function planStarts(
+  p: Planner,
+  season: DivisionSeason,
+  teamId: string,
+  resultsOf: (leagueTeamRef: string) => JobSpec,
+) {
+  for (const { divisionRef, team } of p.sql
+    .exec<{ divisionRef: string; team: string }>(
+      `SELECT DISTINCT s.division_ref AS divisionRef, s.league_team_ref AS team
+         FROM (SELECT DISTINCT provider, league_ref, season_ref, division_ref, league_team_ref FROM division_skaters) s
+         JOIN division_results r USING (provider, league_ref, season_ref, division_ref)
+         WHERE provider = ? AND league_ref = ? AND season_ref = ? AND r.local_start IS NULL
+           AND s.league_team_ref IN (r.home_ref, r.away_ref)`,
+      season.provider,
+      season.leagueRef,
+      season.seasonRef,
+    )
+    .toArray()) {
+    const spec = resultsOf(team);
+    const payload: JobPayload = {
+      ...season,
+      leagueTeamRef: team,
+      ...spec.payload,
+      divisionRef,
+      next: true,
+    };
+    p.add(
+      { team_id: teamId },
+      jobId("division-stats", divisionJobKey(payload), "starts", spec.part),
+      "division-stats",
+      p.now,
+      spec.cls,
+      payload,
+    );
+  }
 }
 
 /**
@@ -419,5 +469,10 @@ export function planDivisions(core: Core, p: Planner) {
         payload,
       );
     }
+    if (source.divisionResults && startsMissing(core.storage))
+      planStarts(p, ref, season.team_id, source.divisionResults);
   }
+  // Once, whatever the pages bring: the weekly read has the start of every later game.
+  if (core.storage.kv.get(STARTS_READ) === undefined)
+    core.storage.kv.put(STARTS_READ, now);
 }
