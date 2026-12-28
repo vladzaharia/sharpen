@@ -23,6 +23,7 @@ export const MEANINGS = {
   exercises: "activity",
   feeds: "link",
   film: "film",
+  ratings: "thumbs-up",
   filter: "sliders-horizontal",
   focus: "target",
   games: "swords",

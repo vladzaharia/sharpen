@@ -202,6 +202,7 @@ import {
   openGeneration,
   type PlatformSummary,
   pausedAt,
+  ratingServers,
   recordDeletion,
   recordFilmWork,
   recordGone,
@@ -588,6 +589,10 @@ import {
 import { plainName } from "./team/coaching/plain-name";
 import type { RatingWrite } from "./team/coaching/rating-types";
 import { rate } from "./team/coaching/ratings";
+import {
+  type RatingsAfter,
+  ratingsForOperator,
+} from "./team/coaching/ratings-operator";
 import { ratingsDay, ratingsWake } from "./team/coaching/ratings-send";
 import {
   filmCharges,
@@ -1867,6 +1872,11 @@ export class Workshop extends DurableObject<Env> {
           : null,
     };
   }
+  /** Directory side: the servers whose ratings an operator reads. */
+  platformRatingServers() {
+    this.directoryOnly();
+    return ratingServers(this.ctx.storage);
+  }
   /** Directory side: one server, or null for an id the directory does not know. */
   platformServer(guildId: string) {
     this.directoryOnly();
@@ -2039,6 +2049,12 @@ export class Workshop extends DurableObject<Env> {
     return this.ctx.storage.transactionSync(() =>
       compareMembership(this.ctx.storage.sql),
     );
+  }
+  /** Comments and versions of the ratings here, for the operator. It reads only; a broken store throws. */
+  platformRatings(after: RatingsAfter | null) {
+    const { storage } = this.ctx;
+    if (teamBroken({ storage })) throw new Error("Unavailable");
+    return ratingsForOperator(storage.sql, after);
   }
   platformCredits(page: ReportPage) {
     const { storage } = this.ctx;

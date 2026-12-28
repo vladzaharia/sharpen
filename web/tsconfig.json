@@ -37,6 +37,7 @@
     "../test/parts-forms.test.tsx",
     "../test/my-sign-in.test.tsx",
     "../test/platform-accounts-view.test.tsx",
+    "../test/platform-ratings-view.test.tsx",
     "../test/platform-saved-film.test.tsx",
     "../test/web-states.test.tsx",
     "../test/pending-name.test.tsx",
