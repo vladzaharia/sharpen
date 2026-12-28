@@ -114,19 +114,21 @@ export function Knobs({ desk, close }: { desk: Desk; close(): void }) {
           </button>
         </div>
       )}
-      <div className="hone-knobs__line" data-off={!both || undefined}>
-        <b>Rink camera</b>
-        <Slab
-          label="Rink camera"
-          options={[
-            { value: "auto", label: "Auto" },
-            { value: "pano", label: "Pano" },
-          ]}
-          value={desk.fixed ? "pano" : desk.view}
-          disabled={lockedCamera || !both}
-          onChange={desk.angle}
-        />
-      </div>
+      {desk.index.lens && (
+        <div className="hone-knobs__line" data-off={!both || undefined}>
+          <b>Rink camera</b>
+          <Slab
+            label="Rink camera"
+            options={[
+              { value: "auto", label: "Auto" },
+              { value: "pano", label: "Pano" },
+            ]}
+            value={desk.fixed ? "pano" : desk.view}
+            disabled={lockedCamera || !both}
+            onChange={desk.angle}
+          />
+        </div>
+      )}
     </section>
   );
 }

@@ -445,12 +445,17 @@ export function Room({
     ice.list,
     desk.skater?.number ?? desk.report?.number ?? null,
   );
-  const trails = pictures.trails && {
-    ...pictures.trails,
-    ...(who && !who.mine
-      ? { number: who.number, name: nameOf(who) ?? wordFor(who) }
-      : { number: myNumber }),
-  };
+  // A film with no lens takes no line: the switch rests until a rink is on screen.
+  const drawable = !!index.lens || pictures.covered || (aside && !desk.wide);
+  const trails =
+    drawable && pictures.trails
+      ? {
+          ...pictures.trails,
+          ...(who && !who.mine
+            ? { number: who.number, name: nameOf(who) ?? wordFor(who) }
+            : { number: myNumber }),
+        }
+      : undefined;
   const starts = tap.mine?.starts;
   const seen = tap.mine?.seen;
   const mine = useMemo(() => {
@@ -724,9 +729,9 @@ export function Room({
             ]),
           ),
           r: desk.playAgain,
-          t: pictures.trails?.mine && (() => pictures.trails?.turn("me")),
+          t: trails?.mine && (() => trails.turn("me")),
           h: shiftsKey && turnShifts,
-          p: pictures.trails && (() => pictures.trails?.turn("puck")),
+          p: trails && (() => trails.turn("puck")),
           f: desk.fullscreen,
           Escape: open
             ? shut
@@ -1135,7 +1140,7 @@ export function Room({
             open={open}
             set={set}
             trails={trails}
-            held={pictures.held}
+            held={pictures.held || !!pictures.trails}
           />
           {/* After the keys: it opens under them, never over the time line. */}
           {open === "trails" && trails?.mine && (

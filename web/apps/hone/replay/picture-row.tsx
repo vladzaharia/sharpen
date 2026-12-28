@@ -4,10 +4,10 @@ import { OnWhom } from "./ice-row";
 import type { Opened } from "./keys";
 import type { Desk } from "./use-desk";
 
-export function angleName({ net, view, fixed }: Desk) {
+export function angleName({ net, view, fixed, index }: Desk) {
   if (net && net.selected !== "rink")
     return net.selected === "net" ? "Goalie view" : "Both angles";
-  return fixed || view === "pano" ? "Pano" : "Auto";
+  return fixed || view === "pano" || !index.lens ? "Pano" : "Auto";
 }
 
 /** Which picture one sees, from which angle, and how large. The row stands with or
