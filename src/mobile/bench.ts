@@ -58,7 +58,10 @@ export function benchSheets(
           ? [number && `#${number}`, player].filter(Boolean).join(" ")
           : "Open";
       });
-      return [shortText(`${slotTitle(first.slot)}, ${names.join(", ")}`, 500)];
+      // Installed apps split this line at " · ".
+      return [
+        shortText(`${slotTitle(first.slot)} · ${names.join(" · ")}`, 500),
+      ];
     });
     if (bench.length)
       sheets.set(gameId, { published: publication.at * 1000, bench });
