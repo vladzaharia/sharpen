@@ -425,7 +425,7 @@ plan.addEventListener("click", (event) => {
     );
   chip.textContent = "";
   if (again) return;
-  const [name, hint] = pin.getAttribute("aria-label").split(" · ");
+  const [name, hint] = pin.getAttribute("aria-label").split(", ");
   chip.innerHTML = `<b>${name}</b>${hint ? `<span>${hint}</span>` : ""}`;
   for (const side of ["--x", "--y", "--w", "--h"])
     chip.style.setProperty(side, pin.style.getPropertyValue(side) || "0%");

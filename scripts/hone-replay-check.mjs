@@ -1094,10 +1094,10 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
     await frame(page, "blue");
     // The default director is opposite each print. Require the decoded
     // shirt view at both timestamps, then the director at the decision.
-    await button(jersey, "Show #19, blue at 1:54.2").click();
+    await button(jersey, "Show #24, blue at 1:54.2").click();
     await frame(page, "green");
     near(await seconds(page), 114.2);
-    await button(jersey, "Show #19, blue at 1:58.0").click();
+    await button(jersey, "Show #24, blue at 1:58.0").click();
     await frame(page, "blue");
     near(await seconds(page), 118);
     await capture?.(t, "stride-print");

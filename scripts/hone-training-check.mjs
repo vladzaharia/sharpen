@@ -727,7 +727,7 @@ export function checkNet(capture) {
       .waitFor();
     assert.equal(
       await page.locator('.hone-rink [data-jersey="focus"] text').textContent(),
-      staff ? "G" : "19",
+      staff ? "G" : "24",
     );
     await capture(t, `${id}-save`);
     await landscape(t, 1);

@@ -70,7 +70,7 @@ export async function run(h, size) {
     await noOverflow(t, "player page");
     await shot(t, "remove-sheet");
     await remove.click();
-    const confirm = t.page.getByRole("dialog", { name: /Remove Kim/ });
+    const confirm = t.page.getByRole("dialog", { name: /Remove Hollander/ });
     await confirm.waitFor();
     await confirm
       .getByText(
@@ -139,7 +139,7 @@ export async function run(h, size) {
     const unsignalled = await h.placed(button);
     await button.click();
     await t.page
-      .getByRole("dialog", { name: /Remove Kim/ })
+      .getByRole("dialog", { name: /Remove Hollander/ })
       .getByRole("button", { name: "Remove from team" })
       .click();
     await t.page.getByText(/to send/).waitFor();

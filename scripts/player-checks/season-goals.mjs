@@ -82,7 +82,7 @@ export default async ({ browser, origin, output }) => {
 
   // A team without goals has no strip.
   const none = await start(390, "none", "&team=t1&view=team");
-  await none.page.getByText("Boucher").first().waitFor();
+  await none.page.getByText("Gaffney").first().waitFor();
   assert.equal(await strip(none.page).count(), 0);
   await none.context.close();
 

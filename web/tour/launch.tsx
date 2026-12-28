@@ -91,8 +91,12 @@ function useTargets(names: string) {
       return;
     }
     const read = () => {
+      // A modal sheet hides the page from readers, so its controls seem gone. What
+      // stands there, also what arrived since, is found all the same.
+      const page = document.querySelector('[data-tour="shell-main"]');
+      const away = !!page?.closest("[inert], [aria-hidden=true]");
       const found = steps.flatMap((step) => {
-        const node = shown(step);
+        const node = shown(step, away ? page : undefined);
         return node ? [{ name: step.anchor, node }] : [];
       });
       const seen = found.map(({ name }) => name);
@@ -105,11 +109,7 @@ function useTargets(names: string) {
         found.find(({ node }) => node.closest(LAYER) && !over(node))?.node,
       );
       const busy = loading();
-      // A modal sheet hides the page from readers, so its controls seem gone. What
-      // stood there before the sheet still does, and the tours that start on it too.
-      const away = !!document
-        .querySelector('[data-tour="shell-main"]')
-        ?.closest("[inert], [aria-hidden=true]");
+      // What stood there before the sheet still does, and the tours that start on it too.
       set((old) => {
         const anchors = away
           ? [...new Set([...old.anchors.split(" "), ...seen])]

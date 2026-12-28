@@ -440,7 +440,7 @@ describe("personal coaching", () => {
     const [estimates, rest] = html.split("Official stats");
     const [official, coaching] = (rest ?? "").split(topics.onTime.name);
     expect(estimates).toContain("Video estimates");
-    expect(estimates).toContain("On-ice goals, 2 for, 1 against");
+    expect(estimates).toContain("On-ice goals: 2 for, 1 against");
     expect(official).toContain("Points");
     expect(official).not.toMatch(/Ice time|On-ice goals|Watch /);
     expect(coaching).toContain("Watch 0:37");

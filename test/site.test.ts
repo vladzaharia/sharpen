@@ -68,7 +68,7 @@ describe("the marketing page at /", () => {
     expect(response.headers.get("Content-Type")).toContain("text/html");
     const html = await response.text();
     expect(html).toContain(
-      "<title>Sharpen, Hockey team schedules, lineups and ice times</title>",
+      "<title>Sharpen · Hockey team schedules, lineups and ice times</title>",
     );
     const share = publicUrl("/brand/sharpen-og.png", CANONICAL_ORIGIN);
     for (const key of ["og", "twitter"]) {

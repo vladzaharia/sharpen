@@ -98,7 +98,7 @@ async function groups(browser, origin, width) {
   };
   for (const [group, field, words] of [
     ["Phone", "Phone number", "206555"],
-    ["Name and number", "Name", "Hollander"],
+    ["Name and number", "Name", "Shane Hollander"],
   ])
     for (const [name, [press, after]] of Object.entries(ways)) {
       const said = `${width} My profile, ${group}, ${name}`;

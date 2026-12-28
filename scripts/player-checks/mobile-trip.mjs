@@ -324,7 +324,7 @@ async function trip(t, platform) {
   await snap(t, "summary");
   await pane(page, async () => {
     await button(page, "Add to calendar").waitFor();
-    await list(page).getByText("Duty, Pucks", { exact: true }).waitFor();
+    await list(page).getByText("Duty: Pucks", { exact: true }).waitFor();
     await list(page)
       .getByRole("listitem")
       .filter({ has: button(page, "Arrive") })

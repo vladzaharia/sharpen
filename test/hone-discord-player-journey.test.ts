@@ -377,9 +377,9 @@ describe("Private scrimmage jerseys in Discord", () => {
     });
     const page = await archive();
     const old = await click(page.id(dates), userId, earlier);
-    expect(old.text).toContain("Your jersey, Blue");
+    expect(old.text).toContain("Your jersey, blue");
     expect((await click(old.id(jerseys), userId, "0")).text).not.toContain(
-      "Blue",
+      "blue",
     );
     const ask = await click(old.id(mismatch));
     expect(ask.text).toContain("#8, blue");
@@ -409,7 +409,7 @@ describe("Private scrimmage jerseys in Discord", () => {
         "Review changed",
       );
     const changed = await click(page.id(dates), userId, earlier);
-    expect(changed.text).toContain("Your jersey, Red");
+    expect(changed.text).toContain("Your jersey, red");
     expect((await click(changed.id(mismatch))).text).toContain("#8, red");
   });
 

@@ -177,7 +177,7 @@ async function switchClub(browser, origin, output) {
   );
   // A phone shows the app by its mark, which names it, and the club in words.
   assert.ok(await appSwitch(page).locator("img").isVisible());
-  const club = header.getByText("Owls Hockey", { exact: true });
+  const club = header.getByText("Ice Owls", { exact: true });
   await club.waitFor();
   assert.ok(
     await club.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
@@ -285,7 +285,7 @@ async function teamShortcuts(browser, origin, output) {
   const panel = await openAccount(page);
   const goalies = panel.getByRole("group", { name: "Hone+ for Goalies" });
   await goalies
-    .getByRole("switch", { name: /Owls Hockey/, checked: false })
+    .getByRole("switch", { name: /Ice Owls/, checked: false })
     .waitFor();
   await goalies
     .getByRole("switch", { name: /Purple Team/, checked: true })
@@ -322,7 +322,7 @@ async function teamShortcuts(browser, origin, output) {
     .getByRole("switch", { name: /^Hone\+ for Goalies/, checked: true })
     .waitFor();
   assert.equal(
-    await panel.getByRole("switch", { name: /Owls Hockey/ }).count(),
+    await panel.getByRole("switch", { name: /Ice Owls/ }).count(),
     0,
   );
   await panel.getByRole("link", { name: "Settings", exact: true }).click();

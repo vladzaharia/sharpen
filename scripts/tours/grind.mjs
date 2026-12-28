@@ -670,9 +670,9 @@ export async function grind({
       .getByRole("searchbox", { name: "Name, number or team" });
     await lookup.waitFor();
     await offer(page).waitFor({ state: "detached" });
-    await lookup.fill("Wu");
+    await lookup.fill("Reed");
     await lookup.press("/");
-    assert.equal(await lookup.inputValue(), "Wu/");
+    assert.equal(await lookup.inputValue(), "Reed/");
     // The first Escape empties the search, the second closes it.
     await page.keyboard.press("Escape");
     assert.equal(await lookup.inputValue(), "");

@@ -38,7 +38,7 @@ export default function SkateBooking() {
             {club.name}
           </>
         }
-        items={[{ icon: MapPin, text: "Iceplex · Rink 2" }]}
+        items={[{ icon: MapPin, text: "Iceplex, Rink 2" }]}
       />
       <div className="spread">
         <div className="actions">
@@ -100,7 +100,7 @@ export default function SkateBooking() {
             close();
           }}
         >
-          Thu, Feb 18 · 6:40 PM · {hollow} hollow
+          Thu, Feb 18, 6:40 PM, {hollow} hollow
         </ConfirmDialog>
       )}
     </div>
