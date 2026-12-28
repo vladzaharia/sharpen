@@ -6,6 +6,7 @@ import {
   netReq,
   summaries,
 } from "../../training/summary";
+import { moved } from "./ratings-choice";
 import { type Place, type Step, type StepLink, stepList } from "./steps";
 
 export type NextStepInput = {
@@ -27,6 +28,8 @@ export type NextStepInput = {
   /** Drills this person rated, by id. */
   last?: readonly string[];
   first?: readonly string[];
+  /** What the server's votes move one place. */
+  order?: Partial<Record<string, -1 | 1>>;
 };
 export type NextStep = {
   step: Step;
@@ -109,6 +112,14 @@ export function nextStep(
   // then the step's own order.
   const drills = drillsFor(step);
   const kept = drills.filter((d) => d.id === input.kept?.drill);
+  // The step's own order, as the server's votes leave it.
+  const ranked = moved(
+    [...drills].sort(
+      (a, b) => orders.indexOf(a.order) - orders.indexOf(b.order),
+    ),
+    (d) => d.id,
+    input.order,
+  );
   const drill = best(kept.length ? kept : drills, (d) => {
     const at = drillsAt.get(d.i) ?? 0;
     return [
@@ -118,7 +129,7 @@ export function nextStep(
       d.people > 1 ? 1 : 0,
       at,
       input.first?.includes(d.id) ? 0 : 1,
-      orders.indexOf(d.order),
+      ranked.indexOf(d),
     ];
   });
   const exercise = best(

@@ -631,6 +631,8 @@ try {
   await refresh();
   await strip("1 done").waitFor();
   assert.equal(await passes.inputValue(), "13");
+  // The line comes to where the last press was: at once, that is the second half of a double tap.
+  await page.waitForTimeout(400);
   await strip("Nat").click();
   await click("Change hollow");
   const hollows = page.getByRole("dialog", { name: /’s hollow$/ });

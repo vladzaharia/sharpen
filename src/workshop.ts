@@ -202,6 +202,7 @@ import {
   openGeneration,
   type PlatformSummary,
   pausedAt,
+  ratingServers,
   recordDeletion,
   recordFilmWork,
   recordGone,
@@ -589,6 +590,11 @@ import {
 import { plainName } from "./team/coaching/plain-name";
 import type { RatingWrite } from "./team/coaching/rating-types";
 import { rate } from "./team/coaching/ratings";
+import {
+  type RatingsAfter,
+  ratingsForOperator,
+} from "./team/coaching/ratings-operator";
+import { ratingsDay, ratingsWake } from "./team/coaching/ratings-send";
 import {
   filmCharges,
   filmStatus,
@@ -1867,6 +1873,11 @@ export class Workshop extends DurableObject<Env> {
           : null,
     };
   }
+  /** Directory side: the servers whose ratings an operator reads. */
+  platformRatingServers() {
+    this.directoryOnly();
+    return ratingServers(this.ctx.storage);
+  }
   /** Directory side: one server, or null for an id the directory does not know. */
   platformServer(guildId: string) {
     this.directoryOnly();
@@ -2039,6 +2050,12 @@ export class Workshop extends DurableObject<Env> {
     return this.ctx.storage.transactionSync(() =>
       compareMembership(this.ctx.storage.sql),
     );
+  }
+  /** Comments and versions of the ratings here, for the operator. It reads only; a broken store throws. */
+  platformRatings(after: RatingsAfter | null) {
+    const { storage } = this.ctx;
+    if (teamBroken({ storage })) throw new Error("Unavailable");
+    return ratingsForOperator(storage.sql, after);
   }
   platformCredits(page: ReportPage) {
     const { storage } = this.ctx;
@@ -3764,7 +3781,11 @@ export class Workshop extends DurableObject<Env> {
       const saved = this.ctx.storage.transactionSync(() =>
         rate(sql, who, honeView(sql, who), write.subject, write),
       );
-      if ("rating" in saved) return { result: saved };
+      if ("rating" in saved) {
+        // The ratings' daily run may have had nothing to wake for until now.
+        await this.schedule();
+        return { result: saved };
+      }
       return "bad" in saved
         ? { error: saved.bad, wait: saved.wait, denied }
         : { denied: true };
@@ -13190,6 +13211,11 @@ export class Workshop extends DurableObject<Env> {
           serverId,
         });
     }
+    // Removals reach the learning store also from a paused server; nothing is sent from one.
+    if (serverId && !this.review && !teamBroken({ storage: this.ctx.storage }))
+      await ratingsDay(this.ctx.storage, this.env, serverId, {
+        halted: halted(this.ctx.storage.kv) || !!this.teamOff(),
+      });
     // Paused and departed servers do no module ticks.
     if (halted(this.ctx.storage.kv)) {
       await withdrawInterest(this.leagueCore());
@@ -13217,6 +13243,11 @@ export class Workshop extends DurableObject<Env> {
       );
       await this.schedule();
     }
+  }
+  private ratingsDue(now: number, halted: boolean): number[] {
+    const core = { storage: this.ctx.storage };
+    if (this.review || !this.serverIdOrNull() || teamBroken(core)) return [];
+    return ratingsWake(this.ctx.storage, this.env, now, halted);
   }
   /** The sharpening tick's series step: at most 10 due series, each in its own transaction. */
   private expandDueSeries(): void {
@@ -14878,6 +14909,7 @@ export class Workshop extends DurableObject<Env> {
       const removal = removalWake(this.ctx.storage);
       if (removal !== undefined) wake.push(removal);
       wake.push(
+        ...this.ratingsDue(Date.now(), true),
         ...this.absenceWake(Date.now()),
         ...this.heldWake(Date.now()),
         ...this.oldTripsDue(Date.now()),
@@ -14897,6 +14929,7 @@ export class Workshop extends DurableObject<Env> {
       readChanged(this.ctx.storage.sql, Math.floor(now / 1000));
     const times = [
       ...stale.map((at) => Math.max(now + 100, at)),
+      ...this.ratingsDue(now, !!this.teamOff()),
       ...this.absenceWake(now),
       ...this.heldWake(now),
       ...this.oldTripsDue(now),

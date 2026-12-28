@@ -3,6 +3,7 @@ import type { EquipmentPool } from "./equipment";
 import type { RinkFeed } from "./stick-puck/feed";
 import type { HoneCoordinator } from "./team/coaching/coordinator";
 import type { FilmStore } from "./team/coaching/film-store";
+import type { RatingStore } from "./team/coaching/ratings-send";
 import type { HoneRunner } from "./team/coaching/runner";
 import type { HoneSaver } from "./team/coaching/saver";
 import type { LeagueFeed } from "./team/league/feed";
@@ -14,6 +15,7 @@ export type Env = Omit<
   | "HONE_RUNNERS"
   | "HONE_SAVER"
   | "HONE_STORE"
+  | "HONE_RATINGS"
   | "WORKSHOPS"
   | "REVIEW_WORKSHOPS"
   | "EQUIPMENT_POOLS"
@@ -26,6 +28,8 @@ export type Env = Omit<
   HONE_SAVER: DurableObjectNamespace<HoneSaver>;
   /** The private store of the saved film. */
   HONE_STORE: Fetcher & FilmStore;
+  /** Bound only in a deploy: tests and previews send nothing. */
+  HONE_RATINGS?: Fetcher & RatingStore;
   WORKSHOPS: DurableObjectNamespace<Workshop>;
   REVIEW_WORKSHOPS: DurableObjectNamespace<Workshop>;
   EQUIPMENT_POOLS: DurableObjectNamespace<EquipmentPool>;

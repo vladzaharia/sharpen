@@ -477,6 +477,16 @@ const writeCursor = (row: ServerRow) =>
     .replace(/\+/g, "-")
     .replace(/\//g, "_");
 
+/** Every server whose ratings an operator may read: not one the bot has left. */
+export function ratingServers(storage: DurableObjectStorage) {
+  return storage.sql
+    .exec<{ guild_id: string }>(
+      "SELECT guild_id FROM platform_servers WHERE removed_at IS NULL AND deleted_at IS NULL",
+    )
+    .toArray()
+    .map((row) => row.guild_id);
+}
+
 /**
  * Servers the directory knows, installed ones first, one page after the cursor. `next` is the
  * cursor of the page after this one, or null at the end.
