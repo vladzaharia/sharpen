@@ -1,6 +1,6 @@
 import { BookmarkPlus, Check } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Button, Poster, toast } from "../../../../packages/ui/src";
+import { Button, Clock, Poster, toast } from "../../../../packages/ui/src";
 import {
   DEFAULT_LOAD_UNIT,
   type Movement,
@@ -14,6 +14,7 @@ import { focusAfterDialog } from "../../../ui";
 import { FilmStyles } from "../film/styles";
 import type { Room } from "../workouts/model";
 import { Pic, Place } from "../workouts/parts";
+import { clock } from "./tools";
 import styles from "./workout.css?url";
 
 export type Ending = { sheet: Workout; seconds?: number };
@@ -70,8 +71,6 @@ export function Finished({
     );
   }, []);
   const count = sheet.lines.flatMap((l) => l.sets).filter((s) => s.order);
-  const minutes =
-    seconds === undefined ? undefined : Math.max(1, Math.round(seconds / 60));
   return (
     <>
       <FilmStyles href={styles} />
@@ -88,7 +87,11 @@ export function Finished({
               lines={said(count.length, setCount(sheet))}
               cap={0.12}
             />
-            {minutes !== undefined && <p>{minutes} min</p>}
+            {seconds !== undefined && (
+              <p>
+                <Clock time={clock(seconds)} label="Workout time" />
+              </p>
+            )}
             <ul className="hone-workout__did" aria-label="Exercises">
               {sheet.lines.map((l) => {
                 const x = movementFor(l.id);

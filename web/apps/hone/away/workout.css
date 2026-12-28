@@ -83,7 +83,6 @@
   .hone-workout__stage > button:first-child {
     outline-offset: -10px;
   }
-  .hone-workout__time,
   .hone-workout__count {
     position: absolute;
     z-index: 2;
@@ -93,23 +92,6 @@
     transform-origin: 100% 0;
     pointer-events: none;
   }
-  .hone-workout__time {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    block-size: 32px;
-    padding: 0 var(--pad-r) 0 20px;
-    background: var(--film-key);
-    clip-path: polygon(calc(6px * var(--lip)) 0, 100% 0, 100% 100%, 0 100%);
-    font: 850 1.125rem / 1 var(--heading);
-    font-stretch: 78%;
-    font-variant-numeric: tabular-nums;
-  }
-  .hone-workout__time svg {
-    inline-size: 17px;
-    block-size: 17px;
-    stroke-width: 2.8;
-  }
   .hone-workout__count {
     inset-block-start: calc(var(--rise) * 0.5 + 6px);
     padding: 10px var(--pad-r) 10px 20px;
@@ -118,6 +100,10 @@
     font-size: calc(3.5 * var(--display-rem));
     --clock: var(--film-ink);
     animation: hone-workout-in 0.16s ease-out;
+  }
+  /* Past an hour there are more figures in the same room. */
+  .hone-workout__count[data-long] > * {
+    font-size: 0.68em;
   }
   .hone-workout__play,
   .hone-workout__turn {
@@ -163,6 +149,9 @@
     align-content: start;
     gap: 8px;
     min-inline-size: 0;
+  }
+  .hone-workout__open .hone-workout__deck {
+    padding-block-start: 16px;
   }
   .hone-workout__deck--empty > .ui-poster {
     margin-block: calc(var(--rise) + 16px) 16px;
@@ -406,7 +395,7 @@
 
   .hone-workout__main {
     display: grid;
-    grid-template-columns: 64px minmax(0, 1fr);
+    grid-template-columns: 64px minmax(0, 1fr) 76px;
     gap: 8px;
   }
   .hone-workout__undo {
@@ -416,6 +405,12 @@
     inline-size: 28px;
     block-size: 28px;
     stroke-width: 2.4;
+  }
+  .hone-workout__pause svg {
+    inline-size: 36px;
+    block-size: 36px;
+    fill: currentColor;
+    stroke-width: 1;
   }
   .hone-workout__small {
     display: grid;
@@ -714,6 +709,10 @@
     transform: skewY(var(--cut));
     transform-origin: 0 100%;
   }
+  .hone-workout--done .hone-workout__over > p {
+    font-size: calc(3.5 * var(--display-rem));
+    --clock: currentColor;
+  }
   .hone-workout__did {
     margin: 8px 0 0;
     padding: 0;
@@ -999,9 +998,6 @@
       .hone-workout__stage > button:first-child {
         inline-size: calc(100% - var(--slip));
       }
-      .hone-workout__time {
-        padding-inline-end: 24px;
-      }
       .hone-workout__count {
         inset-block-start: 0;
         padding: 36px 48px 14px 34px;
@@ -1086,7 +1082,7 @@
         min-block-size: 60px;
       }
       .hone-workout__main {
-        grid-template-columns: 84px minmax(0, 1fr);
+        grid-template-columns: 84px minmax(0, 1fr) 84px;
         margin-block-start: 4px;
       }
       .hone-workout__undo {

@@ -7,6 +7,7 @@ import {
   RotateCcw,
   SkipBack,
   Timer,
+  Volume2,
   X,
 } from "lucide-react";
 import {
@@ -16,7 +17,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { Button, Clock, Poster } from "../../../../packages/ui/src";
+import { Button, Clock, Poster, Sheet } from "../../../../packages/ui/src";
 import type { ExerciseId } from "../../../../src/training/away/catalog";
 import { equipmentLabel } from "../../../../src/training/away/session";
 import {
@@ -38,6 +39,14 @@ import {
 import { plural } from "../../../team/format";
 import { stopPlayback } from "../lesson";
 import { useWide } from "../replay/use-wide";
+import { useAwake } from "../runner-clock";
+import {
+  OptionRows,
+  SOUND_AND_VIBRATION,
+  useSessionOptions,
+  vibrate,
+} from "../runner-options";
+import { blowWhistle, restWhistle, wakeWhistle } from "../runner-whistle";
 import { usePlayer } from "../workouts/demo";
 import { linesOf, type Room, short } from "../workouts/model";
 import { Pic, Place } from "../workouts/parts";
@@ -113,7 +122,7 @@ function useMainFocus(off: boolean, line: string | undefined) {
     ref: field,
     onClickCapture() {
       held.current = !!document.activeElement?.matches(
-        ".hone-workout__main .button",
+        ".hone-workout__main .button, .hone-workout__pause",
       );
     },
   };
@@ -221,6 +230,22 @@ export function RunningWorkout({
   const paused = active.paused !== undefined;
   const { elapsed, left } = useWorkoutClock(active, now, receivedAt);
   const resting = !!active.rest && left > 0;
+  const rested = !paused && !!active.rest && left <= 0;
+  const [options, choose] = useSessionOptions();
+  const [tuning, tune] = useState(false);
+  useAwake(options.awake && !paused);
+  useEffect(() => restWhistle, []);
+  const signalEnd = () => {
+    if (options.whistle) blowWhistle();
+    if (options.vibrate) vibrate();
+  };
+  // Heard when a rest runs out here, and not for one that was over before.
+  const counted = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only the end of the rest is heard
+  useEffect(() => {
+    if (rested && counted.current) signalEnd();
+    counted.current = resting;
+  }, [rested, resting]);
   const next = nextSet(sheet);
   const line: Movement | undefined =
     sheet.lines.find((l) => l.id === picked) ??
@@ -247,96 +272,117 @@ export function RunningWorkout({
       ? "Paused"
       : undefined;
   return (
-    <Place
-      title={sheet.name || "Workout"}
-      className={`hone-workout${paused ? " hone-workout--paused" : ""}`}
-      paint={paused ? "steel" : "plus"}
-      fact={fact}
-      {...{ back, browse, busy }}
-      field={
-        <div className="hone-workout__field" {...main}>
-          {line ? (
-            <Exercise
-              key={line.id}
-              {...{
-                line,
-                current,
-                unit,
-                edits,
-                write,
-                apply,
-                off,
-                paused,
-                resting,
-                left,
-                elapsed,
-                log,
-                openSet,
-                setup,
-                finish,
-              }}
-              rested={!paused && !!active.rest && left <= 0}
-              extend={left >= limits.rest}
-              over={!next}
-              onward={() => pick(undefined)}
-              more={() => more(line.id)}
-              paired={!!(line.pair || sheet.lines[at - 1]?.pair)}
-              note={[sheet.note, line.note].filter(Boolean).join(", ")}
-            />
-          ) : (
-            <div className="hone-workout__deck hone-workout__deck--empty">
-              <Poster as="h2" lines={["Nothing added"]} cap={0.12} />
-              <Button
-                variant="primary"
-                size="big"
-                wide
-                disabled={off || paused}
-                onClick={add}
-              >
-                <Plus aria-hidden />
-                Add exercise
-              </Button>
-              <div className="hone-workout__small">
-                <Button variant="quiet" onClick={() => more()}>
-                  <Ellipsis aria-hidden />
-                  More
+    <>
+      <Place
+        title={sheet.name || "Workout"}
+        className={`hone-workout${paused ? " hone-workout--paused" : ""}`}
+        paint={paused ? "steel" : "plus"}
+        fact={fact}
+        {...{ back, browse, busy }}
+        field={
+          <div
+            className="hone-workout__field"
+            ref={main.ref}
+            onClickCapture={() => {
+              main.onClickCapture();
+              if (options.whistle) void wakeWhistle();
+            }}
+          >
+            {line ? (
+              <Exercise
+                key={line.id}
+                {...{
+                  line,
+                  current,
+                  unit,
+                  edits,
+                  write,
+                  apply,
+                  off,
+                  paused,
+                  resting,
+                  left,
+                  elapsed,
+                  log,
+                  openSet,
+                  setup,
+                  finish,
+                }}
+                rested={rested}
+                signalEnd={signalEnd}
+                tune={() => tune(true)}
+                extend={left >= limits.rest}
+                over={!next}
+                onward={() => pick(undefined)}
+                more={() => more(line.id)}
+                paired={!!(line.pair || sheet.lines[at - 1]?.pair)}
+                note={[sheet.note, line.note].filter(Boolean).join(", ")}
+              />
+            ) : (
+              <div className="hone-workout__deck hone-workout__deck--empty">
+                <Poster as="h2" lines={["Nothing added"]} cap={0.12} />
+                <Button
+                  variant="primary"
+                  size="big"
+                  wide
+                  disabled={off || paused}
+                  onClick={add}
+                >
+                  <Plus aria-hidden />
+                  Add exercise
                 </Button>
+                <div className="hone-workout__small">
+                  <Button variant="quiet" onClick={() => more()}>
+                    <Ellipsis aria-hidden />
+                    More
+                  </Button>
+                </div>
               </div>
-            </div>
-          )}
-          {sheet.lines.length > 1 && (
-            <ul
-              ref={strip}
-              className="hone-workout__strip"
-              aria-label={`Exercises, ${active.done} of ${plural(total, "set")} done`}
-            >
-              {sheet.lines.map((l) => (
-                <li key={l.id}>
-                  <button
-                    type="button"
-                    aria-current={l === line ? "true" : undefined}
-                    onClick={() => {
-                      pick(l.id);
-                      window.scrollTo(0, 0);
-                    }}
-                  >
-                    <Pic id={l.id} />
-                    <b>{movementFor(l.id).title}</b>
-                    <small>{short(l)}</small>
-                    <span className="hone-workout__ticks" aria-hidden>
-                      {l.sets.map((s, i) => (
-                        // biome-ignore lint/suspicious/noArrayIndexKey: a set is its place
-                        <i key={i} data-done={!!s.order || undefined} />
-                      ))}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      }
-    />
+            )}
+            {sheet.lines.length > 1 && (
+              <ul
+                ref={strip}
+                className="hone-workout__strip"
+                aria-label={`Exercises, ${active.done} of ${plural(total, "set")} done`}
+              >
+                {sheet.lines.map((l) => (
+                  <li key={l.id}>
+                    <button
+                      type="button"
+                      aria-current={l === line ? "true" : undefined}
+                      onClick={() => {
+                        pick(l.id);
+                        window.scrollTo(0, 0);
+                      }}
+                    >
+                      <Pic id={l.id} />
+                      <b>{movementFor(l.id).title}</b>
+                      <small>{short(l)}</small>
+                      <span className="hone-workout__ticks" aria-hidden>
+                        {l.sets.map((s, i) => (
+                          // biome-ignore lint/suspicious/noArrayIndexKey: a set is its place
+                          <i key={i} data-done={!!s.order || undefined} />
+                        ))}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        }
+      />
+      {tuning && (
+        <Sheet
+          title={SOUND_AND_VIBRATION}
+          sign={<Volume2 />}
+          paint="steel"
+          onClose={() => tune(false)}
+        >
+          <OptionRows options={options} change={choose} />
+        </Sheet>
+      )}
+    </>
   );
 }
 
@@ -361,6 +407,8 @@ function Exercise({
   finish,
   onward,
   more,
+  signalEnd,
+  tune,
   paired,
   note,
 }: {
@@ -384,6 +432,8 @@ function Exercise({
   finish: () => void;
   onward: () => void;
   more: () => void;
+  signalEnd: () => void;
+  tune: () => void;
   paired: boolean;
   note: string;
 }) {
@@ -400,7 +450,10 @@ function Exercise({
     if (set === undefined || !state?.dose) return;
     void apply({ move: "check", exercise: x.id, set, dose: state.dose });
   };
-  const { hold, start, stop } = useHold(sides, paused || off, submit);
+  const { hold, start, stop } = useHold(sides, paused || off, () => {
+    signalEnd();
+    submit();
+  });
   const last = line.sets.map((s) => !!s.order).lastIndexOf(true);
   const previous = previousSet(log, x.id, set ?? 0);
   const name = `Set ${(set ?? 0) + 1}, ${x.title}`;
@@ -411,6 +464,11 @@ function Exercise({
       : /bodyweight/i.test(x.title)
         ? x.muscles
         : bare(x);
+  const time = hold
+    ? clock(Math.ceil(hold.left / 1000))
+    : resting
+      ? clock(left)
+      : elapsed !== undefined && clock(elapsed);
   const said = hold
     ? hold.side === "change"
       ? "Change sides"
@@ -441,25 +499,17 @@ function Exercise({
           move={player.move}
           press={() => player.play(!player.playing)}
         />
-        {hold || resting ? (
-          <div className="hone-workout__count">
+        {time && (
+          <div
+            className="hone-workout__count"
+            data-long={time.length > 5 || undefined}
+          >
             <Clock
-              time={clock(hold ? Math.ceil(hold.left / 1000) : left)}
-              running
-              label={hold ? "Time left" : "Rest"}
+              time={time}
+              running={!paused}
+              label={hold ? "Time left" : resting ? "Rest" : "Workout time"}
             />
           </div>
-        ) : (
-          elapsed !== undefined && (
-            <strong
-              className="hone-workout__time"
-              role="timer"
-              aria-label="Workout time"
-            >
-              <Timer aria-hidden />
-              {clock(elapsed)}
-            </strong>
-          )
         )}
         <button
           type="button"
@@ -626,6 +676,15 @@ function Exercise({
               Set done
             </Button>
           )}
+          <button
+            type="button"
+            className="hone-workout__undo hone-workout__pause"
+            aria-label="Pause"
+            disabled={off || paused}
+            onClick={() => void apply({ move: "pause" })}
+          >
+            <Pause aria-hidden />
+          </button>
         </div>
         <div className="hone-workout__small">
           {state && timed && (
@@ -653,6 +712,14 @@ function Exercise({
               Rest {line.rest} s
             </Button>
           )}
+          <Button
+            variant="quiet"
+            aria-label={SOUND_AND_VIBRATION}
+            onClick={tune}
+          >
+            <Volume2 aria-hidden />
+            Sound
+          </Button>
           <Button variant="quiet" onClick={more}>
             <Ellipsis aria-hidden />
             More
