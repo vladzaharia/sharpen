@@ -8,6 +8,9 @@ const minute = 60_000;
 const gone = 90_000;
 /** A question that says what the last one said is stored again only after this long. */
 const storeAgain = 20_000;
+/** How long ago a stored time was. One ahead of now, after the clock jumped back, counts as none. */
+const since = (at: number, now = Date.now()) =>
+  at <= now ? now - at : Infinity;
 /** A 75 minute film at Cloudflare, with room: five minutes measured give 95 without the rest of a job. */
 const atContainer = 180 * minute;
 /** `own` is waited for when the game it reads has at most this long left, at this much for each minute of film. */
@@ -65,7 +68,7 @@ export class Places {
     return (
       !!asked?.free &&
       asked.package === this.#package &&
-      Date.now() - asked.at <= gone
+      since(asked.at) <= gone
     );
   }
   #chosen(): Chosen {
@@ -90,7 +93,7 @@ export class Places {
   }
   /** A job was told to wait a moment ago: it asks again, and `own` is for it. Stored: the object leaves memory between two questions. */
   awaited(): boolean {
-    return Date.now() - (this.#storage.kv.get<number>("waited") ?? 0) <= gone;
+    return since(this.#storage.kv.get<number>("waited") ?? 0) <= gone;
   }
   /** The run of the night gives way: until that is over, a job waits for `own`. */
   yielding() {
@@ -132,7 +135,7 @@ export class Places {
       ? !last.asked
       : last.asked?.free === free &&
         last.asked.package === this.#package &&
-        now - last.asked.at < storeAgain;
+        since(last.asked.at, now) < storeAgain;
     if (
       !same ||
       last.paused !== paused ||
@@ -192,7 +195,7 @@ export class Places {
         may &&
         !holder &&
         heard.freed !== undefined &&
-        now - heard.freed <= gone &&
+        since(heard.freed, now) <= gone &&
         inTime(0)
       )
         return this.#wait(now);

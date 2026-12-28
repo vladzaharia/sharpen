@@ -273,6 +273,23 @@ describe("choosing where a job is read", () => {
     expect(await c.stored()).toBe(Date.now());
   });
 
+  it("counts a stored time that is ahead of the clock as none", async () => {
+    const c = forgetful();
+    await c.inside((places) => places.yielding());
+    expect(await c.choose("job")).toEqual(wait);
+    pass(-60);
+    expect(await c.inside((places) => places.awaited())).toBe(false);
+    expect(await c.choose("job")).toEqual(container);
+    await c.ask();
+    pass(-60);
+    expect(await c.idle()).toBe(false);
+    expect(await c.choose("next")).toEqual(container);
+    // The next question is stored again, and the place is there.
+    await c.ask();
+    expect(await c.stored()).toBe(Date.now());
+    expect(await c.idle()).toBe(true);
+  });
+
   it("frees a place twice without taking it from the next job", async () => {
     const c = newCoordinator();
     await c.ask();
