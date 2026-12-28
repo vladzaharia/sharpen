@@ -395,7 +395,7 @@ describe("Game focus in Discord", () => {
       );
     });
     const lesson = async () =>
-      choose(await open(captain, true), "Shot", captain, "Goalie");
+      choose(await open(captain, true), "Shot", captain, "goalie");
     const old = (await lesson()).id("Set game focus");
     const confirm = (await click(old, captain)).id("Share with team");
     await db((sql) => {
@@ -407,7 +407,7 @@ describe("Game focus in Discord", () => {
     expect(view.has("Set game focus")).toBe(false);
     expect(view.text).not.toContain("Your team will see");
     expect(
-      (await choose(view, "Shot", captain, "Skater")).has("Set game focus"),
+      (await choose(view, "Shot", captain, "skater")).has("Set game focus"),
     ).toBe(true);
     const data = await guide(captain, true);
     const card = data?.cards.find(
@@ -426,7 +426,7 @@ describe("Game focus in Discord", () => {
       expect(response.text).toContain("Focus changed");
     }
     expect((await guide())?.team).toBeUndefined();
-    const mine = await choose(await open(), "Shot", me, "Goalie");
+    const mine = await choose(await open(), "Shot", me, "goalie");
     expect((await click(mine.id("Set my focus"))).has("Clear my focus")).toBe(
       true,
     );
@@ -522,12 +522,12 @@ describe("Game focus in Discord", () => {
 
   it("resolves goalie and skater counters separately and refuses an intervening team decision", async () => {
     const a = await open(captain, true);
-    const goalie = await choose(a, topics.scout3.name, captain, "Goalie");
+    const goalie = await choose(a, topics.scout3.name, captain, "goalie");
     const skater = await choose(
       await open(alternate, true),
       topics.scout3.name,
       alternate,
-      "Skater",
+      "skater",
     );
     link(goalie, "Animated lesson", "7", "3g", true);
     expect(goalie.has("Movement demo")).toBe(false);
@@ -547,7 +547,7 @@ describe("Game focus in Discord", () => {
       await open(captain, true),
       topics.scout3.name,
       captain,
-      "Goalie",
+      "goalie",
     );
     const confirm = await click(replacement.id("Set game focus"), captain);
     expect(confirm.text).toContain("replaces");
@@ -565,7 +565,7 @@ describe("Game focus in Discord", () => {
       await open(captain, true),
       topics.scout3.name,
       captain,
-      "Goalie",
+      "goalie",
     );
     const confirm = await click(choice.id("Set game focus"), captain);
     await click(confirm.id("Share with team"), captain);
@@ -935,14 +935,14 @@ describe("Discord game cues", () => {
   });
 
   it("keeps a saved goalie response off a skater's personal prep and distinct from the skater counter on the bench", async () => {
-    const goalie = await choose(await open(), topics.scout3.name, me, "Goalie");
+    const goalie = await choose(await open(), topics.scout3.name, me, "goalie");
     await click(goalie.id("Set my focus"));
     const prep = await click(`${personal}-prep`);
     const cue = topicLesson("scout3", true);
     expect.assert(cue);
     expect(prep.text).not.toContain(cue.cue);
     expect(prep.has("My focus")).toBe(false);
-    await shareCue(topics.scout3.name, "Goalie");
+    await shareCue(topics.scout3.name, "goalie");
     const bench = await click(`${group}-prep`, captain);
     expect(bench.text).toContain("Goalie focus");
     expect(bench.text.split(cue.cue)).toHaveLength(2);
@@ -1441,7 +1441,7 @@ describe("Focus examples", () => {
         await open(id, staff),
         topics.scout2.name,
         id,
-        "Goalie",
+        "goalie",
       );
       expect(card.text).toContain(topicLesson("scout2", true)?.start?.cue);
       link(card, "Animated lesson", "48", "3g", staff);
