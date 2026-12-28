@@ -1,7 +1,7 @@
 import { Play, SlidersHorizontal } from "lucide-react";
 import { type CSSProperties, type ReactNode, useContext } from "react";
 import { Button } from "../../../packages/ui/src";
-import { LOG, START_SESSION } from "../../../src/copy";
+import { LOG, START_SESSION, TRAINING_TITLES } from "../../../src/copy";
 import type { PracticeLog } from "../../../src/team/coaching/practice-api";
 import { elapsedSeconds } from "../../../src/training/timing";
 import { PaneContext } from "../../shell/frame";
@@ -181,7 +181,12 @@ function Last({ session }: { session: PracticeLog }) {
       <div className="hone-log__row">
         <LogLine
           at={at}
-          name={drills[0]?.x.title ?? plural(session.drills.length, "drill")}
+          name={
+            drills[0]?.x.title ??
+            (session.drills.length
+              ? plural(session.drills.length, "drill")
+              : TRAINING_TITLES.onice)
+          }
           meta={drills.length > 1 && `and ${drills.length - 1} more`}
           length={lengthWords(elapsedSeconds(session, at) ?? minutes * 60)}
         />

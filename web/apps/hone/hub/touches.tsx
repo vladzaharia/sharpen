@@ -178,7 +178,12 @@ export function HoneTouches({
                 key={entry.at}
                 item={entry.at}
                 name={when(entry.at, Date.now() / 1000)}
-                meta={`${entry.minutes} min, ${plural(entry.drills.length, "drill")}`}
+                meta={[
+                  `${entry.minutes} min`,
+                  ...(entry.drills.length
+                    ? [plural(entry.drills.length, "drill")]
+                    : []),
+                ].join(", ")}
                 open={<button type="button" onClick={() => go("log")} />}
               />
             ))}

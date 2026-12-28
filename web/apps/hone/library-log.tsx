@@ -1,6 +1,7 @@
 import { ChevronDown } from "lucide-react";
 import { type ComponentProps, useState } from "react";
 import { Band, Button, Chips, ConfirmDialog } from "../../../packages/ui/src";
+import { TRAINING_TITLES } from "../../../src/copy";
 import type { PracticeLog } from "../../../src/team/coaching/practice-api";
 import { practiceGroupLabel } from "../../../src/training/practice";
 import { elapsedSeconds } from "../../../src/training/timing";
@@ -42,7 +43,11 @@ function Entry({
     session.started === undefined
       ? undefined
       : (elapsedSeconds(session, at) ?? 0);
-  const first = drills[0]?.x.title ?? plural(session.drills.length, "drill");
+  const first =
+    drills[0]?.x.title ??
+    (session.drills.length
+      ? plural(session.drills.length, "drill")
+      : TRAINING_TITLES.onice);
   return (
     <li id={`log-${id}`}>
       <details onToggle={(event) => show(event.currentTarget.open)}>
@@ -136,7 +141,8 @@ function Entry({
         >
           <p>
             {stamp(at, Date.now() / 1000)}, {lengthWords(spent ?? minutes * 60)}
-            , {plural(session.drills.length, "drill")}
+            {session.drills.length > 0 &&
+              `, ${plural(session.drills.length, "drill")}`}
           </p>
         </ConfirmDialog>
       )}
@@ -209,7 +215,10 @@ export function LogPage({
         {some ? (
           <LogTotal
             total={`${minutes} min`}
-            facts={[plural(entries.length, "session"), plural(drills, "drill")]}
+            facts={[
+              plural(entries.length, "session"),
+              ...(drills ? [plural(drills, "drill")] : []),
+            ]}
             runs={runs}
           />
         ) : (
