@@ -415,33 +415,41 @@ type Opener = ReturnType<typeof layerOpener>;
  * sheet it is shown in: a layer in it that came first would lie beneath that sheet. */
 export const LayerBase = createContext(true);
 
-/** A refusal takes its room from the body: the layer keeps the height it had,
- * so its head, its fields and the pressed button stay where they were. */
-function holdHeight(footer: HTMLElement) {
+/** A refusal above the buttons takes new room, never the field above it. A layer
+ * grows upwards only, so the pressed button stays where it was: one on the lower
+ * edge does so by itself, one in the middle is moved. With no room left its body
+ * gives up some, and scrolls so that what was read last stays in sight. */
+function growUpwards(footer: HTMLElement) {
   const layer = footer.parentElement as HTMLElement;
+  const body = layer.querySelector<HTMLElement>(":scope > .layer-body");
   const refused = () => footer.querySelector('[role="alert"]');
   let height = layer.offsetHeight;
+  let room = body?.clientHeight ?? 0;
   const sizes = new ResizeObserver(() => {
+    const left = body?.clientHeight ?? 0;
+    if (body && refused() && left < room) {
+      body.scrollTop += room - left;
+      // What is left below is then only the body's own room: show its end.
+      if (body.scrollHeight - left - body.scrollTop < 40)
+        body.scrollTop = body.scrollHeight;
+    }
+    room = left;
     if (!refused()) height = layer.offsetHeight;
   });
-  // A question has no body to give up room: it grows, upwards only.
-  const question = layer.classList.contains("modal--confirm");
   const said = new MutationObserver(() => {
-    if (!question) {
-      layer.style.blockSize = refused() ? `${height}px` : "";
-      return;
-    }
     layer.style.top = "";
-    if (!refused()) return;
+    const viewport = layer.parentElement;
+    if (!refused() || !viewport) return;
+    if (getComputedStyle(viewport).alignItems !== "center") return;
     const half = (layer.offsetHeight - height) / 2;
     layer.style.top = `${-Math.min(half, layer.offsetTop)}px`;
   });
   sizes.observe(layer);
+  if (body) sizes.observe(body);
   said.observe(footer, { childList: true, subtree: true });
   return () => {
     sizes.disconnect();
     said.disconnect();
-    layer.style.blockSize = "";
     layer.style.top = "";
   };
 }
@@ -629,7 +637,7 @@ function Panel({
                 {children}
               </div>
               {footer && (
-                <footer ref={holdHeight} className="layer-footer">
+                <footer ref={growUpwards} className="layer-footer">
                   {footer}
                 </footer>
               )}
