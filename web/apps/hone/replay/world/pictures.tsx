@@ -12,6 +12,15 @@ import { replayClock } from "../clock";
 import type { Camera } from "../lens";
 import type { Chosen } from "../on-ice";
 import {
+  distances,
+  type Held,
+  heldIn,
+  holdOn,
+  type Pause,
+  standers,
+  ways,
+} from "../pause";
+import {
   keepTrails,
   lineOf,
   pathOf,
@@ -357,6 +366,46 @@ export function usePictures({
       roster: who?.key,
       follow,
     });
+  // While the film stands still somebody can be pressed, and the last seconds
+  // drawn. Not beside a question, a pass or a player who was moved.
+  const [pressed, press] = useState<Held>();
+  const [back, turnBack] = useState(false);
+  const stands =
+    !playing &&
+    !plain &&
+    !review &&
+    !passingOpen &&
+    !moved.length &&
+    shown !== "space";
+  const all = useMemo(
+    () =>
+      stands && record && layers
+        ? standers({ record, look, layers, now, ours, mine, cuts })
+        : [],
+    [stands, record, layers, look, now, ours, mine, cuts],
+  );
+  const one = heldIn(all, pressed, head);
+  // Gone from the ice, or from the record as it is read now.
+  if (pressed && !one) press(undefined);
+  if (back && !stands) turnBack(false);
+  const pause = useMemo<Pause | undefined>(
+    () =>
+      head && layers && all.length
+        ? {
+            all,
+            one,
+            lines: one ? distances(all, one, head.rink.goals) : [],
+            press(id) {
+              const next = all.find((o) => o.id === id);
+              press(next && next !== one ? holdOn(next, head) : undefined);
+            },
+            away: () => press(undefined),
+            back: { on: back, turn: () => turnBack((was) => !was) },
+            ways: (fine, trim) => ways(layers, all, now, fine, trim, cuts),
+          }
+        : undefined,
+    [head, layers, all, one, back, now, cuts],
+  );
   useEffect(() => {
     if (shown !== "space") show(false);
   }, [shown]);
@@ -469,7 +518,7 @@ export function usePictures({
   };
   let over = null;
   if (seen && shown === "above")
-    over = <Above {...seen} lens={film} slot={slot} />;
+    over = <Above {...seen} lens={film} slot={slot} pause={pause} />;
   else if (seen && shown === "space" && Space)
     over = (
       <Space
@@ -522,6 +571,8 @@ export function usePictures({
     passing: panel,
     three: wanted === "space" && three && !!id && !!record && known && !gap,
     kits,
+    /** What a press and the last seconds show while the film stands still. */
+    pause,
     /** The lines on the ice, the same until one of them changes. */
     lines: drawn,
     /** What the key and its panel turn on and off. */

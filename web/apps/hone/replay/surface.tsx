@@ -65,7 +65,13 @@ import { measuredPuck } from "./puck-layer";
 import { type OpeningPath, routeTarget } from "./route-open";
 import { onlyPrint, paintShirt } from "./shirts";
 import styles from "./surface.css?url";
-import { type Laid, paintShapes, type Shape, type Shown } from "./trails";
+import {
+  type Fine,
+  type Laid,
+  type Piece,
+  paintShapes,
+  type Shown,
+} from "./trails";
 import type { Kits } from "./world/load";
 import { type FilmPuck, type PuckSpot, paintPuckMark } from "./world/puck";
 
@@ -104,6 +110,16 @@ export type FilmTrails = {
   film(place: XY): Mark | null;
 };
 
+/** What lies on the ice while the film stands still, and who can be pressed there. */
+export type FilmPause = {
+  lay(fine: Fine): Piece[];
+  /** Whether the page answers a press here, and the picture stays as it is. */
+  hits(event: PointerEvent): boolean;
+  /** Where a place on the ice is, from the corner of `over`; told with every
+   * picture drawn. Nothing: no rink on screen. */
+  seen(at?: (place: XY) => Point | null, over?: DOMRect): void;
+};
+
 export type ReplayFocus = {
   seconds: number;
   marks: readonly Mark[];
@@ -124,6 +140,8 @@ type Settings = {
   /** The lines on the ice: what they are, which are on, and where a place on
    * the ice is in the panorama's pixels. */
   trails?: FilmTrails;
+  /** Only where there are trails: they say where the ice is. */
+  pause?: FilmPause;
   /** Whom the picture stays on, by the record. */
   chase?: Chase;
   focus?: ReplayFocus;
@@ -547,12 +565,14 @@ export function mountSurface(
     | undefined;
   const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)");
   let accent = "";
-  let inks: Record<Shape["paint"], string> = {
+  let inks: Record<Piece["paint"], string> = {
     me: "",
     "me-edge": "",
     puck: "",
     "puck-edge": "",
     guess: "",
+    tape: "",
+    way: "",
   };
   let font = "sans-serif";
   let density = 1;
@@ -637,6 +657,7 @@ export function mountSurface(
         : undefined;
     withdraw();
     withdrawNumbers();
+    settings.pause?.seen();
     cancel();
     follow();
     pending = keep;
@@ -790,19 +811,37 @@ export function mountSurface(
           : share(mark.x, mark.y);
         return p && [p[0] * width, p[1] * height];
       };
-      const lines =
-        trails && lens && !video.ended
-          ? trails.laid.lay({
+      const fine: Fine = (x, y, [ax, ay]) => {
+        const [a, b] = [at([x, y]), at([x + ax, y + ay])];
+        const long = a && b && Math.hypot(b[0] - a[0], b[1] - a[1]);
+        return long ? density / long : 0;
+      };
+      const laid = trails && lens && !video.ended;
+      const pause = laid ? settings.pause : undefined;
+      const lines: Piece[] = laid
+        ? [
+            ...trails.laid.lay({
               at: seconds,
               shown: trails.shown,
               still: !!reduced?.matches,
-              fine: (x, y, [ax, ay]) => {
-                const [a, b] = [at([x, y]), at([x + ax, y + ay])];
-                const long = a && b && Math.hypot(b[0] - a[0], b[1] - a[1]);
-                return long ? density / long : 0;
-              },
-            })
-          : [];
+              fine,
+            }),
+            ...(pause?.lay(fine) ?? []),
+          ]
+        : [];
+      const [wide, high] = [layer.clientWidth, layer.clientHeight];
+      const scale = density || 1;
+      // The end of the film has no lines, and nobody to press.
+      if (!pause) settings.pause?.seen();
+      pause?.seen((place) => {
+        const spot = at(place);
+        return (
+          spot && [
+            (wide - width / scale) / 2 + spot[0] / scale,
+            (high - height / scale) / 2 + spot[1] / scale,
+          ]
+        );
+      }, layer.getBoundingClientRect());
       marked = !!spots?.length || !!marks.length || !!dot || !!lines.length;
       if (marked)
         observations(
@@ -1469,6 +1508,7 @@ export function mountSurface(
         puckChanged ||
         next.recordPuck !== settings.recordPuck ||
         next.trails !== settings.trails ||
+        next.pause !== settings.pause ||
         next.chase !== settings.chase ||
         pathsChanged;
       const somebody =
@@ -1544,6 +1584,8 @@ export function mountSurface(
               puck: ice,
               "puck-edge": white,
               guess: ice,
+              tape: white,
+              way: ice,
             };
           }
           font = style.fontFamily;
@@ -1647,7 +1689,9 @@ export function mountSurface(
       if (!gesture || !pointers.delete(event.pointerId)) return;
       if (event.type === "pointerup" && !gesture.dragging) {
         // A finger's tap never moves a picture the viewer has not taken hold of.
-        if (
+        if (settings.pause?.hits(event)) {
+          // The press itself is answered where the click arrives.
+        } else if (
           gesture.hit === undefined &&
           (event.pointerType !== "touch" || manual)
         )
@@ -1682,6 +1726,7 @@ export function ReplaySurface({
   puckFocus,
   recordPuck,
   trails,
+  pause,
   chase,
   focus,
   kits,
@@ -1735,6 +1780,7 @@ export function ReplaySurface({
       puckFocus,
       recordPuck,
       trails,
+      pause,
       chase,
       focus,
       kits,
@@ -1759,6 +1805,7 @@ export function ReplaySurface({
     puckFocus,
     recordPuck,
     trails,
+    pause,
     chase,
     focus,
     kits,
@@ -1816,7 +1863,7 @@ export function ReplaySurface({
       <span className="sr-only" role="status">
         {status}
       </span>
-      {choices && lens && pano && canFollow && onViewChange && (
+      {choices && lens && pano && canFollow && onViewChange && !pause && (
         <div className="hone-pano-targets">
           {choices.targets.map((target, i) => (
             <IconButton

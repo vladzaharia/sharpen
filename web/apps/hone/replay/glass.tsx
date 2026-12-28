@@ -5,6 +5,8 @@ import type { ReplaySpot } from "../../../../src/team/coaching/replay-format";
 import { printKey } from "../../../../src/team/coaching/replay-print";
 import { useSignal } from "../../../offline/signal";
 import type { Chase } from "./chase";
+import type { Pause } from "./pause";
+import { OnFilm, useOnFilm } from "./pause-film";
 import { lensOf } from "./picture";
 import { type FilmTrails, ReplaySurface } from "./surface";
 import type { Desk } from "./use-desk";
@@ -21,6 +23,7 @@ export function Stage({
   kits,
   puck,
   trails,
+  pause,
   chase,
   choose,
 }: {
@@ -34,6 +37,8 @@ export function Stage({
   puck?: FilmPuck;
   /** The lines on the ice. */
   trails?: FilmTrails;
+  /** Whom a press on the film measures from, while it stands still. */
+  pause?: Pause;
   /** Whom the picture stays on. */
   chase?: Chase;
   /** Somebody in the picture was pressed. Whether there is somebody to choose. */
@@ -48,6 +53,11 @@ export function Stage({
   const picked = useRef(false);
   const pressed = useRef<[number, number]>(undefined);
   const follows = following && !net?.netOnly && view === "auto";
+  // With the settings open a press is for them, and a question has its own marks.
+  const film = useOnFilm(
+    recenter || covered || desk.step || desk.witness ? undefined : pause,
+    awake,
+  );
   const tap = (event: MouseEvent) => {
     const { pointerType } = event.nativeEvent as PointerEvent;
     if (picked.current) {
@@ -66,6 +76,7 @@ export function Stage({
     if (recenter || state.loading) return;
     // The room wakes on every press; this one was only for that.
     if (pointerType === "touch" && !awake) return;
+    if (film.press(event)) return;
     desk.toggle();
   };
   return (
@@ -130,6 +141,7 @@ export function Stage({
           recordPuck={puck}
           // An open question has a drawing of its own.
           trails={desk.step || desk.witness ? undefined : trails}
+          pause={film.surface}
           chase={desk.step || desk.witness ? undefined : chase}
           cited={
             desk.moment &&
@@ -141,6 +153,7 @@ export function Stage({
           }
         />
       </div>
+      <OnFilm film={film} />
       {net?.movie}
       {off && (
         <div className="hone-glass__wait">
