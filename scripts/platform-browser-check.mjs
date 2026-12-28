@@ -380,7 +380,7 @@ try {
     let leftOut = false;
     const look = () => ({
       ...namesakes[0],
-      joined: ["Sammy Reed"],
+      joined: ["S. Reed"],
       out: leftOut,
       counts: leftOut
         ? []
@@ -412,7 +412,7 @@ try {
       name: "Reed",
       number: "44",
       teams: ["Ice Owls"],
-      joined: ["Sammy Reed"],
+      joined: ["S. Reed"],
       captain: true,
       alternate: true,
       goalieAt: friday,

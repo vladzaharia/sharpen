@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "../../../packages/ui/src";
 import { feel } from "../../../packages/ui/src/feel";
+import { refusalWords } from "../../../packages/ui/src/states";
 import { reservationArrival } from "../../../src/session-state";
 import { DEFAULT_SETTINGS } from "../../../src/settings";
 import { bookingOutcome, ringCycles } from "../../../src/sharpening/work";
@@ -168,7 +169,7 @@ export function usePairWork({
   });
   const trouble: Trouble | undefined = unconfirmed
     ? {
-        said: "Couldn’t save",
+        said: refusalWords(write.error),
         fix: { label: "Try again", run: () => void again() },
       }
     : refused?.status === 401
@@ -265,7 +266,10 @@ export function usePairWork({
       onDone(outcome, result.completedAt);
     } catch (error) {
       if (lostAnswer(error)) {
-        if (tried && outcome !== "hollows") tried.failed = true;
+        if (tried && outcome !== "hollows") {
+          tried.failed = true;
+          tried.error = error;
+        }
       } else if (error instanceof ApiError) {
         tries?.delete(player);
         // A refusal often means the ring or the hollows moved on: read which.

@@ -131,6 +131,8 @@ async function changeHollow(page) {
   await button(page, "One pass more").click();
   await button(page, "One pass more").click();
   await button(page, "Sharpened at 5/8″").waitFor();
+  // The presses moved the page: the next pair's number stands whole again.
+  await page.evaluate(() => scrollTo(0, 0));
 }
 const benchTour = {
   path: "/apps/sharpening",
@@ -178,6 +180,8 @@ const screens = [
     ...benchTour,
     name: "tour-grind-step",
     act: async (p) => {
+      // Tall enough that the step does not move the page to show its row.
+      await p.setViewportSize({ width: 390, height: 1010 });
       await chooseTour(p, "Find a pair");
       await p.locator(".coach").waitFor();
       await button(p, "Next").click();

@@ -310,7 +310,7 @@ async function checkAskedToJoin(browser, origin, output) {
   page.on("pageerror", (e) => failures.push(e.message));
   await fixtureMedia(page);
   await officeReads(page);
-  let requests = ["Ann Ray", "Ben Ode"].map((name, i) => ({
+  let requests = ["Reilly", "Crosby"].map((name, i) => ({
     id: `j${i}`,
     team: "blue",
     teamName: "Ice Owls",
@@ -351,7 +351,7 @@ async function checkAskedToJoin(browser, origin, output) {
       row(name).getByRole("button", { name: button, exact: true }).click();
     await asked.getByRole("heading", { name: /Asked to join/ }).waitFor();
     await asked
-      .getByRole("button", { name: /^Roster name for Ann Ray/ })
+      .getByRole("button", { name: /^Roster name for Reilly/ })
       .click();
     await page
       .locator(".shell-pick__people")
@@ -359,15 +359,15 @@ async function checkAskedToJoin(browser, origin, output) {
       .click();
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({ path: `${output}/people-asked.png` });
-    await press("Ann Ray", "Accept");
+    await press("Reilly", "Accept");
     await page
       .getByText(asSaid("That roster name is taken."))
       .first()
       .waitFor();
-    await press("Ann Ray", "Accept");
-    await row("Ann Ray").getByText("Accepted").waitFor();
-    await press("Ben Ode", "Say no");
-    await row("Ben Ode").getByText("Not accepted").waitFor();
+    await press("Reilly", "Accept");
+    await row("Reilly").getByText("Accepted").waitFor();
+    await press("Crosby", "Say no");
+    await row("Crosby").getByText("Not accepted").waitFor();
     assert.deepEqual(sent, [
       { id: "j0", accept: true, roster: "khl:1:10" },
       { id: "j0", accept: true, roster: "khl:1:10" },

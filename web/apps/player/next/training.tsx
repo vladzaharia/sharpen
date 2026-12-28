@@ -19,6 +19,7 @@ import {
   toast,
 } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
+import { refusalWords } from "../../../../packages/ui/src/states";
 import { REVIEWS, TRAINING_TITLES } from "../../../../src/copy";
 import { dateLabel, today } from "../../../../src/core/game-clock";
 import { reviewHistory } from "../../../../src/team/coaching/review-summary";
@@ -244,10 +245,7 @@ function SaveAction({ data, drill }: { data: HubData; drill: number }) {
       });
       client.setQueryData(queryKey, next);
     } catch (error) {
-      toast(
-        error instanceof Error ? error.message : "Couldn’t save changes.",
-        "error",
-      );
+      toast(refusalWords(error), "error");
       await client.refetchQueries({ queryKey });
     } finally {
       sending.current = false;
