@@ -1,0 +1,910 @@
+import { useQuery } from "@tanstack/react-query";
+import {
+  ArrowLeftRight,
+  BookOpen,
+  Plus,
+  Scissors,
+  Send,
+  Shirt,
+  Target,
+  TrendingUp,
+  Tv,
+  Users,
+} from "lucide-react";
+import {
+  type ReactNode,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  Button,
+  ListRow,
+  MenuItem,
+  Poster,
+  RowList,
+  toast,
+} from "../../../../packages/ui/src";
+import { Slab } from "../../../../packages/ui/src/slab";
+import { GAME_FOCUS, REVIEWS } from "../../../../src/copy";
+import { resultWords } from "../../../../src/core/results";
+import { clipSources } from "../../../../src/team/coaching/practice-reads";
+import { topics } from "../../../../src/team/coaching/topics";
+import { filmClock } from "../../../../src/team/film-facts";
+import { motion } from "../../../../src/training/motion";
+import { PageBack } from "../../../shell/back";
+import { plural } from "../../../team/format";
+import { gamesQuery } from "../../player/api";
+import { opponentTeam } from "../../player/shared";
+import { clubDay } from "../club-zone";
+import type { HubData, Visit } from "../data";
+import {
+  DrillReel,
+  DrillRuler,
+  FilmMoments,
+  FilmStill,
+  momentStills,
+  Playhead,
+  useFilm,
+  useStills,
+} from "../film";
+import { Clip } from "../film/clip";
+import { usePlainClips } from "../film/plain";
+import { FilmStyles } from "../film/styles";
+import { ChooseClips } from "../learn/choose-clips";
+import { opportunityFor } from "../learning";
+import { References, stopPlayback } from "../lesson";
+import { iceStyle } from "../lesson/ice";
+import { usePlayback } from "../lesson/playback";
+import { Choice } from "../one/choice";
+import { dateChoice, dateName } from "../one/dates";
+import { Head } from "../one/head";
+import { Numbers } from "../one/numbers";
+import { Row, Rows, Verdict } from "../one/row";
+import { Start } from "../one/start";
+import { askPlan } from "../practice/asked";
+import { answerWords } from "../replay/answer-words";
+import { stamps } from "../replay/clock";
+import { AngleContext } from "../replay/context";
+import { Ends } from "../replay/ends";
+import { type Origin, useOrigin } from "../return";
+import { SendDrawing } from "../review/clip-send";
+import { useRecorded } from "../review/clips";
+import { GameCues } from "../review/focus";
+import { JerseyDispute } from "../review/jersey-dispute";
+import {
+  observationTime,
+  personalGame,
+  playerReplay,
+  type ReviewProps,
+  type Surface,
+} from "../review/model";
+import { sendable } from "../review/sendable";
+import { coachingSetup, drillFor } from "../training-choice";
+import css from "./date.css?url";
+import { Game } from "./game";
+import {
+  type DateClip,
+  type DateModel,
+  type DateSubject,
+  dateModel,
+  dateVisit,
+  type Half,
+  habitOf,
+  playersOn,
+  subjectKey,
+  subjectOf,
+} from "./model";
+
+type Props = {
+  data: HubData;
+  staff: boolean;
+  visit: Visit;
+  busy: boolean;
+  offline: boolean;
+  /** This reader has film as a goalie and as a skater. */
+  both: boolean;
+  color?: string;
+  logo?: string | null;
+  origin?: Origin;
+  clip: ReviewProps["clip"];
+  write: NonNullable<ReviewProps["tell"]> & NonNullable<ReviewProps["dispute"]>;
+  /** Another date, half or habit: the way back stays where it was. */
+  change: (visit: Visit) => void;
+  go: (visit: Visit) => void;
+  onBack: () => void;
+};
+
+/** One date of one subject: its film, its clips, its numbers and its drill. */
+export function DatePage(props: Props) {
+  const { data, staff, visit, busy, change, go, onBack } = props;
+  const game = visit.game ?? "";
+  const asked = visit.filters?.subject;
+  const subject = useMemo(
+    () => subjectOf(data, staff, asked),
+    [data, staff, asked],
+  );
+  const model = useMemo(
+    () => dateModel(data, subject, game),
+    [data, subject, game],
+  );
+  const root = useOrigin(props.origin);
+  const habit = habitOf(model, visit.detail);
+  const half: Half = visit.half && habit ? "todo" : "happened";
+  const here = (more: Partial<Visit>) =>
+    change({
+      ...dateVisit(subject, game, {
+        detail: visit.detail,
+        half: visit.half,
+        role: visit.role,
+      }),
+      ...more,
+    });
+  const [watched, watch] = useState({ game, id: visit.watch });
+  const clips = model.clips;
+  const clip =
+    (watched.game === game
+      ? clips.find((c) => c.id === watched.id)
+      : undefined) ??
+    clips.find((c) => c.habit === habit) ??
+    undefined;
+  const pick = (next: DateClip) => {
+    watch({ game, id: next.id });
+    if (next.habit !== habit) here({ detail: next.habit });
+  };
+  const missing =
+    !!visit.watch &&
+    watched.game === game &&
+    watched.id === visit.watch &&
+    !clips.some((c) => c.id === visit.watch);
+
+  const results = useQuery(
+    gamesQuery(data.guildId, {
+      team: data.team,
+      segment: "results",
+      ...(staff && { surface: "gameday" as const }),
+    }),
+  );
+  const row = results.data?.games.find((g) => g.id === game);
+  const { goalsFor, goalsAgainst, decidedIn } = row?.result ?? {};
+  const result =
+    goalsFor != null && goalsAgainst != null
+      ? { us: goalsFor, them: goalsAgainst, decidedIn }
+      : undefined;
+  const ended = result && resultWords(result.us, result.them, { decidedIn });
+
+  const me = data.practice.self?.id;
+  const players = staff ? playersOn(data, game) : [];
+  const [choosing, choose] = useState(false);
+  const [sending, send] = useState(false);
+  const [reporting, report] = useState<ReturnType<typeof personalGame>>();
+  const [reported, setReported] = useState<string>();
+  const done = reported === game;
+
+  const topic = habit && topics[habit];
+  const finding = model.findings.find((f) => f.key === habit);
+  const setup = habit && drillFor(habit);
+  const drill = topic?.drill;
+  const card =
+    habit && opportunityFor(data, { ...subject } as never, habit, game);
+  const replay = playerReplay(data, staff, game, model.review);
+  const watchReplay =
+    replay ??
+    (model.replay && {
+      page: "replays" as const,
+      game: model.replay.id,
+      at: 0,
+    });
+  const leave = (next: Visit) => {
+    stopPlayback();
+    go(next);
+  };
+  const topicFilter = { subject: subjectKey(subject), topic: habit };
+
+  const said = clip && answerWords(clip.moment, false);
+  const words = done
+    ? "Jersey reported"
+    : missing && half === "happened"
+      ? "Clip changed"
+      : half === "todo" && topic
+        ? topic.right
+        : clip
+          ? (said?.film ?? "")
+          : model.sides
+            ? "Which side was yours?"
+            : model.findings.length && topic
+              ? topic.name
+              : (ended ??
+                (model.standing === "none"
+                  ? "Nothing from this game yet"
+                  : model.standing === "film"
+                    ? "Not reviewed"
+                    : "No clips yet"));
+  const waiting =
+    !habit && !ended && !model.sides && results.isPending && !done;
+
+  const to = sendable(
+    data,
+    clip
+      ? {
+          game,
+          at: clip.moment.decision,
+          ...(clip.film !== clip.id && { reel: clip.film }),
+        }
+      : { game: "", at: -1 },
+  );
+  const watchKey = {
+    label: "Watch replay",
+    sign: Tv,
+    off: !watchReplay,
+    press: () => watchReplay && leave(watchReplay),
+  };
+  const follow = {
+    label: "Follow-up",
+    sign: TrendingUp,
+    off: !habit,
+    press: () => leave({ page: "coaching", filters: topicFilter }),
+  };
+  const plan = {
+    label: "Add to plan",
+    sign: Plus,
+    off: !setup || busy || props.offline,
+    press: () => {
+      if (!setup) return;
+      askPlan({ i: setup.i, x: setup.x });
+      leave({ page: "plan" });
+    },
+  };
+  const focus = {
+    label: staff ? GAME_FOCUS : "Set my focus",
+    sign: Target,
+    off: !card,
+    press: () => card && leave({ page: "focus", detail: card.id }),
+  };
+  const acts: Act[] = !habit
+    ? []
+    : staff
+      ? [
+          {
+            label: "Send clip",
+            sign: Send,
+            off: !to.length || busy,
+            press: () => send(true),
+          },
+          focus,
+          plan,
+          watchKey,
+        ]
+      : [watchKey, focus, plan, follow];
+
+  const reports = !staff && !!me && subject.kind === "personal";
+  const mayReport =
+    reports &&
+    !done &&
+    (!!model.review || model.findings.length > 0) &&
+    !!personalGame(data, game);
+  const begin = () => report(personalGame(data, game));
+  const surface: Surface = {
+    data,
+    staff,
+    color: props.color,
+    logo: props.logo,
+    tell: props.write,
+    guild: data.guildId,
+    busy,
+    visit: go,
+    learn: (detail) => go({ page: "focus", detail }),
+    practice: (page, detail) => go({ page, detail }),
+    report: () => (mayReport ? begin : undefined),
+    open: () => {},
+    select: () => {},
+  };
+
+  const who = <Who {...{ props, subject, players, here }} />;
+  const choices = clipSources(data, staff);
+  const date = model.date;
+  return (
+    <div
+      className="hone-date"
+      ref={root}
+      tabIndex={-1}
+      style={iceStyle}
+      data-half={half}
+    >
+      <FilmStyles href={css} />
+      <PageBack onBack={onBack} disabled={busy} />
+      <div className="hone-date__head">
+        <Head
+          id="hone-date"
+          title={
+            date ? `${clubDay(date.at)}, ${dateName(date)}` : `${REVIEWS}, game`
+          }
+          name={REVIEWS}
+          tone={half === "todo" ? "todo" : "happened"}
+          end={
+            <Choice
+              label="Dates"
+              value={date ? game : null}
+              rows={model.dates.map((d) =>
+                dateChoice(dressed(d, results.data)),
+              )}
+              paint={half === "todo" ? "plus" : "steel"}
+              onChange={(id) => id && here({ game: id, detail: visit.detail })}
+            />
+          }
+          under={who}
+        >
+          <Film
+            {...{ props, model, clip, half, habit }}
+            step={(next) => next && pick(next)}
+            onReport={mayReport ? begin : undefined}
+          />
+          <div
+            className="hone-date__poster"
+            data-long={words.length > 20 || undefined}
+          >
+            {waiting ? (
+              <span className="hone-date__wait" data-of="poster" />
+            ) : (
+              <Poster key={words} lines={[words]} as="h2" cap={0.2} />
+            )}
+          </div>
+          {habit ? (
+            <>
+              <Slab
+                label={REVIEWS}
+                buttons
+                views
+                value={half}
+                options={[
+                  { value: "happened", label: "What happened" },
+                  { value: "todo", label: "What to do" },
+                ]}
+                onChange={(next) => {
+                  stopPlayback();
+                  here({ half: next === "todo" ? "do" : undefined });
+                }}
+              />
+              <div className="hone-date__say">
+                {half === "todo" ? (
+                  <>
+                    <p>{topic?.action}</p>
+                    <p>{setup?.x.title}</p>
+                  </>
+                ) : (
+                  <>
+                    <p>
+                      {clip ? teachingWords(clip, said?.asks) : "No clips left"}
+                    </p>
+                    <p>
+                      {topic?.name}, {finding?.hits} of {finding?.seen}
+                    </p>
+                  </>
+                )}
+              </div>
+              {setup && drill !== undefined && (
+                <Start
+                  drill={setup.x}
+                  label={staff && card ? "Practice from film" : "Start drill"}
+                  disabled={busy}
+                  onStart={() =>
+                    staff && card
+                      ? leave({ page: "focus", detail: card.id })
+                      : leave({
+                          page: drill,
+                          detail: setup.detail ?? coachingSetup(drill),
+                          run: true,
+                        })
+                  }
+                />
+              )}
+            </>
+          ) : (
+            <>
+              <div className="hone-date__say">
+                {model.review ? (
+                  <p>
+                    {model.review.role === "goalie"
+                      ? `${filmClock(model.review.seconds)} on the ice`
+                      : `${plural(model.review.shifts, "shift")}, ${filmClock(model.review.seconds)} on the ice`}
+                  </p>
+                ) : (
+                  model.replay && (
+                    <p>{Math.round(model.replay.seconds / 60)} min of film</p>
+                  )
+                )}
+              </div>
+              {model.sides && model.replay && (
+                <div className="hone-date__sides">
+                  <Ends
+                    ask={(side) =>
+                      props.write({
+                        action: "film-side",
+                        game: model.replay?.id,
+                        side,
+                      } as never)
+                    }
+                  />
+                </div>
+              )}
+              {watchReplay && (
+                <Button
+                  variant="ink"
+                  size="big"
+                  wide
+                  disabled={busy}
+                  onClick={watchKey.press}
+                >
+                  <Tv aria-hidden /> Watch replay
+                </Button>
+              )}
+            </>
+          )}
+          {acts.length > 0 && <Acts acts={acts} />}
+        </Head>
+      </div>
+      <div className="hone-date__aside">
+        {subject.kind !== "team" && (model.review || done) && (
+          <section>
+            <h2 className="hone-date__h">On the ice</h2>
+            <Numbers
+              film={model.review}
+              line={model.review?.official}
+              dispute={
+                done && <p className="hone-date__none">Jersey reported</p>
+              }
+            />
+          </section>
+        )}
+        <section>
+          <h2 className="hone-date__h">Clips</h2>
+          {clips.length ? (
+            <Rows label="Clips">
+              {clips.map((c) => (
+                <Row
+                  key={`${c.habit}-${c.id}`}
+                  item={`${c.habit}-${c.id}`}
+                  still={<Still clip={c} />}
+                  tab={observationTime(c.item.at)}
+                  name={answerWords(c.moment, false).film}
+                  fact={topics[c.habit].name}
+                  end={<Verdict habit={c.habit} clip={c.item} />}
+                  here={c.id === clip?.id && c.habit === clip.habit}
+                  onOpen={() => {
+                    pick(c);
+                    root.current
+                      ?.closest(".shell-place")
+                      ?.scrollTo?.({ top: 0 });
+                  }}
+                />
+              ))}
+            </Rows>
+          ) : (
+            <p className="hone-date__none">
+              {model.standing === "expired" ? "No clips left" : "No clips yet"}
+            </p>
+          )}
+          {choices.length > 0 && (
+            <Ways
+              ways={[
+                {
+                  label: "Choose clips",
+                  sign: Scissors,
+                  go: () => choose(true),
+                },
+              ]}
+            />
+          )}
+        </section>
+      </div>
+      <div className="hone-date__below">
+        {!model.sides && date && (
+          <Game
+            key={game}
+            guild={data.guildId}
+            staff={staff}
+            game={game}
+            shifts={
+              model.review?.role === "skater"
+                ? model.review.shiftSeconds
+                : undefined
+            }
+            them={date.title}
+            result={result}
+          />
+        )}
+        <GameCues surface={surface} game={game} />
+        <Ways
+          ways={[
+            ...(model.dates.length > 1 && habit
+              ? [
+                  {
+                    label: "Compare dates",
+                    sign: ArrowLeftRight,
+                    go: () => leave({ page: "findings", filters: topicFilter }),
+                  },
+                ]
+              : []),
+            ...(!staff && subject.kind === "personal"
+              ? [
+                  {
+                    label: `${data.name} review`,
+                    sign: Users,
+                    go: () => here({ ...dateVisit("team", game) }),
+                  },
+                ]
+              : []),
+            ...(mayReport
+              ? [{ label: "Report a wrong jersey", sign: Shirt, go: begin }]
+              : []),
+          ]}
+        />
+        {drill !== undefined && half === "todo" && (
+          <details className="hone-date__guides" onToggle={stopPlayback}>
+            <summary>
+              <BookOpen aria-hidden />
+              Videos and guides
+            </summary>
+            <References i={drill} x={setup?.x} />
+          </details>
+        )}
+      </div>
+      {choosing && (
+        <ChooseClips
+          data={data}
+          staff={staff}
+          choices={choices as never}
+          view={
+            subject.kind === "player" ? `player-${subject.id}` : subject.kind
+          }
+          game={game}
+          scored={(id) => scoreOf(id, results.data)}
+          onClose={() => choose(false)}
+          onChoose={(next) => {
+            choose(false);
+            const key = next.subject.startsWith("scout-");
+            if (next.game && !key && !next.game.startsWith("scrimmage-"))
+              here({
+                ...dateVisit(subjectOf(data, staff, next.subject), next.game),
+              });
+            else
+              leave({
+                page: "watch",
+                filters: { subject: next.subject, game: next.game },
+              });
+          }}
+        />
+      )}
+      {sending && clip && (
+        <SendDrawing
+          surface={surface}
+          players={to}
+          first={subject.kind === "player" ? subject.id : undefined}
+          drawing={[] as never}
+          onClose={() => send(false)}
+          onSent={(told) => {
+            send(false);
+            toast(told);
+          }}
+        >
+          <Still clip={clip} />
+        </SendDrawing>
+      )}
+      {reporting && (
+        <JerseyDispute
+          pending={reporting}
+          current={personalGame(data, game)}
+          send={props.write}
+          onClose={() => report(undefined)}
+          onSuccess={() => {
+            report(undefined);
+            setReported(game);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+type Results = { games: Parameters<typeof opponentTeam>[0][] };
+
+/** A league game in the list wears the other team's crest and how it ended. */
+function dressed(date: DateModel["dates"][number], results?: Results) {
+  const row = results?.games.find((g) => g.id === date.id);
+  if (!row || date.session) return date;
+  const { goalsFor, goalsAgainst, decidedIn } = row.result ?? {};
+  return {
+    ...date,
+    crest: opponentTeam(row),
+    end:
+      goalsFor != null && goalsAgainst != null
+        ? resultWords(goalsFor, goalsAgainst, { decidedIn })
+        : undefined,
+  };
+}
+
+function scoreOf(id: string, results?: Results) {
+  const { goalsFor, goalsAgainst, decidedIn } =
+    results?.games.find((g) => g.id === id)?.result ?? {};
+  return goalsFor != null && goalsAgainst != null
+    ? resultWords(goalsFor, goalsAgainst, { decidedIn })
+    : "";
+}
+
+/** What was seen, in a sentence: what to keep, or what to look at. */
+const teachingWords = (clip: DateClip, asks?: string) =>
+  clip.matched ? topics[clip.habit].observed : (asks ?? "");
+
+/** Whose film it is, where there is more than one to choose. */
+function Who({
+  props: { data, staff, visit, busy, both },
+  subject,
+  players,
+  here,
+}: {
+  props: Props;
+  subject: DateSubject;
+  players: ReturnType<typeof playersOn>;
+  here: (more: Partial<Visit>) => void;
+}) {
+  const game = visit.game ?? "";
+  const move = (to: DateSubject, role?: Visit["role"]) => {
+    stopPlayback();
+    here({ ...dateVisit(to, game, { half: visit.half, role }) });
+  };
+  if (staff) {
+    if (!players.length && subject.kind !== "player") return null;
+    return (
+      <>
+        <Slab
+          label="Whose clips"
+          buttons
+          views
+          disabled={busy}
+          value={subject.kind === "player" ? "player" : "team"}
+          options={[
+            { value: "team", label: "Team" },
+            { value: "player", label: "Players" },
+          ]}
+          onChange={(next) => {
+            const [first] = players;
+            if (next === "team") move({ kind: "team" });
+            else if (first) move({ kind: "player", id: first.id });
+          }}
+        />
+        {subject.kind === "player" && (
+          <Choice
+            label="Players"
+            value={subject.id}
+            rows={players.map((p) => ({
+              id: p.id,
+              name: p.name,
+              end: p.number && `#${p.number}`,
+            }))}
+            onChange={(id) => id && move({ kind: "player", id })}
+          />
+        )}
+      </>
+    );
+  }
+  if (!data.practice.self || (!both && subject.kind === "personal"))
+    return null;
+  const role = data.practice.position ?? "skater";
+  return (
+    <Slab
+      label="Whose clips"
+      buttons
+      views
+      disabled={busy}
+      value={subject.kind === "team" ? "team" : both ? role : "me"}
+      options={[
+        ...(both
+          ? [
+              { value: "skater", label: "Skater" },
+              { value: "goalie", label: "Goalie" },
+            ]
+          : [{ value: "me", label: "Me" }]),
+        { value: "team", label: data.name },
+      ]}
+      onChange={(next) =>
+        next === "team"
+          ? move({ kind: "team" }, visit.role)
+          : move(
+              { kind: "personal" },
+              next === "goalie" || next === "skater" ? next : undefined,
+            )
+      }
+    />
+  );
+}
+
+/** The clip on top, with the drill over it in the other half. */
+function Film({
+  props: { data, clip: load },
+  model,
+  clip,
+  half,
+  habit,
+  step,
+  onReport,
+}: {
+  props: Props;
+  model: DateModel;
+  clip?: DateClip;
+  half: Half;
+  habit?: DateClip["habit"];
+  step: (clip?: DateClip) => void;
+  onReport?: () => void;
+}) {
+  const angles = useContext(AngleContext);
+  const plain = usePlainClips(load);
+  const { start = 0, decision = 0 } = clip?.moment ?? {};
+  const length = clip?.plain ? plain.lengths[clip.id] : undefined;
+  const end = length ? start + length : (clip?.moment.end ?? 1);
+  const none = useMemo(() => {
+    const film = new Playhead({ id: "", start, end }, decision);
+    film.fail("gone");
+    return film;
+  }, [start, end, decision]);
+  const tape = useFilm(
+    {
+      id: clip?.film ?? "",
+      start,
+      end,
+      camera: clip?.plain || clip?.net ? "net" : undefined,
+    },
+    decision,
+  );
+  // A file that was asked to play goes on when its length is known.
+  const now = clip?.id;
+  const last = useRef({ now, tape });
+  useLayoutEffect(() => {
+    const before = last.current;
+    last.current = { now, tape };
+    if (before.now === now && before.tape !== tape && before.tape.state.playing)
+      tape.play();
+  }, [now, tape]);
+  const recorded = useRecorded(clip, clip?.habit ?? "onTime");
+  const { near, pictures } = useStills(clip ? momentStills(clip.item) : {});
+  const parts = clip?.moment.sequence && {
+    ...clip.moment.sequence,
+    decision: clip.moment.decision,
+  };
+  const scene = habit ? motion[topics[habit].scheme]?.show : undefined;
+  const drawn = half === "todo" && scene;
+  const label = model.date
+    ? `${clubDay(model.date.at)}, ${dateName(model.date)}`
+    : REVIEWS;
+  const same = model.clips.filter((c) => c.habit === clip?.habit);
+  const count = model.clips.length;
+  const place = clip ? model.clips.indexOf(clip) : 0;
+  const told =
+    half === "happened" &&
+    model.subject.kind === "personal" &&
+    data.cues?.some(
+      (c) => c.drawing && c.habit === clip?.habit && c.clip === now,
+    );
+  if (!clip && !drawn)
+    return (
+      <div className="hone-date__reel">
+        <div className="hone-date__blank" data-still="" />
+      </div>
+    );
+  const cut = (
+    <Clip
+      film={clip ? tape : none}
+      label={label}
+      picture={pictures.decision ?? pictures.before}
+      near={near}
+      draws={half === "happened" && clip?.plain}
+      step={
+        clip && count > 1
+          ? {
+              index: place,
+              count,
+              go: (index) => step(model.clips[index]),
+            }
+          : undefined
+      }
+      more={
+        onReport && (
+          <MenuItem onClick={onReport}>Report a wrong jersey</MenuItem>
+        )
+      }
+      recorded={recorded}
+      print={clip?.moment.print}
+      hidden={!!drawn}
+      over={drawn && <Drill scene={drawn} />}
+    >
+      {clip && parts && same.length > 0 && (
+        <FilmMoments
+          film={tape}
+          moment={parts}
+          times={stamps([parts.before, parts.decision, parts.after])}
+          plain
+        />
+      )}
+    </Clip>
+  );
+  return (
+    <div className="hone-date__reel">
+      <AngleContext value={clip?.plain ? plain.angles : angles}>
+        {told && recorded ? recorded(cut) : cut}
+      </AngleContext>
+    </div>
+  );
+}
+
+function Drill({ scene }: { scene: Parameters<typeof DrillReel>[0]["scene"] }) {
+  const playback = usePlayback(scene, false);
+  return (
+    <div className="hone-date__drill">
+      <DrillReel scene={scene} playback={playback} bleed plays />
+      <DrillRuler
+        scene={scene}
+        playback={playback}
+        label="Time of the play"
+        bleed
+      />
+    </div>
+  );
+}
+function Still({ clip }: { clip: DateClip }) {
+  const { near, pictures } = useStills(momentStills(clip.item));
+  return (
+    <span ref={near} className="hone-date__still">
+      <FilmStill
+        film={{ id: clip.film }}
+        at={clip.moment.decision}
+        picture={pictures.decision ?? pictures.before}
+        follows
+      />
+    </span>
+  );
+}
+
+type Act = {
+  label: string;
+  sign: typeof Tv;
+  off?: boolean;
+  press: () => void;
+};
+
+/** What else can be done with this clip, one word under each sign. */
+function Acts({ acts }: { acts: Act[] }) {
+  return (
+    <div className="hone-date__acts">
+      {acts.map(({ label, sign: Sign, off, press }) => (
+        <button key={label} type="button" disabled={off} onClick={press}>
+          <Sign aria-hidden />
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Ways({
+  ways,
+}: {
+  ways: { label: string; sign: typeof Tv; go: () => void }[];
+}): ReactNode {
+  if (!ways.length) return null;
+  return (
+    <div className="hone-date__ways">
+      <RowList label="More" cells={{ lead: true }}>
+        {ways.map(({ label, sign: Sign, go }) => (
+          <ListRow
+            key={label}
+            item={label}
+            name={label}
+            lead={<Sign aria-hidden />}
+            open={<button type="button" aria-label={label} onClick={go} />}
+          />
+        ))}
+      </RowList>
+    </div>
+  );
+}

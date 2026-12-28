@@ -35,6 +35,7 @@ import { usePhone } from "../device/context";
 import { scrollerOf } from "../scroller";
 import { setClubZone } from "./club-zone";
 import { type HubData, honeQuery, type Screen } from "./data";
+import { DateWaiting } from "./date/waiting";
 import { type FilmTrouble, troubleOf } from "./film/playhead";
 import { Hub } from "./hub";
 import { draftExample, learningVisit } from "./learning";
@@ -65,6 +66,9 @@ const Practice = lazy(async () => ({
 }));
 const Review = lazy(async () => ({
   default: (await import("./review")).ReviewSurface,
+}));
+const DatePage = lazy(async () => ({
+  default: (await import("./date")).DatePage,
 }));
 const Scrimmages = lazy(async () => ({
   default: (await import("./scrimmages")).Scrimmages,
@@ -233,11 +237,14 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
   const kept =
     (page === "away" || page === "development" || training) && read && !refused;
   const findings = findingsAt(visit, staff);
-  const waiting = findings ? (
-    <FindingsWaiting head={findings} onBack={back} />
-  ) : (
-    <Pending page />
-  );
+  const waiting =
+    page === "date" ? (
+      <DateWaiting visit={visit} onBack={back} />
+    ) : findings ? (
+      <FindingsWaiting head={findings} onBack={back} />
+    ) : (
+      <Pending page />
+    );
   // The addendum is a read of its own: it does not wait for the team’s page.
   if (page === "privacy")
     return (
@@ -418,6 +425,35 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
     // Old bookmarks and widget links must follow the current app’s role.
     if (staff && (page === "log" || page === "away" || page === "development"))
       return home;
+    if (page === "date") {
+      if (!plus || !game) return home;
+      return (
+        <Drawings value={drawings}>
+          <DatePage
+            data={data}
+            staff={staff}
+            visit={visit}
+            busy={busy}
+            offline={!signal.on}
+            both={
+              !staff &&
+              !!usual &&
+              !!query.data &&
+              hasReview(query.data, "goalie") &&
+              hasReview(query.data, "skater")
+            }
+            color={color}
+            logo={logo}
+            origin={origin}
+            clip={clip}
+            write={write}
+            change={(next) => select(next, "replace")}
+            go={navigate}
+            onBack={back}
+          />
+        </Drawings>
+      );
+    }
     if (page === "focus") {
       if (!plus || !data.learning) return home;
       return (

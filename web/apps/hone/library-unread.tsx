@@ -120,6 +120,7 @@ function headOf(
       return plus(GAME_REPLAYS, "replays", "black");
     case "prep":
       return plus(staff ? OPPONENT_BRIEF : GAME_PREP, "game prep");
+    case "date":
     case "findings":
     case "review":
     case "team":

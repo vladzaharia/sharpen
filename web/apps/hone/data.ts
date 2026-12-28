@@ -36,6 +36,7 @@ export type Screen =
   | "privacy"
   | "video"
   | "camera"
+  | "date"
   | number;
 
 // Only the position and opaque selection go in navigation history. Resolve
@@ -86,6 +87,10 @@ export type Visit = {
   resource?: string;
   lesson?: string;
   followMine?: boolean;
+  /** The other half of one date: what to do. */
+  half?: "do";
+  /** The clip a date opens on. Never in an address. */
+  watch?: string;
 };
 export type ScrimmageReturn = {
   game: string;

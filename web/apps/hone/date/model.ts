@@ -1,0 +1,185 @@
+import { keyOf } from "../../../../src/team/coaching/report-key";
+import {
+  type Finding,
+  isMetric,
+  type Metric,
+} from "../../../../src/team/coaching/topics";
+import type { HoneData, Recap } from "../../../../src/team/coaching/view";
+import type { Visit } from "../data";
+import { type Dated, datedReplay } from "../one/dates";
+import { clipsOf, type Seen } from "../review/clips";
+import { forGame, person, resolve } from "../review/model";
+
+/** Whose date it is. A scrimmage has the same three. */
+export type DateSubject =
+  { kind: "personal" } | { kind: "team" } | { kind: "player"; id: string };
+
+/** The two halves of the page: what the film shows, and the drill for it. */
+export type Half = "happened" | "todo";
+
+export type DateClip = Seen & { habit: Metric };
+
+/** What there is of a date. Each stands without the others.
+ * `clips`: there is film to watch. `expired`: it was counted, and the film has
+ * gone. `counted`: the numbers came first. `film`: nobody looked at it yet. */
+export type Standing = "clips" | "expired" | "counted" | "film" | "none";
+
+export type DateModel = {
+  subject: DateSubject;
+  title: string;
+  game: string;
+  /** The date itself. Nothing where no list has it. */
+  date?: Dated;
+  /** Every date of this subject, the newest first. */
+  dates: Dated[];
+  findings: Finding[];
+  clips: DateClip[];
+  review?: Recap;
+  replay?: NonNullable<HoneData["replays"]>[number];
+  standing: Standing;
+  /** Nobody said yet which of the two sides on the film is ours. */
+  sides: boolean;
+};
+
+/** A scrimmage keeps its own page; its address starts with this. */
+export const isScrimmage = (game: string) => game.startsWith("scrimmage-");
+
+/** Who the address names, among those this reader may see. A player goes by an
+ * opaque key: a name is never in an address. */
+export function subjectOf(
+  data: HoneData,
+  staff: boolean,
+  asked?: string,
+): DateSubject {
+  if (asked === "team" || asked === "group") return { kind: "team" };
+  if (staff && asked?.startsWith("player-")) {
+    const key = asked.slice(7);
+    const known = [
+      ...(data.evidence?.players ?? []).map((p) => p.id),
+      ...(data.reviews ?? []).map((r) => r.personId),
+    ].find((id) => id === key || keyOf(id) === key);
+    if (known) return { kind: "player", id: known };
+  }
+  return staff || !data.practice.self ? { kind: "team" } : { kind: "personal" };
+}
+
+export const subjectKey = (subject: DateSubject) =>
+  subject.kind === "player" ? `player-${keyOf(subject.id)}` : subject.kind;
+
+const personOf = (data: HoneData, subject: DateSubject) =>
+  subject.kind === "player"
+    ? subject.id
+    : subject.kind === "personal"
+      ? data.practice.self?.id
+      : undefined;
+
+/** Everything one date says of one subject, from what the page has read. */
+export function dateModel(
+  data: HoneData,
+  subject: DateSubject,
+  game: string,
+): DateModel {
+  const { title, findings: all = [] } = resolve(data, subject);
+  const id = personOf(data, subject);
+  const reviews = (data.reviews ?? []).filter(
+    (r) => id !== undefined && r.personId === id && !isScrimmage(r.gameId),
+  );
+  const rows = new Map<string, Dated>();
+  // The film has the least to say of a date, so what was seen in it wins.
+  for (const listing of data.replays ?? [])
+    if (listing.kind !== "scrimmage" && !isScrimmage(listing.game))
+      rows.set(listing.game, {
+        ...datedReplay(listing),
+        note: "Not reviewed",
+      });
+  for (const r of reviews)
+    rows.set(r.gameId, { id: r.gameId, at: r.startsAt, title: r.title });
+  for (const { games } of all)
+    for (const { id, at, title, session } of games)
+      if (!isScrimmage(id)) rows.set(id, { id, at, title, session });
+
+  const findings = forGame(all, game);
+  const clips = findings
+    .flatMap((f) => clipsOf(f).map((clip) => ({ ...clip, habit: f.key })))
+    .toSorted((a, b) => +a.matched - +b.matched);
+  const review = reviews.find((r) => r.gameId === game);
+  const replay = data.replays?.find((r) => r.game === game);
+  const standing: Standing = clips.length
+    ? "clips"
+    : findings.length
+      ? "expired"
+      : review
+        ? "counted"
+        : replay
+          ? "film"
+          : "none";
+  return {
+    subject,
+    title: title ?? "",
+    game,
+    date: rows.get(game),
+    dates: [...rows.values()].sort((a, b) => b.at - a.at),
+    findings,
+    clips,
+    review,
+    replay,
+    standing,
+    sides:
+      standing === "film" &&
+      !!replay &&
+      !!data.filmSides &&
+      !data.filmSides[replay.id],
+  };
+}
+
+/** The habit on top: the one that was asked for, or the first with a clip. */
+export function habitOf(
+  { clips, findings }: Pick<DateModel, "clips" | "findings">,
+  asked?: string,
+): Metric | undefined {
+  if (isMetric(asked) && findings.some((f) => f.key === asked)) return asked;
+  return clips[0]?.habit ?? findings[0]?.key;
+}
+
+/** The players somebody can read on this date, in the order of the roster. */
+export function playersOn(data: HoneData, game: string) {
+  const ids = new Set<string>();
+  for (const { id, findings } of data.evidence?.players ?? [])
+    if (forGame(findings, game).length) ids.add(id);
+  for (const r of data.reviews ?? [])
+    if (r.gameId === game) ids.add(r.personId);
+  return [...ids]
+    .flatMap((id) => {
+      const who = person(data, id);
+      return who
+        ? [{ id, key: keyOf(id), name: who.name, number: who.number }]
+        : [];
+    })
+    .toSorted((a, b) => a.name.localeCompare(b.name));
+}
+
+/** The lengths of the shifts, drawn against the longest. */
+export function shiftBars(seconds: readonly number[] = []) {
+  const longest = Math.max(0, ...seconds);
+  const at = seconds.indexOf(longest);
+  return seconds.map((length, n) => ({
+    n: n + 1,
+    seconds: length,
+    share: longest ? length / longest : 0,
+    longest: n === at,
+  }));
+}
+
+/** The address of one date, with what stands in the page's own words. */
+export const dateVisit = (
+  subject: DateSubject | "personal" | "team",
+  game: string,
+  more: Pick<Visit, "detail" | "half" | "role"> = {},
+): Visit => ({
+  page: "date",
+  game,
+  filters: {
+    subject: typeof subject === "string" ? subject : subjectKey(subject),
+  },
+  ...more,
+});

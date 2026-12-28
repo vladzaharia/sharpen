@@ -1,0 +1,328 @@
+@layer screens {
+  .hone-date {
+    --faint: color-mix(in srgb, currentColor 24%, transparent);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 0 28px;
+    min-inline-size: 0;
+    outline: none;
+  }
+  .hone-date > * {
+    min-inline-size: 0;
+  }
+  .hone-date__aside,
+  .hone-date__below {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 26px;
+    padding: 18px var(--pad-r) 0 var(--pad);
+  }
+  .hone-date__below {
+    padding-block-end: 40px;
+  }
+  .hone-date section {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 8px;
+    min-inline-size: 0;
+  }
+  .hone-date__h {
+    margin: 0;
+    font: 900 1.75rem / 1 var(--heading);
+    font-stretch: 78%;
+    transform: skewY(var(--slope));
+    transform-origin: 0 100%;
+  }
+  .hone-date__none {
+    margin: 0;
+    color: var(--muted);
+  }
+
+  /* The clip keeps its room whether it is there or not. */
+  .hone-date__head {
+    --reel: clamp(132px, calc(100dvh - 616px), 62.5cqi);
+  }
+  .hone-date__reel {
+    min-inline-size: 0;
+  }
+  .hone-date__blank {
+    container-type: inline-size;
+    block-size: var(--reel);
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+    background: var(--film);
+    clip-path: polygon(
+      0 calc(100vi * var(--tan)),
+      100% 0,
+      100% calc(100% - 100vi * var(--tan)),
+      0 100%
+    );
+  }
+  .hone-date__drill {
+    position: absolute;
+    inset: 0;
+    background: var(--rink-ice);
+  }
+
+  .hone-date__poster {
+    display: grid;
+    align-items: end;
+    min-block-size: 2.4rem;
+    font: 900 2.25rem / 0.95 var(--heading);
+    font-stretch: 62%;
+  }
+  .hone-date__say {
+    min-block-size: 2.7em;
+    font-size: var(--t-body);
+    line-height: 1.35;
+  }
+  .hone-date__say > p {
+    margin: 0;
+    text-wrap: pretty;
+  }
+  .hone-date__say > p + p {
+    font-weight: 650;
+  }
+  .hone-date__sides {
+    min-inline-size: 0;
+  }
+
+  .hone-date__acts {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    margin-block-start: 4px;
+  }
+  .hone-date__acts > button {
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    gap: 6px;
+    min-block-size: 56px;
+    padding: 9px 2px 6px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: 650 0.8125rem / 1.15 var(--body);
+    text-align: center;
+    cursor: pointer;
+  }
+  .hone-date__acts > button:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+  .hone-date__acts > button:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+  }
+  .hone-date__acts svg {
+    inline-size: calc(21 * var(--icon));
+    block-size: calc(21 * var(--icon));
+  }
+
+  .hone-date__still {
+    position: relative;
+    display: block;
+    overflow: hidden;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+
+  /* The night: goals over shifts, on ice that both edges cut */
+  .hone-date__strip {
+    container-type: inline-size;
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+    color: var(--black);
+  }
+  .hone-date__strip > div {
+    --rise: calc(100cqi * var(--tan));
+    padding: calc(var(--rise) + 14px) var(--pad-r) calc(var(--rise) + 10px)
+      var(--pad);
+    background: var(--rink-ice);
+    clip-path: polygon(
+      0 var(--rise),
+      100% 0,
+      100% calc(100% - var(--rise)),
+      0 100%
+    );
+  }
+  .hone-date__flags,
+  .hone-date__shifts {
+    transform: skewY(var(--slope));
+  }
+  .hone-date__flags {
+    position: relative;
+    block-size: 56px;
+    font: 800 var(--t-small) / 1 var(--heading);
+    font-variant-numeric: tabular-nums;
+  }
+  .hone-date__flag {
+    position: absolute;
+    inset: 0 auto auto var(--at);
+    padding: 5px 7px;
+    background: var(--faint);
+    clip-path: polygon(0 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
+  }
+  .hone-date__flag[data-ours] {
+    background: var(--black);
+    color: var(--white);
+  }
+  .hone-date__flags > small {
+    position: absolute;
+    inset: auto auto 8px var(--at);
+    font: inherit;
+  }
+  .hone-date__shifts {
+    position: relative;
+    padding-block-end: 20px;
+    font: 700 var(--t-small) / 1 var(--heading);
+  }
+  .hone-date__shifts > div {
+    display: flex;
+    align-items: flex-end;
+    gap: 3px;
+    block-size: 44px;
+    margin-inline: 4px 8px;
+    border-block-end: 2px solid var(--black);
+    transform: skewX(var(--slope));
+  }
+  .hone-date__shifts i {
+    flex: 1 1 0;
+    min-inline-size: 2px;
+    block-size: calc(var(--share) * 100%);
+    background: currentColor;
+    opacity: 0.42;
+    transform-origin: 50% 100%;
+  }
+  .hone-date__shifts i[data-longest] {
+    background: var(--day-mine);
+    opacity: 1;
+  }
+  .hone-date__shifts > small {
+    position: absolute;
+    inset: auto auto 0 0;
+    font: inherit;
+  }
+  .hone-date__shifts > small[data-longest] {
+    inset-inline-start: max(5.5em, var(--at));
+  }
+  .hone-date__lengths {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(5.5em, 1fr));
+    gap: 6px 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-variant-numeric: tabular-nums;
+  }
+  .hone-date__lengths li {
+    font-weight: 700;
+  }
+  .hone-date__lengths span {
+    display: inline-block;
+    min-inline-size: 1.4em;
+    color: var(--muted);
+    font-weight: 500;
+  }
+  .hone-date__lengths em {
+    display: block;
+    font-size: var(--t-small);
+    font-style: normal;
+  }
+
+  .hone-date__ways {
+    min-inline-size: 0;
+  }
+  .hone-date__guides > summary {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-block-size: 44px;
+    font-weight: 650;
+    cursor: pointer;
+  }
+  .hone-date__guides > summary > svg {
+    inline-size: calc(20 * var(--icon));
+    block-size: calc(20 * var(--icon));
+  }
+
+  /* Before anything is read, everything has its size. */
+  .hone-date__wait {
+    display: block;
+    border-radius: 2px;
+    background: var(--faint);
+  }
+  .hone-date__wait[data-of="day"] {
+    inline-size: 8em;
+    block-size: 1.1em;
+  }
+  .hone-date__wait[data-of="poster"] {
+    inline-size: min(100%, 15em);
+    block-size: 2.4rem;
+  }
+  .hone-date__wait[data-of="bar"],
+  .hone-date__wait[data-of="go"] {
+    block-size: 48px;
+  }
+  .hone-date__wait[data-of="words"] {
+    inline-size: 80%;
+    block-size: 2.7em;
+  }
+
+  @container shell-main (min-width: 48em) {
+    .hone-date__aside {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 26px 28px;
+    }
+    .hone-date__aside > :only-child {
+      grid-column: 1 / -1;
+    }
+    .hone-date__poster {
+      font-size: 3rem;
+    }
+  }
+  @media (min-width: 68.75em) {
+    @container shell-main (min-width: 48em) {
+      .hone-date {
+        grid-template-columns: minmax(0, 1fr) clamp(20rem, 36cqi, 35rem);
+        grid-template-rows: auto 1fr;
+      }
+      .hone-date__head {
+        --reel: auto;
+      }
+      .hone-date__aside {
+        grid-row: 1 / span 2;
+        grid-column: 2;
+        grid-template-columns: minmax(0, 1fr);
+        padding: 78px 28px 40px 0;
+      }
+      .hone-date__blank {
+        block-size: auto;
+        aspect-ratio: 21 / 9.8;
+      }
+      .hone-date__poster {
+        font-size: 3.5rem;
+      }
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .hone-date__shifts i {
+      animation: hone-date-rise 0.4s calc(var(--n) * 22ms + 80ms)
+        cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
+    }
+    @keyframes hone-date-rise {
+      from {
+        transform: scaleY(0);
+      }
+    }
+  }
+  @media print {
+    .hone-date__acts,
+    .hone-date__ways {
+      display: none;
+    }
+  }
+}

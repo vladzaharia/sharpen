@@ -27,6 +27,7 @@ export function viewPosition(
 
 function reviewPage({ page }: Visit) {
   return (
+    page === "date" ||
     page === "findings" ||
     page === "coaching" ||
     page === "review" ||
@@ -233,6 +234,18 @@ const plain =
  * A message, a notice or a phone keeps its address: change the row, never
  * the name. A drill's number is the one address without a row. */
 const addresses: Record<string, Address> = {
+  // One date of one subject. The clip on top stays on the page that chose it.
+  reviews: (search) =>
+    search.game
+      ? {
+          page: "date",
+          game: search.game,
+          detail: search.detail,
+          filters: { subject: search.subject },
+          ...(search.half === "do" && { half: "do" }),
+          ...position(search),
+        }
+      : { page: "findings", ...position(search) },
   findings: listed("findings"),
   goalies: listed("goalies"),
   coaching: listed("coaching"),
@@ -332,7 +345,9 @@ export function honeSearch(visit: Visit): Search {
     };
   const subject = filters?.subject;
   return {
-    section: page === "hub" ? undefined : String(page),
+    section:
+      page === "hub" ? undefined : page === "date" ? "reviews" : String(page),
+    half: visit.half,
     detail,
     game: visit.game ?? filters?.game,
     player: visit.player,
