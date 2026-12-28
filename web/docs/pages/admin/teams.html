@@ -1,6 +1,6 @@
 <!--
 title: Teams and players
-description: Set up teams, assign ranks, add players and import positions. Choose when to link an account, merge profiles or join duplicate records.
+description: Set up teams, assign ranks, add players and import positions. Choose when to link an account or join duplicate records.
 aliases: ranks, jersey colors, merge profiles, import positions, rules
 group: admin
 order: 1
@@ -17,7 +17,7 @@ order: 1
 <ol class="steps">
 <li><h3 id="pick-the-team">Pick the team</h3><p id="add-a-team" tabindex="-1">Choose <strong>Add team</strong>. Under <strong>Name</strong>, pick the team with the right division and season.</p></li>
 <li><h3 id="enter-a-missing-team">Enter a missing team</h3><p>If the team is missing, choose <strong>Other team</strong> and enter a <strong>Team name</strong> up to 80 characters. If there’s no list, type the name directly. Add the team’s league link when offered.</p></li>
-<li><h3 id="save-and-set-up-discord">Save and set up Discord</h3><p>Choose <strong>Save team</strong>. To set membership and the posting channel, open the team and choose <strong>Discord</strong>.</p></li>
+<li><h3 id="save-and-set-up-discord">Save and set up Discord</h3><p>Choose <strong>Add team</strong>. To set membership and the posting channel, open the team and choose <strong>Discord</strong>.</p></li>
 </ol>
 <p id="check-the-badge" tabindex="-1"><strong>No channel</strong> means the team has no channel of its own. Cards can still use <a href="/docs/admin/settings#channels">Game posts or Announcements</a>. For <strong>Can’t post</strong>, restore access in Discord and choose <strong>Check again</strong>.</p>
 <p>Before moving a role or channel, check which team will lose it and who can see the posts. If someone changed the links while you were editing, compare them before choosing <strong>Use saved</strong> or <strong>Keep mine</strong>.</p>
@@ -26,14 +26,14 @@ order: 1
 <p>Open the row menu and choose <strong>Rally</strong> to open that team in a new tab. For example, open the Ice Owls’ menu for their <a href="/docs/captain/game-day">game-day view</a>.</p>
 
 <h3>Edit or delete a team</h3>
-<p>Choose <strong>Edit team</strong> in the row menu. Change the name, <strong>Logo</strong> or <strong>Color</strong>. Use <strong>Upload logo</strong> for a PNG, JPEG or GIF up to 256 KB. If the league provides logos, choose <strong>League</strong> and use <strong>Fetch logo</strong> when needed. Choose <strong>Save team</strong>.</p>
+<p>Choose <strong>Edit team</strong> in the row menu. Change the name, <strong>Logo</strong> or <strong>Color</strong>. Use <strong>Upload logo</strong> for a PNG, JPEG or GIF up to 256 KB. If the league provides logos, choose <strong>League</strong> and use <strong>Fetch logo</strong> when needed. Choose <strong>Save</strong>.</p>
 <p>If the team changed while you were editing, compare the names and logos. Choose <strong>Use saved</strong> or <strong>Keep mine</strong> before saving.</p>
 <p>Finish or cancel outstanding games before you choose <strong>Delete team</strong>. Check the team name in the confirmation.</p>
 <p id="link-a-team-to-a-league" tabindex="-1">To link an existing team or stop league updates, change its <a href="/docs/admin/settings#choose-a-league">league connection</a>.</p>
 
 <h3>Jersey colors</h3>
 <p>In <strong>Edit team</strong>, choose <strong>Add jersey colors</strong>. Pick a primary and secondary color for <strong>Home</strong> and <strong>Away</strong> or type their six-digit hex values. Check both <a href="/docs/start/apps#change-the-colors">team themes</a> in the preview.</p>
-<p>Under <strong>Sign-in jersey</strong>, keep <strong>App colors</strong> or show a team jersey to anyone with a server sign-in link. <strong>Random</strong> picks a jersey each visit. <strong>Next game</strong> follows the next scheduled home or away game and picks at random if the side is unknown. Choose <strong>Save team</strong>.</p>
+<p>Under <strong>Sign-in jersey</strong>, keep <strong>App colors</strong> or show a team jersey to anyone with a server sign-in link. <strong>Random</strong> picks a jersey each visit. <strong>Next game</strong> follows the next scheduled home or away game and picks at random if the side is unknown. Choose <strong>Save</strong>.</p>
 <figure class="shot"><picture><source media="(max-width: 767px)" srcset="/docs/img/admin-jersey-phone.webp"><img src="/docs/img/admin-jersey-desktop.webp" alt="The Ice Owls are being edited. The home jersey is navy and gold and the away jersey is white and navy, previewed dark and light. Next game is selected for sign-in."></picture></figure>
 <p>To keep the team themes and stop showing the jerseys at sign-in, choose <strong>App colors</strong>. To clear both jerseys, choose <strong>Remove</strong> beside <strong>Jersey colors</strong> and save the team.</p>
 
@@ -67,7 +67,7 @@ order: 1
 <ol class="steps">
 <li><h3 id="choose-the-player">Choose the player</h3><p>Open the team’s <strong>Suspensions</strong>, choose <strong>Add suspension</strong> and select the <strong>Player</strong>.</p></li>
 <li><h3 id="set-the-length">Set the length</h3><p>For <strong>Length</strong>, choose <strong>Games</strong> and enter 1 to 99, or choose <strong>Until the league decides</strong>.</p></li>
-<li><h3 id="add-the-date-and-note">Add the date and note</h3><p>Use today’s date or one in the last 14 days. Managers, Captains and Alternates can read the note. Keep it to 60 characters and choose <strong>Suspend</strong>.</p></li>
+<li><h3 id="add-the-date-and-note">Add the date and note</h3><p>Use today’s date or one in the last 14 days. Managers, Captains and Alternates can read the note. Keep it to 60 characters and choose <strong>Add suspension</strong>.</p></li>
 </ol>
 <p>Choose the player on <strong>Suspensions</strong>. Under <strong>Games served</strong>, choose <strong>Served</strong>, <strong>Not served</strong> or <strong>League decides</strong>. The record shows the original length and the games left separately.</p>
 <p>After sending an appeal to the league, choose <strong>Record an appeal</strong> and confirm with <strong>Record</strong>. You can record a past appeal after its deadline. This step doesn’t send the appeal.</p>
@@ -105,9 +105,9 @@ order: 1
 <figure class="shot"><img src="/docs/img/admin-players-desktop.webp" alt="The Players list with the Add player pane open beside it, filled in for Goldberg, number 33, on the Ice Owls."></figure>
 <figure class="shot phone"><img src="/docs/img/admin-players-phone.webp" alt="Add player on a phone, filled in for Goldberg, number 33, above the Add player button."></figure>
 </div>
-<p>Choose <strong>Review</strong> to compare strong matches across <strong>All teams</strong>, even when you’re viewing one team. Check the player, jersey, team and account before you choose <strong>Confirm</strong> (<strong>Accept</strong> when every player asked). If matches changed, reopen the review.</p>
+<p>Choose <strong>Review</strong> to compare strong matches across <strong>All teams</strong>, even when you’re viewing one team. Check the player, jersey, team and account before you choose <strong>Accept</strong>. If matches changed, reopen the review.</p>
 <figure class="shot phone"><img src="/docs/img/admin-players-review-phone.webp" alt="Accept 1 match lists Jonesy, number 74, with the same name, number and role as the league entry. Conflicts are left out."></figure>
-<p>For a smaller group, select the players. Choose <strong>Confirm</strong> (<strong>Accept</strong> when every player asked), <strong>Different people</strong> or <strong>Hide</strong> and review the names.</p>
+<p>For a smaller group, select the players. Choose <strong>Accept</strong>, <strong>Different people</strong> or <strong>Hide</strong> and review the names.</p>
 
 <h3 id="requests-to-join">Requests to join</h3>
 <p><strong>Asked to join</strong> at the top of <strong>People</strong> lists who is waiting. To give them a name on the league roster, pick it before you choose <strong>Accept</strong>; otherwise leave <strong>No roster name</strong>. After <strong>Not now</strong> they see “Not accepted” and cannot ask that team again for 14 days. A request ends by itself after 14 days.</p>
@@ -115,7 +115,7 @@ order: 1
 <ol class="steps">
 <li><h3 id="start-the-form">Start the form</h3><p id="choose-add-player" tabindex="-1">Choose <strong>Add player</strong>.</p></li>
 <li><h3 id="enter-the-player">Enter the player</h3><p>Pick the team and enter a <strong>Name</strong> up to 60 characters. <strong>Jersey number</strong> is optional, from 0 to 99. Manual entry converts 00 to 0 and 07 to 7.</p></li>
-<li><h3 id="choose-a-position">Choose a position</h3><p>Under <strong>Position</strong>, choose <strong>Skater</strong> or <strong>Goalie</strong>. Choose <strong>Add player</strong>.</p></li>
+<li><h3 id="choose-a-position">Choose a position</h3><p>Under <strong>Plays</strong>, choose <strong>Skater</strong> or <strong>Goalie</strong>. Choose <strong>Add player</strong>.</p></li>
 </ol>
 <p id="confirm-a-duplicate" tabindex="-1">For two people with the same name, check the roster before choosing <strong>Add anyway</strong>. If the jersey is taken, choose a different number or leave it blank.</p>
 
@@ -136,7 +136,7 @@ order: 1
 <p>Open the row without a Discord account and choose the right person under <strong>Link account</strong>. What happens next depends on the record.</p>
 <dl class="defs">
 <div><dt>League player</dt><dd>Check the league profile and choose <strong>Link</strong>. If a proposed link already belongs to someone else, <strong>Move link</strong> reassigns it. Check both names carefully.</dd></div>
-<div><dt>Player added by hand</dt><dd>In <strong>Merge profiles</strong>, choose which conflicting name, number or team to keep. Choose <strong>Merge</strong>. You can reverse this with <strong>Undo merge</strong>.</dd></div>
+<div><dt>Player added by hand</dt><dd>In <strong>Review join</strong>, choose which conflicting name, number or team to keep. Choose <strong>Join</strong>. You can reverse this with <strong>Undo join</strong>.</dd></div>
 </dl>
 <figure class="shot"><picture><source media="(max-width: 767px)" srcset="/docs/img/admin-players-detail-phone.webp"><img src="/docs/img/admin-players-detail-desktop.webp" alt="Reed, number 44, on the Account tab: Open in Discord, League, Same person and Record history."></picture></figure>
 <p>Open <strong>League</strong> on the <strong>Account</strong> tab and use <strong>Unlink</strong> to remove a league connection. Use <strong>Remove from team</strong> to take a hand-added player off the roster.</p>

@@ -74,7 +74,7 @@ describe("install link permissions", () => {
   });
 
   const application = "100000000000000001";
-  const off = { panel: false, captains: false, forum: false };
+  const off = { pins: false, captains: false, forum: false };
   const THREADS = (1n << 36n) | (1n << 38n);
   const asked = (held: bigint, on = off) =>
     BigInt(
@@ -96,7 +96,7 @@ describe("install link permissions", () => {
     );
 
   it("adds what is on, and keeps what the role holds", () => {
-    expect(asked(0n, { ...off, panel: true })).toBe(INSTALL_PERMISSIONS | PIN);
+    expect(asked(0n, { ...off, pins: true })).toBe(INSTALL_PERMISSIONS | PIN);
     expect(asked(0n, { ...off, captains: true })).toBe(
       INSTALL_PERMISSIONS | THREADS,
     );
@@ -117,7 +117,7 @@ describe("install link permissions", () => {
     const EVERYONE = 1n << 17n;
     expect(asked(EVERYONE)).toBe(INSTALL_PERMISSIONS | EVERYONE);
     expect(
-      asked(0n, { panel: true, captains: true, forum: true }) & EVERYONE,
+      asked(0n, { pins: true, captains: true, forum: true }) & EVERYONE,
     ).toBe(0n);
   });
 

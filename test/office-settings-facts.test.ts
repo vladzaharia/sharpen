@@ -56,8 +56,8 @@ describe("the roles and channels a row names", () => {
     );
   });
 
-  it("says None when nothing is set", () => {
-    expect(roleNames([], roles)).toBe("None");
+  it("says who holds it when no role is set, and None for no channel", () => {
+    expect(roleNames([], roles)).toBe("Administrators only");
     expect(channelNames([], [])).toBe("None");
   });
 

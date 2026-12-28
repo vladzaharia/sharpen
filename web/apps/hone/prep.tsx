@@ -26,6 +26,7 @@ import type { Metric } from "../../../src/team/coaching/topics";
 import type { HoneGame } from "../../../src/team/coaching/view";
 import { useTop } from "../../shell/stage";
 import { clock, dayLabel, plural } from "../../team/format";
+import { HowTheyPlay } from "./how-they-play";
 import { Bench } from "./prep-bench";
 import { Board } from "./prep-board";
 import { paintOf } from "./prep-paint";
@@ -222,6 +223,7 @@ function Sheet({
       }
     >
       <section {...paintProps(paint)} className="hone-prep__list">
+        {!after && against && <HowTheyPlay surface={surface} id={against} />}
         {after && <Control times={data.evidence?.times} game={game.id} />}
         <GameRink data={data} game={game.id} />
         <GameCues surface={surface} game={game.id} />

@@ -35,6 +35,7 @@ import {
   piece as pieceOf,
   REMOVE_REASONS,
   Refusal,
+  seconds,
   several,
   teamKey,
   teamName,
@@ -798,7 +799,8 @@ export class HoneLab extends DurableObject<Env> {
       offset: one.piece_offset ?? 0,
       length:
         one.piece_length ??
-        (instantOf(ends_at) - instantOf(row.starts_at)) / 1000,
+        (instantOf(ends_at) - instantOf(row.starts_at)) / 1000 -
+          (one.piece_offset ?? 0),
       bytes: one.bytes,
       sha256: one.sha256,
     }));
@@ -851,7 +853,16 @@ export class HoneLab extends DurableObject<Env> {
 
   /** Every file is listed before its first byte is written. */
   private async file(input: unknown) {
-    const found = fields(input, ["film", "kind", "place", "bytes", "sha256"]);
+    // Only a film says how far into its game its first picture is.
+    const late = typeof input === "object" && !!input && "offset" in input;
+    const found = fields(input, [
+      "film",
+      "kind",
+      "place",
+      "bytes",
+      "sha256",
+      ...(late ? ["offset"] : []),
+    ]);
     const film = this.live(id(found.film));
     const kind = oneOf(found.kind, KINDS);
     const place = oneOf(found.place, PLACES);
@@ -860,6 +871,8 @@ export class HoneLab extends DurableObject<Env> {
     // The film itself comes first and once; everything else is made from a saved film.
     const isFilm = kind === "film" && place === "bucket";
     if (isFilm !== (film.state === "saving")) throw new Refusal("wrong_state");
+    if (late && !isFilm) throw new Refusal("bad_request");
+    const offset = late ? seconds(found.offset) : null;
     // An upload that broke off is replaced: a film being saved has one file.
     if (isFilm) {
       if (!(await this.erase(film.id)).empty) throw new Refusal("not_empty");
@@ -875,8 +888,8 @@ export class HoneLab extends DurableObject<Env> {
           ? Math.min(film.expires_at, now + MAC_DAYS * DAY)
           : film.expires_at;
     this.sql.exec(
-      `INSERT INTO files (id, film_id, kind, place, bytes, sha256, upload_id, stored_at, gone_by)
-       VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?)`,
+      `INSERT INTO files (id, film_id, kind, place, bytes, sha256, upload_id, stored_at, gone_by, piece_offset)
+       VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
       file,
       film.id,
       kind,
@@ -885,6 +898,7 @@ export class HoneLab extends DurableObject<Env> {
       sha256,
       place === "bucket" ? null : now,
       goneBy,
+      offset,
     );
     if (place === "bucket") {
       const { uploadId } = await this.env.FILMS.createMultipartUpload(

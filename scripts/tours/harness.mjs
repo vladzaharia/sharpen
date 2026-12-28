@@ -121,6 +121,13 @@ export async function checkCue(page, name, progress, marker = name) {
           ? marker.querySelector(marker.dataset.tourControl)
           : marker
       )?.getBoundingClientRect();
+      // An anchor that names its parts is lit, and so stood beside, by those.
+      const parts = marker?.dataset.tourFrame;
+      const boxes = parts
+        ? Array.from(marker.querySelectorAll(parts), (node) =>
+            node.getBoundingClientRect(),
+          )
+        : [];
       if (!card || !whole) return false;
       // Of a headline alone, the words are lit and stay free, not the room kept around them.
       const words = document.createRange();
@@ -128,7 +135,25 @@ export async function checkCue(page, name, progress, marker = name) {
         marker.childElementCount === 1 &&
         marker.querySelector(":scope > .ui-poster .ui-poster__text");
       if (said) words.selectNodeContents(said);
-      const control = said ? words.getBoundingClientRect() : whole;
+      // The words' own rectangle is a font's height, far taller than what is drawn.
+      const [across, line] = said
+        ? [words.getBoundingClientRect(), said.getBoundingClientRect()]
+        : [];
+      const control = said
+        ? {
+            left: across.left,
+            right: across.right,
+            top: line.top,
+            bottom: line.bottom,
+          }
+        : boxes.length
+          ? {
+              left: Math.min(...boxes.map((box) => box.left)),
+              right: Math.max(...boxes.map((box) => box.right)),
+              top: Math.min(...boxes.map((box) => box.top)),
+              bottom: Math.max(...boxes.map((box) => box.bottom)),
+            }
+          : whole;
       for (const node of document.querySelectorAll(
         ".coach:not(.coach--offer) :is(h2, .coach-footer button)",
       )) {

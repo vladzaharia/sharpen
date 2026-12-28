@@ -157,10 +157,10 @@ export function Lanes({
                     <>
                       {[item.away && AWAY, item.name !== lane.name && lane.name]
                         .filter(Boolean)
-                        .join(" · ")}
+                        .join(", ")}
                       {item.under &&
                         (item.away || item.name !== lane.name) &&
-                        " · "}
+                        ", "}
                       {item.under}
                     </>
                   )

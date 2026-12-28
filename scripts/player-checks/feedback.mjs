@@ -35,7 +35,8 @@ export default async function feedback({ browser, origin }) {
       await page
         .locator(".toast--success:visible")
         .waitFor({ state: "hidden" });
-      assert.deepEqual(await failure.allTextContents(), []);
+      // The press shows before the server's reply, which takes the failure away.
+      await failure.first().waitFor({ state: "hidden" });
     };
     await open("/schedule");
     // A day is one stripe. Opening it shows the answers where they stand.

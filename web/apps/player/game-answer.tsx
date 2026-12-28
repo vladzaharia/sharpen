@@ -94,6 +94,8 @@ export function GameAnswer({
       }
       // At a full position the light is on "In": it joins the waitlist.
       data-tour-control={full && !again ? "button" : undefined}
+      // No step's card lies on it where there is a choice.
+      data-tour-keep=""
       className="stride-next__answer"
       data-waiting={answerWaits(answerer.row)}
     >

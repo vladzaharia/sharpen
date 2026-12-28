@@ -1173,7 +1173,7 @@ export function unlinkAccount(
   now: number,
 ) {
   const merge = activeMerge(sql, discordId);
-  if (!merge) throw new InputError("That account is not merged.");
+  if (!merge) throw new InputError("That account is not joined.");
   const from = merge.from_person;
   const to = merge.to_person;
   const scrimmageTeams = exists(sql, "hone_skates")

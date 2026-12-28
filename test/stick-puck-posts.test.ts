@@ -1,4 +1,5 @@
 import {
+  env,
   evictDurableObject,
   runDurableObjectAlarm,
   runInDurableObject,
@@ -230,8 +231,13 @@ describe("weekly posts", () => {
     now("2026-12-14T02:00:00Z");
     calls.length = 0;
     await pass();
-    // Last week's message goes before the new one comes.
-    expect(calls.map((c) => c.method)).toEqual(["DELETE", "POST"]);
+    // Last week's message goes before the new one comes, which is pinned.
+    expect(calls.map((c) => c.method)).toEqual([
+      "DELETE",
+      "POST",
+      "PUT",
+      "GET",
+    ]);
     expect(named(sent("POST")[0])).toEqual(RINKS);
     expect(sent("POST")[0]?.url).toContain(CHANNEL);
     for (const call of sent("POST"))
@@ -417,11 +423,101 @@ describe("weekly posts", () => {
     calls.length = 0;
     await spotted(0, "2026-12-14T02:05:00Z");
     expect(sent("POST")).toHaveLength(1);
+    expect(sent("PUT")).toHaveLength(1);
     calls.length = 0;
     await spotted(20, "2026-12-14T02:10:00Z");
     expect(sent("PATCH")).toHaveLength(1);
     expect(sent("POST")).toHaveLength(0);
     expect((await spPosts()).find((p) => p.id === THE_POST)?.active).toBe(0);
+  });
+
+  /** Discord with its own line under each new pin, and two lines that are not ours to take down. */
+  const withPinLines = () => {
+    const lines: object[] = [
+      { id: "31", type: 6, author: { id: "9" } },
+      { id: "32", type: 6, author: { id: env.DISCORD_APPLICATION_ID } },
+    ];
+    const usual = outbound.getMockImplementation() as typeof fetch;
+    outbound.mockImplementation(async (url, init) => {
+      const answer = await usual(url, init);
+      const [, pinned] =
+        /messages\/pins\/(\d+)$/.exec(new URL(String(url)).pathname) ?? [];
+      if (init?.method === "PUT" && pinned) {
+        for (const author of ["9", env.DISCORD_APPLICATION_ID])
+          lines.unshift({
+            id: author === "9" ? "33" : `line-${pinned}`,
+            type: 6,
+            author: { id: author },
+            message_reference: { message_id: pinned },
+          });
+        return new Response(null, { status: 204 });
+      }
+      return /\/messages\?limit=/.test(String(url))
+        ? Response.json(lines)
+        : answer;
+    });
+  };
+  const pins = () => sent("PUT").map((c) => c.url.split("/channels/")[1]);
+
+  it("sends each week without a sound, pins it, and takes down only our own line about the pin", async () => {
+    withPinLines();
+    now("2026-12-14T02:00:00Z");
+    await pass();
+    const [id = ""] = await messagesOf(WEEK);
+    expect(sent("POST").map((c) => Number(c.body.flags) & 4096)).toEqual([
+      4096,
+    ]);
+    expect(pins()).toEqual([`${CHANNEL}/messages/pins/${id}`]);
+    expect(deletedIds()).toEqual([`line-${id}`]);
+    // Once is enough, whatever the post says later.
+    calls.length = 0;
+    feed.weeks.set(WEEK, snapshotOf(WEEK, fixtureSessions(["kraken"]), "w2"));
+    now("2026-12-14T02:05:00Z");
+    await pass();
+    expect(calls.map((c) => c.method)).toEqual(["PATCH"]);
+  });
+
+  it("pins the standing post of an older version in place, and the post in a new channel", async () => {
+    now("2026-12-14T02:00:00Z");
+    await pass();
+    const [id = ""] = await messagesOf(WEEK);
+    await runInDurableObject(workshop(), (_instance, state) =>
+      state.storage.sql.exec("UPDATE posts SET pin = 0"),
+    );
+    withPinLines();
+    calls.length = 0;
+    now("2026-12-14T02:05:00Z");
+    await pass();
+    expect([sent("POST").length, pins()]).toEqual([
+      0,
+      [`${CHANNEL}/messages/pins/${id}`],
+    ]);
+    calls.length = 0;
+    await configure({ channelId: OTHER_CHANNEL });
+    await pass();
+    const [moved = ""] = await messagesOf(WEEK);
+    expect(moved).not.toBe(id);
+    expect(pins()).toEqual([`${OTHER_CHANNEL}/messages/pins/${moved}`]);
+  });
+
+  it("keeps the post where the bot may not pin, and asks no more", async () => {
+    expectLogs("panel_pin_failed");
+    const usual = outbound.getMockImplementation() as typeof fetch;
+    outbound.mockImplementation(async (url, init) => {
+      const answer = await usual(url, init);
+      return init?.method === "PUT"
+        ? Response.json({ code: 50013 }, { status: 403 })
+        : answer;
+    });
+    now("2026-12-14T02:00:00Z");
+    await pass();
+    now("2026-12-14T02:05:00Z");
+    await pass();
+    expect(pins()).toHaveLength(1);
+    expect((await spPosts()).find((p) => p.id === THE_POST)).toMatchObject({
+      active: 1,
+      message_id: expect.any(String),
+    });
   });
 
   it("creates the post once under duplicate ticks and after a restart mid-tick", async () => {

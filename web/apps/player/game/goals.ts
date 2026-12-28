@@ -55,8 +55,21 @@ export function spread(steps: GoalStep[]) {
   const least = Math.min(13.6, 86 / Math.max(1, steps.length));
   const at = steps.map((step) => {
     const mates = steps.filter((other) => third(other) === third(step));
+    const period = 88 / 3;
+    // Two that would crowd stand at its two ends, so neither lies on a period's line.
+    const room = period - 14.2;
+    if (
+      mates.length > 1 &&
+      period / (mates.length + 1) < least &&
+      (mates.length - 1) * least <= room
+    )
+      return (
+        third(step) * period +
+        1.2 +
+        (mates.indexOf(step) * room) / (mates.length - 1)
+      );
     const place = (mates.indexOf(step) + 1) / (mates.length + 1);
-    return (third(step) + place) * (88 / 3);
+    return (third(step) + place) * period;
   });
   for (let i = 1; i < at.length; i++)
     at[i] = Math.max(at[i] ?? 0, (at[i - 1] ?? 0) + least);

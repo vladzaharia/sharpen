@@ -55,6 +55,7 @@ export function Scene({
   under,
   children,
   more,
+  drawing,
 }: {
   scene: SceneName;
   words: SceneWords;
@@ -64,6 +65,8 @@ export function Scene({
   children: ReactNode;
   /** The quieter ways beside it. */
   more?: ReactNode;
+  /** A still drawing of the app's own, in place of the scene's. It answers no press. */
+  drawing?: ReactNode;
 }) {
   const root = useRef<HTMLElement>(null);
   // The app's own bar and places stay and work around a scene that stands in its frame.
@@ -74,7 +77,7 @@ export function Scene({
   const heading = words.title.join(" ");
   useEffect(() => {
     const element = root.current;
-    if (!element) return;
+    if (!element || element.querySelector(".er__stage--drawing")) return;
     let shown = true;
     // Without the script the still picture stands.
     load().then(
@@ -144,13 +147,19 @@ export function Scene({
         <div className="er__field">
           {!card && title}
           <div className="er__world">
-            <button
-              className="er__stage"
-              type="button"
-              aria-label={words.press}
-              // biome-ignore lint/security/noDangerouslySetInnerHtml: the still picture, fixed in this repository
-              dangerouslySetInnerHTML={{ __html: SCENE_ART[scene] }}
-            />
+            {drawing ? (
+              <div className="er__stage er__stage--drawing is-set">
+                {drawing}
+              </div>
+            ) : (
+              <button
+                className="er__stage"
+                type="button"
+                aria-label={words.press}
+                // biome-ignore lint/security/noDangerouslySetInnerHtml: the still picture, fixed in this repository
+                dangerouslySetInnerHTML={{ __html: SCENE_ART[scene] }}
+              />
+            )}
           </div>
         </div>
         {card && title}

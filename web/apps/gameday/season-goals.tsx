@@ -170,7 +170,7 @@ function useGoalWrite(
 }
 
 const refusedWords = (error: unknown) =>
-  error instanceof ApiError && error.status > 0 ? error.message : "No signal.";
+  error instanceof ApiError && error.status > 0 ? error.message : "No signal";
 
 /**
  * A season goal, first what is counted and then the number. The ice behind it shows the number that is

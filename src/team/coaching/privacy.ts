@@ -13,6 +13,7 @@ export const HONE_PRIVACY = {
       title: "Game film",
       lines: [
         "Teams can upload recordings, and Hone+ can fetch recordings made by the rink’s own cameras: of your games, scrimmages, practices and ice sessions, and of an opponent’s games when your team prepares for them. Everyone on the ice can be in them.",
+        "When your team prepares for an opponent, we count how that team skates, changes and takes faceoffs from league game film, never single players.",
       ],
     },
     {

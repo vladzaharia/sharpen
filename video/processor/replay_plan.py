@@ -16,7 +16,7 @@ from vision.index import master_priority
 from vision.media import MAX_BYTES, MAX_FEED_MS, Source, VisionError, probe
 from vision.selection import SCOUT_CONTEXT_SECONDS
 
-from .contract import JobError, own_replay, require
+from .contract import JobError, require, whole_film
 from .media import _LOCAL, _coding, _local, _starts_anew
 
 US = 1_000_000
@@ -24,6 +24,8 @@ MAX_PARTS = 1024
 MAX_PART = 20_100_000
 # The player loads a part's successor only once the part plays.
 MIN_PART = 2_000_000
+# A film of hours in one-frame fragments has fewer.
+MAX_BOXES = 1_000_000
 Span = tuple[int, int]
 
 
@@ -113,11 +115,14 @@ def _packets(
 def _descriptions(path: Path) -> set[int]:
     """How many sample descriptions the tracks of an MP4 have."""
     counts: set[int] = set()
+    boxes = 0
     with path.open("rb") as film:
         spans = [(0, path.stat().st_size)]
         while spans:
             at, end = spans.pop()
             while at + 8 <= end:
+                boxes += 1
+                require(boxes <= MAX_BOXES, "input_limit")
                 film.seek(at)
                 head = film.read(16)
                 size, kind, body = int.from_bytes(head[:4], "big"), head[4:8], at + 8
@@ -244,7 +249,7 @@ def _clocks(inputs: list[Record], job: Record) -> list[Clock]:
 def _windows(job: Record, clips: list[Record], seconds: float) -> list[Span]:
     level, kind = job.get("level"), job.get("kind")
     stop = math.floor(Fraction(str(seconds)) * US)
-    if own_replay(job):
+    if whole_film(job):
         return [(0, stop)]
     if level not in ("medium", "deep") or kind not in ("game", "playoff"):
         return []

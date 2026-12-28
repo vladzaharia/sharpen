@@ -47,7 +47,7 @@ export const GateSign = createContext<ReactElement | undefined>(undefined);
 export const GateName = createContext("Next");
 
 /** "Captains and Alternates only" over the whole width of its two lines. */
-const CA_ONLY_LINES = ["Captains and", "Alternates only"] as const;
+export const CA_ONLY_LINES = ["Captains and", "Alternates only"] as const;
 
 type Gate = Job & { kind: "gate" };
 const GATE: Gate[] = [
@@ -231,7 +231,7 @@ export const OffGate = () => (
   </RallyGate>
 );
 
-const ToStride = ({ className }: { className: string }) => (
+export const ToStride = ({ className }: { className: string }) => (
   <ExternalLink className={className} href={appHref("/apps/player")}>
     Open Stride
   </ExternalLink>

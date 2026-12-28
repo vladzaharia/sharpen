@@ -24,7 +24,7 @@ _MODEL = Path(digits.__file__).with_name("digits.onnx")
 
 def _reference(model: bytes, patches: Image) -> list[Guess]:
     # Independent batch inference and vector scoring with the training layout.
-    net = cv.dnn.readNetFromONNX(np.frombuffer(model, np.uint8), cv.dnn.ENGINE_CLASSIC)
+    net = cv.dnn.readNetFromONNX(np.frombuffer(model, np.uint8))
     net.enableWinograd(True)
     net.setInput((patches[:, None].astype(np.float32) - 110) / 56.0)
     raw = np.asarray(net.forward(), dtype=np.float32)
@@ -101,8 +101,7 @@ class DigitsTests(unittest.TestCase):
         with patch.object(cv.dnn, "readNetFromONNX", wraps=importer) as load:
             reader = Reader(sha256(model).hexdigest())
             load.assert_called_once()
-            buffer, engine = load.call_args.args
-            self.assertEqual(engine, cv.dnn.ENGINE_CLASSIC)
+            (buffer,) = load.call_args.args
             self.assertEqual(buffer.tobytes(), model)
         frame.flags.writeable = False
         with patch.object(Path, "read_bytes", side_effect=AssertionError("reloaded")):

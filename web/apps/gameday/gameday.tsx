@@ -264,9 +264,15 @@ function TeamView({ view }: { view: string }) {
   // These run to the edges and carry the first words themselves. Without a team there is no field to
   // stand on, and the words keep their margin.
   const field =
-    ["players", "goals", "rules", "season", "discipline", "events"].includes(
-      view,
-    ) &&
+    [
+      "players",
+      "goals",
+      "rules",
+      "season",
+      "duties",
+      "discipline",
+      "events",
+    ].includes(view) &&
     !list.error &&
     (!today || !!team);
   // The picture of a page that could not be read takes the page and names it.
@@ -312,6 +318,8 @@ function TeamView({ view }: { view: string }) {
           : undefined
       }
       team={team}
+      // A refusal is a picture over the page's whole width, as in the other apps.
+      wide={list.error instanceof ApiError && list.error.status === 403}
       themeTeamId={types && !types.includes("team") ? null : team?.id}
       teamLoading={list.isLoading || waiting}
       className={

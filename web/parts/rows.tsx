@@ -71,15 +71,15 @@ export const states: States = {
   "One action": () => (
     <RowList label="Record" cells={{ lead: true, action: true }}>
       <ListRow
-        name="Merged with ned.d"
+        name="Joined with ned.d"
         meta="Sep 4"
         lead={<Calendar aria-hidden />}
-        action={<Button>Undo merge</Button>}
+        action={<Button>Undo join</Button>}
       />
       <ListRow
         name="Alexandra Konstantinopoulos-Vanderberg of the Thursday Night Senators"
         lead={<Calendar aria-hidden />}
-        action={<Button>Undo merge</Button>}
+        action={<Button>Undo join</Button>}
       />
       <ListRow name="Added from the league" lead={<Calendar aria-hidden />} />
     </RowList>

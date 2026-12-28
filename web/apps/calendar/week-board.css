@@ -90,15 +90,10 @@
   .calendar-week-board__day:nth-child(even) .calendar-week-board__track {
     background: var(--surface);
   }
-  /* A sign is as high as its lane lets it, and its plate at least as wide. */
+  /* A sign is as high as its row lets it, and its plate at least as wide. */
   .calendar-week-board__plan,
   .calendar-week-board__mark {
-    --sign: min(
-      clamp(17px, var(--row) * 0.6, 32px),
-      var(--row) /
-      var(--lanes, 1) -
-      4px
-    );
+    --sign: min(clamp(17px, var(--row) * 0.6, 32px), var(--row) - 4px);
   }
   .calendar-week-board__plan {
     --least: max(26px, var(--sign) + 8px);
@@ -113,9 +108,7 @@
   .calendar-week-board__mark {
     --least: max(24px, var(--sign) + 12px);
     position: absolute;
-    --high: calc((100% - 4px) / var(--lanes, 1));
-    inset-block: calc(2px + var(--high) * var(--lane, 0)) auto;
-    block-size: calc(var(--high) - (var(--lanes, 1) - 1) * 1px);
+    inset-block: 2px;
     z-index: 2;
     min-inline-size: var(--least);
     border: 0;

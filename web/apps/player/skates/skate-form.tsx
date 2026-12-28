@@ -113,18 +113,18 @@ export function SkateForm({
   // Only a skate somebody typed in has a time of its own to change.
   const timed = entry ? entry.kind === "outing" : which === OTHER;
   const title = cut ? "Edit sharpening" : entry ? "Edit skate" : "Log a skate";
+  const changed =
+    pair !== first.pair ||
+    which !== OTHER ||
+    when.date !== first.when.date ||
+    when.time !== first.when.time;
   return (
     <>
       <Task
         title={title}
         onClose={onClose}
         busy={busy}
-        unsaved={
-          pair !== first.pair ||
-          which !== OTHER ||
-          when.date !== first.when.date ||
-          when.time !== first.when.time
-        }
+        unsaved={changed}
         footer={
           <>
             <Button
@@ -133,13 +133,14 @@ export function SkateForm({
               variant="primary"
               size="big"
               wide
-              disabled={busy || !pair}
+              disabled={busy || !pair || (!!entry && !changed)}
             >
               {entry ? "Save" : "Log a skate"}
             </Button>
             {entry && (
               <Button
-                variant="danger"
+                variant="quiet"
+                className="stride-skates-rest__remove"
                 wide
                 disabled={busy}
                 onClick={() => setRemoving(true)}

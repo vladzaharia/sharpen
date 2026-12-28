@@ -5,6 +5,12 @@
 }
 @layer print {
   @media print {
+    /* White to the end of the paper, also with backgrounds printed. */
+    :root:has(> body > .print-sheet:not(:empty)),
+    body:has(> .print-sheet:not(:empty)) {
+      background: #fff !important;
+      color-scheme: light !important;
+    }
     body:has(> .print-sheet:not(:empty)) > :not(.print-sheet) {
       display: none;
     }

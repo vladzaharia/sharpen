@@ -121,9 +121,18 @@ export async function accountShots(browser, fresh) {
       await choice("App icon").check();
       await choice("Cut Steel").check();
       const theme = { selector: "[role=dialog] section[aria-label=Theme]" };
+      // The jersey stays on top while the sheet scrolls: it must not lie over the choices.
+      const stuck = (visibility) =>
+        page.evaluate((value) => {
+          for (const node of document.querySelectorAll("[role=dialog] *"))
+            if (getComputedStyle(node).position === "sticky")
+              node.style.visibility = value;
+        }, visibility);
+      await stuck("hidden");
       await shot("app-icon", theme);
       await choice("Team dark").locator("..").click();
       await shot("team-icon", theme);
+      await stuck("");
       await button(card, "Undo").click();
       await button(card, "Undo").waitFor({ state: "hidden" });
       await button(card, "Back to My account").click();

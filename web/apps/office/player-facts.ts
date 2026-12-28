@@ -21,7 +21,7 @@ export function playerFacts(
   if (next) {
     const day = dayLabel(next.startsAt, Date.now() / 1000, timeZone);
     const reply = !next.asked ? "Not asked" : answerWord(next.answer);
-    facts.push(["Next game", `${next.opponent}, ${day} · ${reply}`]);
+    facts.push(["Next game", `${next.opponent}, ${day}, ${reply}`]);
   }
   if (stats)
     facts.push(

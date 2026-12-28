@@ -96,7 +96,8 @@ export function Plate({
   const font = !open && (tab || mark) ? full - 2 : full;
   const middle = mark ? 17.1 : tab ? 18.6 : 20;
   // The numerals are 0.7 of their size tall.
-  const center = tab && !mark ? 22 : mark && !tab ? 18.8 : tab ? 21 : 20;
+  // A lettered number stands level with the others.
+  const center = mark ? 18.8 : 20;
   const colors = team && paintColors(team.team, team.second);
   const style = {
     ...(size && { "--plate": `${size / 16}rem` }),

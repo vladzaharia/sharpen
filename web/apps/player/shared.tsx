@@ -681,6 +681,7 @@ export function GameAnswer({
     <fieldset
       className="player-answer"
       data-waiting={waits}
+      data-tour-keep={guide ? "" : undefined}
       data-tour-control={
         guide === "full" ? "label:has(input[value=in])" : undefined
       }

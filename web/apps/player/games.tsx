@@ -10,7 +10,7 @@ import { ApiError, embedded, endpoint } from "../../client";
 import { NextPane, SeasonGames, seasonBare } from "../../parts/season/games";
 import { Stall } from "../../parts/season/pictures";
 import { teamField } from "../../parts/season/results";
-import { playedSeasons, SeasonPick } from "../../parts/season/top";
+import { playedSeasons, SeasonPick, thisNamed } from "../../parts/season/top";
 import { LeadWaits } from "../../parts/season/waits";
 import { playerPaths } from "../../routes";
 import { needsSignal } from "../../shell/account/phone";
@@ -211,10 +211,9 @@ export function GamesPage() {
     (segment === "upcoming" && !opened
       ? me.data?.nextGame?.teamColor
       : undefined);
+  // Results and Leaders wait on slate at least, so the page never starts black.
   const early =
-    expected || (own && (leaders ? opened : results && !opened))
-      ? teamField(expected)
-      : undefined;
+    expected || results || leaders ? teamField(expected) : undefined;
   // Every view stands on its team's color, and one without games on steel.
   const lost = useFailedPaint();
   const unread = failed && !waiting && (leaders || !(shown || data));
@@ -273,7 +272,14 @@ export function GamesPage() {
           <>
             <SeasonPick
               seasons={
-                results ? playedSeasons(seasons, apart, ALL_SEASONS) : seasons
+                // Two leagues' own names stay, under the one entry for both.
+                results
+                  ? playedSeasons(
+                      apart ? seasons : thisNamed(seasons),
+                      apart,
+                      ALL_SEASONS,
+                    )
+                  : thisNamed(seasons)
               }
               all={false}
               season={pickedSeason}

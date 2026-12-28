@@ -677,4 +677,10 @@
       outline-offset: -2px;
     }
   }
+  /* What a tour's offer at the foot of the menu takes. */
+  @media (min-width: 48em) {
+    .shell-everything[aria-label="Places"] {
+      padding-block-end: var(--offer-room, 0px);
+    }
+  }
 }
