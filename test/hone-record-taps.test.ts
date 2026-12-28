@@ -406,7 +406,7 @@ describe("Is this you?", () => {
       const drawn = await filmed();
       await deny("t-c", -1, "2.0", "8.0");
       await deny("t-b", -2, "8.0");
-      expect((await read_("t-c"))?.answered).toHaveLength(2);
+      expect((await read_("t-c"))?.answered).toMatchObject([{ shift: "2.0" }]);
       expect((await press("t-c", "8.0", null))?.answered).toEqual([]);
       expect(await left()).toEqual([
         ["t-b", -2, "not", "itself"],
@@ -414,6 +414,38 @@ describe("Is this you?", () => {
       ]);
       expect(await own("t-c", drawn)).toEqual([8]);
     });
+
+    it("is one of three answers, on however many shifts it stands", async () => {
+      await asked();
+      await deny("t-a", -1, "3.0", "4.100", "8.0");
+      const before = await read_("t-a");
+      expect(before).toMatchObject({ questions: 3, answered: [{}] });
+      expect(before?.ask.map((q) => q.shift)).toEqual(["1.50", "2.0"]);
+      await press("t-a", "1.50", "not");
+      const after = await press("t-a", "2.0", "not");
+      expect(after).toMatchObject({ questions: 3, ask: [] });
+      expect(after?.answered).toHaveLength(3);
+    });
+
+    it.each(["me", "not"] as const)(
+      "still waits after a %s on another shift of that time, and after taking it back",
+      async (answer) => {
+        await asked();
+        await deny("t-a", -1, "2.0");
+        const waiting = [
+          ["t-a", -1, "not", "itself"],
+          ["t-a", 2, "not", "-1"],
+        ];
+        await press("t-a", "1.50", answer);
+        expect(await left()).toEqual([
+          waiting[0],
+          ["t-a", 1, answer, null],
+          waiting[1],
+        ]);
+        await press("t-a", "1.50", null);
+        expect(await left()).toEqual(waiting);
+      },
+    );
 
     it("ends with a Me on one of them, and was said of the others", async () => {
       const drawn = await asked();

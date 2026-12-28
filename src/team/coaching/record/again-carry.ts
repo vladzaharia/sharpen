@@ -485,18 +485,18 @@ function denials(tap: Told<Tap>, { now, rows, wears = [] }: Saying): Tap[] {
   if (said.answer === "me") return [];
   const count = beside(was, now);
   const worn = wears.filter(([who]) => who === tap.person_id).map(([, n]) => n);
-  // It would count by their number, so there it is enough to have been near.
+  // It would count by their number, so there somebody may have stood nearer. But not for a moment only: they may have
+  // passed that skater on a shift of their own.
   const theirs = new Set(
     rows.flatMap((r) => (worn.includes(r[1] as number) ? wearing(now, r) : [])),
   );
   return now.shifts.flatMap((shift) => {
     const { parts } = shift;
-    const mine = theirs.has(shift);
-    const together = count(parts, mine);
+    const together = count(parts, theirs.has(shift));
     const long = [...moments(parts)].length;
     if (
       together < enoughOf(was) ||
-      (!mine && 2 * together < Math.min(was.at.length, long))
+      2 * together < Math.min(was.at.length, long)
     )
       return [];
     const [path, first] = parts[0] as Part;

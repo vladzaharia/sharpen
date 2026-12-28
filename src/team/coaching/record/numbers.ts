@@ -302,7 +302,8 @@ function shiftParts(parts: readonly Part[]) {
 
 /**
  * One player's answers as they count now, by shift. `me` and `not` are theirs to count by; `given` is what they pressed,
- * also where it counts for nothing: two who both say Me to a shift. A shift somebody changed by hand, or one that
+ * also where it counts for nothing: two who both say Me to a shift. `stands` says under which path the one waits that an
+ * answer stands for: that was one press, on whichever of those shifts. A shift somebody changed by hand, or one that
  * touches a closed path, is in `shut`: nothing is asked or counted there. Only what stands for a change that waits is
  * nobody's word on that shift, so a "Not me" counts beside it.
  */
@@ -339,10 +340,12 @@ export function tapsOf(
     mes.filter((t) => claiming.has(t.person_id)).map(shiftOf),
   );
   const given = new Map<number, "me" | "not">();
+  const stands = new Map<number, number>();
   for (const tap of all) {
     const shift = shiftOf(tap);
-    if (tap.person_id === person && shift !== undefined)
-      given.set(shift, tap.answer);
+    if (tap.person_id !== person || shift === undefined) continue;
+    given.set(shift, tap.answer);
+    if (tap.of !== undefined) stands.set(shift, tap.of);
   }
   const counts = (answer: "me" | "not") =>
     [...given].flatMap(([shift, said]) =>
@@ -353,7 +356,7 @@ export function tapsOf(
         : [],
     );
   const { parts } = found;
-  return { me: counts("me"), not: counts("not"), given, shut, parts };
+  return { me: counts("me"), not: counts("not"), given, stands, shut, parts };
 }
 
 /** A new set keeps the answers about a shift that is the same stretches in it. */

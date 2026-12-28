@@ -648,6 +648,23 @@ describe("what finds no certain place", () => {
       expect(on([reads(2, 9)])).toEqual([[1, -1]]);
     });
 
+    it.each([
+      ["a shift of that player's own", "a"],
+      ["an opponent with the same number", "b"],
+    ] as const)("leaves %s alone that only came by", (_, side) => {
+      // For 3.2 of the seventy seconds two feet from Ann, whose own path is there as it was.
+      const by: Walk = (m) => [20 + m / 10, m >= 200 && m < 232 ? 18 : 5];
+      const now = made([
+        ...three(),
+        { id: 9, way: lane(21) },
+        { id: 4, way: by, side },
+      ]);
+      const color = side === "a" ? 1 : 6;
+      expect(marks(now, { rows: [reads(4, 9, [100, 400], color)] })).toEqual([
+        not({ of: -1 }),
+      ]);
+    });
+
     it("stands on both pieces of a shift that was cut", () => {
       const cut = made([
         { id: 11, way: ann, last: 290 },

@@ -186,15 +186,29 @@ function look(sql: SqlStorage, access: Access, id: string, read: Files) {
     )
     .map((c) => c.shift);
   const askable = (s: Shift) => s.kind === "skater" && sweatersOn(s).length > 0;
+  // In film order. What stands for one that waits was pressed once: it is one answer, told of the first of its shifts.
+  const given = [...taps.given]
+    .flatMap(([n, answer]) => {
+      const s = byId.get(n);
+      return s ? [{ s, answer }] : [];
+    })
+    .sort((a, b) => a.s.on - b.s.on)
+    .filter(({ s }, i, all) => {
+      const of = taps.stands.get(s.id);
+      return (
+        of === undefined ||
+        all.findIndex((one) => taps.stands.get(one.s.id) === of) === i
+      );
+    });
   return {
     ...{ who, grant, readers, mine, candidates, taps, byId, film, own },
-    ...{ barred, askable },
+    ...{ barred, askable, given },
   };
 }
 type Seen = NonNullable<ReturnType<typeof look>>;
 
 function answerFor(sql: SqlStorage, id: string, read: Files, seen: Seen): Taps {
-  const { who, grant, readers, mine, candidates, taps, byId, own } = seen;
+  const { who, grant, readers, mine, candidates, given, byId, own } = seen;
   const { head } = read;
   const shiftSent = (s: Shift): TapShift => {
     const all = [...new Set([...mine, s])].sort((a, b) => a.on - b.on);
@@ -236,12 +250,6 @@ function answerFor(sql: SqlStorage, id: string, read: Files, seen: Seen): Taps {
     const { path, from, to, clip } = asked(s);
     return { ...shiftSent(s), clip, path, with: mates(s, from, to) };
   };
-  const given = [...taps.given]
-    .flatMap(([n, answer]) => {
-      const s = byId.get(n);
-      return s ? [{ s, answer }] : [];
-    })
-    .sort((a, b) => a.s.on - b.s.on);
   const open = candidates.slice(0, Math.max(0, most - given.length));
   return {
     questions: Math.min(most, given.length + candidates.length),
@@ -299,7 +307,7 @@ export async function pressTap(
     if (over?.()) throw new Busy();
     const seen = look(sql, access, id, read);
     if (!seen) return;
-    const { who, taps, candidates, film, byId, barred, askable } = seen;
+    const { who, taps, candidates, given, film, byId, barred, askable } = seen;
     const named = [...byId.values()].find((s) => keyOf(s) === shift);
     const before = named && taps.given.get(named.id);
     // What is so already, also taking back what was never said, changes nothing.
@@ -309,26 +317,21 @@ export async function pressTap(
     const person = who.personId as string;
     const theirs = "team_id=? AND film=? AND person_id=?";
     const them = [who.teamId, film, person];
-    // An answer that stands for one that waits is that one: once taken back, it stands nowhere.
-    if (answer === null)
+    // What they say of that time now goes before an answer that waits since an earlier reading. One that stands on
+    // shifts is about one of those, so it ends only with a press there.
+    const of = taps.stands.get(named.id);
+    sql.exec(
+      `DELETE FROM hone_taps WHERE ${theirs} AND path<0 AND (path=?
+        OR (waits->>'$.at[0][0]'<=? AND waits->>'$.at[#-1][0]'>=? AND path NOT IN
+          (SELECT CAST(waits AS INTEGER) FROM hone_taps WHERE ${theirs} AND path>0 AND waits IS NOT NULL)))`,
+      ...[...them, of ?? null, named.off, named.on, ...them],
+    );
+    // Taken back, it stands nowhere. Else it stays as said of its other shifts.
+    if (of !== undefined)
       sql.exec(
-        `DELETE FROM hone_taps WHERE ${theirs} AND path>0
-          AND waits=(SELECT waits FROM hone_taps WHERE ${theirs} AND path=? AND first=?)`,
-        ...[...them, ...them, part[0], part[1]],
-      );
-    // What they say of that time now goes before an answer that waits since an earlier reading. Where that one stood for
-    // another shift, it stays as said of it.
-    const ended = sql
-      .exec<{ path: number }>(
-        `DELETE FROM hone_taps WHERE ${theirs} AND path<0
-          AND waits->>'$.at[0][0]'<=? AND waits->>'$.at[#-1][0]'>=? RETURNING path`,
-        ...[...them, named.off, named.on],
-      )
-      .toArray();
-    for (const { path } of ended)
-      sql.exec(
-        `UPDATE hone_taps SET waits=NULL WHERE ${theirs} AND path>0 AND waits=?`,
-        ...[...them, String(path)],
+        `${answer === null ? "DELETE FROM hone_taps" : "UPDATE hone_taps SET waits=NULL"}
+          WHERE ${theirs} AND path>0 AND waits=?`,
+        ...[...them, String(of)],
       );
     // Taking back is always open, also where a change by hand has since beaten the answer.
     if (answer === null)
@@ -339,7 +342,7 @@ export async function pressTap(
         throw new InputError(refusals.shut);
       const why = answer === "me" && askable(named) && barred(named);
       if (why) throw new InputError(refusals[why]);
-      if (!open || (before === undefined && taps.given.size >= most))
+      if (!open || (before === undefined && given.length >= most))
         throw new InputError(moved);
       putTap(sql, who.teamId, film, {
         ...{ person_id: person, path: part[0], first: part[1] },
