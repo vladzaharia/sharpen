@@ -187,6 +187,8 @@ export function inReviews(visit: Visit): Visit {
       return open();
     case "team":
       return open({ filters: { subject: "team" } });
+    case "replays":
+      return visit.at === undefined ? open({ list: "games" }) : visit;
     case "scrimmages":
       return visit.at === undefined && !detail
         ? open({ list: "scrimmages" })

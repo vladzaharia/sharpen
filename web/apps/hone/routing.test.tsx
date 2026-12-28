@@ -964,7 +964,7 @@ describe("every old Hone address", () => {
     [
       "section=replays",
       { page: "replays", game: undefined, detail: undefined },
-      "Reviews, film list, All",
+      "Reviews, film list, chip Games",
     ],
     [
       "section=prep",
