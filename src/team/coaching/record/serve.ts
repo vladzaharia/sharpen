@@ -1,4 +1,4 @@
-import { missing, privateHeaders } from "../../../replay-route";
+import { changed, missing, privateHeaders } from "../../../replay-route";
 import type { BodyFile } from "./body";
 import { partFile, recordHead, recordPart } from "./feet";
 import {
@@ -25,8 +25,9 @@ import {
   type RecordGrant,
 } from "./grant";
 import { type GameRecord, openRecord } from "./judge";
+import { sameMaking } from "./making";
 
-const words = ["id", "team", "guild", "record", "minute", "more"];
+const words = ["id", "team", "guild", "record", "minute", "more", "make"];
 /** One sweater: with `record=mate` alone. */
 const sweaterWords = ["side", "number"];
 /** Speeds are smoothed over 0.6 seconds: this near to another number they are partly somebody else's. */
@@ -337,7 +338,10 @@ export async function recordResponse(
     (byMinute ? !/^(?:0|[1-9]\d{0,2})$/.test(minute ?? "") : minute !== null)
   )
     return missing();
+  if (!sameMaking(query.get("make"), grant.made)) return changed();
   const { prefix } = grant;
+  // The film is still theirs, with another reading: the page asks for it anew.
+  const gone = (now?: { prefix: string }) => (now ? changed() : missing());
   if (name === "body" && !bodies()) return missing();
   const head = await recordHead(bucket, prefix);
   if (!head) return missing();
@@ -355,7 +359,8 @@ export async function recordResponse(
   if (name === "body") {
     const read = await recordPart(bucket, prefix, head, name, n);
     const now = bodies();
-    if (!read || now?.prefix !== prefix) return missing();
+    if (now?.prefix !== prefix) return gone(now);
+    if (!read) return missing();
     const { v, rows } = read as BodyFile;
     return packed({
       v,
@@ -371,7 +376,7 @@ export async function recordResponse(
   if (name === "names") {
     const all = await worn(bucket, grant, head, openRecord(head, {}));
     const now = named();
-    if (now?.prefix !== prefix) return missing();
+    if (now?.prefix !== prefix) return gone(now);
     return told(namesFor(all, now.named, head.sides));
   }
   if (name === "mate") {

@@ -7,6 +7,7 @@ import type { NumberRow } from "./carry";
 import { recordHead, recordPart } from "./feet";
 import { type PathRow, RATE } from "./form";
 import { ourRows, recordGrant } from "./grant";
+import { OtherMaking, sameMaking } from "./making";
 import {
   filmOf,
   fixesOf,
@@ -44,18 +45,20 @@ const sweater = (n: unknown): n is number =>
 /**
  * Reads what of the film lies in storage. What it gives back asks who is asking and the grant once more, in the same turn
  * as what is done with the answer: a film withdrawn or a player forgotten while storage was read counts. Nothing: not
- * theirs to see.
+ * theirs to see. `make` is the reading of the page that asks: of another one its paths and its moments mean nothing.
  */
 async function look(
   sql: SqlStorage,
   bucket: Pick<R2Bucket, "get">,
   access: Access,
   id: string,
+  make?: string | null,
 ) {
   const ask = () => {
     const who = access();
     if (!who.staff || who.admin || who.review || who.readOnly) return;
     const grant = recordGrant(sql, who, id);
+    if (grant && !sameMaking(make, grant.made)) throw new OtherMaking();
     return grant && { who, grant };
   };
   const first = ask()?.grant.prefix;
@@ -115,8 +118,9 @@ export async function numberFixes(
   bucket: Pick<R2Bucket, "get">,
   access: Access,
   id: string,
+  make?: string | null,
 ): Promise<Changes | undefined> {
-  const seen = (await look(sql, bucket, access, id))?.();
+  const seen = (await look(sql, bucket, access, id, make))?.();
   return (
     seen &&
     listed(sql, seen.who.teamId, seen)
@@ -141,9 +145,10 @@ export async function changeNumber(
   id: string,
   body: Record<string, unknown>,
   over?: () => boolean,
+  make?: string | null,
 ): Promise<Changed | undefined> {
   const { sql } = storage;
-  const ask = await look(sql, bucket, access, id);
+  const ask = await look(sql, bucket, access, id, make);
   if (!ask) return;
   return storage.transactionSync(() => {
     // Asked here, where no timer comes between: either saved and said so, or neither.

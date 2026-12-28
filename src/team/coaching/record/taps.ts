@@ -16,6 +16,7 @@ import {
   sidedRows,
 } from "./grant";
 import { openRecord } from "./judge";
+import { OtherMaking, sameMaking } from "./making";
 import { dropTap, filmOf, putTap } from "./numbers";
 import { Busy } from "./places";
 import type { TapQuestion, TapShift, Taps } from "./tap-types";
@@ -45,7 +46,8 @@ type Who = Parameters<typeof recordGrant>[1] &
 type Access = () => Who;
 type Storage = Pick<DurableObjectStorage, "sql" | "transactionSync">;
 type Files = {
-  prefix: string;
+  /** The reading of the page that asks: its files, read while it stood. */
+  make: string | null | undefined;
   head: Head;
   shifts: Shift[];
   paths: PathRow[];
@@ -58,8 +60,9 @@ async function files(
   bucket: Pick<R2Bucket, "get">,
   access: Access,
   id: string,
+  make?: string | null,
 ): Promise<Files | undefined> {
-  const prefix = asked(sql, access, id)?.grant.prefix;
+  const prefix = asked(sql, access, id, make)?.grant.prefix;
   if (!prefix) return;
   const head = await recordHead(bucket, prefix);
   if (!head) return;
@@ -70,7 +73,7 @@ async function files(
   ]);
   if (!shifts || !paths) return;
   return {
-    prefix,
+    make,
     head,
     shifts: shifts as Shift[],
     paths: paths as PathRow[],
@@ -78,12 +81,19 @@ async function files(
   };
 }
 
-function asked(sql: SqlStorage, access: Access, id: string) {
+function asked(
+  sql: SqlStorage,
+  access: Access,
+  id: string,
+  make?: string | null,
+) {
   const who = access();
   if (who.admin || who.review || who.readOnly || !who.personId) return;
   // The film of a question marks the skater, which only a film with a lens can.
   if (granted(sql, who, id)?.expected?.mapped === false) return;
   const grant = fitting(() => recordGrant(sql, who, id));
+  // A shift of another reading is another shift.
+  if (grant && !sameMaking(make, grant.made)) throw new OtherMaking();
   // Who is left out has no answers to count by.
   return grant?.taps && { who, grant };
 }
@@ -101,8 +111,8 @@ function clipOf({ parts }: Shift): Shift["parts"][number] {
 
 /** Everything about one player and one film, asked anew. Nothing: there is nothing to ask this viewer. */
 function look(sql: SqlStorage, access: Access, id: string, read: Files) {
-  const now = asked(sql, access, id);
-  if (now?.grant.prefix !== read.prefix) return;
+  const now = asked(sql, access, id, read.make);
+  if (!now) return;
   const { who, grant } = now;
   const { head, shifts, paths, periods } = read;
   const own = ownSweaters(sql, who, id, grant);
@@ -117,7 +127,7 @@ function look(sql: SqlStorage, access: Access, id: string, read: Files) {
   // By the numbers alone. A goalie is never asked.
   const carried = read_.sweaters.flatMap((s) => s.shifts);
   if (carried.some((n) => byId.get(n)?.kind === "goalie")) return;
-  const film = filmOf(read.prefix);
+  const film = filmOf(grant.prefix);
   const taps = answersOf(sql, who, id, film);
   if (!taps) return;
   // Answers are by the shifts as stored with the numbers: the ones read here have to be the same stretches.
@@ -250,15 +260,21 @@ export async function filmTaps(
   bucket: Pick<R2Bucket, "get">,
   access: Access,
   id: string,
+  make?: string | null,
 ): Promise<Taps | undefined> {
   try {
-    const read = await files(sql, bucket, access, id);
+    const read = await files(sql, bucket, access, id, make);
     if (!read) return;
     const seen = look(sql, access, id, read);
     return seen && answerFor(sql, id, read, seen);
   } catch (error) {
     // Nothing to ask where the record and its numbers do not belong together.
-    if (error instanceof InputError && error.message === moved) return;
+    if (
+      error instanceof InputError &&
+      !(error instanceof OtherMaking) &&
+      error.message === moved
+    )
+      return;
     throw error;
   }
 }
@@ -271,11 +287,12 @@ export async function pressTap(
   id: string,
   { shift, answer }: Record<string, unknown>,
   over?: () => boolean,
+  make?: string | null,
 ): Promise<Taps | undefined> {
   const { sql } = storage;
   if (answer !== "me" && answer !== "not" && answer !== null)
     throw new InputError(moved);
-  const read = await files(sql, bucket, access, id);
+  const read = await files(sql, bucket, access, id, make);
   if (!read) return;
   return storage.transactionSync(() => {
     // Asked here, where no timer comes between: either saved and said so, or neither.

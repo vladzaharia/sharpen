@@ -6,6 +6,7 @@ import { REVIEW_USER } from "../src/review/club";
 import { forgetFilm } from "../src/team/coaching/forget";
 import { markForgotten } from "../src/team/coaching/forgotten";
 import type { BodyFile } from "../src/team/coaching/record/body";
+import { changeNumber, numberFixes } from "../src/team/coaching/record/fixes";
 import {
   type Head,
   headKey,
@@ -31,6 +32,7 @@ import {
 } from "../src/team/coaching/record/numbers";
 import { recordResponse } from "../src/team/coaching/record/serve";
 import type { Taps } from "../src/team/coaching/record/tap-types";
+import { filmTaps, pressTap } from "../src/team/coaching/record/taps";
 import type {
   ReplayManifest,
   ReplaySpot,
@@ -219,9 +221,14 @@ async function setup({ record = true, rows = true } = {}) {
       `https://sharpen.example/api/${app}/hone/replay?guild=${guildId}&team=${team}&id=${encodeURIComponent(id)}&${query}`,
       { headers: { Cookie: session.cookie } },
     );
-  const taps = (body?: object, id = full, team = "t") =>
+  const taps = (
+    body?: object,
+    id = full,
+    team = "t",
+    of = "player/hone/taps",
+  ) =>
     SELF.fetch(
-      `https://sharpen.example/api/player/hone/taps?guild=${guildId}&team=${team}&id=${id}`,
+      `https://sharpen.example/api/${of}?guild=${guildId}&team=${team}&id=${id}`,
       {
         method: body ? "POST" : "GET",
         headers: {
@@ -975,7 +982,7 @@ describe("Who gets nothing of a record", () => {
       "record=head&part=0",
       "record=head&motion=1",
       "record=head&sightings=1",
-      "record=head&make=b46de0360bf8",
+      "record=head&make=b46de0360bf8&make=b46de0360bf8",
     ])
       await missing(
         recordResponse(bucket, grant, new URLSearchParams(query), noBodies),
@@ -1015,7 +1022,8 @@ describe("Who gets nothing of a record", () => {
         () => ({ prefix: of, named: [] }),
       );
     await good(names(prefix));
-    await missing(names(`${prefix}again/`));
+    // The film is still theirs: the page asks for it anew.
+    expect((await names(`${prefix}again/`)).status).toBe(409);
   });
 
   it("refuses the record's words beside a movie or a map", async () => {
@@ -2567,5 +2575,244 @@ describe("A rank that goes while a request is on its way", () => {
     );
     expect(reply).toMatchObject({ error: "Team unavailable." });
     expect(await roles()).toBe(lost);
+  });
+});
+
+describe("A film that was read a second time", () => {
+  const made = "0a1b2c3d4e5f";
+  /** As a day after the switch: nothing of the first reading is left, only the film's own files. */
+  async function switched() {
+    const { objects } = await film().list({ prefix });
+    for (const { key } of objects) {
+      const name = key.slice(prefix.length);
+      if (!/^(?:record\/.+|\d+\.json|index\.json)$/.test(name)) continue;
+      const file = (await film().get(key)) as R2ObjectBody;
+      await film().put(`${prefix}${made}/${name}`, await file.arrayBuffer());
+      if (name !== "index.json") await film().delete(key);
+    }
+    await stands(made);
+  }
+  const stands = (word: string | null) =>
+    db((sql) => {
+      sql.exec("UPDATE hone_path_films SET made=?", word);
+    });
+  /** Everything a page asks of the reading of a film. */
+  const files = [
+    ...parts.map((part) => `record=${part}`),
+    "record=names",
+    "record=shifts&more=1",
+    "record=mate&side=a&number=22",
+    "record=body&minute=0",
+    "part=0&map=1",
+    "part=0&map=1&tracks=1",
+    "part=0&motion=1&jersey=22&color=1",
+    "sightings=1",
+  ];
+  async function opened() {
+    const page = await setup();
+    await page.wear(9);
+    const seen = await minutes();
+    for (const n of [0, 1])
+      await film().put(
+        recordKey(prefix, "body", madeBody.make, n, 2),
+        seen[n] as Uint8Array,
+      );
+    const whole = { ...head, parts: { ...head.parts, body: madeBody } };
+    await film().put(headKey(prefix), JSON.stringify(whole));
+    await db((sql) => {
+      sql.exec("UPDATE hone_bodies SET state='done',stale=0,shut='[]'");
+      sql.exec("INSERT INTO people(id,name) VALUES ('q','Other')");
+      sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES ('q',1)");
+    });
+    page.as(member, alternate);
+    const { ask, taps } = page;
+    /** The reading a page has goes behind the film in the address. */
+    const of = (word?: string) => (word ? `${full}&make=${word}` : full);
+    const all = (word?: string) => [
+      ...files.map(
+        (file) =>
+          [file, () => ask(`${file}${of(word).slice(full.length)}`)] as const,
+      ),
+      ["taps", () => taps(undefined, of(word))] as const,
+      [
+        "numbers",
+        () => taps(undefined, of(word), "t", "gameday/hone/number"),
+      ] as const,
+      [
+        "figures",
+        () => taps(undefined, of(word), "t", "player/hone/figures"),
+      ] as const,
+      [
+        "one's figures",
+        () =>
+          taps(
+            undefined,
+            `${of(word)}&number=9&color=1`,
+            "t",
+            "player/hone/figures",
+          ),
+      ] as const,
+    ];
+    return { ...page, of, all };
+  }
+  const texts = async (
+    all: ReturnType<Awaited<ReturnType<typeof opened>>["all"]>,
+  ) => {
+    const out: Record<string, string> = {};
+    for (const [name, asked] of all) {
+      const answer = await asked();
+      expect(answer.status, name).toBe(200);
+      const read = answer.headers.get("Content-Type")?.includes("octet")
+        ? new Response(
+            answer.body?.pipeThrough(new DecompressionStream("gzip")),
+          )
+        : answer;
+      out[name] = await read.text();
+    }
+    return out;
+  };
+  async function refused(answer: Response, why: string) {
+    expect(answer.status, why).toBe(409);
+    expect(answer.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(await answer.json()).toEqual({ error: "Film changed. Try again." });
+  }
+
+  it("answers all of it from the reading that stands, and to a page of the other one nothing", async () => {
+    const { ask, all } = await opened();
+    const before = await texts(all());
+    expect((await ask("")).headers.has("X-Replay-Making")).toBe(false);
+    for (const [name, asked] of all(made)) await refused(await asked(), name);
+    await switched();
+    // The page was opened before: it names no reading, which is the first.
+    for (const word of [undefined, "ffffffffffff"])
+      for (const [name, asked] of all(word))
+        await refused(await asked(), `${name} of ${word}`);
+    expect(await texts(all(made))).toEqual(before);
+  });
+
+  it("says in the film's own answer which reading stands, there with its record", async () => {
+    const { ask } = await opened();
+    await switched();
+    const second = {
+      ...manifest,
+      parts: manifest.parts.map((part, n) =>
+        n === 2 ? { ...part, plain: true } : part,
+      ),
+    };
+    await film().put(`${prefix}${made}/index.json`, JSON.stringify(second));
+    const first = await ask("");
+    expect(first.headers.get("X-Replay-Making")).toBe(made);
+    expect(first.headers.get("X-Replay-Record")).toBe("1");
+    expect(await first.json()).toMatchObject({
+      parts: [{ index: 0 }, { index: 1 }, { index: 2, plain: true }],
+    });
+    expect(await (await ask("")).text()).not.toContain(made);
+    await missing(ask(`part=2&map=1&make=${made}`));
+  });
+
+  it("keeps the movie and what was said of it for every page", async () => {
+    const { ask } = await opened();
+    await film().put(`${prefix}0.mp4`, "movie");
+    await film().put(
+      `${prefix}highlights.json`,
+      JSON.stringify([{ kind: "goal", before: 1, at: 2, after: 3 }]),
+    );
+    await switched();
+    for (const word of ["", `&make=${made}`]) {
+      expect(await (await ask(`part=0${word}`)).text()).toBe("movie");
+      expect(await json<unknown[]>(ask(`highlights=1${word}`))).toHaveLength(1);
+    }
+  });
+
+  it("saves no answer and no number that was given to the other reading", async () => {
+    const { taps, of } = await opened();
+    await switched();
+    const rows = () =>
+      db((sql) => [
+        sql.exec("SELECT * FROM hone_taps").toArray().length,
+        sql.exec("SELECT * FROM hone_number_fixes").toArray().length,
+      ]);
+    const tap = { shift: "1.50", answer: "not" };
+    const fix = { path: 1, at: 10, was: 9, number: 44 };
+    const number = "gameday/hone/number";
+    for (const word of [undefined, "ffffffffffff"]) {
+      await refused(await taps(tap, of(word)), "answer");
+      await refused(await taps(fix, of(word), "t", number), "number");
+    }
+    expect(await rows()).toEqual([0, 0]);
+    const saved = await taps(fix, of(made), "t", number);
+    expect([saved.status, await saved.text()]).toEqual([
+      200,
+      expect.stringContaining('"ok":true'),
+    ]);
+    expect(await rows()).toEqual([0, 1]);
+  });
+
+  it("saves nothing when the reading changes while the film is read", async () => {
+    await opened();
+    const rows = await runInDurableObject(
+      workshop(),
+      async (_, { storage }) => {
+        const { sql } = storage;
+        let word: string | null = null;
+        // The other reading takes its place after the first file.
+        const bucket = {
+          get: (key: string) => {
+            word ??= made;
+            sql.exec("UPDATE hone_path_films SET made=?", word);
+            return film().get(key);
+          },
+        };
+        const who = () => ({
+          ...{ teamId: "t", guildId, now: Math.floor(Date.now() / 1000) },
+          ...{ admin: false, review: false, staff: true, personId: "p" },
+          ...{ userId, readOnly: false },
+        });
+        const back = () => {
+          word = null;
+          sql.exec("UPDATE hone_path_films SET made=NULL");
+        };
+        for (const press of [
+          () =>
+            changeNumber(storage, bucket as never, who, full, {
+              ...{ path: 1, at: 10, was: 9, number: 44 },
+            }),
+          () =>
+            pressTap(storage, bucket as never, who, full, {
+              ...{ shift: "1.50", answer: "not" },
+            }),
+          () => filmTaps(sql, bucket as never, who, full),
+          () => numberFixes(sql, bucket as never, who, full),
+        ]) {
+          back();
+          await expect(press()).rejects.toThrow("Film changed. Try again.");
+        }
+        return [
+          sql.exec("SELECT * FROM hone_taps").toArray().length,
+          sql.exec("SELECT * FROM hone_number_fixes").toArray().length,
+        ];
+      },
+    );
+    expect(rows).toEqual([0, 0]);
+  });
+
+  it("sends nothing of the bodies and the names when the reading changes under the request", async () => {
+    await opened();
+    const grant = await grantFor(true);
+    for (const what of ["body&minute=0", "names"]) {
+      let asked = 0;
+      const now = () => ({ prefix: asked++ ? `${prefix}${made}/` : prefix });
+      if (what === "names") asked = 1;
+      await refused(
+        await recordResponse(
+          film(),
+          grant,
+          new URLSearchParams(`record=${what}`),
+          () => ({ ...now(), withheld: [] }),
+          () => ({ ...now(), named: [] }),
+        ),
+        what,
+      );
+    }
   });
 });

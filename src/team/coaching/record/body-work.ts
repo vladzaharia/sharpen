@@ -13,6 +13,7 @@ import {
 import { type Handover, handover, handWeights, liveWeights } from "../weights";
 import { type BodyJob, type BodyUpdate, bodyLimit } from "./bodies";
 import { type Head, headKey, type Made, recordKey, validHead } from "./form";
+import { madeIn } from "./making";
 import {
   lateWait,
   nameBody,
@@ -241,7 +242,7 @@ export class BodyWork {
 
   private async open(work: Work) {
     const { ctx, env } = this.on();
-    const { prefix } = work.job;
+    const prefix = madeIn(work.job);
     work.wrote = true;
     await this.keep(work);
     await tidyBodies(env.HONE_FILM, prefix);
@@ -367,7 +368,7 @@ export class BodyWork {
       const { next } = status;
       if (!pieces.some(({ n }) => n === next)) return this.end(work, "failed");
       if (!(await this.holds(work))) return this.end(work, "changed");
-      await this.send(fetch, `/map/${next}`, `${job.prefix}${next}.json`);
+      await this.send(fetch, `/map/${next}`, `${madeIn(job)}${next}.json`);
       await this.send(fetch, `/film/${next}`, `${job.prefix}${next}.mp4`);
       return this.next(work, 5 * second);
     }
@@ -385,7 +386,8 @@ export class BodyWork {
     fetch: ReturnType<BodyWork["fetcher"]>,
   ) {
     const { env } = this.on();
-    const { prefix, closed } = work.job;
+    const { closed } = work.job;
+    const prefix = madeIn(work.job);
     work.weights ??= handover((work.until ?? 0) - Date.now());
     if (
       await handWeights(
@@ -438,7 +440,7 @@ export class BodyWork {
     const at = await transferBody(
       this.on().env.HONE_FILM,
       fetch,
-      job.prefix,
+      madeIn(job),
       named,
       closed,
       work.at,
@@ -467,9 +469,9 @@ export class BodyWork {
     if (!etag || !made || !(await this.holds(work)))
       return this.end(work, "changed");
     this.mine(work);
-    if (!(await nameBody(bucket, job.prefix, etag, made)))
+    if (!(await nameBody(bucket, madeIn(job), etag, made)))
       return this.end(work, "changed");
-    await tidyBodies(bucket, job.prefix, made.make);
+    await tidyBodies(bucket, madeIn(job), made.make);
     work.stage = "done";
     await this.next(work);
   }
@@ -498,12 +500,12 @@ export class BodyWork {
     if (late !== undefined) {
       if (late > Date.now()) return this.keep(work, late - Date.now());
       await this.keep(work);
-      await tidyBodies(bucket, job.prefix);
+      await tidyBodies(bucket, madeIn(job));
       return this.forget(work);
     }
     await this.keep(work);
     await this.leave();
-    if (work.wrote) await tidyBodies(bucket, job.prefix);
+    if (work.wrote) await tidyBodies(bucket, madeIn(job));
     await this.tell(work, { action: "end", ...end });
     if (!work.wrote) return this.forget(work);
     work.late = Date.now() + lateWait;

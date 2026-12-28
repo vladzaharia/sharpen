@@ -10,6 +10,7 @@ import { type Carried, carry, him, type NumberRow } from "./carry";
 import type { Told } from "./feet";
 import { type Head, type PathRow, RATE, type Shift } from "./form";
 import type { GameRecord, Spot } from "./judge";
+import { madeIn } from "./making";
 import { filmOf, numbersAsStored, numbersOf, tapsOf, UNKNOWN } from "./numbers";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -26,7 +27,9 @@ const open = (some: Figures) => some as unknown as Sweater[];
 
 /** What one viewer gets of one film. */
 export type RecordGrant = {
+  /** The folder of the reading that stands, and its word where it is a later one. */
   prefix: string;
+  made?: string;
   seconds: number;
   /** The numbers the page may show, each on its stretch of a path. Nothing: not written yet. */
   numbers: NumberRow[] | undefined;
@@ -249,7 +252,7 @@ export function namesGrant(
     const name = names.get(person);
     return name && name !== "Player" ? [{ number, color, name }] : [];
   });
-  return { prefix: loc.prefix, named };
+  return { prefix: madeIn(loc), named };
 }
 
 /** Rows alone: a film with a record and a sweater of ours, or of one person, that may be spoken of. */
@@ -286,7 +289,7 @@ export function grantStands(sql: Sql, viewer: Viewer, id: string) {
   if (!loc) return;
   const film = filmOf(loc.prefix);
   return JSON.stringify([
-    loc.prefix,
+    madeIn(loc),
     numbersAsStored(sql, viewer.teamId, film),
     hiddenIn(sql, viewer.teamId, film),
     isGame(sql, id),
@@ -362,7 +365,8 @@ export function recordGrant(
   const taps = ownTaps(sql, viewer, id, film);
   return {
     ...(taps && { taps }),
-    prefix: loc.prefix,
+    ...(loc.made && { made: loc.made }),
+    prefix: madeIn(loc),
     seconds: loc.seconds,
     numbers,
     marks: hiddenIn(sql, viewer.teamId, film),
@@ -385,7 +389,7 @@ export function bodyGrant(
 ): BodyGrant | undefined {
   const loc = granted(sql, viewer, id);
   const withheld = loc && withheldFrom(sql, viewer.teamId, filmOf(loc.prefix));
-  return withheld && { prefix: loc.prefix, withheld };
+  return withheld && { prefix: madeIn(loc), withheld };
 }
 
 /** The one color whose charts the grant opens: undefined where it opens every one, 0 where none. */

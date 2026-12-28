@@ -15,6 +15,7 @@ import {
   todayFor,
   toldBy,
 } from "./team/coaching/record/grant";
+import { madeIn, sameMaking } from "./team/coaching/record/making";
 import {
   manifestBytes,
   movieBytes,
@@ -49,6 +50,12 @@ export const missing = () =>
     { error: "Replay unavailable." },
     { status: 404, headers: privateHeaders },
   );
+/** The page has the film from before another reading of it took the place: it asks for the film anew. */
+export const changed = () =>
+  Response.json(
+    { error: "Film changed. Try again." },
+    { status: 409, headers: privateHeaders },
+  );
 
 /** No room to work figures out just now: the page then shows none. */
 const busy = (status = 503, seconds = 10) =>
@@ -68,12 +75,14 @@ export async function figuresResponse(
   ask: (sweater?: {
     number: number;
     color: number;
-  }) => Promise<FiguresAnswer | "busy" | undefined>,
+  }) => Promise<FiguresAnswer | "busy" | "changed" | undefined>,
 ): Promise<Response> {
   const number = query.get("number"),
     color = query.get("color");
   if (
-    ["id", "team", "number", "color"].some((k) => query.getAll(k).length > 1) ||
+    ["id", "team", "number", "color", "make"].some(
+      (k) => query.getAll(k).length > 1,
+    ) ||
     (number === null) !== (color === null) ||
     (number !== null && !/^(?:0|[1-9]\d?)$/.test(number)) ||
     (color !== null && !/^[1-9]\d?$/.test(color))
@@ -85,6 +94,7 @@ export async function figuresResponse(
       : { number: Number(number), color: Number(color) },
   );
   if (answer === "busy") return crowded();
+  if (answer === "changed") return changed();
   return answer
     ? Response.json(answer, { headers: privateHeaders })
     : missing();
@@ -229,6 +239,8 @@ export async function replayResponse(
 ): Promise<Response> {
   if (!loc) return missing();
   const { prefix, seconds, window } = loc;
+  // The movie and what was said of it stay with the film; its maps and its record are of the reading that stands.
+  const reading = madeIn(loc);
   const part = query.get("part");
   const map = query.get("map");
   const tracks = query.get("tracks");
@@ -256,6 +268,7 @@ export async function replayResponse(
       "color",
       "highlights",
       "puck",
+      "make",
     ].some((k) => query.getAll(k).length > 1) ||
     query.has("record") ||
     query.has("minute") ||
@@ -287,16 +300,18 @@ export async function replayResponse(
     (plays !== null && (plays !== "1" || !loc.history || part !== null))
   )
     return missing();
+  if ((map || motion || sightings) && !sameMaking(query.get("make"), loc.made))
+    return changed();
   const first = [part, plays, sightings, highlights, motion].every(
     (asked) => asked === null,
   );
   const [manifest, there] = await Promise.all([
     metadata(
       bucket,
-      `${prefix}${loc.master ? "master.json" : "index.json"}`,
+      loc.master ? `${prefix}master.json` : `${reading}index.json`,
       manifestBytes,
     ),
-    first && wholeReplay(loc) && hasRecord(bucket, prefix),
+    first && wholeReplay(loc) && hasRecord(bucket, reading),
   ]);
   if (
     !validReplayManifest(manifest) ||
@@ -320,7 +335,7 @@ export async function replayResponse(
   if (!index.parts.length || !coversRequired(index.parts, loc.required))
     return missing();
   const told = grant ? toldBy(grant) : { rows: [], marks: [] };
-  const read = mapReader(bucket, prefix, told, (key, limit) =>
+  const read = mapReader(bucket, reading, told, (key, limit) =>
     metadata(bucket, key, limit),
   );
   if (motion) {
@@ -362,13 +377,13 @@ export async function replayResponse(
       color === undefined
         ? privateHeaders
         : { ...privateHeaders, "X-Replay-Chart-Color": String(color) };
-    const head = await recordHead(bucket, prefix);
-    const rows = await toldRows(bucket, prefix, told, head);
+    const head = await recordHead(bucket, reading);
+    const rows = await toldRows(bucket, reading, told, head);
     if (rows)
       return Response.json(sightingsOf(rows, manifest.parts), { headers });
     const list = await metadata(
       bucket,
-      `${prefix}sightings.json`,
+      `${reading}sightings.json`,
       sightingBytes,
     );
     return Response.json(
@@ -391,6 +406,7 @@ export async function replayResponse(
         ...privateHeaders,
         // The page keeps room for the record before it asks for it. No more than `record=head` says.
         ...(there && { "X-Replay-Record": "1" }),
+        ...(loc.made && { "X-Replay-Making": loc.made }),
         ...(showsHighlights(loc) && {
           "X-Replay-Highlights": "1",
           ...(full && index.lens && { "X-Replay-Puck": "1" }),

@@ -1,6 +1,7 @@
 // A stored film can be read a second time. Its first reading lies in the film's own folder; every later one, its maps, its
 // record and its skeletons, lies whole in a folder of its own beside it. One word in the film's row says which one stands.
 
+import { InputError } from "../../../errors";
 import { lateWait } from "./store";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -38,6 +39,17 @@ export function madeOf(sql: Sql, team: string, film: string) {
 /** Where the maps and the record of the reading that stands lie. The movie and what was said of it stay with the film. */
 export const madeIn = ({ prefix, made }: { prefix: string; made?: string }) =>
   made ? `${prefix}${made}/` : prefix;
+
+/** What a page asks of a film is of the reading the page was opened with. One that names none has the first. */
+export const sameMaking = (asked: string | null | undefined, made?: string) =>
+  (asked ?? undefined) === made;
+
+/** Another reading of the film stands now: the page asks for the film anew. */
+export class OtherMaking extends InputError {
+  constructor() {
+    super("Film changed. Try again.");
+  }
+}
 
 const target = "again:";
 /** The word for the files of one reading in the clean-up. */
