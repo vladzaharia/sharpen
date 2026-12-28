@@ -245,7 +245,7 @@ def _serves(program: Path, job: Path, listening: socket.socket, kind: str) -> bo
     return False
 
 
-def _wrong(program: Path, job: Path, key: Path | None, kind: str) -> list[str]:
+def _wrong(program: Path, job: Path, key: Path | None, kind: str = "film") -> list[str]:
     """The fixed names of what did not hold."""
     teaching = kind == "teach"
     before = "teach_" if teaching else ""
