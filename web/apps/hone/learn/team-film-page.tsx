@@ -178,7 +178,7 @@ function Compare({
             <ListRow
               key={card.id}
               item={card.id}
-              name={`${clubDay(session.startsAt)} · ${replayClock(at.at)}`}
+              name={`${clubDay(session.startsAt)}, ${replayClock(at.at)}`}
               meta={card.title}
               open={
                 <button

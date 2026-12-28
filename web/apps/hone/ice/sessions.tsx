@@ -99,7 +99,7 @@ export function Sessions({
           <button
             type="button"
             disabled={busy}
-            aria-label={state ? `${label} · ${state}` : label}
+            aria-label={state ? `${label}, ${state}` : label}
             aria-current={event.id === selected || undefined}
             onClick={() => select(event.id)}
           />

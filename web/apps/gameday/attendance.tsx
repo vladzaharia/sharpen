@@ -351,7 +351,7 @@ export function useAttendance(props: ScreenProps) {
                 },
                 person.name,
               ) ?? "";
-            const tail = line.split(" · ")[1] ?? line;
+            const tail = line.split(" is suspended, ")[1] ?? line;
             return (
               <p key={person.id}>
                 {barred.length === 1

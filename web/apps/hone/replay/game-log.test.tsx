@@ -401,7 +401,7 @@ describe("Game timeline", () => {
     const groups = events({ ...session, goals: [goal] }, undefined, [], []);
     const { goals } = gameLog(groups, ranges(index));
     expect(goals).toMatchObject([
-      { stamp: 0, detail: "On ice · 2 unidentified" },
+      { stamp: 0, detail: "On ice, 2 unidentified" },
     ]);
   });
 
@@ -465,10 +465,10 @@ describe("Game timeline", () => {
       {
         at: 0,
         stamp: 10.75,
-        name: "Goal for · 1–0",
-        detail: "On ice · #0, #8 · 1 unidentified",
+        name: "Goal for, 1–0",
+        detail: "On ice, #0, #8, 1 unidentified",
       },
-      { at: 14, stamp: 29.25, name: "Goal against · 1–1" },
+      { at: 14, stamp: 29.25, name: "Goal against, 1–1" },
     ]);
     expect(new Set(log.entries.map(jumpId)).size).toBe(log.entries.length);
   });
@@ -544,7 +544,7 @@ describe("Game timeline", () => {
     );
     expect(selected.map((j) => j.shift)).toEqual(Array(6).fill(undefined));
     expect(log.shifts.map((j) => shiftDetail(log, j))).toEqual([
-      "0:05 long · 1 goal for · 3 moments",
+      "0:05 long, 1 goal for, 3 moments",
       "0:10 long",
     ]);
     // Use the score clock, even when the earlier watch link is outside.
@@ -586,9 +586,9 @@ describe("Game timeline", () => {
         }
       />,
     );
-    expect(html).toContain("Watch shift · 0:10–0:15");
+    expect(html).toContain("Watch shift, 0:10–0:15");
     expect(html).toContain("1 estimated start or end");
-    expect(html).toContain("Goal for · 1–0");
+    expect(html).toContain("Goal for, 1–0");
     expect(html).toContain("First pass");
     expect(html).toContain("0:12");
     expect(html).not.toContain("0:04");
@@ -607,8 +607,8 @@ describe("Game timeline", () => {
     }
     const { log } = timeline();
     expect(log.shifts.map((s) => s.name)).toEqual([
-      "Shift 1 · #0",
-      "Shift 2 · #0",
+      "Shift 1, #0",
+      "Shift 2, #0",
     ]);
     expect(shiftWindow(log.shifts[1], 33)).toEqual({ start: 30, end: 33 });
     expect(shiftWindow(log.shifts[1], 30)).toBeUndefined();

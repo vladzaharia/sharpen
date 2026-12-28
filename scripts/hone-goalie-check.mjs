@@ -155,7 +155,7 @@ export function checkGoalie(capture) {
       await visitHone(page, "Open ice");
       await heading("Stick and Puck");
       assert.equal(await add.count(), 0);
-      await page.getByRole("button", { name: /^Drop-in .*Rink 2/ }).click();
+      await page.getByRole("button", { name: /^Drop-in, .*Rink 2/ }).click();
       await heading("Drop-in");
       await add.waitFor();
       await capture(t, "drop-in");

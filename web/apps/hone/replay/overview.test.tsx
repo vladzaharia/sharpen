@@ -21,7 +21,7 @@ function values(markup: string) {
 describe("on-ice summary", () => {
   it("uses report totals and keeps shift counts off a goalie's report", () => {
     const skater = renderToStaticMarkup(<Overview report={report} />);
-    expect(skater).toContain("Video estimates · #0");
+    expect(skater).toContain("Video estimates, #0");
     expect(values(skater)).toEqual(["10:05", "9", "4", "3"]);
     const goalie = renderToStaticMarkup(
       <Overview report={{ ...report, role: "goalie" }} />,
@@ -44,7 +44,7 @@ describe("on-ice summary", () => {
         ]}
       />,
     );
-    expect(html).toContain("Shift 1 · #0");
+    expect(html).toContain("Shift 1, #0");
     expect(values(html)).toEqual(["0:42", "2", "1"]);
   });
 });

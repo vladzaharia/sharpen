@@ -345,7 +345,7 @@ async function teamless(browser, origin) {
   });
   await page.getByText("Last game", { exact: true }).waitFor();
   // Nothing to ask for, so it says who does the adding.
-  await page.getByText("Ice Owls managers add players").waitFor();
+  await page.getByText("Owls Hockey managers add players").waitFor();
   await context.close();
   await unasked(browser, origin);
   await asking(browser, origin);
@@ -450,7 +450,7 @@ async function unasked(browser, origin) {
     },
   });
   await page.getByRole("list", { name: "My teams" }).waitFor();
-  await page.getByText("Ice Owls managers add players").waitFor();
+  await page.getByText("Owls Hockey managers add players").waitFor();
   await context.close();
 }
 
@@ -469,7 +469,7 @@ async function newcomer(browser, origin) {
     },
   });
   await page.getByRole("button", { name: "Register" }).waitFor();
-  await page.getByText("Ice Owls · Winter 2027").waitFor();
+  await page.getByText("Owls Hockey, Winter 2027").waitFor();
   await context.close();
 }
 
@@ -483,7 +483,7 @@ async function otherJobs(browser, origin) {
   // One block is open at a time; the others are one line each.
   await main.getByRole("button", { name: /Can you sub/ }).click();
   for (const said of [
-    "Vic asks",
+    "Huff asks",
     /^Answer by /,
     "Light jersey",
     "11 skaters, 1 goalie",
@@ -547,7 +547,7 @@ async function reads(browser, origin) {
   failed.state.homeFail = false;
   await failed.main.getByRole("button", { name: "Try again" }).click();
   await failed.main.getByText("Running late", { exact: true }).waitFor();
-  await heading(failed.page, /Next|Ice Hogs/);
+  await heading(failed.page, /Next|Northshore/);
   await failed.context.close();
 
   const slow = await open(browser, origin, 390, { mock: { slow: 1500 } });
@@ -817,10 +817,10 @@ async function subAvailability(browser, origin, output) {
 
 /** The number in the header, My profile and the club switch, by what the person has. */
 async function accountHeader(browser, origin) {
-  const club = { guildId, name: "Ice Owls" };
+  const club = { guildId, name: "Owls Hockey" };
   const cases = [
     {
-      number: /19$/,
+      number: /24$/,
       mock: {
         apps: [
           { id: "player", servers: [club] },
@@ -869,7 +869,7 @@ async function accountHeader(browser, origin) {
     assert.equal(url.searchParams.get("guild"), guildId);
     if (switches)
       await controls
-        .getByRole("button", { name: "Switch server, Ice Owls" })
+        .getByRole("button", { name: "Switch server, Owls Hockey" })
         .waitFor();
     await page.keyboard.press("Escape");
     await controls.waitFor({ state: "hidden" });

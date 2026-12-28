@@ -611,7 +611,7 @@ function WidgetVideo({
               poster={video.poster}
               width={1080}
               height={1920}
-              aria-label={`Next game widgets · ${edition}`}
+              aria-label={`Next game widgets, ${edition}`}
               aria-describedby="widget-sequence"
               muted
               controls={!movie.isPending}
@@ -687,13 +687,13 @@ function PrintAndShare({
     (material === "steps" || material === "widgets") && phone,
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
   const alt = [
     `${title}.`,
     material === "widgets" && art.data?.widgetExample,
     targets
       .map((link) =>
-        link.channel ? `${link.label} · ${link.channel}` : link.label,
+        link.channel ? `${link.label}, ${link.channel}` : link.label,
       )
       .join(", "),
   ]

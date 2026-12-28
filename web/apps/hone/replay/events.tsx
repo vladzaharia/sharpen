@@ -193,7 +193,7 @@ export function EventsPanel({ desk }: { desk: EventsDesk }) {
           <ShiftBar desk={desk} leave={false} />
           {scope && !desk.running && (
             <Button variant="primary" onClick={desk.watch}>
-              <Play size={17} aria-hidden /> Watch shift ·{" "}
+              <Play size={17} aria-hidden /> Watch shift,{" "}
               {replayClock(scope.start)}–{replayClock(scope.end)}
             </Button>
           )}
@@ -260,7 +260,7 @@ function ByShift({
         <Span
           start={start}
           share={timed ? (end - start) / longest : undefined}
-          detail={[`Shift ${number + 1}`, detail].filter(Boolean).join(" · ")}
+          detail={[`Shift ${number + 1}`, detail].filter(Boolean).join(", ")}
           press={() => chooseShift(number)}
         >
           {timed ? replayClock(end - start) : "No time"}

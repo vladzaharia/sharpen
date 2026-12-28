@@ -69,7 +69,7 @@ function PlayerNotes({
     [
       "Shift lengths",
       r.role === "skater" && r.shiftSeconds && r.shiftSeconds.length > 1
-        ? r.shiftSeconds.map(filmClock).join(" · ")
+        ? r.shiftSeconds.map(filmClock).join(", ")
         : undefined,
     ],
     [

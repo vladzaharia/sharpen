@@ -711,7 +711,7 @@ function DrillList({
           x.roles.length + Number(x.selectedGoalie) < x.selectedCount;
         const more = [
           levels[ratingFor(x).difficulty],
-          x.selectedGoalie && goaliePace(i),
+          x.selectedGoalie && goaliePace(i)?.toLowerCase(),
           wait &&
             (x.selectedGoalie && !x.roles.length
               ? groupWord(1, true)

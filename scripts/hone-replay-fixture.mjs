@@ -138,7 +138,7 @@ async function sentCookies(req) {
 
 /** Mine in the made-up record, and on the profile of these pages. */
 const recordMine = 17;
-const profileMine = 19;
+const profileMine = 24;
 /** Our people in the made-up record, by number. Number 23 has no shifts to give. */
 const recordNames = [
   ["a", 9, "Dolo"],
@@ -349,16 +349,16 @@ export async function serveReplay(route, data, log, drawn, record, reading) {
         (id === gameId || session) &&
         params.get("motion") === "1" &&
         ((jersey === 85 && [14, 11].includes(color)) ||
-          (id === gameId && jersey === 19 && color === 9)),
+          (id === gameId && jersey === 24 && color === 9)),
     );
     log.push({ id, kind: "motion" });
-    const start = jersey === 19 ? 550 : color === 11 ? 150 : 0;
-    const length = jersey === 19 || color === 11 ? 50 : 150;
+    const start = jersey === 24 ? 550 : color === 11 ? 150 : 0;
+    const length = jersey === 24 || color === 11 ? 50 : 150;
     const rows =
       page === 0
         ? Array.from({ length }, (_, i) => [
             (start + i) * 200000,
-            jersey === 19 ? 9 : 7,
+            jersey === 24 ? 9 : 7,
             Math.round(780 * Math.sin(i / 34)),
             Math.round(220 * Math.cos(i / 17)),
             i === 0 || i === 70 ? 0 : 1,
@@ -385,7 +385,7 @@ export async function serveReplay(route, data, log, drawn, record, reading) {
         [23100, 85, 14],
         [33100, 85, 11],
         [41100, 0],
-        ...(id === gameId ? [[114200, 19, 9]] : []),
+        ...(id === gameId ? [[114200, 24, 9]] : []),
       ],
     });
   }

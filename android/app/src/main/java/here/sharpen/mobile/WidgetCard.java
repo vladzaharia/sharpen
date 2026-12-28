@@ -93,7 +93,8 @@ record WidgetCard(String phase, CharSequence value, String caption, String hint,
         };
         String kit = stride ? GameLabels.jersey(context, plan.jersey()) : "";
         if (stride && !plan.duties().isEmpty()) {
-            kit += (kit.isEmpty() ? "" : " · ") + GameLabels.duties(context, plan.duties());
+            String duties = GameLabels.duties(context, plan.duties());
+            kit += kit.isEmpty() ? duties : ", " + TeamCard.lowerFirst(duties);
         }
         int action = 0;
         if (stride && now >= GameDay.opens(plan) && !plan.finished()) {

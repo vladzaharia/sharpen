@@ -22,7 +22,7 @@ export async function checkRulings({
     ...first,
     id: "s2",
     personId: "p3",
-    name: "Nadia Okafor",
+    name: "Benes",
     state: "lifted",
     appealable: false,
     appealDeadline: null,
@@ -38,11 +38,11 @@ export async function checkRulings({
       personId: null,
       suspensionId: null,
       league: "5241",
-      leagueLabel: "Liu, Grace",
+      leagueLabel: "Ziigwan, Z",
       yours: null,
       options: [
-        { value: "p2", label: "Priya Shah" },
-        { value: "p4", label: "Grace Liu" },
+        { value: "p2", label: "Nat" },
+        { value: "p4", label: "Ziigwan" },
       ],
     },
   ];
@@ -150,10 +150,10 @@ export async function checkRulings({
     await button(job("League change"), "Review").click();
     const changes = dialog("League changes");
     await button(changes, "Choose").click();
-    const choose = dialog("Which player is Liu, Grace?");
+    const choose = dialog("Which player is Ziigwan, Z?");
     await choose.waitFor();
     assert.ok(await button(choose, "Choose").isDisabled());
-    await choosePerson(choose, /Grace Liu/);
+    await choosePerson(choose, /Ziigwan/);
     await screenshot("discipline-choose");
     const matched = await submit(choose, "Choose");
     assert.equal(matched.target, "p4");
@@ -169,7 +169,7 @@ export async function checkRulings({
     await button(add, "Add suspension").click();
     await add.getByText("Choose a player", { exact: true }).last().waitFor();
     assert.equal(writes.length, 1);
-    await choosePerson(add, /Grace Liu/);
+    await choosePerson(add, /Ziigwan/);
     const games = add.getByRole("spinbutton", { name: "Games" });
     await games.fill("0");
     await button(add, "Add suspension").click();
@@ -210,8 +210,8 @@ export async function checkRulings({
       await closed(target);
     };
     // From a record the player is already chosen, and focus comes back to the button.
-    const nadia = record("Nadia Okafor");
-    await person("Nadia Okafor").click();
+    const nadia = record("Benes");
+    await person("Benes").click();
     await button(nadia, "Add suspension").click();
     await button(add, "Add suspension").waitFor();
     assert.equal(
@@ -225,10 +225,10 @@ export async function checkRulings({
     await back(add);
     assert.equal(writes.length, 2);
     await back(nadia);
-    const sheet = record("Grace Liu");
-    await person("Grace Liu").click();
+    const sheet = record("Ziigwan");
+    await person("Ziigwan").click();
     await sheet.getByRole("button", { name: /^Length and note/ }).click();
-    const edit = dialog("Edit Grace Liu’s suspension");
+    const edit = dialog("Edit Ziigwan’s suspension");
     const date = edit.getByLabel("Date of the penalty", { exact: true });
     await date.fill("2026-12-02");
     await screenshot("discipline-edit");
@@ -258,7 +258,7 @@ export async function checkRulings({
     assert.equal(mark.expectedVersion, 1);
     await back(sheet);
     // The player's row puts the person where the record was; the page behind stays.
-    await person("Grace Liu").click();
+    await person("Ziigwan").click();
     await sheet.locator("ul[aria-label=Player] button").click();
     await page.waitForURL(/side=person%2Fp4/);
     assert.equal((await page.locator("main table").count()) > 0, true);
@@ -268,9 +268,9 @@ export async function checkRulings({
     );
     await sheet.waitFor();
     await back(sheet);
-    await person("Nadia Okafor").click();
+    await person("Benes").click();
     await nadia.getByRole("button", { name: /^Restore/ }).click();
-    const restore = dialog("Restore Nadia Okafor’s suspension?");
+    const restore = dialog("Restore Benes’s suspension?");
     await restore.waitFor();
     await screenshot("discipline-restore");
     const restored = await submit(restore, "Restore");
@@ -278,14 +278,14 @@ export async function checkRulings({
     assert.equal(restored.id, "s2");
     assert.equal(restored.expectedVersion, 5);
     await back(nadia);
-    await button(job("Priya Shah"), "Review").click();
-    await record("Priya Shah").getByText("Likely suspension").first().waitFor();
+    await button(job("Nat"), "Review").click();
+    await record("Nat").getByText("Likely suspension").first().waitFor();
     await screenshot("discipline-warning");
     await page.keyboard.press("Escape");
-    await closed(record("Priya Shah"));
+    await closed(record("Nat"));
     data.manager = false;
     await page.reload();
-    await person("Grace Liu").click();
+    await person("Ziigwan").click();
     await sheet.waitFor();
     assert.equal(
       await sheet.getByRole("button", { name: /^Length and note/ }).count(),

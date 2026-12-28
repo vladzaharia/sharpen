@@ -157,7 +157,7 @@ function replyLine({ sql, settings, now }: AppContext, teams: AppTeam[]) {
   if (!silent[0]) return;
   const lead =
     teams.length > 1
-      ? `${teams.find((team) => team.id === game.team)?.name} · `
+      ? `${teams.find((team) => team.id === game.team)?.name}, `
       : "";
   if (silent.length > 1) return `${lead}${silent.length} have not replied`;
   const first = playerName(sql, silent[0]).split(" ")[0];
@@ -196,7 +196,7 @@ function gameLine(
   { sql, settings, now }: AppContext,
   teams: AppTeam[],
 ): { context: string; today: boolean } {
-  const names = teams.map((team) => team.name).join(" · ");
+  const names = teams.map((team) => team.name).join(", ");
   const marks = teams.map(() => "?").join(",");
   const games = sql
     .exec<{ team: string; opponent: string; startsAt: number }>(
@@ -217,12 +217,12 @@ function gameLine(
   const onToday = games.filter((game) => day(game.startsAt).equals(today));
   if (onToday.length > 1)
     return {
-      context: `${[...new Set(onToday.map((game) => game.team))].join(" · ")} · ${plural(onToday.length, "game")} today`,
+      context: `${[...new Set(onToday.map((game) => game.team))].join(", ")}, ${plural(onToday.length, "game")} today`,
       today: true,
     };
   const when = gameDay(next.startsAt, now, zone);
   return {
-    context: `${next.team} vs ${next.opponent} · ${when} ${clock(next.startsAt, zone, "context")}`,
+    context: `${next.team} vs ${next.opponent}, ${when} ${clock(next.startsAt, zone, "context")}`,
     today: day(next.startsAt).equals(today),
   };
 }

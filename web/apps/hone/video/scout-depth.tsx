@@ -116,7 +116,7 @@ export function SavedReports({
             />
             {report.side && (
               <p>
-                {plural(report.side.played, "game")} ·{" "}
+                {plural(report.side.played, "game")},{" "}
                 {plural(report.side.findings.length, "finding")}
               </p>
             )}

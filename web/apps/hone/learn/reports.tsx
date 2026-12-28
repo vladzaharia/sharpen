@@ -132,7 +132,7 @@ function footageOptions(dates: { id: string; at: number; title: string }[]) {
     dates.length > 1 && dates.every((d) => d.title === dates[0]?.title);
   return dates.map((d) => ({
     id: d.id,
-    name: compact ? when(d.at) : `${when(d.at)} · ${d.title}`,
+    name: compact ? when(d.at) : `${when(d.at)}, ${d.title}`,
   }));
 }
 

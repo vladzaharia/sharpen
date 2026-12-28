@@ -205,8 +205,8 @@ async function depth(ctx, desk) {
   }
   assert.ok(await quick.isChecked());
   const saved = video.getByRole("combobox", { name: "Saved opponent" });
-  await saved.getByText("Ice Hogs", { exact: true }).waitFor();
-  await video.getByText("2 games · 1 finding", { exact: true }).waitFor();
+  await saved.getByText("Northshore", { exact: true }).waitFor();
+  await video.getByText("2 games, 1 finding", { exact: true }).waitFor();
   assert.equal(
     await video
       .getByRole("combobox", { name: "Opponent", exact: true })
@@ -225,7 +225,7 @@ async function depth(ctx, desk) {
       .getByRole("heading", { name: "Scouting report", exact: true })
       .waitFor();
     await report
-      .getByRole("button", { name: "Ice Hogs Opponents", exact: true })
+      .getByRole("button", { name: "Northshore Opponents", exact: true })
       .waitFor();
     assert.equal(
       new URL(ctx.page.url()).searchParams.get("detail"),
@@ -263,7 +263,7 @@ async function kit(page, name, expected) {
     .filter({ has: group });
   const press = button(
     page.getByRole("region", { name: "Game jerseys" }),
-    `${name.replace(" · ", ", ")}. Change colors`,
+    `${name}. Change colors`,
   );
   await press.click();
   assert.deepEqual(
@@ -293,8 +293,8 @@ async function openDesk(ctx, desk) {
     .getByRole("heading", { name: "Scouting", exact: true })
     .waitFor();
   await noPrices(page);
-  await button(scouting, "Ice Hogs Opponents").click();
-  await button(page, "Ice Hogs vs Blue Team").click();
+  await button(scouting, "Northshore Opponents").click();
+  await button(page, "Northshore vs Ice Owls").click();
   await scouting.getByRole("heading", { name: "Game review" }).waitFor();
   const sample = scouting.getByRole("button", {
     name: /^Inside pressure/,
@@ -382,8 +382,8 @@ async function openDesk(ctx, desk) {
 async function upload(ctx, desk) {
   const { page } = ctx;
   await step(page, "jerseys");
-  await kit(page, "Home · Blue Team", jerseys.home);
-  await (await kit(page, "Away · Kites")).fill(kites);
+  await kit(page, "Home, Ice Owls", jerseys.home);
+  await (await kit(page, "Away, Kites")).fill(kites);
   await page.getByRole("checkbox", { name: /Confirm sides/ }).check();
   await step(page, "film");
   await page
@@ -510,7 +510,7 @@ async function session(ctx, desk) {
   assert.ok(!(await confirm.isChecked()));
   await confirm.check();
   await button(page, "Link player").click();
-  await select(page, "Player 2", "Jo Park");
+  await select(page, "Player 2", "Dunlop");
   await page.getByRole("textbox", { name: "Number", exact: true }).fill("0");
   assert.equal(await color.inputValue(), "");
   await color.selectOption("14");
@@ -550,8 +550,8 @@ async function own(ctx, desk) {
   const before = desk.previews.length;
   await choose(page, /^Cranes/);
   await step(page, "jerseys");
-  await kit(page, "Away · Blue Team", jerseys.away);
-  const opponent = await kit(page, "Home · Cranes");
+  await kit(page, "Away, Ice Owls", jerseys.away);
+  const opponent = await kit(page, "Home, Cranes");
   await liveBarn(page, awayGame.rink);
   await step(page, "jerseys");
   await opponent.fill();
@@ -643,9 +643,9 @@ async function chooseGames(ctx, desk) {
     await selected(),
     games.map((g) => g.key),
   );
-  await video.getByText("3 games · 210 min", { exact: true }).waitFor();
+  await video.getByText("3 games, 210 min", { exact: true }).waitFor();
   const middle = list.getByRole("checkbox", {
-    name: /Cranes vs Kites, Sat Dec 5, .*, Paper Lake Arena · North, 90 min/,
+    name: /Cranes vs Kites, Sat Dec 5, .*, Paper Lake Arena, North, 90 min/,
   });
   await middle.press("Space");
   const chosen = games.filter((_, i) => i !== 1);
@@ -653,7 +653,7 @@ async function chooseGames(ctx, desk) {
     await selected(),
     chosen.map((g) => g.key),
   );
-  await video.getByText("2 games · 120 min", { exact: true }).waitFor();
+  await video.getByText("2 games, 120 min", { exact: true }).waitFor();
   const review = button(video, "Review 2 games");
   await video.getByRole("radio", { name: /^Quick\b/ }).check();
   await button(video, "Open scouting report").waitFor();
@@ -710,8 +710,8 @@ async function scout(ctx, desk) {
     const colors = i
       ? { home: kites, away: cranes }
       : { home: cranes, away: kites };
-    await (await kit(page, `Home · ${homeName}`)).fill(colors.home);
-    await (await kit(page, `Away · ${awayName}`)).fill(colors.away);
+    await (await kit(page, `Home, ${homeName}`)).fill(colors.home);
+    await (await kit(page, `Away, ${awayName}`)).fill(colors.away);
     await page
       .getByRole("checkbox", { name: /Confirm sides/ })
       .nth(i)
@@ -752,8 +752,8 @@ async function scout(ctx, desk) {
         s.replaceAll("\u00a0", " "),
       ),
       [
-        "Cranes vs Kites · Sun Dec 6, 12:00 PM",
-        "Kites vs Cranes · Fri Dec 4, 12:00 PM",
+        "Cranes vs Kites, Sun Dec 6, 12:00 PM",
+        "Kites vs Cranes, Fri Dec 4, 12:00 PM",
       ],
     );
   };

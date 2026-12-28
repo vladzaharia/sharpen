@@ -93,7 +93,7 @@ final class HockeyCalendars {
                 boolean local = CalendarContract.ACCOUNT_TYPE_LOCAL.equals(type)
                         && ACCOUNT.equals(account) && LOCAL.equals(name);
                 String label = local ? context.getString(R.string.hockey_here) : title;
-                if (!local && account != null && !account.equals(title)) label += " · " + account;
+                if (!local && account != null && !account.equals(title)) label += ", " + account;
                 int max = allowed(rows.getString(5), Reminders.METHOD_ALERT) ? rows.getInt(6) : 0;
                 // A reused _ID after a provider reset must not select somebody else's calendar.
                 // A freshly created local calendar can reuse every identifier after a provider

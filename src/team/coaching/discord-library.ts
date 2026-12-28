@@ -139,7 +139,7 @@ export function drillOption(i: number, x: Activity) {
   return {
     label: x.title,
     value: drillValue(i, x),
-    description: `${counted(x.minutes, "minute")}, ${x.players}, ${x.selectedGoalie ? goaliePace(i) : x.category}`,
+    description: `${counted(x.minutes, "minute")}, ${x.players}, ${(x.selectedGoalie ? goaliePace(i) : x.category)?.toLowerCase()}`,
   };
 }
 function chosen(c: Training, i: number, group?: string) {
@@ -449,7 +449,7 @@ export function partWords(
       `**Time:** ${counted(x.minutes, "minute")}`,
       `**Difficulty:** ${levels[rating.difficulty]}`,
       `**How tired:** ${effortLabels[rating.intensity]}`,
-      x.selectedGoalie ? (goaliePace(i) ?? "") : "",
+      x.selectedGoalie ? (goaliePace(i)?.toLowerCase() ?? "") : "",
     ],
     // How to put it right goes on in the row of what is better.
     watch: [x.fix ? `${mistake(x)}. ${x.fix}` : mistake(x)],

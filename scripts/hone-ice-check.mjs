@@ -115,7 +115,7 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
   const shared = details
     .locator("dl")
     .filter({ hasText: /Clips12Reviewed1:38Plays7/ });
-  const example = button("Watch 0:04 · Wall receptions");
+  const example = button("Watch 0:04, Wall receptions");
   /** @param {boolean} matched */
   async function review(matched) {
     await details.getByRole("heading", { name: "Session review" }).waitFor();
@@ -207,7 +207,7 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
     await page.waitForURL((url) => url.searchParams.get("detail") === going.id);
     await mineList
       .getByRole("button", {
-        name: /^Stick and Puck .*East · Going · Reviewed$/,
+        name: /^Stick and Puck, .*East, Going, Reviewed$/,
       })
       .waitFor();
     await wears("Light blue 85");
@@ -220,7 +220,7 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
     await capture("automatic");
 
     const row = sessions.getByRole("button", {
-      name: /^Drop-in .*West( · .+)?$/,
+      name: /^Drop-in, .*West(, .+)?$/,
     });
     assert.equal(
       await mineList.getByRole("button", { name: /West/ }).count(),
@@ -324,7 +324,7 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
     await button("Analyze").click();
     await details.locator('[data-state="reviewing"]').waitFor();
     await mineList
-      .getByRole("button", { name: /West · Being reviewed$/ })
+      .getByRole("button", { name: /West, Being reviewed$/ })
       .waitFor();
     await details
       .getByText(staff ? "Team credits" : "Your credits", { exact: true })
@@ -463,7 +463,7 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
     await capture("empty");
     catalog.events = events;
     await button("Refresh").click();
-    await mineList.getByRole("button", { name: /^Stick and Puck / }).waitFor();
+    await mineList.getByRole("button", { name: /^Stick and Puck, / }).waitFor();
     await button("Back").click();
     await hubHeading(page, "Hone+");
     if (!staff) {
@@ -482,7 +482,7 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
       await unfold(page, "My open ice");
       await page
         .locator(".hone-frame__also details")
-        .getByRole("button", { name: "Stick and Puck · Paper Lake Arena" })
+        .getByRole("button", { name: "Stick and Puck, Paper Lake Arena" })
         .waitFor();
       await unfold(page, "Numbers");
       await overall.waitFor();
@@ -514,11 +514,11 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
       const reads = traffic.replays.length;
       const own = page.locator(".hone-frame__also details");
       const session = own.getByRole("button", {
-        name: "Stick and Puck · Paper Lake Arena",
+        name: "Stick and Puck, Paper Lake Arena",
       });
       await unfold(page, "My open ice");
       await own
-        .getByText(/#85 · Light blue/)
+        .getByText(/#85, light blue/)
         .first()
         .waitFor();
       await session.click();
@@ -530,8 +530,8 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
       await session.waitFor();
       const attendingRow = own
         .getByRole("listitem")
-        .filter({ hasText: "Drop-in · Blue Lake Arena" });
-      await attendingRow.getByText(/· Going$/).waitFor();
+        .filter({ hasText: "Drop-in, Blue Lake Arena" });
+      await attendingRow.getByText(/, Going$/).waitFor();
       await attendingRow.getByRole("button").click();
       await page.waitForURL(
         (url) => url.searchParams.get("detail") === attending.id,

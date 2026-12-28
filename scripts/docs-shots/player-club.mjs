@@ -111,7 +111,7 @@ export const gameNight = fixture(
   "o3",
   "2026-12-17",
   "Northshore",
-  `${rink} · ${lockerRoom}`,
+  `${rink}, ${lockerRoom}`,
   {
     opponentLogo: "/team-logos/northshore.png",
     spot: "You’re on Line 1, center",
@@ -415,7 +415,7 @@ const schedule = {
         ...gameNight,
         teamLogo: "/team-logos/ice-owls.png",
         rink: "Iceplex Rink 2",
-        place: "Iceplex Rink 2 · Locker room 7",
+        place: "Iceplex Rink 2, Locker room 7",
         jersey,
         room: {
           label: "7",

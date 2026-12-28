@@ -61,7 +61,7 @@ function Trend({
       <div className="hr-trend-actions">
         {clip && (
           <Button
-            aria-label={`Watch clip · ${topic.name}`}
+            aria-label={`Watch clip, ${topic.name}`}
             onClick={() => open({ ...source, ...clip })}
           >
             Watch clip
@@ -69,7 +69,7 @@ function Trend({
         )}
         <Button
           variant="quiet"
-          aria-label={`History · ${topic.name}`}
+          aria-label={`History, ${topic.name}`}
           onClick={() => open(source)}
         >
           History
@@ -113,7 +113,7 @@ function ByGame({
     const facts = review && filmFacts(review);
     const samples = forGame(findings, date.id);
     const focus = samples.find((f) => f.key === topic) ?? samples[0];
-    const decision = focus && `${topics[focus.key].name} · ${count(focus)}`;
+    const decision = focus && `${topics[focus.key].name}, ${count(focus)}`;
     const meta =
       review && facts
         ? [
@@ -133,16 +133,16 @@ function ByGame({
               `${facts.longest} longest`,
           ]
             .filter(Boolean)
-            .join(" · ")
+            .join(", ")
         : decision;
     const name = [
       when(date.at),
       session
-        ? `vs ${session.opponent} · ${scoring(session).score}`
+        ? `vs ${session.opponent}, ${scoring(session).score}`
         : !allSessions && date.title,
     ]
       .filter(Boolean)
-      .join(" · ");
+      .join(", ");
     const open = () => surface.open({ name: "review", game: date.id, player });
     return dates.length === 1 ? (
       <div key={date.id} className="hr-tight">

@@ -34,7 +34,7 @@ export default async ({ browser, origin, output }) => {
       goals,
       meFields: {
         teams: [teams[0]],
-        stats: [{ teamId: "t1", teamName: "Blue Team", line, reliability }],
+        stats: [{ teamId: "t1", teamName: "Ice Owls", line, reliability }],
       },
     });
     await page.goto(playerUrl(origin, "/profile") + more);
@@ -82,7 +82,7 @@ export default async ({ browser, origin, output }) => {
 
   // A team without goals has no strip.
   const none = await start(390, "none", "&team=t1&view=team");
-  await none.page.getByText("Boucher").first().waitFor();
+  await none.page.getByText("Gaffney").first().waitFor();
   assert.equal(await strip(none.page).count(), 0);
   await none.context.close();
 

@@ -52,7 +52,7 @@ export function EventRink({
     return (
       <div className="rg-event-title">
         <strong>
-          {[place.rink, place.surface].filter(Boolean).join(" · ")}
+          {[place.rink, place.surface].filter(Boolean).join(", ")}
         </strong>
         {site}
       </div>
@@ -76,7 +76,7 @@ export function EventRink({
                 (compact ? (
                   <span className="rg-event-sheet">{surface}</span>
                 ) : (
-                  ` · ${surface}`
+                  `, ${surface}`
                 ))}
             </strong>
             {!compact && site}

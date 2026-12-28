@@ -467,7 +467,7 @@ async function controls(page, traffic, id) {
   await settings(page);
   assert.ok(await button(page, "Zoom in").isDisabled());
   await settings(page, false);
-  const skater = button(page, "Follow #85 · Light blue 1 of 1 in Auto");
+  const skater = button(page, "Follow #85, light blue 1 of 1 in Auto");
   await skater.click();
   await angleIs(page, "on 85");
   assert.ok(
@@ -503,7 +503,7 @@ async function controls(page, traffic, id) {
   await wear(page, "Light blue");
   await button(page, "On film").click();
   const seen = page.getByRole("region", {
-    name: "Sightings of #85 · Light blue",
+    name: "Sightings of #85, light blue",
   });
   await seen.waitFor();
   await button(seen, "Next sighting").click();
@@ -599,7 +599,7 @@ export async function checkScrimmageReplay(t, traffic, moment, at, capture) {
     await frame(page, "blue");
     await goTo(page, 0);
     assert.ok(await button(page, "Back 5 seconds").isDisabled());
-    await button(page, "Goal for · 1–0").click();
+    await button(page, "Goal for, 1–0").click();
     await frame(page, "blue");
     near(await seconds(page), 24);
     await whose(page, "Game");
@@ -766,9 +766,9 @@ async function freeze(page, group, name, at, color) {
 async function scoutReplay(page, traffic, capture) {
   const start = traffic.replays.length;
   await openDoor(page, "Scouting");
-  await button(page, "Ice Hogs Opponents").click();
-  await button(page, "Ice Hogs vs Blue Team").click();
-  const watch = button(page, "Game film · 2:44 · Inside pressure");
+  await button(page, "Northshore Opponents").click();
+  await button(page, "Northshore vs Ice Owls").click();
+  const watch = button(page, "Game film, 2:44, Inside pressure");
   await watch.waitFor();
   assert.equal(traffic.replays.length, start);
   await watch.click();
@@ -878,7 +878,7 @@ async function wear(page, color) {
     .getByRole("button", { name: /^#85/ })
     .click();
   await page
-    .getByRole("button", { name: `Pick a jersey, now #85 · ${color}` })
+    .getByRole("button", { name: `Pick a jersey, now #85, ${color}` })
     .waitFor();
 }
 
@@ -994,7 +994,7 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
   if (await chart.isVisible()) await page.keyboard.press("Escape");
   await chart.waitFor({ state: "hidden" });
   await way(page, "Events");
-  await whose(page, "#85 · Purple in view");
+  await whose(page, "#85, purple in view");
   assert.equal(await button(page, "Completed pass").count(), 0);
   assert.equal(await button(page, "Contact to review").count(), 0);
   // Safari gives a pressed button no focus, so there the row is pressed with a
@@ -1012,7 +1012,7 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
     /^Shot/,
   );
   await way(page, "Events");
-  assert.ok(await radio(page, "#85 · Purple in view").isChecked());
+  assert.ok(await radio(page, "#85, purple in view").isChecked());
   // A coaching review and a linked drill return must preserve the exact
   // number-and-color scope rather than falling through to later footage.
   await button(page, "Outlet support").first().click();
@@ -1032,7 +1032,7 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
   near(await seconds(page), 37);
   assert.equal(await button(page, "Next question").count(), 0);
   await way(page, "Events");
-  assert.ok(await radio(page, "#85 · Purple in view").isChecked());
+  assert.ok(await radio(page, "#85, purple in view").isChecked());
   assert.equal(await button(page, "Completed pass").count(), 0);
   await whose(page, "Game");
   // A press on the game's line leaves the question, and the list of what is on
@@ -1065,7 +1065,7 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
   assert.equal(await jersey.count(), 0);
   // Answered before the drill, the question is still answered.
   assert.equal(await drill.count(), 1);
-  await page.getByRole("heading", { name: /^Team · / }).waitFor();
+  await page.getByRole("heading", { name: /^Team, / }).waitFor();
   await capture?.(t, staff ? "rally-frames" : "stride-frames");
   await drill.click();
   await page
@@ -1094,16 +1094,16 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
     await frame(page, "blue");
     // The default director is opposite each print. Require the decoded
     // shirt view at both timestamps, then the director at the decision.
-    await button(jersey, "Show #19 · Blue at 1:54.2").click();
+    await button(jersey, "Show #24, blue at 1:54.2").click();
     await frame(page, "green");
     near(await seconds(page), 114.2);
-    await button(jersey, "Show #19 · Blue at 1:58.0").click();
+    await button(jersey, "Show #24, blue at 1:58.0").click();
     await frame(page, "blue");
     near(await seconds(page), 118);
     await capture?.(t, "stride-print");
     await freeze(page, "The moment", "Decision 1:57", 117, "green");
     await answer(page, "Show the answer");
-    await page.getByRole("heading", { name: /^You · / }).waitFor();
+    await page.getByRole("heading", { name: /^You, / }).waitFor();
     await way(page, "Events");
     assert.equal(await jersey.count(), 0);
   } else {

@@ -181,7 +181,7 @@ const open = async (
     // The calendar's days start shut: the strip asks, one press opens it.
     if (path === "/schedule")
       await page
-        .getByRole("button", { expanded: false, name: /Blue Team/ })
+        .getByRole("button", { expanded: false, name: /Ice Owls/ })
         .tap();
   };
   const button = (name) =>
@@ -295,7 +295,7 @@ export default async function ({ browser, origin, output }) {
       await page
         .getByText(
           path === "/games"
-            ? /Subbing · You’re the starting goalie/
+            ? /Subbing: You’re the starting goalie/
             : path === detail
               ? /Subbing, You’re the starting goalie/
               : /You’re the starting goalie/,

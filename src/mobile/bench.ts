@@ -58,6 +58,7 @@ export function benchSheets(
           ? [number && `#${number}`, player].filter(Boolean).join(" ")
           : "Open";
       });
+      // Installed apps split this line at " · ".
       return [
         shortText(`${slotTitle(first.slot)} · ${names.join(" · ")}`, 500),
       ];

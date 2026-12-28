@@ -125,17 +125,11 @@ describe("a game's face", () => {
         goals_for: 2,
         goals_against: 4,
         decided_in: "OT",
-        resultInfo: { mvp: "Jane Doe", score: { unofficial: true } },
+        resultInfo: { mvp: "Banks", score: { unofficial: true } },
       }),
       STARTS + 86400,
     );
-    for (const word of [
-      "2–4",
-      "Overtime",
-      "Away",
-      "MVP Jane Doe",
-      "Unofficial",
-    ])
+    for (const word of ["2–4", "Overtime", "Away", "MVP Banks", "Unofficial"])
       expect(html).toContain(word);
     expect(html).not.toContain('aria-label="7:15 PM"');
   });

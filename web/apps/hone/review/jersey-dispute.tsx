@@ -51,7 +51,7 @@ export function JerseyDispute({
       onClose={onClose}
     >
       <p>
-        {clubDay(pending.at)} · {pending.title}
+        {clubDay(pending.at)}, {pending.title}
       </p>
       <p>
         {pending.id.startsWith("scrimmage-")

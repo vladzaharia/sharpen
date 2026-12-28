@@ -70,7 +70,7 @@ describe("message rules", () => {
   });
 
   it("rejects an emoji beside two timestamps and nothing else", () => {
-    const line = "<:sharpen_game:1> <t:1894161600:F> · <t:1894161600:R>";
+    const line = "<:sharpen_game:1> <t:1894161600:F>, <t:1894161600:R>";
     expect(messageViolations(message(line)).join()).toContain("bare value");
     expect(
       messageViolations(
@@ -146,7 +146,7 @@ describe("message rules", () => {
     expect(messageViolations(message("1 goalie spot left")).join()).toBe("");
     expect(
       messageViolations(
-        message("12 skater spots left · 1 goalie spot left"),
+        message("12 skater spots left, 1 goalie spot left"),
       ).join(),
     ).toBe("");
   });

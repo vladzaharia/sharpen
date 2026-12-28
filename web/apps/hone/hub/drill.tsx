@@ -225,7 +225,7 @@ function From({
   const reading = study.samples[0];
   const source =
     study.source === "play" || study.source === "highlight"
-      ? `Team · ${sources[study.source]}`
+      ? `Team, ${sources[study.source].toLowerCase()}`
       : sources[study.source];
   return (
     <RowList label="From" cells={{ fact: true }}>
@@ -243,11 +243,11 @@ function From({
                 progress.away && `${progress.away} TrainAway`,
               ]
                 .filter(Boolean)
-                .join(" · ")
+                .join(", ")
             : reading && !shared && when(reading.startsAt, Date.now() / 1000),
         ]
           .filter(Boolean)
-          .join(" · ")}
+          .join(", ")}
         open={
           <button
             type="button"

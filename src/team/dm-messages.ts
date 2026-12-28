@@ -295,7 +295,7 @@ export function testDmMessage(guildId: string): Message {
   });
 }
 
-/** The player's spot in words: "You're on Line 2 · Wing"; `changed` words it as news ("You're now on"). */
+/** The player's spot in words: "You're on Line 2, wing"; `changed` words it as news ("You're now on"). */
 export function spotLine(
   spot: Spot | undefined,
   changed = false,
@@ -322,11 +322,11 @@ export function spotLine(
       if (format === "plain")
         return `You’re ${now}on Line ${n}, ${position === "C" ? "center" : "wing"}`;
       return position === "C"
-        ? `${icon(lineEmoji(n))}You’re ${now}on Line ${n} · ${icon("pos_c")}Center`
-        : `${icon(lineEmoji(n))}You’re ${now}on Line ${n} · ${icon("pos_w")}Wing`;
+        ? `${icon(lineEmoji(n))}You’re ${now}on Line ${n}, ${icon("pos_c")}center`
+        : `${icon(lineEmoji(n))}You’re ${now}on Line ${n}, ${icon("pos_w")}wing`;
     case "pair":
       if (format === "plain") return `You’re ${now}on D pair ${n}, defense`;
-      return `${icon(pairEmoji(n))}You’re ${now}on D pair ${n} · ${icon("pos_d")}Defense`;
+      return `${icon(pairEmoji(n))}You’re ${now}on D pair ${n}, ${icon("pos_d")}defense`;
     case "goal":
       return n === 1
         ? `${icon("goalie_start")}You’re ${now}the starting goalie`

@@ -43,7 +43,7 @@ export function fixtureLabel(game: Fixture) {
         : null,
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 }
 
 /** Limit the game picker to one authorized calendar window. A selected game

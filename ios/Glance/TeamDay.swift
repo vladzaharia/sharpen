@@ -67,7 +67,7 @@ struct TeamDay: Equatable, Sendable {
     // The Live Activity uses one line. The widget gives the count and
     // the goalie status independent space on a narrow screen.
     var detail: String {
-        if let arrivalsWhenShort { return "\(arrivalsWhenShort.headline) · \(note)" }
+        if let arrivalsWhenShort { return "\(arrivalsWhenShort.headline), \(note.prefix(1).lowercased() + note.dropFirst())" }
         return note
     }
 
@@ -143,7 +143,7 @@ struct TeamDay: Equatable, Sendable {
                 if !state.practice && roll.goalies == 0 {
                     headline = "No goalie confirmed"
                     compact = "No goalie"
-                    info = roll.missing > 0 ? "\(expected.headline) · \(missing.headline)" : expected.headline
+                    info = roll.missing > 0 ? "\(expected.headline), \(missing.headline)" : expected.headline
                 } else {
                     let coverage = roll.missing == 0
                         ? roll.coverage(practice: state.practice, atRink: false)
@@ -155,7 +155,7 @@ struct TeamDay: Equatable, Sendable {
                     if state.practice && roll.goalies == 0 {
                         info = roll.missing > 0 ? expected.headline : ""
                     } else {
-                        info = roll.missing > 0 ? "\(expected.headline) · \(coverage)" : coverage
+                        info = roll.missing > 0 ? "\(expected.headline), \(coverage.prefix(1).lowercased() + coverage.dropFirst())" : coverage
                     }
                 }
             } else {

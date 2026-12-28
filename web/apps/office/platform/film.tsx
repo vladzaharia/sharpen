@@ -140,7 +140,7 @@ export function FilmReview({
                   open={
                     <button
                       type="button"
-                      aria-label={`Review reservation ${when(reservation.created)} · ${reservation.jobId}`}
+                      aria-label={`Review reservation ${when(reservation.created)}, ${reservation.jobId}`}
                       onClick={() => {
                         write.reset();
                         setChecked(false);

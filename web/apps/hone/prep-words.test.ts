@@ -60,13 +60,13 @@ describe("who is out", () => {
   });
   it("is called by names when it is not one whole line", () => {
     const five = out(drawn(first), ["a", "b", "c", "d", "e"]);
-    expect(five.name).toBe("Hollander · Dunlop · Wu · Wu Day · Upton");
+    expect(five.name).toBe("Hollander, Dunlop, Wu, Wu Day, Upton");
     expect(at(five)).toEqual({ a: "RW", b: "C", c: "LW", d: "RD", e: "LD" });
-    expect(out(drawn(first), ["a", "b"]).name).toBe("Hollander · Dunlop");
+    expect(out(drawn(first), ["a", "b"]).name).toBe("Hollander, Dunlop");
   });
   it("fills the places in turn without a lineup", () => {
     const line = out(drawn(), ["a", "b", "c"]);
-    expect(line.name).toBe("Hollander · Dunlop · Wu");
+    expect(line.name).toBe("Hollander, Dunlop, Wu");
     expect(at(line)).toEqual({ a: "C", b: "LW", c: "RW" });
     expect(at(out(drawn(), ["a", "b"]))).toEqual({ a: "LD", b: "RD" });
   });
@@ -107,8 +107,8 @@ describe("all lines for one habit", () => {
   it("counts every line that has a name, also one without the habit", () => {
     const line = (...unit: string[]) => ({ kind: "matchup", id: "s", unit });
     expect(open({ kind: "matchup", id: "s" }, "one")).toEqual([
-      ["Hollander · Dunlop", 2, line("a", "b")],
-      ["Wu Day · Upton", undefined, line("d", "e")],
+      ["Hollander, Dunlop", 2, line("a", "b")],
+      ["Wu Day, Upton", undefined, line("d", "e")],
     ]);
     expect(open({ kind: "matchup", id: "s" }, "two")[0]?.[1]).toBeUndefined();
   });

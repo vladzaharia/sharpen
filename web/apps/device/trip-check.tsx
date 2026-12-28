@@ -106,7 +106,7 @@ export function useTripCheck(row: PlayerGameRow) {
       plan && range
         ? {
             game: plan.title,
-            times: `${dateLabel(plan)} · ${clock(plan, range.start)} – ${clock(plan, range.end)}`,
+            times: `${dateLabel(plan)}, ${clock(plan, range.start)} – ${clock(plan, range.end)}`,
           }
         : undefined;
     show({ title, trip, send, fixture });

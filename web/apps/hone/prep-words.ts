@@ -239,7 +239,7 @@ export function out(data: HoneData, ids: readonly string[]): Out {
     return { player, short: alone ? short : player.name, spot };
   });
   return {
-    name: together ? slotTitle(slot) : at.map((p) => p.short).join(" · "),
+    name: together ? slotTitle(slot) : at.map((p) => p.short).join(", "),
     full: players.map((p) => p.name).join(", "),
     at,
   };

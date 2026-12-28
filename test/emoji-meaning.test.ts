@@ -80,7 +80,7 @@ describe("emoji beside wording", () => {
   it("rejects an emoji beside wording of another meaning", () => {
     for (const line of [
       `${textEmoji("warning")} Schedule not available`,
-      `${textEmoji("warning")} Same day · Blue Team`,
+      `${textEmoji("warning")} Same day, Blue Team`,
       `${textEmoji("lineup_draft")} Not placed`,
       `${textEmoji("lineup_published")} Lineup draft`,
       `${textEmoji("cancel")} Reserved`,

@@ -219,7 +219,7 @@ export function HoneFooter({
     : film &&
       [iceTime(film), film.role === "skater" && plural(film.shifts, "shift")]
         .filter(Boolean)
-        .join(" · ");
+        .join(", ");
   const sample = finding && sampleScope(finding, !!next);
   const puck =
     !next && control > 0 && `${sampleTime(control)} on puck in clips`;
@@ -261,7 +261,7 @@ export function HoneFooter({
             <span className="hone-footer-stats">
               {finding && (
                 <span>
-                  {topics[finding.key].name} · <strong>{count(finding)}</strong>{" "}
+                  {topics[finding.key].name}, <strong>{count(finding)}</strong>{" "}
                   {unitOf(finding.key, finding.seen)}
                 </span>
               )}

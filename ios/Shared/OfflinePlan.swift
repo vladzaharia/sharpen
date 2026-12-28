@@ -155,7 +155,7 @@ struct OfflinePlan {
         #else
             if let published = plan.published, let bench = plan.bench, !bench.isEmpty {
                 line("Lines, \(plan.time(published, day: true))", style: .headline)
-                for row in bench { line(row) }
+                for row in bench { line(row.replacingOccurrences(of: " · ", with: ", ")) }
             }
         #endif
         line("Saved \(saved)", style: .footnote, secondary: true)

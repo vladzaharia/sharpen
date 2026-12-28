@@ -168,7 +168,7 @@ function KitTask({
           </div>
           <fieldset
             className="kt-dye"
-            aria-label={name ? `${label} · ${name}` : label}
+            aria-label={name ? `${label}, ${name}` : label}
           >
             <Color
               label="Primary"

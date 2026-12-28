@@ -182,7 +182,7 @@ struct WidgetBoard: Equatable, Sendable {
             if jersey == nil && duty == nil { return nil }
         }
 
-        var label: String { [jersey?.label, duty].compactMap { $0 }.joined(separator: " · ") }
+        var label: String { [jersey?.label, duty].compactMap { $0 }.joined(separator: ", ") }
     }
 
     let focus: Focus
@@ -199,7 +199,7 @@ struct WidgetBoard: Equatable, Sendable {
         let start = GameDay.Step(target: .start, time: state.start)
         let playing = date >= state.start && state.final != true
         let day = state.widgetDate(state.start)
-        let when = "\(day) · \(state.time(state.start))"
+        let when = "\(day), \(state.time(state.start))"
         let near = date >= state.countdown
         kit = accessory || state.captain == true || state.isLegacyRoll ? nil : Kit(game)
         if (!accessory || near), let team = TeamDay(state, at: date) {
@@ -307,7 +307,7 @@ extension GameActivity.Trip {
     func widgetTarget(_ step: GameDay.Step, at now: Date) -> String {
         let name = step.target.label(practice: practice)
         guard step.target != .start, !sameDay(step.time, start) || !sameDay(step.time, now) else { return name }
-        return "\(name) · \(widgetWeekday(step.time))"
+        return "\(name), \(widgetWeekday(step.time))"
     }
 
     func widgetTime(_ date: Date, relativeTo reference: Date) -> String {

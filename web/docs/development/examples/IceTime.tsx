@@ -26,7 +26,7 @@ export default function IceTime() {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
         setSaved(
-          `${data.get("kind")} at ${data.get("start")} · ${data.get("length")} min · ${limit} skaters`,
+          `${data.get("kind")} at ${data.get("start")}, ${data.get("length")} min, ${limit} skaters`,
         );
       }}
     >

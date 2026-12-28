@@ -183,7 +183,7 @@ describe("iceTimes", () => {
           lockerRooms: session.lockerRooms,
           state: now < main.startsAt ? "open" : "started",
         });
-        expect(visit?.title).toBe(`${visit?.kindName} · ${name}`);
+        expect(visit?.title).toBe(`${visit?.kindName}, ${name}`);
       }
     }
   });
@@ -241,7 +241,7 @@ describe("iceTimes", () => {
       });
       const practice = events.find((s) => s.key === sessionKey(family));
       expect(practice?.lockerRooms).toBeUndefined();
-      expect(practice?.group).toContain("Age 14?");
+      expect(practice?.group).toContain("age 14?");
       expect(practice?.gear).toBe("Full gear");
     }
   });

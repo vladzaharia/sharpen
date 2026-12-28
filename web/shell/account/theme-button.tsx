@@ -85,7 +85,7 @@ export function ThemeButton({
             hashScrollIntoView: false,
           })
         }
-        title={settings ? `Theme · ${THEMES[choice]}` : undefined}
+        title={settings ? `Theme, ${THEMES[choice]}` : undefined}
         aria-describedby={settings ? selection : undefined}
         variant={settings ? "secondary" : "quiet"}
         className={settings ? undefined : "theme-trigger"}
@@ -95,7 +95,7 @@ export function ThemeButton({
         {settings && (
           <span id={selection} className="sr-only">
             <span>{THEMES[choice]}</span>
-            {canChangeIcon && ` · App icon · ${THEMES[icon]}`}
+            {canChangeIcon && `, app icon, ${THEMES[icon]}`}
           </span>
         )}
       </Button>

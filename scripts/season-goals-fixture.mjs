@@ -1,6 +1,13 @@
 // The goals of one team's season, for the checks and pictures of Rally and Stride.
 const DAY = 86400;
-const OPPONENTS = ["Ice Hogs", "Owls", "Hawks", "Eagles", "Bears", "Stars"];
+const OPPONENTS = [
+  "Northshore",
+  "Wolves",
+  "Fog Hawks",
+  "Eagles",
+  "Bears",
+  "Stars",
+];
 // One number a game, the last game last. Its games are the results both apps list where they have them.
 const BROUGHT = {
   wins: [1, 0, 1, 1, 0, 1, 1, 0, 1, 0, 1],
@@ -86,7 +93,7 @@ export function withLoss(payload, now) {
   const lost = {
     ...won,
     id: "lost",
-    opponent: "Owls",
+    opponent: "Wolves",
     startsAt: now - 10 * DAY,
     endsAt: now - 10 * DAY + 3600,
     result: { ...won.result, score: "Lost 2–4", goalsFor: 2, goalsAgainst: 4 },

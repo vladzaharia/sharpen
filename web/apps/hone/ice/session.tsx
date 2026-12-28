@@ -395,7 +395,7 @@ export function Session(props: Details) {
                       <button
                         type="button"
                         disabled={busy}
-                        aria-label={`Watch ${replayClock(example.start)} · ${name}`}
+                        aria-label={`Watch ${replayClock(example.start)}, ${name}`}
                         onClick={() =>
                           props.play(example.wearer, example.start)
                         }

@@ -387,7 +387,7 @@ export async function checkPlan(page) {
   for (const pin of await pins.all()) {
     await pin.focus();
     await page.keyboard.press("Enter");
-    const [name] = (await pin.getAttribute("aria-label")).split(" · ");
+    const [name] = (await pin.getAttribute("aria-label")).split(", ");
     assert.equal(await plan.locator(".floor-chip b").textContent(), name);
     await page.keyboard.press("Enter");
     assert.equal(await plan.locator(".floor-chip").textContent(), "");

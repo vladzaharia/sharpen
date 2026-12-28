@@ -2,7 +2,7 @@
 const roster = [
   { id: "p1", name: "Haas", number: "11" },
   { id: "p2", name: "Dolo", number: "3" },
-  { id: "p3", name: "Priya Raghunathan", number: "91" },
+  { id: "p3", name: "Somerfeld", number: "9" },
 ];
 
 const plan = {

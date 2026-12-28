@@ -3,8 +3,8 @@ import { randomUUID } from "node:crypto";
 import { pickTeam } from "../account-controls.mjs";
 
 const teams = [
-  { id: "t1", name: "Blue Team", logo: null },
-  { id: "t2", name: "Red Team", logo: null },
+  { id: "t1", name: "Ice Owls", logo: null },
+  { id: "t2", name: "Barn Owls", logo: null },
 ];
 const multi = (h) => (server) => {
   server.viewer.personId = "p2";
@@ -83,7 +83,10 @@ async function restore(page, rows) {
 async function subs(h, size) {
   const t = await h.open(size, multi(h));
   const { page, server } = t;
-  const lists = { t1: ["Remy", "Cole", "Ivy"], t2: ["Remy", "Dev"] };
+  const lists = {
+    t1: ["Gaffney", "Belchior", "Bergmann"],
+    t2: ["Gaffney", "Hoort"],
+  };
   const versions = { t1: 4, t2: 4 };
   const posts = [];
   const read = (team) => ({
@@ -146,18 +149,18 @@ async function subs(h, size) {
     await sub(name).waitFor({ state: "detached" });
   };
   await page.goto(`${h.url("/team/subs")}&team=t1`);
-  await sub("Cole").waitFor();
-  await switchTo("Red Team", "Dev");
-  await switchTo("Blue Team", "Cole");
+  await sub("Belchior").waitFor();
+  await switchTo("Barn Owls", "Hoort");
+  await switchTo("Ice Owls", "Belchior");
   await offline(t);
-  await remove("Remy");
-  await switchTo("Red Team", "Dev");
-  await sub("Remy").waitFor();
+  await remove("Gaffney");
+  await switchTo("Barn Owls", "Hoort");
+  await sub("Gaffney").waitFor();
   assert.equal(await page.getByText("Not saved").count(), 0);
   await h.shot(t, "replay-other-subs");
-  await remove("Dev");
-  await switchTo("Blue Team", "Cole");
-  await remove("Ivy");
+  await remove("Hoort");
+  await switchTo("Ice Owls", "Belchior");
+  await remove("Bergmann");
   const pending = await stored(page, 3);
   assert.deepEqual(posts, []);
   assert.deepEqual(
@@ -168,15 +171,15 @@ async function subs(h, size) {
       Boolean(sent),
     ]),
     [
-      ["t1", "remy", 4, false],
-      ["t2", "dev", 4, false],
-      ["t1", "ivy", 5, false],
+      ["t1", "gaffney", 4, false],
+      ["t2", "hoort", 4, false],
+      ["t1", "bergmann", 5, false],
     ],
   );
   // A competing edit on Blue must only rebase Blue's next operation.
   lists.t1.shift();
   versions.t1 = 7;
-  await switchTo("Red Team", "Remy");
+  await switchTo("Barn Owls", "Gaffney");
   await t.context.setOffline(false);
   await stored(page, 0);
   assert.deepEqual(
@@ -187,8 +190,8 @@ async function subs(h, size) {
       expectedVersion: [4, 4, 7][i],
     })),
   );
-  assert.deepEqual(lists, { t1: ["Cole"], t2: ["Remy"] });
-  await sub("Remy").waitFor();
+  assert.deepEqual(lists, { t1: ["Belchior"], t2: ["Gaffney"] });
+  await sub("Gaffney").waitFor();
 
   // A manager with no roster person has a Discord account. Old anonymous changes
   // and another account's changes are neither sent nor projected into that list.
@@ -196,7 +199,7 @@ async function subs(h, size) {
   const prefix = `sharpen-queue:gameday-subs:${h.guildId}:`;
   const change = {
     action: "remove",
-    personId: "cole",
+    personId: "belchior",
     expectedVersion: 8,
     team: "t1",
   };
@@ -210,13 +213,13 @@ async function subs(h, size) {
     sent: true,
   };
   const others = ["", "p2", "discord:other"].map((suffix) =>
-    saved(suffix, { ...change, personId: "remy", team: "t2" }),
+    saved(suffix, { ...change, personId: "gaffney", team: "t2" }),
   );
   await offline(t);
   await restore(page, [...others, mine]);
   await reopen(t, `${h.url("/team/subs")}&team=t2`);
   await page.getByText(/earlier changes/i).waitFor();
-  await sub("Remy").waitFor();
+  await sub("Gaffney").waitFor();
   // Other people’s changes are never sent. A read leaves them on the device:
   // only the confirmed profile removes them, and this page confirms nobody.
   assert.deepEqual(
@@ -254,7 +257,7 @@ async function suspensions(h, size) {
   };
   await openWaitlist();
   await offline(t);
-  await page.getByRole("button", { name: "Move up: Jo Park" }).click();
+  await page.getByRole("button", { name: "Move up: Dunlop" }).click();
   const [move] = await stored(page, 1);
   assert.equal(move.payload.team, "t1");
   assert.equal(move.payload.gameId, "g1");
@@ -320,14 +323,14 @@ async function suspensions(h, size) {
   await stored(page, 3, 2);
   assert.deepEqual(t.writes.slice(1), [{ ...next.payload, opId: next.opId }]);
   // The kept question stands over the list.
-  await openWaitlist("Move Jo in anyway?");
+  await openWaitlist("Move Dunlop in anyway?");
   const ask = page.getByRole("dialog");
   await ask.getByText("That makes 2 skaters for 1 place").waitFor();
   await h.shot(t, "replay-waitlist");
   await ask.getByRole("button", { name: "Cancel" }).click();
   await stored(page, 2, 1);
   await page.goto(`${h.url("/g1")}&tab=roll`);
-  await page.getByText(/Sam: \S+ is late\./).waitFor();
+  await page.getByText(/Dolo: \S+ is late\./).waitFor();
   await page.getByRole("button", { name: "Keep late" }).waitFor();
   await h.shot(t, "replay-review");
   const replaced = await t.written(() =>

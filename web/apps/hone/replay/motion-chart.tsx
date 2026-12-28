@@ -172,9 +172,9 @@ function description(route: Route, item: Target) {
     const zone = route.zones.findIndex((z) => z[beforeAt(z, item[0])] === item);
     return route.names[zone] ?? "Rink position";
   }
-  if (item.moment) return `${item.moment.scope} · ${item.name}`;
+  if (item.moment) return `${item.moment.scope}, ${item.name}`;
   if (item.control === "player" && item.shirt !== undefined)
-    return `${item.name} · ${printLabel(item.shirt)}`;
+    return `${item.name}, ${printLabel(item.shirt)}`;
   return item.name;
 }
 
@@ -315,7 +315,7 @@ export function MotionChart({
     !Array.isArray(item) &&
     item.control === "player" &&
     item.shirt !== undefined
-      ? `You · ${printLabel(item.shirt)}`
+      ? `You, ${printLabel(item.shirt)}`
       : title;
   const context = scope
     ? shift === undefined

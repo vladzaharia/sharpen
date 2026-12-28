@@ -84,7 +84,7 @@ export function RinkSide({
     publicSheet(guide, pad ?? null) ??
     (here ? gameSheet(guide, here.rink) : undefined);
   const [ice] =
-    (sheet ? guide.sheets[sheet - 1] : undefined)?.split(" · ") ?? [];
+    (sheet ? guide.sheets[sheet - 1] : undefined)?.split(", ") ?? [];
   const room = here?.context.room;
   const { day, ...look } = here?.look ?? {};
   return (

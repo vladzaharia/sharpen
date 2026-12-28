@@ -67,7 +67,7 @@ const opponentOf = (core: Core, gameId: string) =>
 
 const titleOf = (core: Core, question: ScheduleQuestion) => {
   const opponent = opponentOf(core, question.gameId);
-  return `${scheduleTitle(question.field)}${opponent ? ` · vs ${escapeMarkdown(opponent)}` : ""}`;
+  return `${scheduleTitle(question.field)}${opponent ? `, vs ${escapeMarkdown(opponent)}` : ""}`;
 };
 
 const said = (value: string) => {
@@ -89,7 +89,7 @@ const nameOfDiscord = (core: Core, discordId: string | null) =>
 
 /** How an answered, applied or closed question reads: who, which way, and when. */
 function doneLines(core: Core, question: ScheduleQuestion): string[] {
-  const at = question.decidedAt ? ` · <t:${question.decidedAt}:R>` : "";
+  const at = question.decidedAt ? `, <t:${question.decidedAt}:R>` : "";
   const name = escapeMarkdown(
     whoWords(nameOfDiscord(core, question.decidedBy), question.answeredAs),
   );

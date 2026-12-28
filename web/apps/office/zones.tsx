@@ -23,8 +23,8 @@ export function ZonePicks({
       options={[...ZONES]
         .sort((a, b) => Number(b.id === first) - Number(a.id === first))
         .map((zone) => {
-          const [city = zone.name, ...rest] = zone.name.split(" · ");
-          const title = rest.join(" · ");
+          const [city = zone.name, ...rest] = zone.name.split(", ");
+          const title = rest.join(", ");
           return {
             value: zone.id,
             label: title || city,

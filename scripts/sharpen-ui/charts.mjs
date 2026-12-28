@@ -93,7 +93,7 @@ async function attendance(page, row, tab, focused, width) {
     "No data",
   ]);
   await radio(row, "Ice time").check();
-  await read(4, "90 min, Skaters 22 · Sessions 1");
+  await read(4, "90 min, Skaters 22, Sessions 1");
   const bubbles = await chart
     .locator("g > circle")
     .evaluateAll((nodes) =>
@@ -105,11 +105,11 @@ async function attendance(page, row, tab, focused, width) {
   );
   assert.equal(Number(bubbles[1][1]), Number(bubbles[3][1]) * 3);
   await range.press("Home");
-  await read(1, "30 min, Skaters 8 · Sessions 3");
+  await read(1, "30 min, Skaters 8, Sessions 3");
   await summary.press("Enter");
   assert.deepEqual(await cells(table.locator("tbody tr").last()), [
     "90 min",
-    "22 · Sessions 1",
+    "22, Sessions 1",
   ]);
   await checkLayout(page);
   await summary.press("Enter");

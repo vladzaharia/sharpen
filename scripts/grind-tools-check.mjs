@@ -676,14 +676,14 @@ async function checkSessionPage({ page, origin, by, guild, fixture, writes }) {
     starts_at: session.startsAt + slot * 480,
     ...more,
   });
-  const done = booking("100000000000000151", "Alex Skater", 1, {
+  const done = booking("100000000000000151", "Shoresy", 1, {
     completed_at: Date.now(),
     outcome: "sharpened",
     actual_hollow_id: HALF,
     actual_cycles_per_blade: 6,
     actual_pairs: 1,
   });
-  const waiting = booking("100000000000000152", "Morgan Li", 2);
+  const waiting = booking("100000000000000152", "Michaels", 2);
   let reservations = [done, waiting];
   const roster = (route) =>
     route.fulfill({
@@ -754,18 +754,14 @@ async function checkSessionPage({ page, origin, by, guild, fixture, writes }) {
   await rings.getByText("1 pair, 12 cycles", { exact: true }).waitFor();
   const show = (name) =>
     page.getByRole("button", { name: new RegExp(`^${name} ?\\d`) }).click();
-  const complete = by("button", "Sharpen, Morgan Li");
+  const complete = by("button", "Sharpen, Michaels");
   await show("Done");
   await complete.waitFor({ state: "hidden" });
-  await by("button", "Correct, Alex Skater").click();
-  const receipt = by("dialog", "Alex Skater’s receipt");
+  await by("button", "Correct, Shoresy").click();
+  const receipt = by("dialog", "Shoresy’s receipt");
   const before = writes.length;
   await by("button", "Correct", receipt).click();
-  await by(
-    "button",
-    "Not sharpened",
-    by("dialog", "Correct Alex Skater"),
-  ).click();
+  await by("button", "Not sharpened", by("dialog", "Correct Shoresy")).click();
   await receipt.getByText("Not sharpened", { exact: true }).waitFor();
   assert.equal(writes.length, before + 1);
   assert.equal(writes.at(-1).cyclesPerBlade, 0);
@@ -778,7 +774,7 @@ async function checkSessionPage({ page, origin, by, guild, fixture, writes }) {
     .waitFor({ state: "hidden" });
   await show("All");
   await complete.click();
-  const editor = by("dialog", "Morgan Li");
+  const editor = by("dialog", "Michaels");
   await editor.waitFor();
   reservations = [done];
   await page.evaluate(() =>

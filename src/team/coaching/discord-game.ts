@@ -53,7 +53,7 @@ export function drillLinks(c: Training, setups: Setup[], recap?: number) {
 }
 export function observation(f: Finding) {
   const t = topics[f.key];
-  return `**${t.name}** · ${count(f)} ${unitOf(f.key, f.seen)}`;
+  return `**${t.name}**, ${count(f)} ${unitOf(f.key, f.seen)}`;
 }
 
 function staffCue(
@@ -233,13 +233,13 @@ function clips(games: EvidenceGame[]) {
     other && counted(other, "other look"),
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 }
 
 function sample(game: EvidenceGame) {
   return [game.seen ? count(game) : "", clips([game])]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 }
 
 // The club label can be 120 characters. Keep its distinguishing suffix
@@ -252,7 +252,7 @@ function namedOption(label: string, description: string, short = description) {
   const rest = label.slice(at).trimStart();
   const detail =
     rest.length + 3 + description.length <= 100 ? description : short;
-  return { label: first.slice(0, at), description: `${rest} · ${detail}` };
+  return { label: first.slice(0, at), description: `${rest}, ${detail}` };
 }
 
 // Plain side keys still open old buttons and opponent menus. The two
@@ -281,14 +281,14 @@ function counter(
   const only = game ?? (focus.games.length === 1 ? focus.games[0] : undefined);
   const lines = [
     only
-      ? `**${escapeMarkdown(name)}** vs ${escapeMarkdown(only.title)} · ${c.when(only.at)}`
+      ? `**${escapeMarkdown(name)}** vs ${escapeMarkdown(only.title)}, ${c.when(only.at)}`
       : `**${escapeMarkdown(name)}**`,
-    `**${topic.name}** · ${count(focus)} ${unitOf(focus.key, focus.seen)}`,
+    `**${topic.name}**, ${count(focus)} ${unitOf(focus.key, focus.seen)}`,
   ];
   if (focus.hits) {
-    lines.push(`**Counter** · ${topic.action}`, topic.more ?? "");
+    lines.push(`**Counter**: ${topic.action}`, topic.more ?? "");
     const goalie = goalieCounters[focus.key];
-    if (goalie) lines.push(`**Goalie** · ${goalie.action}`);
+    if (goalie) lines.push(`**Goalie**: ${goalie.action}`);
     lines.push(topic.observed);
   } else {
     lines.push("No matching plays in this game.");
@@ -296,14 +296,12 @@ function counter(
   lines.push(
     [!game && sampleLabel(focus), clips(focus.games)]
       .filter(Boolean)
-      .join(" · "),
+      .join(", "),
   );
   if (!only) {
     lines.push("**Recent games**");
     for (const g of focus.games.slice(0, 3))
-      lines.push(
-        `${c.when(g.at)} vs ${escapeMarkdown(g.title)} · ${sample(g)}`,
-      );
+      lines.push(`${c.when(g.at)} vs ${escapeMarkdown(g.title)}, ${sample(g)}`);
   }
   return lines;
 }
@@ -395,7 +393,7 @@ export function scouting(c: Training) {
       [
         { label: "All games", value: "all", default: !game },
         ...dates.map((g) => ({
-          ...namedOption(`${when(g.at)} · vs ${g.title}`, sample(g), count(g)),
+          ...namedOption(`${when(g.at)}, vs ${g.title}`, sample(g), count(g)),
           value: keyOf(g.id),
           default: g === game,
         })),
@@ -416,9 +414,9 @@ export function scouting(c: Training) {
     direct && directGames(direct).some((d) => !game || d.id === game.id);
   const ours = forGame(direct?.findings ?? [], game?.id).slice(0, 3);
   if (ours.length) {
-    lines.push("**Head to head** · Our plays");
+    lines.push("**Head to head**: Our plays");
     for (const f of ours) {
-      lines.push(observation(f) + (game ? "" : ` · ${sampleLabel(f)}`));
+      lines.push(observation(f) + (game ? "" : `, ${sampleLabel(f)}`));
       setups.push(teachingSetup(f.key));
     }
   }

@@ -286,14 +286,14 @@ describe("Comparing jerseys on the ice", () => {
   it("restores the grounded jersey on return without borrowing the manual selection", () => {
     for (const selected of [undefined, blue]) {
       const { map, main } = player(selected);
-      expect(main).toContain("Video estimates · #19 · Blue");
-      expect(map).toContain("Pick a jersey, now #19 · Blue");
+      expect(main).toContain("Video estimates, #19, blue");
+      expect(map).toContain("Pick a jersey, now #19, blue");
     }
     const view = mapReview(both, seen, blue, false);
     const lanes = chart(view.log, view.points ?? [], blue, 2);
     expect(lanes).toContain('data-mark="player"');
     expect(lanes).toContain('data-mark="personal"');
-    expect(player(null).main).toContain("Video estimates · #19");
+    expect(player(null).main).toContain("Video estimates, #19");
   });
 
   it("does not assign a report color using #0, a saved choice or a different player's print", () => {
@@ -308,15 +308,15 @@ describe("Comparing jerseys on the ice", () => {
           comparing={comparing}
         />,
       );
-    expect(shift()).toContain("Shift 1 · #0");
+    expect(shift()).toContain("Shift 1, #0");
     expect(shift(blue)).not.toContain("Blue");
     expect(shift(undefined, zero)).toBe("");
     expect(shift(blue, blue)).toBe("");
     expect(shift(zero, 0)).toBe("");
     expect(shift(zero, 85)).toBe("");
     expect(shift(zero, printKey(0, 11))).toBe("");
-    expect(shift(zero, zero)).toContain("Shift 1 · #0 · Blue");
-    expect(shift(zero)).toContain("Shift 1 · #0 · Blue");
+    expect(shift(zero, zero)).toContain("Shift 1, #0, blue");
+    expect(shift(zero)).toContain("Shift 1, #0, blue");
   });
 
   it("rejects unknown, conflicting and malformed prints without restoring disputed control", () => {
@@ -376,9 +376,9 @@ describe("A reader who is given charts of one color alone", () => {
 });
 
 const shifts: Jump[] = [
-  { shift: 0, at: 1, end: 2, name: "Shift 1 · #0" },
-  { shift: 1, at: 2.1, end: 3, name: "Shift 2 · #0" },
-  { shift: 2, at: 4, end: 4.4, name: "Shift 3 · #0" },
+  { shift: 0, at: 1, end: 2, name: "Shift 1, #0" },
+  { shift: 1, at: 2.1, end: 3, name: "Shift 2, #0" },
+  { shift: 2, at: 4, end: 4.4, name: "Shift 3, #0" },
 ];
 const print = { number: 0, color: 9 };
 const groups = [
@@ -521,8 +521,8 @@ describe("During shifts", () => {
   it("requires the viewer to choose between both colors of a matching jersey", () => {
     const { map } = player(null);
     const buttons = map.split('aria-label="Matching jerseys"')[1];
-    expect(buttons).toContain("#19 · Blue");
-    expect(buttons).toContain("#19 · Purple");
+    expect(buttons).toContain("#19, blue");
+    expect(buttons).toContain("#19, purple");
     expect(buttons).not.toContain("#85");
     expect(player(blue).map).not.toContain("Matching jerseys");
   });
@@ -581,7 +581,7 @@ describe("During shifts", () => {
     expect(ice).not.toContain("Later goal");
     expect(render("ice+puck", purple)).toContain("You controlled the puck");
     const visible = render("visible", purple);
-    expect(visible).toContain("#85 · Purple in view");
+    expect(visible).toContain("#85, purple in view");
     expect(visible).not.toContain("Turn");
     expect(visible).toContain("Support");
     expect(render("visible+puck", purple)).not.toContain(

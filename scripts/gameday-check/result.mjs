@@ -24,7 +24,7 @@ export async function run(h, size) {
   const block = (t, name) => wrap(t).getByRole("button", { name });
   /** Set both sides and press Save score. */
   const enter = async (t, ours, theirs) => {
-    await goals(t, "Blue Team").fill(ours);
+    await goals(t, "Ice Owls").fill(ours);
     await goals(t, "Wolves").fill(theirs);
     await save(t).click();
   };
@@ -55,7 +55,7 @@ export async function run(h, size) {
     await noOverflow(t, "result form");
     await shot(t, "result-none");
     const before = await wrap(t).locator(".ui-score-entry").boundingBox();
-    await goals(t, "Blue Team").fill("3");
+    await goals(t, "Ice Owls").fill("3");
     await goals(t, "Wolves").fill("2");
     await goals(t, "Wolves").blur();
     assert.deepEqual(
@@ -72,7 +72,7 @@ export async function run(h, size) {
       await away.click();
       await leaving.getByRole("button", { name: "Cancel" }).click();
       await leaving.waitFor({ state: "hidden" });
-      assert.equal(await goals(t, "Blue Team").inputValue(), "3");
+      assert.equal(await goals(t, "Ice Owls").inputValue(), "3");
     }
     await shot(t, "result-form");
     const sent = await t.written(() => save(t).dblclick());
@@ -98,8 +98,8 @@ export async function run(h, size) {
     // Edit: the board opens on the saved score, and the write says which score it replaces.
     await block(t, /^Final(?! score)/).click();
     await block(t, "Edit result").click();
-    await goals(t, "Blue Team").waitFor();
-    assert.equal(await goals(t, "Blue Team").inputValue(), "3");
+    await goals(t, "Ice Owls").waitFor();
+    assert.equal(await goals(t, "Ice Owls").inputValue(), "3");
     await goals(t, "Wolves").fill("4");
     const second = await t.written(() => save(t).click());
     assert.deepEqual(second.expected, {
@@ -122,7 +122,7 @@ export async function run(h, size) {
         s.revision += 1;
         return route.fulfill({
           json: {
-            conflict: { current: held(5, 1), by: "Sam", at: now },
+            conflict: { current: held(5, 1), by: "Dolo", at: now },
             revision: s.revision,
           },
         });
@@ -130,7 +130,7 @@ export async function run(h, size) {
     });
     await t.page.goto(`${url("/g1")}&tab=after`);
     await enter(t, "2", "1");
-    await t.page.getByText("Sam changed the result: 5–1").first().waitFor();
+    await t.page.getByText("Dolo changed the result: 5–1").first().waitFor();
     await block(t, /Final score.*5–1/).waitFor();
     assert.equal(await wrap(t).getByText("2–1").count(), 0);
     await shot(t, "result-stale");

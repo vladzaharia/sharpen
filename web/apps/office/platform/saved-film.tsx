@@ -70,7 +70,7 @@ function wrong({ why, start, last }: NonNullable<SavedMonth["last"]>) {
     `seen ${inside(lately(last * 1000))}`,
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 }
 
 export function SavedFilmRows({ month }: { month: SavedMonth }) {

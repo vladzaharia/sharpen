@@ -260,7 +260,7 @@ function Workspace({
               <Poster as="h2" lines={broken(card.title)} cap={0.13} />
               <p>{card.lesson.cue}</p>
               <span className="hf-meta">
-                {sources[card.source]} · {positionName(card.role)}
+                {sources[card.source]}, {positionName(card.role).toLowerCase()}
               </span>
             </div>
             {change && (
@@ -292,7 +292,7 @@ function Workspace({
                 )}
                 {game && (
                   <span className="hf-meta">
-                    {game.title} · {stamp(game.startsAt, Date.now() / 1000)}
+                    {game.title}, {stamp(game.startsAt, Date.now() / 1000)}
                   </span>
                 )}
               </div>
@@ -386,7 +386,7 @@ function Workspace({
           {request && card && data.next && (
             <>
               <strong>
-                {data.next.title} ·{" "}
+                {data.next.title},{" "}
                 {stamp(data.next.startsAt, Date.now() / 1000)}
               </strong>
               <p>
@@ -395,12 +395,12 @@ function Workspace({
                   : `Everyone on ${data.name} will see this game focus.`}
               </p>
               <p>
-                {card.title} · {positionName(card.role)}
+                {card.title}, {positionName(card.role).toLowerCase()}
               </p>
               <p>{card.lesson.cue}</p>
               {source?.jump?.kind === "replay" && (
                 <p className="hf-meta">
-                  {source.title} · {stamp(source.startsAt, Date.now() / 1000)} ·{" "}
+                  {source.title}, {stamp(source.startsAt, Date.now() / 1000)},{" "}
                   {replayClock(source.jump.at)}
                 </p>
               )}

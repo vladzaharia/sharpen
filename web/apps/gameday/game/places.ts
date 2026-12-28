@@ -103,6 +103,6 @@ export function benchWords(
 export function placeWords(slot: string) {
   const spot = rinkPositionForSlot(slot);
   return spot && spot !== "G"
-    ? `${slotTitle(slot)} · ${rinkPositionName(spot)}`
+    ? `${slotTitle(slot)}, ${rinkPositionName(spot).toLowerCase()}`
     : slotTitle(slot);
 }

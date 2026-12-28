@@ -302,10 +302,10 @@ describe("Rally player sheet", () => {
         [["workshop", "server", "gameday", "hone", "club"]],
       ]);
       expect(html).toContain("Contact");
-      expect(html).toContain("Lakers · Jan 6");
+      expect(html).toContain("Lakers, Jan 6");
       expect(html).toContain(topics.touch.action);
       expect(html).toContain(
-        "Wall receptions · <strong>1 of 3</strong> wall passes",
+        "Wall receptions, <strong>1 of 3</strong> wall passes",
       );
       expect(html).not.toContain("unclear");
       expect(html).not.toMatch(/Ravens|3 of 7|Private|rating|standings/i);
@@ -462,7 +462,7 @@ describe("Rally player sheet", () => {
     });
     evidence.players = [{ id: target.id, findings: [read("scout1"), finding] }];
     const html = render();
-    expect(html).toContain("Ravens · Jan 5");
+    expect(html).toContain("Ravens, Jan 5");
     expect(html).toContain("2 of 4");
     expect(linked.mock.calls[0]?.[2].game).toBe("older");
     finding.games.shift();
@@ -486,8 +486,8 @@ describe("Rally player sheet", () => {
       expect(html).toContain("Pause at release.");
       expect(html).toContain(
         role === "goalie"
-          ? "Video estimate · 6:20 in net"
-          : "Video estimate · 6:20 on ice",
+          ? "Video estimate, 6:20 in net"
+          : "Video estimate, 6:20 on ice",
       );
       expect(html).not.toMatch(/Private|reviewed|Ravens/);
       expect(linked.mock.calls[0]?.[2].game).toBe("latest");

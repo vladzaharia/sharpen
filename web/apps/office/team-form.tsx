@@ -291,7 +291,7 @@ export function TeamForm({
                   value: one.key,
                   label: [one.name, one.division, one.season]
                     .filter(Boolean)
-                    .join(" · "),
+                    .join(", "),
                 })),
                 { value: "manual", label: "Other team" },
               ]}

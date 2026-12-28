@@ -6,12 +6,12 @@ const goalRows = [
   {
     period: 1,
     time: "04:12",
-    scorer: "Kim Lee",
+    scorer: "Hollander",
     numeral: "9",
     assists: ["Sam Fox", "Moe Day"],
   },
   { period: 2, time: null, scorer: "Unknown", assists: [] },
-  { period: 3, time: "11:40", scorer: "Kim Lee", numeral: "9", assists: [] },
+  { period: 3, time: "11:40", scorer: "Hollander", numeral: "9", assists: [] },
 ];
 const against = [{ period: 1, time: "10:05", after: 1 }];
 const score = { home: 3, away: 1 };
@@ -26,17 +26,17 @@ describe("the recap", () => {
         score,
         decidedIn: "REG",
         steps: goalsOf({ goalRows, against }, score),
-        mvp: "Kim Lee",
+        mvp: "Hollander",
       }),
     ).toBe(
       [
         "Owls 3–1 Rink Rats",
         "Sat Dec 26",
-        "1–0 Kim from Sam and Moe, 1st 4:12",
+        "1–0 Hollander from Sam and Moe, 1st 4:12",
         "1–1 Rink Rats, 1st 10:05",
         "2–1 Owls, 2nd",
-        "3–1 Kim, 3rd 11:40",
-        "MVP: Kim",
+        "3–1 Hollander, 3rd 11:40",
+        "MVP: Hollander",
       ].join("\n"),
     );
   });
@@ -85,7 +85,7 @@ describe("a player's line on the sheet", () => {
     {
       ...goalRows[0]!,
       scorerId: "kim",
-      assists: ["Kim Lee", "Moe Day"],
+      assists: ["Hollander", "Moe Day"],
       assistIds: ["other-kim", null],
     },
     { ...goalRows[2]!, scorerId: "kim" },
@@ -103,7 +103,7 @@ describe("a player's line on the sheet", () => {
         {
           period: null,
           time: null,
-          scorer: "Kim Lee",
+          scorer: "Hollander",
           numeral: "9",
           assists: ["Sam Fox"],
         },
@@ -119,12 +119,16 @@ describe("a player's line on the sheet", () => {
         steps: goalsOf(night, { home, away }),
       });
     it("says no running score while the other team's goals are not in it", () => {
-      expect(said(2, 1)).toBe("Owls 2–1 Rink Rats\nSat Dec 26\nKim from Sam");
-      expect(said(4, 0)).toBe("Owls 4–0 Rink Rats\nSat Dec 26\nKim from Sam");
+      expect(said(2, 1)).toBe(
+        "Owls 2–1 Rink Rats\nSat Dec 26\nHollander from Sam",
+      );
+      expect(said(4, 0)).toBe(
+        "Owls 4–0 Rink Rats\nSat Dec 26\nHollander from Sam",
+      );
     });
     it("says it when only we scored and all of ours are named", () => {
       expect(said(2, 0)).toBe(
-        "Owls 2–0 Rink Rats\nSat Dec 26\n1–0 Kim from Sam\n2–0 Owls",
+        "Owls 2–0 Rink Rats\nSat Dec 26\n1–0 Hollander from Sam\n2–0 Owls",
       );
     });
   });

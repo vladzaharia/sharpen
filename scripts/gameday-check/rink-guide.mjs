@@ -7,7 +7,7 @@ import { hero, PINNED_NOW } from "../player-checks/fixture.mjs";
 /** Captain view, regular player report and a later official posting on the existing game poll. */
 export async function run(h, size) {
   const game = h.lineupGame({
-    rink: "Sno-King Snoqualmie · Rink B",
+    rink: "Sno-King Snoqualmie, Rink B",
     lockerRoom: "3",
     room: {
       label: null,
@@ -32,7 +32,7 @@ export async function run(h, size) {
         source: "team",
         canReport: true,
         revision: "second",
-        reportedBy: "Kim Lee",
+        reportedBy: "Hollander",
         reportedAt: h.now,
       };
       t.server.revision++;

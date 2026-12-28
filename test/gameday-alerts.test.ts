@@ -110,9 +110,9 @@ describe("alert model", () => {
         leagueChanges: [
           schedule(
             "Game time differs",
-            "Rink schedule says 9:45 PM · Ours 9:30 PM",
+            "Rink schedule says 9:45 PM. Ours 9:30 PM",
           ),
-          schedule("Game rink differs", "League says Rink 3 · Ours Rink 2"),
+          schedule("Game rink differs", "League says Rink 3. Ours Rink 2"),
           { ...change, league: "5–4", ours: "4–4" },
         ],
       }),
@@ -120,7 +120,7 @@ describe("alert model", () => {
     expect(words).toEqual([
       ["time", "Rink schedule says 9:45 PM", "Ours 9:30 PM"],
       ["place", "League says Rink 3", "Ours Rink 2"],
-      ["sheet", "League result differs", "League 5–4 · Ours 4–4"],
+      ["sheet", "League result differs", "League 5–4. Ours 4–4"],
     ]);
   });
 
@@ -131,14 +131,14 @@ describe("alert model", () => {
           {
             ...change,
             title: "Game rink differs",
-            note: "Rink 3 · Sheet B · Ours Rink 2 · past",
+            note: "Rink 3, Sheet B. Ours Rink 2, past",
           },
         ],
       }),
     );
     expect([need?.title, need?.note]).toEqual([
-      "Rink 3 · Sheet B",
-      "Ours Rink 2 · past",
+      "Rink 3, Sheet B",
+      "Ours Rink 2, past",
     ]);
   });
 
@@ -160,6 +160,6 @@ describe("alert model", () => {
       title: "A player can make it after all",
     });
     expect(words("goalie-out", null).title).toBe("Goalie out");
-    expect(words("below-min", null).note).toBe("In 1 · need 7");
+    expect(words("below-min", null).note).toBe("In 1, need 7");
   });
 });

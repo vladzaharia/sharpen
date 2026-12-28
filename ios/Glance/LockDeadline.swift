@@ -74,8 +74,8 @@ struct LockDeadline: Equatable {
         var day = Date.FormatStyle().month(.abbreviated).day()
         day.timeZone = state.timeZone
         self.compact = sameDay ? compact : time.formatted(day)
-        self.title = sameDay || next == nil ? title : "\(title) · \(time.formatted(day))"
+        self.title = sameDay || next == nil ? title : "\(title), \(time.formatted(day))"
         detail = next ?? (sameDay ? nil : state.widgetDate(time))
-        inline = sameDay ? "\(title) \(state.time(time))" : "\(compact) \(time.formatted(day)) · \(state.time(time))"
+        inline = sameDay ? "\(title) \(state.time(time))" : "\(compact) \(time.formatted(day)), \(state.time(time))"
     }
 }

@@ -98,7 +98,7 @@ async function groups(browser, origin, width) {
   };
   for (const [group, field, words] of [
     ["Phone", "Phone number", "206555"],
-    ["Name and number", "Name", "Kim Leeward"],
+    ["Name and number", "Name", "Shane Hollander"],
   ])
     for (const [name, [press, after]] of Object.entries(ways)) {
       const said = `${width} My profile, ${group}, ${name}`;
@@ -212,7 +212,7 @@ export default async function ({ browser, origin, output }) {
           await page.route(`${origin}/api/people/blocks**`, (route) =>
             route.fulfill({
               json: {
-                players: [{ personId: "p2", name: "Pat", number: "7" }],
+                players: [{ personId: "p2", name: "Racki", number: "7" }],
                 blocked: [],
               },
             }),

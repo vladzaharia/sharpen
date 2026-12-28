@@ -50,11 +50,20 @@ export async function run({ open, shot, noOverflow, url }, size) {
   await shot(t, "season-goals-one");
   await button(page, "Edit").click();
   await number.fill("14");
+  // The lane can already read 14 elsewhere, so wait for the write and then the new target.
+  const changed = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      response.request().postDataJSON()?.action === "goal-change",
+  );
   await button(page, "Save").click();
-  await page.locator('[data-goal="wins"]', { hasText: "14" }).waitFor();
+  await changed;
   assert.equal(t.benchWrites.at(-1).action, "goal-change");
-  if (phone && !(await button(page, "Edit").isVisible()))
+  // Saving closes the task. Where the told goal closes with it, open it again.
+  await number.waitFor({ state: "hidden" });
+  if (!(await button(page, "Edit").isVisible()))
     await lanes(page).first().click();
+  await page.getByText("of 14", { exact: true }).waitFor();
   await button(page, "Edit").click();
   await button(page, "Remove goal").click();
   await page.getByText("No season").waitFor();

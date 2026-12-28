@@ -274,9 +274,9 @@ describe("Scrimmage reports", () => {
     const text = words(html);
     expect(text).toMatch(/1–0 0:50 .*1–1 1:39 .*2–1 1:45 /);
     expect(text.replaceAll(" ,", ",")).toContain(
-      "On the ice · #0, #7, 1 not found",
+      "On the ice, #0, #7, 1 not found",
     );
-    expect(text).toContain("On the ice · 2 not found");
+    expect(text).toContain("On the ice, 2 not found");
     expect(html).not.toMatch(/scored|assist|credit|Skater A/);
   });
 
@@ -345,7 +345,7 @@ describe("Scrimmage reports", () => {
     const on = (html: string) =>
       words(html)
         .replaceAll(" ,", ",")
-        .match(/On the ice · ([#\d, ]+\d)/)?.[1];
+        .match(/On the ice, ([#\d, ]+\d)/)?.[1];
     const html = render({ history, initialNumber: "" });
     const row = html.slice(html.indexOf('class="hone-scrim__numbers"'));
     expect(row.indexOf('data-number="7"')).toBeGreaterThan(-1);

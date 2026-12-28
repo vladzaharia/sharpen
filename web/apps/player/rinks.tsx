@@ -74,7 +74,7 @@ type Plan = {
 
 const iceOf = (venue: Venue, sheet?: number) =>
   sheet && venue.sheets.length > 1
-    ? venue.sheets[sheet - 1]?.split(" · ")[0]
+    ? venue.sheets[sheet - 1]?.split(", ")[0]
     : undefined;
 
 /** How a game looks in the guide of its rink. */

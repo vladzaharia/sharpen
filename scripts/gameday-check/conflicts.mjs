@@ -18,9 +18,9 @@ export async function run(h, size) {
     const t = await open(size, (s) => (s.games[0].startsAt = now - 600));
     await t.page.goto(`${url("/g1")}&tab=after`);
     await t.page.getByRole("button", { name: /^Who played\?/ }).click();
-    await h.sweater(t, "Kim Lee").waitFor();
+    await h.sweater(t, "Hollander").waitFor();
     await t.context.setOffline(true);
-    await h.markAs(await h.findPlayer(t, "Kim Lee"), "Here");
+    await h.markAs(await h.findPlayer(t, "Hollander"), "Here");
     await t.page.keyboard.press("Escape");
     // The app's one strip says what waits.
     await t.page
@@ -46,20 +46,20 @@ export async function run(h, size) {
       s.shown.set("g1", seen);
     });
     await t.page.goto(`${url("/g1")}&tab=lineup`);
-    await onIce(t, "Alex Wu").click();
+    await onIce(t, "Wu").click();
     const first = await t.written(
       () =>
         h
-          .layer(t, "Alex Wu")
-          .getByRole("button", { name: /swap with Riley$/ })
+          .layer(t, "Wu")
+          .getByRole("button", { name: /swap with Conway$/ })
           .click(),
       (p) => p.action === "roster-move",
     );
     assert.equal(first.expectedRevision, 3);
     // One held change is settled where it happened: theirs, mine and both answers.
     const meanwhile = t.page.locator(".rally-roll__meanwhile");
-    await meanwhile.getByText(/^Sam changed the lineup\./).waitFor();
-    await meanwhile.getByText(/You moved Alex Wu to Pair 1\./).waitFor();
+    await meanwhile.getByText(/^Dolo changed the lineup\./).waitFor();
+    await meanwhile.getByText(/You moved Wu to Pair 1\./).waitFor();
     await meanwhile.getByRole("button", { name: "Discard" }).waitFor();
     await noOverflow(t, "move conflict");
     await shot(t, "move-conflict");
@@ -80,14 +80,16 @@ export async function run(h, size) {
       const seen = lineupGame();
       s.games = [lineupGame()];
       s.games[0].answers = s.games[0].answers.map((a) =>
-        a.personId === "p7" ? { ...a, status: "in", by: "Sam", version: 1 } : a,
+        a.personId === "p7"
+          ? { ...a, status: "in", by: "Dolo", version: 1 }
+          : a,
       );
       s.shown.set("g1", seen);
     });
     await t.page.goto(`${url("/g1")}&tab=lineup`);
     await t.page.getByRole("button", { name: "Out 1", exact: true }).click();
-    await t.page.getByRole("button", { name: "Max Hill", exact: true }).click();
-    const sheet = h.layer(t, "Max Hill");
+    await t.page.getByRole("button", { name: "Reilly", exact: true }).click();
+    const sheet = h.layer(t, "Reilly");
     // The word takes the press, as under a finger; the radio itself takes none.
     const answers = sheet.getByRole("radiogroup", { name: "Answer" });
     const reply = (name) => answers.getByText(name, { exact: true }).click();
@@ -107,7 +109,7 @@ export async function run(h, size) {
     });
     await publish.and(t.page.locator(":disabled")).waitFor();
     // Whose answer it is, what they said and what mine would be.
-    await meanwhile.getByText(asSaid("Sam answered in for Max.")).waitFor();
+    await meanwhile.getByText(asSaid("Dolo answered in for Reilly.")).waitFor();
     await meanwhile.getByRole("button", { name: "Keep in" }).waitFor();
     assert.equal(t.writes.length, before, "a held row sends nothing more");
     await noOverflow(t, "answer conflict");
@@ -130,7 +132,7 @@ export async function run(h, size) {
           startsAt: now - 2 * 3600,
           mvp: {
             personId: "p3",
-            by: "Sam",
+            by: "Dolo",
             byId: "dp2",
             at: now,
             version: 0,
@@ -144,7 +146,7 @@ export async function run(h, size) {
     await t.page.getByRole("button", { name: /^MVP/ }).click();
     await t.page
       .getByRole("group", { name: "MVP" })
-      .getByRole("button", { name: /^Lee, 19/ })
+      .getByRole("button", { name: /^Hollander, 24/ })
       .click();
     await t.written(
       () => t.page.getByRole("button", { name: "Save MVP" }).click(),
@@ -152,11 +154,11 @@ export async function run(h, size) {
     );
     // Both names are said: theirs in the line and on Keep, mine on Use.
     const meanwhile = t.page.locator(".rally-roll__meanwhile");
-    await meanwhile.getByText("Sam chose Jo Park").waitFor();
-    await meanwhile.getByRole("button", { name: "Use Kim" }).waitFor();
+    await meanwhile.getByText("Dolo chose Dunlop").waitFor();
+    await meanwhile.getByRole("button", { name: "Use Hollander" }).waitFor();
     await shot(t, "mvp-conflict");
     const before = t.writes.length;
-    await meanwhile.getByRole("button", { name: "Keep Jo" }).click();
+    await meanwhile.getByRole("button", { name: "Keep Dunlop" }).click();
     await meanwhile.waitFor({ state: "detached" });
     assert.equal(t.writes.length, before);
     assert.equal(t.server.games[0].mvp.personId, "p3");
@@ -174,15 +176,15 @@ export async function run(h, size) {
       };
     });
     await t.page.goto(url("/g1"));
-    await h.sweater(t, "Kim Lee").click();
+    await h.sweater(t, "Hollander").click();
     const list = await h.openList(t);
     await list
       .getByRole("listitem")
-      .filter({ hasText: "Kim Lee" })
+      .filter({ hasText: "Hollander" })
       .getByText(/Couldn’t save/)
       .waitFor();
     await h.closeList(t);
-    await h.sweater(t, "Jo Park").click();
+    await h.sweater(t, "Dunlop").click();
     await t.page.getByRole("button", { name: "Discard 2 changes" }).click();
     const jo = await t.written(
       () =>

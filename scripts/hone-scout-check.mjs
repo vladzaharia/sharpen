@@ -63,8 +63,8 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
   await page.getByText(asSaid("No matching plays in this game.")).waitFor();
   assert.equal(await page.getByText(topics.scout1.observed).count(), 0);
   assert.equal(await page.getByText(topics.scout1.action).count(), 0);
-  assert.equal(await button(/^Practice ·/).count(), 0);
-  await button("Examples · Wide entries").waitFor();
+  assert.equal(await button(/^Practice,/).count(), 0);
+  await button("Examples, Wide entries").waitFor();
 
   await habit("Inside pressure").click();
   await lit("Inside pressure", "1 of 2");
@@ -73,7 +73,7 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
   assert.equal(report.searchParams.get("section"), "scouting");
   assert.equal(report.searchParams.get("game"), "scouting-game");
   assert.ok(report.searchParams.get("detail")?.startsWith(keyOf("hogs")));
-  await button("Examples · Inside pressure").click();
+  await button("Examples, Inside pressure").click();
   await heading("Teaching example");
   const film = new URL(page.url());
   assert.equal(film.searchParams.get("section"), "film");
@@ -108,7 +108,7 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
     ),
     `Scouting is wider than the screen at ${t.size[1]}px`,
   );
-  await button("Goalie drill · Post to angle").click();
+  await button("Goalie drill, Post to angle").click();
   await heading("Post to angle");
   assert.equal(
     await page.getByRole("radio", { name: "Trio", exact: true }).isChecked(),

@@ -33,7 +33,7 @@ export async function run(h, size) {
     const t = await open(size);
     const p = t.page;
     await p.goto(roll);
-    const kim = disc(t, "Kim Lee");
+    const kim = disc(t, "Hollander");
     await kim.waitFor();
     await assertReadable(
       p,
@@ -48,14 +48,17 @@ export async function run(h, size) {
     await (await h.openList(t)).getByText("Running late").first().waitFor();
     await h.closeList(t);
     // The rink test: every sweater is a named button of at least 44 px, its state in words.
-    for (const name of ["Kim Lee", "Jo Park", "Dana Cruz"]) {
+    for (const name of ["Hollander", "Dunlop", "Boone"]) {
       const box = await disc(t, name).boundingBox();
       assert.ok(
         box && box.width >= 44 && box.height >= 44,
         `${name} is ${box?.width}x${box?.height}`,
       );
     }
-    assert.equal(await kim.getAttribute("aria-label"), "Lee, 19, not marked");
+    assert.equal(
+      await kim.getAttribute("aria-label"),
+      "Hollander, 24, not marked",
+    );
     const find = await button(p, "Find player").boundingBox();
     assert.ok(find && find.width >= 44 && find.height >= 44);
     await shot(t, "rollcall");
@@ -75,7 +78,7 @@ export async function run(h, size) {
       },
     );
     assert.match(first.opId, /^[0-9a-f-]{36}$/);
-    await p.getByText("Lee here", { exact: true }).waitFor();
+    await p.getByText("Hollander here", { exact: true }).waitFor();
     // The turn goes on along the bench, and to nobody who is marked.
     assert.equal(
       await p.locator(".rally-roll__board [data-next]").count(),
@@ -85,8 +88,8 @@ export async function run(h, size) {
     assert.equal(await kim.getAttribute("data-next"), null);
     // Who is on the way wears a clock, and is still to be marked.
     assert.equal(
-      await disc(t, "Jo Park").getAttribute("aria-label"),
-      "Park, 12, running late, not marked",
+      await disc(t, "Dunlop").getAttribute("aria-label"),
+      "Dunlop, 7, running late, not marked",
     );
     if (size[0] === "phone") {
       const plate = kim.locator(".ui-plate");
@@ -114,7 +117,10 @@ export async function run(h, size) {
       await mode(p, chosen);
       const sent = await t.written(() => kim.click());
       assert.equal(sent.status, status);
-      assert.equal(await kim.getAttribute("aria-label"), `Lee, 19, ${words}`);
+      assert.equal(
+        await kim.getAttribute("aria-label"),
+        `Hollander, 24, ${words}`,
+      );
       still(
         await h.placed(kim),
         place,
@@ -123,7 +129,7 @@ export async function run(h, size) {
     }
     // No-show, then Undo.
     await mode(p, "No-show");
-    const noShow = await t.written(() => disc(t, "Sam Ortiz").click());
+    const noShow = await t.written(() => disc(t, "Dolo").click());
     assert.equal(noShow.status, "no_show");
     const undo = await t.written(() => button(p, "Undo").click());
     assert.equal(undo.status, null);
@@ -132,12 +138,11 @@ export async function run(h, size) {
     // Filters keep Not marked to those who are not marked.
     await h.openList(t);
     await p.getByRole("button", { name: /^Not marked/ }).click();
-    assert.equal(await line(p, "Kim Lee").count(), 0);
+    assert.equal(await line(p, "Hollander").count(), 0);
     await p.getByRole("button", { name: /^All 6/ }).click();
     await h.closeList(t);
     // An Out player who shows up is asked first.
-    const comes = async () =>
-      h.markAs(await h.findPlayer(t, "Max Hill"), "Here");
+    const comes = async () => h.markAs(await h.findPlayer(t, "Reilly"), "Here");
     await comes();
     const anyway = p.getByRole("dialog", { name: "Here anyway?" });
     await anyway.waitFor();
@@ -170,7 +175,7 @@ export async function run(h, size) {
       assert.equal(all.action, "attendance-all-showed");
       await h.closeList(t);
     }
-    await p.getByText(/^Roll call by Vlad/).waitFor();
+    await p.getByText(/^Roll call by Bombay/).waitFor();
     await noOverflow(t, "rollcall");
     await shot(t, "rollcall-confirmed");
     await t.context.close();
@@ -223,7 +228,7 @@ export async function run(h, size) {
     const sent = await t.written(() => button(t.page, "Mark no-shows").click());
     assert.equal(sent.status, "no_show");
     await h.closeList(t);
-    await t.page.getByText(/^Roll call by Vlad/).waitFor();
+    await t.page.getByText(/^Roll call by Bombay/).waitFor();
     await t.context.close();
   }
 
@@ -231,18 +236,18 @@ export async function run(h, size) {
   {
     const t = await open(size);
     await t.page.goto(roll);
-    await disc(t, "Kim Lee").waitFor();
+    await disc(t, "Hollander").waitFor();
     await t.context.setOffline(true);
     // Rapid taps on one sweater are one change carrying the latest value.
-    for (let i = 0; i < 3; i++) await disc(t, "Kim Lee").click();
-    await disc(t, "Sam Ortiz").click();
+    for (let i = 0; i < 3; i++) await disc(t, "Hollander").click();
+    await disc(t, "Dolo").click();
     // The app says it once, and each number that waits has its sign.
     await t.page.getByText("2 to send.").first().waitFor();
     await waiting(t).nth(1).waitFor();
     assert.equal(await waiting(t).count(), 2);
     assert.equal(await t.page.locator(".rally-roll__meanwhile").count(), 0);
     await h.openList(t);
-    for (const name of ["Kim Lee", "Sam Ortiz"])
+    for (const name of ["Hollander", "Dolo"])
       await line(t.page, name)
         .getByText(/Waits for a signal/)
         .waitFor();
@@ -284,7 +289,7 @@ export async function run(h, size) {
     });
     await t.page.goto(roll);
     // The sender only sends a mark once it is stored.
-    await t.written(() => disc(t, "Kim Lee").click());
+    await t.written(() => disc(t, "Hollander").click());
     await waiting(t).waitFor();
     await t.page.reload();
     await waiting(t).waitFor();
@@ -309,7 +314,7 @@ export async function run(h, size) {
           : undefined;
     });
     await t.page.goto(roll);
-    await disc(t, "Kim Lee").click();
+    await disc(t, "Hollander").click();
     await (await h.openList(t)).getByText(/Couldn’t save/).waitFor();
     await h.closeList(t);
     await shot(t, "rollcall-held");
@@ -319,7 +324,7 @@ export async function run(h, size) {
     await meanwhile(t).waitFor({ state: "detached" });
     await none(t);
     refuse = true;
-    await disc(t, "Sam Ortiz").click();
+    await disc(t, "Dolo").click();
     await button(t.page, "Discard 1 change").click();
     await t.page.getByRole("button", { name: "Discard 1 change" }).waitFor();
     await shot(t, "rollcall-held-discard");
@@ -336,7 +341,7 @@ export async function run(h, size) {
   {
     const t = await open(size);
     await t.page.goto(roll);
-    const kim = disc(t, "Kim Lee");
+    const kim = disc(t, "Hollander");
     await kim.waitFor();
     samMarkedKim(t.server);
     t.server.unseen.clear();
@@ -344,15 +349,15 @@ export async function run(h, size) {
     await t.page.waitForFunction(
       () =>
         document.querySelector(
-          '.rally-roll__board [aria-label="Lee, 19, late"]',
+          '.rally-roll__board [aria-label="Hollander, 24, late"]',
         ),
       undefined,
       { polling: 50, timeout: 20_000 },
     );
     await kim.click();
-    await t.page.getByText(/^Lee late, by /).waitFor();
+    await t.page.getByText(/^Hollander late, by /).waitFor();
     assert.equal(t.writes.length, 0, "the press sends nothing");
-    assert.equal(await kim.getAttribute("aria-label"), "Lee, 19, late");
+    assert.equal(await kim.getAttribute("aria-label"), "Hollander, 24, late");
     await t.context.close();
   }
 
@@ -360,8 +365,8 @@ export async function run(h, size) {
   {
     const t = await open(size, samMarkedKim);
     await t.page.goto(roll);
-    await disc(t, "Kim Lee").click();
-    await meanwhile(t).getByText(asSaid("Sam: Kim is late.")).waitFor();
+    await disc(t, "Hollander").click();
+    await meanwhile(t).getByText(asSaid("Dolo: Hollander is late.")).waitFor();
     await shot(t, "rollcall-conflict");
     const replaced = await t.written(() => button(t.page, "Use here").click());
     assert.equal(replaced.status, "here");
@@ -373,7 +378,7 @@ export async function run(h, size) {
   {
     const t = await open(size, samMarkedKim);
     await t.page.goto(roll);
-    await disc(t, "Kim Lee").click();
+    await disc(t, "Hollander").click();
     await button(t.page, "Keep late").click();
     await meanwhile(t).waitFor({ state: "detached" });
     assert.equal(t.server.attendance.get("p1").status, "late");
@@ -385,7 +390,7 @@ export async function run(h, size) {
   {
     const t = await open(size);
     await t.page.goto(roll);
-    const kim = disc(t, "Kim Lee");
+    const kim = disc(t, "Hollander");
     await kim.waitFor();
     t.server.csrf = "csrf-2";
     let attempts = 0;
@@ -393,7 +398,7 @@ export async function run(h, size) {
       () => kim.click(),
       (p) => p.personId === "p1" && ++attempts === 2,
     );
-    await t.page.getByText("Lee here", { exact: true }).waitFor();
+    await t.page.getByText("Hollander here", { exact: true }).waitFor();
     await none(t);
     assert.equal(t.server.refused, 1);
     assert.equal(t.server.attendance.get("p1").status, "here");

@@ -99,7 +99,7 @@ function SpacingMap({ route }: { route: ShiftObservation }) {
       className="hone-skate-line"
       viewBox={[left, top, 220 * scale, 103 * scale].join(" ")}
       role="img"
-      aria-label={`#${route.number} and ${label} · ${spacingCues[route.kind].title} · ${replayClock(route.at)} to ${replayClock(route.end)}`}
+      aria-label={`#${route.number} and ${label}, ${spacingCues[route.kind].title}, ${replayClock(route.at)} to ${replayClock(route.end)}`}
     >
       <Ice width={200 * scale} />
       {[peer, line].map((track, i) => {
@@ -178,7 +178,7 @@ export function Observation({
   const context = (m: Moment) =>
     [!dated && clubDay(m.date), m.shift && `Shift ${m.shift}`]
       .filter(Boolean)
-      .join(" · ");
+      .join(", ");
   const count = moments.length > 1;
   return (
     <section className="hone-observed" aria-label={title}>
@@ -193,7 +193,7 @@ export function Observation({
         {choose && count ? (
           <SelectField
             hideLabel
-            label={`Choose an example · ${title}`}
+            label={`Choose an example, ${title}`}
             disabled={busy}
             value={item.id}
             onValueChange={choose}
@@ -202,7 +202,7 @@ export function Observation({
               value: m.id,
               label: [context(m), replayClock(m.at), spacingCues[m.kind].title]
                 .filter(Boolean)
-                .join(" · "),
+                .join(", "),
             }))}
           />
         ) : (
@@ -213,7 +213,7 @@ export function Observation({
           <p>{item.read}</p>
           {showMap && item.route && <SpacingMap route={item.route} />}
           <p>
-            <strong>Next shift · </strong>
+            <strong>Next shift: </strong>
             {cue.cue}
           </p>
         </div>
@@ -223,7 +223,7 @@ export function Observation({
               disabled={busy}
               variant={showMap ? "primary" : "secondary"}
               onClick={() => visit(item.visit)}
-              aria-label={`Watch ${replayClock(item.at)} · ${cue.title}`}
+              aria-label={`Watch ${replayClock(item.at)}, ${cue.title}`}
             >
               <Play aria-hidden size={16} />
               Watch {replayClock(item.at)}
@@ -319,7 +319,7 @@ export function CompareObservations({
             {visit && (
               <Button
                 disabled={busy}
-                aria-label={`Watch ${clubDay(session.startsAt)} · ${replayClock(note.at)}`}
+                aria-label={`Watch ${clubDay(session.startsAt)}, ${replayClock(note.at)}`}
                 onClick={() =>
                   visit({ page: "scrimmages", game: session.date, at: note.at })
                 }

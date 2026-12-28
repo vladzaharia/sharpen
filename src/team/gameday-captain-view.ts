@@ -156,7 +156,7 @@ export function leagueChanges(
       kind: "schedule",
       what: scheduleTitle(question.field),
       title: scheduleTitle(question.field),
-      note: `${scheduleSays(question.source, wallWords(question.sourceText))} · Ours ${wallWords(question.oursText)}${question.past ? ` · ${SCHEDULE_PAST_SHORT}` : ""}`,
+      note: `${scheduleSays(question.source, wallWords(question.sourceText))}. Ours ${wallWords(question.oursText)}${question.past ? `, ${SCHEDULE_PAST_SHORT}` : ""}`,
       seenAt: question.seenAt,
       league: question.sourceText,
       ours: question.oursText,

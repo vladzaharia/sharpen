@@ -84,9 +84,13 @@ export function iceOffer(
     const scene = x.pair.show;
     const drawing = map(scene, self);
     const cue = drawing.beats[1] ?? x.target;
-    const setup = [groupLabel(count, goalie), goalie && goaliePace(i), x.gear]
+    const setup = [
+      groupLabel(count, goalie),
+      goalie && goaliePace(i)?.toLowerCase(),
+      x.gear.toLowerCase(),
+    ]
       .filter(Boolean)
-      .join(" · ");
+      .join(", ");
     // One name for a player: the number on the sweater, else the letter.
     const say = (text: string) => rinkCue(text, scene, { self });
     const read = [...(skill ? [skill] : []), ...x.steps.map(say)];
@@ -152,6 +156,7 @@ export function strengthOffer(
       doseText(x, set, unit),
     ]
       .filter(Boolean)
+      // A watch that has the app reads the kind of the set between these dots.
       .join(" · ");
     set.order = intervals.length + 1;
     next = nextSet(copy);

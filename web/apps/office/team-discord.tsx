@@ -247,7 +247,7 @@ export function TeamRoles({
             evidence && `Suggested: ${reasons(evidence).toLowerCase()}`,
           ]
             .filter(Boolean)
-            .join(" · ");
+            .join(", ");
           const silent = !role.rings && chosen.includes(role.id);
           return {
             id: role.id,
@@ -514,7 +514,7 @@ export function TeamChannel({
                 why.length ? reasons(why) : "",
               ]
                 .filter(Boolean)
-                .join(" · ");
+                .join(", ");
               return {
                 id: channel.id,
                 name: `#${channel.name}`,

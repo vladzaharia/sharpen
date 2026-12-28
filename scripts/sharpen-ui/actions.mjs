@@ -5,12 +5,12 @@ const example = (page, id) => page.locator(`fieldset[aria-labelledby="${id}"]`);
 async function rooms(page) {
   const root = example(page, "rink-directory");
   const north = root.getByRole("link", { name: "North rink" });
-  const target = root.getByText("Room 3 · Skills clinic");
+  const target = root.getByText("Room 3, Skills clinic");
   const show = button(root, "Entrance for North rink");
   const initial = page.url();
   await show.click();
   const popover = page.getByRole("dialog", { name: "North rink" });
-  await popover.getByText("First floor · Door A").waitFor();
+  await popover.getByText("First floor, Door A").waitFor();
   assert.equal(page.url(), initial);
   await checkLayout(page);
   await page.keyboard.press("Escape");

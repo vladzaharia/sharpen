@@ -77,9 +77,9 @@ export async function run(h, size) {
     await t.page.goto(`${url("/g1")}&tab=lineup`);
     // The alert the lineup opened with is said over the benches.
     const strip = t.page.locator(".rally-board__trouble");
-    await strip.getByText("Sam out late").waitFor();
+    await strip.getByText("Dolo out late").waitFor();
     assert.equal(await bell(t).count(), 0);
-    const seat = t.page.locator('.ui-iced__spot[aria-label*=", Lee, "]');
+    const seat = t.page.locator('.ui-iced__spot[aria-label*=", Hollander, "]');
     const seatBox = await seat.boundingBox();
     const alertBox = await strip.boundingBox();
     poll(t, (g) => {
@@ -116,7 +116,7 @@ export async function run(h, size) {
     await t.page
       .getByText(asSaid("Discord denied access to the channel."))
       .waitFor();
-    await t.page.getByText("League Win 4–3 · Ours Loss 3–4").waitFor();
+    await t.page.getByText("League Win 4–3. Ours Loss 3–4").waitFor();
     await noOverflow(t, "alerts sheet");
     await shot(t, "alerts-sheet");
     // The address keeps the notices: a reload brings them back over the same page, and
@@ -179,7 +179,7 @@ export async function run(h, size) {
       s.games = [lineupGame()];
     });
     await t.page.goto(`${url("/g1")}&tab=roll`);
-    const kim = sweater(t, "Kim Lee");
+    const kim = sweater(t, "Hollander");
     await kim.waitFor();
     const box = await kim.boundingBox();
     poll(t, (g) => {
@@ -200,7 +200,7 @@ export async function run(h, size) {
             {
               id: "d1",
               personId: "p2",
-              name: "Sam Ray",
+              name: "Dolo",
               minimum: 2,
               openEnded: false,
               version: 1,
