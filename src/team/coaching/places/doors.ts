@@ -19,9 +19,16 @@ import {
   type Piece,
   saidHeaders,
 } from "./lease";
-import { oldestCourier, type Report, reportOf, type StopWord } from "./report";
+import {
+  oldestCourier,
+  type Report,
+  reportOf,
+  type StopWord,
+  spareCourier,
+} from "./report";
 
-export type WorkState = "free" | "busy" | "paused";
+/** `spare`: it works for the learning store, and anything of ours comes first. */
+export type WorkState = "free" | "busy" | "paused" | "spare";
 /** What the runner's object answers: `Leases.hand` and `Leases.answer`. */
 export interface LeaseRunner extends Rpc.DurableObjectBranded {
   hand(place: "own"): Handed | null | Promise<Handed | null>;
@@ -45,6 +52,8 @@ export type Found = {
   night?: true;
   /** The stop word, where it is not `all`. */
   word?: StopWord;
+  /** Until when the place may work for the learning store, in milliseconds since 1970. */
+  spare?: number;
 };
 /** What the coordinator answers a place that asks for work. */
 export interface WorkCoordinator extends Rpc.DurableObjectBranded {
@@ -225,10 +234,11 @@ async function work(
   const version = (said.report as { courier?: unknown } | null)?.courier;
   const old = Number.isInteger(version) && Number(version) < oldestCourier;
   const report = old ? { courier: Number(version) } : reportOf(said.report);
+  const spare = state === "spare" && Number(version) >= spareCourier;
   if (
     !old &&
     (protocol !== filmProtocol ||
-      (state !== "free" && state !== "busy" && state !== "paused") ||
+      (state !== "free" && state !== "busy" && state !== "paused" && !spare) ||
       (has !== null && !(typeof has === "string" && packageId.test(has))))
   )
     return say(400);
@@ -258,7 +268,11 @@ async function work(
         { "Content-Type": "application/json", "X-Word": word },
         JSON.stringify(handed),
       )
-    : say(204, { "X-Package": found.package, "X-Word": word });
+    : say(204, {
+        "X-Package": found.package,
+        "X-Word": word,
+        ...(found.spare && { "X-Spare": String(found.spare) }),
+      });
 }
 
 async function lease(request: Request, env: DoorEnv, url: URL, hash: string) {

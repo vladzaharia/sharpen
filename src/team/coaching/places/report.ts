@@ -31,6 +31,8 @@ export const limits = {
 } as const;
 /** A courier below this is told it is too old and gets no games. */
 export const oldestCourier = 1;
+/** A courier from here on may say `spare` and be told of spare time. */
+export const spareCourier = 2;
 
 export const STOP_WORDS = ["all", "games", "none"] as const;
 export type StopWord = (typeof STOP_WORDS)[number];

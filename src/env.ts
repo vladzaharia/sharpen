@@ -3,6 +3,7 @@ import type { EquipmentPool } from "./equipment";
 import type { RinkFeed } from "./stick-puck/feed";
 import type { HoneCoordinator } from "./team/coaching/coordinator";
 import type { FilmStore } from "./team/coaching/film-store";
+import type { LearningStore } from "./team/coaching/places/machine";
 import type { RatingStore } from "./team/coaching/ratings-send";
 import type { HoneRunner } from "./team/coaching/runner";
 import type { SheetStore } from "./team/coaching/saved-sheets";
@@ -18,6 +19,7 @@ export type Env = Omit<
   | "HONE_STORE"
   | "HONE_RATINGS"
   | "HONE_SHEETS"
+  | "HONE_LEARNING"
   | "WORKSHOPS"
   | "REVIEW_WORKSHOPS"
   | "EQUIPMENT_POOLS"
@@ -33,6 +35,7 @@ export type Env = Omit<
   /** Bound only in a deploy: tests and previews send nothing. */
   HONE_RATINGS?: Fetcher & RatingStore;
   HONE_SHEETS?: Fetcher & SheetStore;
+  HONE_LEARNING?: Fetcher & LearningStore;
   WORKSHOPS: DurableObjectNamespace<Workshop>;
   REVIEW_WORKSHOPS: DurableObjectNamespace<Workshop>;
   EQUIPMENT_POOLS: DurableObjectNamespace<EquipmentPool>;

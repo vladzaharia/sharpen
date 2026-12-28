@@ -44,6 +44,8 @@ export class Places {
   #refused = false;
   /** When `own` was let go and has not asked since. */
   #freed?: number;
+  /** When a job was last told to wait for `own`. */
+  #waited?: number;
   constructor(storage: DurableObjectStorage, current: string) {
     this.#storage = storage;
     this.#package = current;
@@ -69,6 +71,10 @@ export class Places {
     const asked = this.#asked;
     return !this.holder() && !!asked?.free && Date.now() - asked.at <= gone;
   }
+  /** A job was told to wait a moment ago: it asks again, and `own` is for it. */
+  awaited(): boolean {
+    return this.#waited !== undefined && Date.now() - this.#waited <= gone;
+  }
   /** The run of the night gives way: until that is over, a job waits for `own`. */
   yielding() {
     this.#freed = Date.now();
@@ -86,10 +92,15 @@ export class Places {
   ) {
     this.#refused = refused;
     // A place with another package cannot take a job, so none is kept for it.
-    const free = !refused && state === "free" && has === this.#package;
+    // To a job a spare place is free: it gives back what it does for the store.
+    const free =
+      !refused &&
+      (state === "free" || state === "spare") &&
+      has === this.#package;
     const job = this.holder();
     const holder = job ?? night;
-    const runner = free && holder;
+    // A lease goes only to `free`: a spare place has its work to stop first.
+    const runner = state === "free" && free && holder;
     this.#asked = runner ? undefined : { at: Date.now(), free };
     this.#paused = state === "paused";
     this.#freed = undefined;
@@ -129,7 +140,7 @@ export class Places {
           left >= -longestOverrun &&
           inTime(Math.max(0, left))
         )
-          return { place: "wait" };
+          return this.#wait(now);
       }
       const asked = this.#asked;
       const own =
@@ -143,7 +154,7 @@ export class Places {
         now - this.#freed <= gone &&
         inTime(0)
       )
-        return { place: "wait" };
+        return this.#wait(now);
       mine = {
         own,
         until: deadline,
@@ -155,6 +166,10 @@ export class Places {
     return mine.own
       ? { place: "own", package: this.#package }
       : { place: "container" };
+  }
+  #wait(now: number): Choice {
+    this.#waited = now;
+    return { place: "wait" };
   }
   /** The job is done with `own`, and is not offered it again. */
   free(token: string) {

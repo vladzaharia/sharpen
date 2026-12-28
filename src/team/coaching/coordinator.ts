@@ -9,7 +9,8 @@ import type { Dispatch } from "./jobs";
 import { type Choosing, Places } from "./places/choose";
 import type { LeaseRunner, Said } from "./places/doors";
 import { MachineNotes, type MachineNow } from "./places/machine";
-import { oldestCourier, type StopWord } from "./places/report";
+import { oldestCourier, type StopWord, spareCourier } from "./places/report";
+import { nightOf } from "./record/again";
 import { within } from "./record/store";
 import { nextSignIn, signInDay, unansweredLimit } from "./sign-in-hold";
 
@@ -127,7 +128,25 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
     );
     await this.notes.note(said.state, report, origin);
     if ("runner" in found) this.notes.taken();
-    return { ...found, ...(word !== "all" && { word }) };
+    const spare = this.spare(word, report?.courier ?? 0);
+    return {
+      ...found,
+      ...(word !== "all" && { word }),
+      ...(spare && { spare }),
+    };
+  }
+  /** Until when `own` may work for the learning store: in the night, while nothing of ours wants it. */
+  private spare(word: StopWord, courier: number) {
+    const now = Date.now();
+    const night = nightOf(now);
+    return word === "all" &&
+      courier >= spareCourier &&
+      now >= night.from &&
+      !this.places.holder() &&
+      !this.places.awaited() &&
+      !this.night()
+      ? night.until
+      : undefined;
   }
   keyed(hash: string, listed: string[]) {
     return this.notes.keyed(hash, listed);
@@ -135,8 +154,9 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
   lost() {
     return this.notes.tell("lease");
   }
-  /** The newest numbers of the place and its last failures, for the operator. */
-  machine(): MachineNow {
+  /** The newest numbers of the place, its last failures and what it learned, for the operator. */
+  async machine(): Promise<MachineNow> {
+    const learned = await this.notes.learned();
     const reading = this.places.reading();
     const now = this.notes.now();
     const heard = this.night()?.heard;
@@ -146,6 +166,7 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
       ...(now.last &&
         heard && { last: { ...now.last, at: Math.max(now.last.at, heard) } }),
       ...(reading && { reading }),
+      ...(learned && { learned }),
     };
   }
   /** The operator's stop word. Under `none` a game being read ends at once and goes on elsewhere. */
