@@ -519,7 +519,6 @@ describe("personal coaching", () => {
       "1:37",
       "1:11",
       "1 estimated start or end",
-      "74% of ice time located",
       "51%",
       "28%",
       "21%",

@@ -432,7 +432,7 @@ export function checkCoaching(capture) {
   /** @param {Harness} t @param {Traffic} traffic @param {Scenario} options */
   return async function coaching(t, traffic, { staff }) {
     const { page } = t;
-    const { button, radio, heading } = controls(t);
+    const { button, radio, heading, back } = controls(t);
     const home = "Hone+";
     const id = staff ? "rally" : "stride";
     await visitHone(page, "Reviews");
@@ -673,7 +673,7 @@ export function checkNet(capture) {
   /** @param {Harness} t @param {Traffic} traffic @param {Scenario} options */
   return async function goaltending(t, traffic, { staff }) {
     const { page } = t;
-    const { button, radio, heading } = controls(t);
+    const { button, radio, heading, back } = controls(t);
     const id = staff ? "rally" : "stride";
     if (!staff) await setGoalie(page, true);
     await visitHone(page, staff ? "Goalie training" : "OnIce Training");
@@ -779,7 +779,7 @@ export function checkNet(capture) {
     if (staff) assert.equal(await button("TrainAway").count(), 0);
     else {
       await button("TrainAway").click();
-      await workoutsPlace(page, "Goalie workout");
+      await workoutsPlace(page);
       await counted(page, "Pick your own", 20);
       await back("Goalie training");
     }

@@ -141,7 +141,7 @@ export async function workoutsPlace(page, offered = "") {
     .waitFor();
   await (offered
     ? page.getByText(offered, { exact: true })
-    : page.locator(".hone-workouts__said")
+    : page.locator(".hone-workouts__said").first()
   ).waitFor();
 }
 

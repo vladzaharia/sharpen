@@ -401,7 +401,7 @@ async function enter(t, options, traffic) {
     await drill
       .getByRole("button", {
         name:
-          options.archive && options.learning
+          options.archive && options.learning && !staff
             ? /^Watch \d+:\d\d$/
             : /^Start drill/,
         exact: true,
@@ -690,7 +690,7 @@ async function clips(t, traffic) {
   await recent.press("ArrowDown");
   assert.ok(await older.evaluate((node) => node === document.activeElement));
   await older.click();
-  await page.getByText("No clips yet").waitFor();
+  await page.getByText("No clips left").waitFor();
   assert.deepEqual(
     traffic.clips,
     [],

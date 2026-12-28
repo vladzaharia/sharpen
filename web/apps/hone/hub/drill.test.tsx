@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { activity } from "../../../../src/training/practice";
 import { drillBlock } from "./drill";
 
+vi.mock("../drill-page.css?url", () => ({ default: "/drill-page.css" }));
 vi.mock("../lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
 vi.mock("../film/reel.css?url", () => ({ default: "/reel.css" }));
 vi.mock("../film/plus.css?url", () => ({ default: "/plus.css" }));
