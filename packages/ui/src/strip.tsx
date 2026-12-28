@@ -16,12 +16,12 @@ export type Line = {
 /** The line of an open thing. Its name may be the button that changes it. */
 export type OpenLine = Omit<Line, "art" | "name"> & { name: ReactNode };
 
-/** The words of a strip on one baseline. Its button or link is the caller's. */
 export type OpenLineProps = OpenLine & {
   /** A tour's name for the line, and which of its parts it lights. */
   mark?: { tour: string; frame: string };
 };
 
+/** The words of a strip on one baseline. Its button or link is the caller's. */
 export function StripLine({ sign, name, fact, mark }: OpenLineProps) {
   return (
     <>
