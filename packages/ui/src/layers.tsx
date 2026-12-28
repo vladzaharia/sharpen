@@ -294,21 +294,12 @@ function measureLayer(popup: HTMLElement) {
       active.scrollIntoView({ block: "nearest", behavior: "instant" });
     layersChanged();
   };
-  // It writes layout, so it never runs inside the observer's own pass.
-  let frame = 0;
-  const observer = new ResizeObserver(() => {
-    frame ||= requestAnimationFrame(() => {
-      frame = 0;
-      measure();
-    });
-  });
+  // At once: a frame later, what is being written would be out of sight for that frame.
+  const observer = new ResizeObserver(measure);
   for (const node of [popup, ...popup.children])
     observer.observe(node, { box: "border-box" });
   measure();
-  return () => {
-    cancelAnimationFrame(frame);
-    observer.disconnect();
-  };
+  return () => observer.disconnect();
 }
 
 type Kind = "sheet" | "modal" | "confirm";
