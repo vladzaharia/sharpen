@@ -1,5 +1,6 @@
 import {
   Film,
+  Flag,
   MapPin,
   Play,
   Target,
@@ -129,6 +130,7 @@ function Before({ surface, game, selected }: PageProps) {
       {data.last && (
         <Strip
           paint="snow"
+          sign={<Flag />}
           name="After the game"
           fact={data.last.title}
           onPress={() => open({ name: "prep", phase: 2, key: undefined })}
