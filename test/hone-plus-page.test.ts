@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import start from "../index.html?raw";
 import headers from "../public/_headers?raw";
 import robots from "../public/robots.txt?raw";
 import sitemap from "../public/sitemap.xml?raw";
@@ -214,6 +215,10 @@ describe("every place that lists pages", () => {
       expect(html, at).toContain("<footer");
       expect(html, at).not.toMatch(name);
     }
+  });
+
+  it("leaves Hone+ out of the page every app starts from", () => {
+    expect(start.replace(/<link [^>]*>/g, "")).not.toMatch(/hone/i);
   });
 
   it("leaves the page's film and pictures out of what each app keeps offline", async () => {

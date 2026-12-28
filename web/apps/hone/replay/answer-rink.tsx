@@ -29,7 +29,7 @@ const plain = {
 
 /** The lines of a rink 200 feet long, or turned to look out of a net. */
 function Ice({ board }: { board: Board }) {
-  const { feet, place, play, frame } = board;
+  const { feet, more, less, place, play, frame } = board;
   const clip = useId();
   const [x, y] = place([0, 0]);
   const turned = play.scene.turned;
@@ -39,7 +39,8 @@ function Ice({ board }: { board: Board }) {
   const out = `M${-x - 9} ${-y - 9}h${frame.width + 18}v${frame.height + 18}h${-frame.width - 18}Z`;
   const r = 28 * feet;
   const [w, h] = [wide * feet, high * feet];
-  const boards = `M${r} 0H${w - r}A${r} ${r} 0 0 1 ${w} ${r}V${h - r}A${r} ${r} 0 0 1 ${w - r} ${h}H${r}A${r} ${r} 0 0 1 0 ${h - r}V${r}A${r} ${r} 0 0 1 ${r} 0Z`;
+  const [top, foot] = [-more, h + less];
+  const boards = `M${r} ${top}H${w - r}A${r} ${r} 0 0 1 ${w} ${top + r}V${foot - r}A${r} ${r} 0 0 1 ${w - r} ${foot}H${r}A${r} ${r} 0 0 1 0 ${foot - r}V${top + r}A${r} ${r} 0 0 1 ${r} ${top}Z`;
   return (
     <g transform={`translate(${x} ${y})`} className="hone-answer__ice">
       <clipPath id={clip}>
@@ -65,7 +66,15 @@ function Ice({ board }: { board: Board }) {
               </g>
             )),
           )}
-          <RinkLines px={(frame.small ? 0.5 : 1) / feet} edged />
+          <g
+            transform={
+              turned
+                ? undefined
+                : `translate(0 ${top / feet}) scale(1 ${(foot - top) / h})`
+            }
+          >
+            <RinkLines px={(frame.small ? 0.5 : 1) / feet} edged />
+          </g>
           {[11, 189].map((a) => {
             const to = a < 100 ? 1 : -1;
             return (

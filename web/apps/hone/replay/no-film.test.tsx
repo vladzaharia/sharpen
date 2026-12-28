@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Replays } from "./index";
-import { NoFilm } from "./room";
+import { GoneFilm, NoFilm } from "./room";
 
 const game = {
   id: "g1",
@@ -109,5 +109,27 @@ describe("a game without film", () => {
   it("shows no tools and no ways to watch", () => {
     const html = page({});
     expect(html).not.toMatch(/Full screen|Settings|Skate line|Heat map/);
+  });
+  it("says a film that is gone, with the way to its list", () => {
+    const heading = {
+      name: "Wed Dec 9, Ice Hogs",
+      back: () => {},
+      game: "gone",
+      games: [{ ...game, id: "gone" }, game],
+      select: () => {},
+    } as unknown as NonNullable<Parameters<typeof GoneFilm>[0]["heading"]>;
+    const words = (html: string) => html.replace(/<[^>]*>/g, "");
+    const html = renderToStaticMarkup(<GoneFilm heading={heading} />);
+    expect(words(html)).toContain("Film not found");
+    expect(ways(html)).toEqual(["Game replays"]);
+    expect(
+      ways(renderToStaticMarkup(<GoneFilm heading={heading} session />)),
+    ).toEqual(["Scrimmages"]);
+    expect(
+      ways(
+        renderToStaticMarkup(<GoneFilm heading={{ ...heading, games: [] }} />),
+      ),
+    ).toEqual(["Back to Hone+"]);
+    expect(renderToStaticMarkup(<GoneFilm />)).toContain("Film not found");
   });
 });
