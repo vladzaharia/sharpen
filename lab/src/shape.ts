@@ -221,7 +221,7 @@ export function piece(value: unknown): Piece {
   };
 }
 
-// The app's own lists, spelled out here so that nothing of the app runs in this Worker. The types keep them whole.
+// The app's own lists, spelled out here so that the app's coaching does not run in this Worker. The types keep them whole.
 export const RATE_REASONS: Record<RateKind, readonly Reason[]> = {
   play: ["notMe", "didntHappen", "notUseful"],
   review: ["notMe", "didntHappen", "notUseful"],

@@ -182,11 +182,9 @@ jobs:
           PATH="$PWD/node_modules/.bin:$PATH" node "$RUNNER_TEMP/sharpen-release/deploy.mjs" --carry-only
           npx cf deploy --prebuilt --dry-run
       # The private film store is its own Worker and goes out first, so that it is there when the app calls.
-      # It goes only when lab/ is not the version online, and a rollback of the app leaves it alone.
-      # A failure does not hold the app back: it asks an older store again later. The last step turns the run red.
-      - name: Upload the film store when lab/ changed
-        id: store
-        continue-on-error: true
+      # It goes only when it is not the version online, and a rollback of the app leaves it alone.
+      # When it fails, the app does not go out either: it is bound to entrypoints an older store may not have.
+      - name: Upload the film store when it changed
         timeout-minutes: 4
         if: steps.current.outputs.action == 'deploy' && github.event_name == 'push'
         env:
@@ -194,9 +192,12 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
-          # Without its credential the store says only which version of lab/ it is.
+          # Without its credential the store says only which version it is.
           online() { curl -sS --max-time 20 -o /dev/null -D - https://hone-lab.sharpen.here/ | tr -d '\r' | awk -F': ' 'tolower($1) == "lab-version" { print $2 }'; }
-          wanted=$(git rev-parse HEAD:lab)
+          # It hands out work for the film program of this very release.
+          HONE_PACKAGE=$(jq -r '.env.HONE_PACKAGE.value // ""' .cloudflare/output/v1/workers/default/worker.config.json)
+          export HONE_PACKAGE
+          wanted=$(node lab/version.ts)
           if [ "$(online || true)" = "$wanted" ]; then
             echo "The film store online is this version."
             exit 0
@@ -302,9 +303,3 @@ jobs:
             echo "::error::The app is live, but without a film package, so our own place gets no job."
             exit 1
           fi
-      # The app is out by now. A red run is how a store that did not go out gets seen.
-      - name: Require the film store
-        if: steps.store.outcome == 'failure'
-        run: |
-          echo "::error::The app is live, but the film store did not go out. Its step says why."
-          exit 1

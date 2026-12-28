@@ -34,6 +34,7 @@ import {
   type Night,
   nextOrder,
   nightOf,
+  TRIES,
   type Unread,
 } from "./orders";
 import { casesOf, type Rated, sums, type Tallied } from "./ratings";
@@ -220,6 +221,8 @@ type NightRow = {
 /** What the app shows its operators: numbers and fixed words. `needed` and the parts come with the rounds. */
 export type Learned = {
   night: {
+    /** Its end, in epoch milliseconds. */
+    until: number;
     films: number;
     gaveWay: number;
     teaching: { part: Part; done: number; of: number }[];
@@ -233,8 +236,10 @@ export type Learned = {
     | { what: "review"; part: Part }
     | { what: "games"; needed: number }
   )[];
-  /** Since when film has waited with none read. Null while nothing waits. */
+  /** Since when film has waited with none read. Null while nothing waits. A film that failed too often does not. */
   stuck: number | null;
+  /** Why the last night read nothing. */
+  why?: Idle;
 };
 type LeftOut = {
   team: string;
@@ -1931,7 +1936,9 @@ export class HoneLab extends DurableObject<Env> {
     const [night] = this.sql
       .exec<NightRow>(`SELECT * FROM nights ORDER BY day DESC LIMIT 1`)
       .toArray();
-    const waiting = this.unread().map(({ saved_at }) => saved_at);
+    const waiting = this.unread()
+      .filter(({ tries }) => tries < TRIES)
+      .map(({ saved_at }) => saved_at);
     const { read } = this.sql
       .exec<{ read: number | null }>(
         `SELECT max(read_at) AS read FROM readings`,
@@ -1940,12 +1947,18 @@ export class HoneLab extends DurableObject<Env> {
     const since = this.ctx.storage.kv.get<number>("reading_since") ?? 0;
     return {
       night: night
-        ? { films: night.films, gaveWay: night.gave_way, teaching: [] }
+        ? {
+            until: night.until,
+            films: night.films,
+            gaveWay: night.gave_way,
+            teaching: [],
+          }
         : null,
       exceptions: [],
       stuck: waiting.length
         ? Math.max(since, read ?? 0, Math.min(...waiting))
         : null,
+      ...(night?.idle_why && !night.films ? { why: night.idle_why } : {}),
     };
   }
 

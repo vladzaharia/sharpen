@@ -11,7 +11,7 @@ export const READING_NEEDS = 45 * minute;
 /** Interrupted this often in one night, a film waits for the next. */
 const CUTS = 2;
 /** Failed this often with one film program, a film rests until there is another. */
-const TRIES = 3;
+export const TRIES = 3;
 
 /** A whole file handed to the film program by `PUT /give/<file>`. */
 export type Given = {

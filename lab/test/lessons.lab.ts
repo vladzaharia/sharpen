@@ -444,6 +444,8 @@ describe("a reading", () => {
       Array(3).fill({ event: "lessons_failed", game: "1", why: "no_ice" }),
     );
     expect(await rows("nights")).toMatchObject([{ idle_why: "resting" }]);
+    // Nothing can be done about it, so nothing is said to be stuck.
+    expect(await learned()).toMatchObject({ stuck: null, why: "resting" });
     await runInDurableObject(lab(), (_, state) => {
       state.storage.sql.exec(`UPDATE readings SET package = 'older'`);
     });
@@ -574,7 +576,12 @@ describe("what the app sees", () => {
     await courier.program.finish();
     await courier.over();
     expect(await learned()).toEqual({
-      night: { films: 1, gaveWay: 0, teaching: [] },
+      night: {
+        until: NOW + 5 * HOUR,
+        films: 1,
+        gaveWay: 0,
+        teaching: [],
+      },
       exceptions: [],
       stuck: NOW + 60_000,
     });
