@@ -139,9 +139,9 @@ class Source:
     review_prints: bool = False
     check_prints: bool = False
     disputed: set[tuple[str, int]] = field(default_factory=set)
-    # Asked once at each reading of the film: a filter for every picture, and the pipe for
-    # what it makes. The pipe is closed here.
-    beside: Callable[[Source], tuple[str, int] | None] | None = None
+    # Each asked once at each reading of the film: a filter for every picture, and the pipe or
+    # file for what it makes, which is closed here.
+    beside: list[Callable[[Source], tuple[str, int] | None]] = field(default_factory=list)
 
     @property
     def max_pixels(self) -> int:
@@ -738,8 +738,14 @@ def decode(src: Source, room: Room | None = None) -> Generator[tuple[int, Image]
         if src.end_scan
         else ""
     )
-    more = src.beside(src) if src.beside else None
-    extra = f"split=2[more][rest];[more]{more[0]}[beside];[rest]" if more else ""
+    more = [one for ask in src.beside if (one := ask(src)) is not None]
+    extra = (
+        f"split={len(more) + 1}{''.join(f'[more{i}]' for i in range(len(more)))}[rest];"
+        + "".join(f"[more{i}]{made}[beside{i}];" for i, (made, _) in enumerate(more))
+        + "[rest]"
+        if more
+        else ""
+    )
     filters = (
         f"[0:v:0]settb={src.time_base},showinfo@clock=checksum=0,"
         f"{trim}{opening}{extra}{ends}"
@@ -770,8 +776,8 @@ def decode(src: Source, room: Room | None = None) -> Generator[tuple[int, Image]
         with ExitStack() as stack:
             end_fd = None
             senders = []
-            if more:
-                senders.append(("[beside]", stack.enter_context(os.fdopen(more[1], "wb"))))
+            for i, (_, to) in enumerate(more):
+                senders.append((f"[beside{i}]", stack.enter_context(os.fdopen(to, "wb"))))
             if src.end_scan:
                 end_fd, sender = os.pipe()
                 stack.callback(os.close, end_fd)

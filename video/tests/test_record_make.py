@@ -19,6 +19,7 @@ import numpy as np
 
 from record_made_up import map_spots
 from test_record_puck import judge
+from vision.board import _nothing
 from vision.record import build as record_build
 from vision.record import form
 from vision.record.build import build
@@ -460,6 +461,32 @@ class FormTests(unittest.TestCase):
         self.assertIn("puck", head["parts"])
         self.assertNotIn("puck", head)
         self.assertEqual(log.getvalue(), "record_no_puck_figure\n")
+
+    def test_a_scoreboard_that_cannot_be_read_costs_only_itself(self) -> None:
+        looks = _draw({1: _skater(1, 0)}, _times(20))
+        ticks = [[0, 0, 90, 1, spots, round(at * 1e6)] for at, spots in looks]
+        index = {"version": 1, "seconds": 20, "parts": [{"start": 0, "seconds": 20}]}
+        dark = _nothing([0.0, 2.0], "dark")
+        for read, said in (
+            ({"return_value": (dark, mock.Mock(sha="a" * 64))}, ""),
+            ({"side_effect": RuntimeError("x")}, "record_no_scoreboard\n"),
+        ):
+            boards = mock.Mock(**{f"read.{key}": value for key, value in read.items()})
+            log = io.StringIO()
+            with (
+                self.subTest(said=said),
+                tempfile.TemporaryDirectory() as temp,
+                redirect_stderr(log),
+            ):
+                folder = Path(temp)
+                (folder / "0.json").write_text(json.dumps(ticks))
+                of = {"map": "drawn.1", "rules": "1"}
+                head, _ = build(index, folder, _rink(), of, {}, {}, boards=boards)
+                self.assertIn("tally", head["parts"])
+                part = head["parts"].get("scoreboard")
+                self.assertEqual(part and part["of"]["board"], None if said else "a" * 64)
+            self.assertEqual(log.getvalue(), said)
+            boards.read.assert_called_once_with(20)
 
     def test_the_puck_is_told_of_a_film_of_only_a_warmup(self) -> None:
         looks = _draw({1: _skater(1, 0)}, _times(20))

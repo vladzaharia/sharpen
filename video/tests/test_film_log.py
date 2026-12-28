@@ -74,6 +74,7 @@ WRITES = Counter(
         ("vision/record/build.py", 'print("record_no_sides", *why, file=sys.stderr)'): 1,
         ("vision/record/build.py", 'print("record_out_of_time", *late, file=sys.stderr)'): 1,
         ("vision/record/build.py", 'print("record_no_tally", file=sys.stderr)'): 1,
+        ("vision/record/build.py", 'print("record_no_scoreboard", file=sys.stderr)'): 1,
         ("vision/record/build.py", 'print("record_no_puck", file=sys.stderr)'): 2,
         ("vision/record/build.py", 'print("record_no_puck_figure", file=sys.stderr)'): 1,
         ("vision/record/build.py", 'print("record_no_answers", file=sys.stderr)'): 1,
