@@ -4,23 +4,25 @@ import {
   runInDurableObject,
 } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { ruleKey } from "../src/mobile/model";
 import { teamModule } from "../src/team/module";
-import khl from "../src/team/rules/books/khl/2026-09-15-r2.json" with {
-  type: "json",
-};
-import usah from "../src/team/rules/books/usah/2025-29-r2.json" with {
-  type: "json",
-};
 import stock from "../src/team/rules/books/vectors.json" with { type: "json" };
 import {
   findByMeaning,
+  modelKey,
   PICK_MODEL,
+  PICK_WORDING,
   pickedOf,
-  pickWording,
+  pickInput,
   rankByMeaning,
   takeSearch,
 } from "../src/team/rules/meaning";
-import { ruleHash, VECTOR_MODEL } from "../src/team/rules/meaning-text";
+import {
+  ruleHash,
+  ruleTexts,
+  VECTOR_MODEL,
+} from "../src/team/rules/meaning-text";
+import { boundSets, listRules, seedRules } from "../src/team/rules/store";
 import used from "./fixtures/rule-search.json" with { type: "json" };
 import { admin, guildId, interaction, workshop } from "./helpers";
 import { outbound } from "./setup";
@@ -32,8 +34,8 @@ beforeAll(() => {
 });
 afterAll(() => restore());
 
-const bytes = (base64: string) =>
-  new Int8Array(Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)).buffer);
+const words = (base64: string) =>
+  new Int16Array(Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)).buffer);
 const rule = (key: string, title: string, body: string) => ({
   key,
   topic: "conduct" as const,
@@ -72,8 +74,12 @@ function fake(reply?: string, hang: "vector" | "pick" | "" = "") {
     },
   };
 }
-const inSql = <T>(work: (sql: SqlStorage) => Promise<T>) =>
-  runInDurableObject(workshop(), (_, state) => work(state.storage.sql));
+const inSql = <T>(
+  work: (sql: SqlStorage, storage: DurableObjectStorage) => Promise<T> | T,
+) =>
+  runInDurableObject(workshop(), (_, state) =>
+    work(state.storage.sql, state.storage),
+  );
 const table = (sql: SqlStorage) =>
   sql.exec(
     "CREATE TABLE IF NOT EXISTS rule_vectors (hash TEXT PRIMARY KEY, vector BLOB NOT NULL)",
@@ -82,31 +88,42 @@ const kept = (sql: SqlStorage) =>
   sql.exec("SELECT hash FROM rule_vectors").toArray().length;
 
 describe("search by meaning", () => {
-  it("ranks the first 20 as the tested program did", async () => {
-    const view = (book: typeof khl | typeof usah, group: "league" | "usah") =>
-      book.entries.map((e) => ({
-        key: e.key,
-        topic: e.topic as "conduct",
-        title: e.title,
-        body: e.summary,
-        group,
-        provider: group === "league" ? "khl" : undefined,
-      }));
-    const entries = [...view(khl, "league"), ...view(usah, "usah")];
-    const vectors = await Promise.all(
-      entries.map(async (e) =>
-        bytes((stock as Record<string, string>)[await ruleHash(e)] as string),
-      ),
-    );
+  it("asks the model the examined prompt, to the letter, for all 100 questions", async () => {
+    const { league, usah } = await inSql((sql, storage) => {
+      seedRules(storage);
+      const sets = boundSets(sql);
+      return {
+        league: listRules(sql, sets, "reference"),
+        usah: listRules(sql, { ...sets, league: null }, "reference"),
+      };
+    });
+    const vectorsOf = (entries: typeof league) =>
+      Promise.all(
+        entries.map(async (e) =>
+          words((stock as Record<string, string>)[await ruleHash(e)] as string),
+        ),
+      );
+    const books = {
+      league: [league, await vectorsOf(league)] as const,
+      usah: [usah, await vectorsOf(usah)] as const,
+    };
+    const unequal: string[] = [];
     for (const one of used) {
-      const first = rankByMeaning(entries, one.q, vectors, [
-        ...bytes(one.vector),
-      ])
-        .slice(0, 20)
-        .map((e) => `${e.group === "usah" ? "usah" : "khl"}:${e.key}`);
-      expect(first, one.q).toEqual(one.first);
+      const [entries, vectors] = books[one.usah ? "usah" : "league"];
+      const listed = rankByMeaning(entries, one.q, vectors, [
+        ...words(one.vector),
+      ]).slice(0, 20);
+      const sent = new TextEncoder().encode(
+        JSON.stringify(pickInput(one.q.trim().slice(0, 100), listed)),
+      );
+      const digest = await crypto.subtle.digest("SHA-256", sent);
+      const hex = [...new Uint8Array(digest, 0, 8)]
+        .map((byte) => byte.toString(16).padStart(2, "0"))
+        .join("");
+      if (hex !== one.prompt) unequal.push(one.q);
     }
-    expect(used).toHaveLength(30);
+    expect(used).toHaveLength(100);
+    expect(unequal).toEqual([]);
   });
 
   it("takes only listed keys, at most three", () => {
@@ -146,6 +163,7 @@ describe("search by meaning", () => {
         "Zamboni. Stay off.",
         "Zamboni. The machine goes first.",
         "Coolers. No glass.",
+        "Coolers. No glass.",
       ],
     });
     const listed = JSON.parse(
@@ -156,7 +174,7 @@ describe("search by meaning", () => {
       model: PICK_MODEL,
       input: {
         messages: [
-          { role: "system", content: pickWording("khl") },
+          { role: "system", content: PICK_WORDING },
           {
             role: "user",
             content: JSON.stringify({
@@ -238,6 +256,69 @@ describe("search by meaning", () => {
       expect(takeSearch(kv, `p${n}`, now + 3_600_001)).toBe(true);
     expect(takeSearch(kv, "b", now + 3_600_001)).toBe(false);
     expect(takeSearch(kv, "b", now + 90_000_001)).toBe(true);
+    // Who asked is not kept past the hour, by a refusal's write either.
+    expect(takeSearch(kv, "c", now + 93_600_002)).toBe(true);
+    expect(JSON.stringify(stored.get("rule-searches"))).not.toContain('"b"');
+  });
+
+  it("throws away what comes after the time is up, and aborts it", async () => {
+    vi.useRealTimers();
+    await inSql(async (sql) => {
+      table(sql);
+      const late: (() => void)[] = [];
+      const signals: AbortSignal[] = [];
+      const models: string[] = [];
+      const found = await findByMeaning({
+        ai: {
+          run(model, input, options) {
+            models.push(model);
+            signals.push(options!.signal);
+            return new Promise((done) =>
+              late.push(() =>
+                done({
+                  data: (input.text as string[]).map(() => vector()),
+                }),
+              ),
+            );
+          },
+        },
+        sql,
+        entries: own,
+        words: "beer",
+        budget: 50,
+      });
+      for (const send of late) send();
+      await new Promise((done) => setTimeout(done, 0));
+      expect(found).toEqual([]);
+      expect(signals.map((s) => s.aborted)).toEqual([true, true]);
+      expect(models).toEqual([VECTOR_MODEL, VECTOR_MODEL]);
+      expect(kept(sql)).toBe(0);
+    });
+  });
+
+  it("sends at most 50 texts of a rule, and computes at most 100 rules a search", async () => {
+    const long = rule("long", "Long", "Yes. ".repeat(120).trim());
+    expect(ruleTexts(long)).toHaveLength(50);
+    await inSql(async (sql) => {
+      table(sql);
+      const ai = fake();
+      const many = [
+        long,
+        ...Array.from({ length: 149 }, (_, n) =>
+          rule(`r${n}`, `Rule ${n}`, "No."),
+        ),
+      ];
+      const ask = () =>
+        findByMeaning({ ai, sql, entries: many, words: "beer" });
+      await ask();
+      expect(kept(sql)).toBe(100);
+      const sizes = ai.calls
+        .filter((c) => c.model === VECTOR_MODEL)
+        .map((c) => (c.input.text as string[]).length);
+      expect(Math.max(...sizes)).toBe(50);
+      await ask();
+      expect(kept(sql)).toBe(150);
+    });
   });
 });
 
@@ -336,5 +417,98 @@ describe("/rules by meaning", () => {
     expect(spy.mock.calls.flat().join()).not.toContain("zzzzqx");
     const typed = await workshop().askRules(admin, "appeals");
     expect("keys" in typed && typed.keys?.length).toBeTruthy();
+  });
+
+  const reference = () =>
+    inSql((sql, storage) => {
+      seedRules(storage);
+      return listRules(sql, boundSets(sql), "reference");
+    });
+  /** Picks the listed entry at this place, and keeps what was listed. */
+  const picks = (at: number) => {
+    const listed: string[] = [];
+    return {
+      calls: [],
+      listed,
+      async run(model: string, input: Record<string, unknown>) {
+        if (model === VECTOR_MODEL) return { data: [vector()] };
+        const { entries } = JSON.parse(
+          (input as { messages: { content: string }[] }).messages[1]!.content,
+        ) as { entries: { key: string }[] };
+        listed.push(...entries.map((e) => e.key));
+        return { response: entries[at]?.key };
+      },
+    };
+  };
+
+  it("gives the web what the model picked, from the topic asked for", async () => {
+    await setup();
+    const ai = picks(1);
+    await give(ai);
+    const entries = await reference();
+    const topic = entries[0]!.topic;
+    const answered = await workshop().askRules(admin, "zzzzqx", topic);
+    const second = entries.find((e) => modelKey(e) === ai.listed[1])!;
+    expect(answered).toEqual({ keys: [ruleKey(second)] });
+    expect(ai.listed.length).toBeGreaterThan(1);
+    expect(
+      ai.listed.map((key) => entries.find((e) => modelKey(e) === key)?.topic),
+    ).toEqual(ai.listed.map(() => topic));
+  });
+
+  it("asks nothing for a review server", async () => {
+    await setup();
+    const ai = fake();
+    await give(ai);
+    await runInDurableObject(workshop(), (instance) => {
+      Object.defineProperty(instance, "review", {
+        configurable: true,
+        get: () => true,
+      });
+    });
+    expect(await workshop().askRules(admin, "zzzzqx")).toEqual({ keys: [] });
+    expect(ai.calls).toEqual([]);
+    await runInDurableObject(workshop(), (instance) => {
+      delete (instance as unknown as { review?: boolean }).review;
+    });
+  });
+
+  it("stops deferring at a person's 20th search in an hour", async () => {
+    await setup();
+    await give(fake());
+    for (let n = 0; n < 20; n++)
+      expect(await workshop().handle(command(`zzzzqx ${n}`))).toMatchObject({
+        type: 5,
+      });
+    expect(await workshop().handle(command("zzzzqx again"))).toMatchObject({
+      type: 4,
+    });
+  });
+
+  it("searches for those waiting together at the same time", async () => {
+    // Were they one after the other, the first would run out its time.
+    vi.useRealTimers();
+    await setup();
+    const waiting: (() => void)[] = [];
+    await give({
+      calls: [],
+      run(model) {
+        if (model !== VECTOR_MODEL)
+          return Promise.resolve({ response: "none" });
+        return new Promise((done) => {
+          waiting.push(() => done({ data: [vector()] }));
+          if (waiting.length === 2) for (const send of waiting) send();
+        });
+      },
+    });
+    await workshop().handle(command("zzzzqx"));
+    await workshop().handle(command("qqzzxj"));
+    const spy = vi.spyOn(console, "log");
+    await delivered();
+    const ways = spy.mock.calls
+      .map(([line]) => String(line))
+      .filter((line) => line.includes("rule_search"))
+      .map((line) => JSON.parse(line).way);
+    expect(ways).toEqual(["pick", "pick"]);
   });
 });

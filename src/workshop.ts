@@ -13434,12 +13434,24 @@ export class Workshop extends DurableObject<Env> {
     );
     pruneWebReceipts(this.ctx.storage, Date.now());
     const drawings = { left: DRAWINGS_PER_PASS };
-    for (const reply of this.ctx.storage.sql
+    const due = this.ctx.storage.sql
       .exec<PendingReply>(
         "SELECT * FROM replies WHERE token IS NOT NULL AND next_attempt <= ? LIMIT 20",
         Date.now(),
       )
-      .toArray()) {
+      .toArray();
+    // Searches waiting together run together, so all of them take no longer than one.
+    const searches = new Map(
+      (this.discordHold() > Date.now() ? [] : due).flatMap((reply) => {
+        const asked = JSON.parse(reply.response).ruleSearch;
+        const core: Core = { storage: this.ctx.storage, env: this.env };
+        return asked
+          ? [[reply.id, ruleSearchAnswer(core, asked)] as const]
+          : [];
+      }),
+    );
+    await Promise.allSettled(searches.values());
+    for (const reply of due) {
       if (this.discordHold() > Date.now()) break;
       try {
         let message = JSON.parse(reply.response);
@@ -13457,7 +13469,7 @@ export class Workshop extends DurableObject<Env> {
         const path = `/webhooks/${reply.application_id}/${reply.token}/messages/@original`;
         const core: Core = { storage: this.ctx.storage, env: this.env };
         if (message.ruleSearch) {
-          message = await ruleSearchAnswer(core, message.ruleSearch);
+          message = await searches.get(reply.id);
           this.ctx.storage.sql.exec(
             "UPDATE replies SET response=? WHERE id=?",
             JSON.stringify(message),
