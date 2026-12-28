@@ -268,6 +268,8 @@ def _confirm_lens(
     rinks = game_record.find_rinks(job, inputs, wanted, frozenset(), until, archive.rinks)
     if monotonic() < until:  # A search cut short may have seen fewer pictures.
         archive.rinks.update(rinks)
+    # A camera of two lenses has no one span: its `pixel` holds in the middle only. A shape
+    # that such films have must not get into SPANS without a test of its own here.
     sure = {
         i
         for i, rink in rinks.items()

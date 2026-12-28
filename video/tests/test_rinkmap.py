@@ -284,6 +284,11 @@ class Halves(unittest.TestCase):
             raw["camera"]["halves"] = wrong
             with self.subTest(wrong=wrong), self.assertRaises(ValueError):
                 read(json.dumps(raw))
+        for wrong in ({"seam": 0}, {"seam": 3840}, {"seam": None}, {"halves": None}):
+            raw = json.loads(pair.write())
+            raw["camera"] |= wrong
+            with self.subTest(wrong=wrong), self.assertRaises(ValueError):
+                read(json.dumps(raw))
 
 
 if __name__ == "__main__":

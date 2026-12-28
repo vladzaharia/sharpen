@@ -350,10 +350,12 @@ def read(text: str | bytes) -> Rink:
             "tall": (0.25, 4),
         }
         metric = raw["sheet"].pop("metric", False)
-        halves, seam = raw["camera"].pop("halves", None), raw["camera"].pop("seam", 0.0)
+        halves, seam = raw["camera"].pop("halves", None), raw["camera"].pop("seam", None)
+        if (halves is None) != (seam is None):
+            raise ValueError
         if halves is not None:
             left, right = (_half(one, wide, high / tall) for one in halves)
-            halves, seam = (left, right), _number(seam, 0, wide)
+            halves, seam = (left, right), _number(seam, 1, wide - 1)
         if (
             type(metric) is not bool
             or set(raw["camera"]) != set(ranges)
@@ -396,7 +398,7 @@ def read(text: str | bytes) -> Rink:
             Camera(
                 **{k: _number(raw["camera"][k], *ranges[k]) for k in ranges},
                 halves=halves,
-                seam=seam,
+                seam=seam or 0.0,
             ),
             Sheet(**{k: _number(raw["sheet"][k], *_RANGE[k]) for k in _RANGE}, metric=metric),
             tuple(marks),
