@@ -237,6 +237,8 @@ export function forgetFilm(sql: Sql, personId: string, now: number) {
         WHERE ${LINKED.hone_uploads}`,
       people,
     );
+  // Kept answers name sweaters, and are worked out again from who is left.
+  if (tables.has("hone_advice")) sql.exec("UPDATE hone_advice SET told=NULL");
   for (const [table, where] of OWN)
     if (tables.has(table))
       sql.exec(`DELETE FROM ${table} WHERE ${where}`, people);

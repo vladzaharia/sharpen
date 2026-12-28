@@ -680,7 +680,7 @@ function facts(
     )
     .toArray();
   const advised = sql
-    .exec<ClipRow & { record: string }>(
+    .exec<ClipRow>(
       `WITH ${recent} SELECT ${gameOf} game,j.direct_game,j.id job,j.fixture,j.starts_at,j.home_ref,j.away_ref,
         j.home_name,j.away_name,coalesce(j.our_side,'home') our_side,j.kind,j.ends_at-j.starts_at seconds,
         j.replay,j.inherited

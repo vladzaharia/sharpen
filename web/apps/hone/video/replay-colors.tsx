@@ -270,7 +270,8 @@ function ColorDialog({
       ) : (
         <Form className="stack" onSubmit={(e) => e.preventDefault()}>
           <strong>
-            {gameLabel(opened)} · We’re {opened.ourSide}
+            {gameLabel(opened)}
+            {!(selection.both ?? opened.both) && ` · We’re ${opened.ourSide}`}
           </strong>
           {pair && (
             <div className="spread">

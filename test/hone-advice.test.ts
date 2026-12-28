@@ -117,8 +117,11 @@ const moments = [
 async function reviewed(
   check: (sql: SqlStorage) => void,
   given: AdviceMoment[] = moments,
+  alter?: (record: Awaited<ReturnType<typeof drawn>>) => void,
 ) {
-  const { paths, shifts } = await drawn();
+  const record = await drawn();
+  alter?.(record);
+  const { paths, shifts } = record;
   await runInDurableObject(workshop(), (_, { storage }) => {
     const { sql } = storage;
     seedTeam(sql, "t");
@@ -398,6 +401,16 @@ describe("advice from the tracking", () => {
     });
   });
 
+  it("keeps no forgotten player's sweater with the answers", async () => {
+    await reviewed((sql) => {
+      expect(own(sql, "t-a")).not.toEqual([]);
+      const told = () => sql.exec("SELECT told FROM hone_advice").one().told;
+      expect(told()).toContain("9/1");
+      forgetFilm(sql, "t-a", now);
+      expect(told()).toBeNull();
+    });
+  });
+
   // A moment of a path at a time, shown to whoever the old decision took it for.
   const seen = (path: number, shift: number, at: number) =>
     moment("onTime", at, 1, { path, shift });
@@ -424,15 +437,25 @@ describe("advice from the tracking", () => {
     );
   });
 
-  it("does not read an opponent's path as our player's", async () => {
+  // A number that nobody else wears, surely read, on a shift sure throughout.
+  it.each([
+    { path: "an opponent's", side: "b" as const, said: false },
+    { path: "our", side: "a" as const, said: true },
+  ])("reads our player on $path path: $said", async ({ side, said }) => {
     await reviewed(
       (sql) => {
-        // A number that nobody else wears, surely read.
         wears(sql, "t-b", 61);
+        sql.exec("DELETE FROM hone_paths WHERE path=3");
         row(sql, 3, 61, 1, 30, 97, 100, 400);
-        expect(found(sql, "t-b").personal).toEqual([]);
+        expect(found(sql, "t-b").personal.length > 0).toBe(said);
       },
       [seen(3, 3, 200)],
+      ({ paths, shifts }) => {
+        (paths.find((p) => p[0] === 3) as PathRow)[3] = side;
+        const shift = shifts.find((s) => s.id === 3) as Shift;
+        shift.side = side;
+        shift.sure = [[97, 501]];
+      },
     );
   });
 

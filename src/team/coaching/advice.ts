@@ -169,6 +169,9 @@ export function saveAdvice(
 
 type Worn = ReturnType<typeof wornIn>;
 
+/** Raise it whenever `whoWears` can answer differently for the same film, so that kept answers are worked out again. */
+const RULE = 1;
+
 /**
  * The sweater each moment belongs to, in the order they were stored. Deciding takes the whole record, so it is kept
  * with what it was decided from, and worked out again only when that moved.
@@ -184,6 +187,7 @@ function deciding(
   const key = sha256Hex(
     new TextEncoder().encode(
       JSON.stringify([
+        RULE,
         game,
         numbers,
         worn.map((w) => `${w.number}/${w.color}`).sort(),
