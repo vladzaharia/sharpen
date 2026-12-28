@@ -30,8 +30,8 @@
 .er[data-scene="label"] { --accent: #ffd31a; --field: #ffd31a; }
 .er[data-scene="expired"], .er[data-scene="link"] { --accent: #ff941a; --field: #ff941a; }
 .er[data-scene="again"] { --accent: #ffd31a; --field: #ffd31a; }
-.er[data-n="8"] { --n: 8.4; } .er[data-n="10"] { --n: 10; } .er[data-n="11"] { --n: 11; } .er[data-n="12"] { --n: 12; }
-.er[data-m="9"] { --m: 9; } .er[data-m="12"] { --m: 12; } .er[data-m="15"] { --m: 15; } .er[data-m="17"] { --m: 17; } .er[data-m="21"] { --m: 21; }
+.er[data-n="8"] { --n: 8.4; } .er[data-n="10"] { --n: 10; } .er[data-n="11"] { --n: 11; } .er[data-n="12"] { --n: 12; } .er[data-n="13"] { --n: 13; }
+.er[data-m="9"] { --m: 9; } .er[data-m="12"] { --m: 12; } .er[data-m="15"] { --m: 15; } .er[data-m="17"] { --m: 17; } .er[data-m="21"] { --m: 21; } .er[data-m="23"] { --m: 23; }
 .er *, .er *::before, .er *::after { box-sizing: border-box; }
 .er__page { --clock: var(--safe-top, env(safe-area-inset-top, 0px)); --cut: -5deg; --tan: .0875; --ice: 6px; --low: 0; --head: 56px; --pad: 16px; --type: min((100cqi - 32px) / (var(--n) * .405), 21cqh); display: grid; --drop: 0px; grid-template: calc(var(--head) + var(--drop) + var(--clock)) minmax(0, 1fr) auto / minmax(0, 1fr); min-height: 100cqh; }
 /* The head is black up to the window's edge; its words stay under the clock. */
@@ -61,6 +61,8 @@
 .er__stage--drawing [class$="grain"], .er__stage--drawing [class$="floor"] { fill: none; }
 .er__stage--drawing [class$="flange"] { fill: var(--ink); }
 .er .er__stage.er__stage--drawing:has(> svg[data-paint]) { left: 18%; top: 44%; }
+/* A strip of film runs through the whole field, under the words. */
+.er .er__stage.er__stage--drawing:has(> .lt) { inset: auto 0 calc(var(--ice) + 14cqh); }
 /* The press area begins below the window's edge, also where the cut climbs highest; the picture keeps its place. */
 .er:not([data-form="card"], [data-scene="update"]) .er__stage { top: calc(100cqi * var(--tan)); }
 .er:not([data-form="card"], [data-scene="update"]) .er__stage svg { position: absolute; inset: calc(-100cqi * var(--tan)) 0 0; height: calc(100% + 100cqi * var(--tan)); }
