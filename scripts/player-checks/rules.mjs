@@ -73,9 +73,10 @@ export default async function ({ browser, origin, output }) {
       path: `${output}/rules-search-${width}.png`,
       fullPage: true,
     });
-    await page.waitForURL((url) => url.searchParams.get("q") === "three");
+    // What is typed stays out of the address.
+    await page.waitForTimeout(400);
     const query = page.url();
-    assert.equal(new URL(query).searchParams.get("q"), "three");
+    assert.equal(new URL(query).searchParams.has("q"), false);
     await page.getByRole("link", { name: "Three penalties in a game" }).click();
     await ruleTitle(page, "Three penalties in a game").waitFor();
     assert.match(
@@ -256,7 +257,6 @@ export async function asked(browser, origin, output, width, shot = "ask") {
   // Nothing typed matches: one button asks, one clears.
   await search.fill("zamboni rage");
   await heading("No rules found").waitFor();
-  await page.waitForURL((url) => url.searchParams.get("q") === "zamboni rage");
   await settle(page);
   const stood = await clear.boundingBox();
   const main = await ask.boundingBox();
@@ -358,6 +358,51 @@ export async function asked(browser, origin, output, width, shot = "ask") {
   await page.getByRole("button", { name: "Try again" }).click();
   await given({ json: { keys: [key] } });
   await heading("1 rule").waitFor();
+
+  const unwritten = async (words) => {
+    await page.waitForTimeout(400);
+    assert.equal(new URL(page.url()).searchParams.has("q"), false);
+    const kept = await page.evaluate(
+      () =>
+        JSON.stringify(history.state) +
+        JSON.stringify(localStorage) +
+        JSON.stringify(sessionStorage),
+    );
+    assert.ok(!kept.includes(words), `${words} was kept`);
+  };
+  const listed = page.getByRole("link", { name: rule.title });
+  const andBack = async () => {
+    await listed.click();
+    await ruleTitle(page, rule.title).waitFor();
+    await page.goBack();
+    await listed.waitFor();
+  };
+  // Back from a rule: the typed words and their rules.
+  await search.fill("three penalties");
+  await andBack();
+  assert.equal(await search.inputValue(), "three penalties");
+  await unwritten("three penalties");
+  // And the asked ones, without asking again.
+  await search.fill("puck over the glass");
+  await ask.click();
+  await given({ json: { keys: [key] } });
+  await listed.waitFor();
+  const times = asks.length;
+  await andBack();
+  assert.equal(await search.inputValue(), "puck over the glass");
+  assert.equal(asks.length, times);
+  await unwritten("puck over the glass");
+  // A link that carries words fills the field and is written without them.
+  await page.goto(`${playerUrl(origin, "/rules")}&q=three`);
+  await listed.waitFor();
+  const steps = await page.evaluate(() => history.length);
+  await page.waitForURL((url) => !url.searchParams.has("q"));
+  assert.equal(await search.inputValue(), "three");
+  assert.equal(await page.evaluate(() => history.length), steps);
+  // A reload starts afresh.
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await book(page);
+  assert.equal(await search.inputValue(), "");
 
   // Without a signal typing still works, and the button waits.
   await context.setOffline(true);
