@@ -19,6 +19,7 @@ vi.mock("react", async (original) => ({
     server?: () => unknown,
   ) => (server ?? read)(),
 }));
+vi.mock("./use-wide", () => ({ useWide: () => false }));
 vi.mock("../../../../packages/ui/src/motion-preference", () => ({
   useReducedMotion: () => true,
 }));

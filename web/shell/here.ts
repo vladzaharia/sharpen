@@ -14,7 +14,9 @@ export function here() {
 }
 
 /** The training place before the team is known: what was here last. The first time the address
- * tells, where it is a page that only Hone+ has. */
-export const waitingLevel = (): Level =>
-  recalledTraining() ??
-  (waitHead(...here())[1] === "accent" ? "basic" : "plus");
+ * tells, where it is a page that only Hone+ has; elsewhere the place waits. */
+export function waitingLevel(): Level | undefined {
+  const kept = recalledTraining();
+  if (kept || typeof location === "undefined") return kept;
+  return waitHead(...here())[1] === "accent" ? undefined : "plus";
+}
