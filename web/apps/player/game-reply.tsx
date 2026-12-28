@@ -66,7 +66,7 @@ export function NoteModal({
       footer={
         picking ? undefined : (
           <>
-            {failed && <Refusal error={failed}>{failed.message}</Refusal>}
+            {failed && <Refusal error={failed} />}
             <Button
               type="submit"
               form="pgame-note"

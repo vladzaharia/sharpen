@@ -1101,7 +1101,7 @@ export function ReserveLayer({
   const working = busy !== null;
   const footer = (
     <>
-      {failed && <Refusal error={failed}>{failed.message}</Refusal>}
+      {failed && <Refusal error={failed} />}
       <Button onClick={onClose} disabled={working}>
         Go back
       </Button>

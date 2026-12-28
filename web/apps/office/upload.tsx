@@ -196,7 +196,7 @@ export function UploadFile({
   const spinner = busy && (
     <InFlight>{done ? "Moving games" : look ? "Adding" : "Uploading"}</InFlight>
   );
-  const refused = error && <Refusal error={error}>{error.message}</Refusal>;
+  const refused = error && <Refusal error={error} />;
   return (
     <Task
       links
