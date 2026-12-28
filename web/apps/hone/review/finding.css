@@ -451,6 +451,22 @@
       background: var(--block);
       color: var(--ink);
     }
+    /* What scrolls goes below the pane's top row, and the row keeps the side's
+       paint: the pane's own cut would leave it black under the bell. */
+    .shell-side__rest[data-scrolled]:has(.hone-finding__wing) {
+      clip-path: none;
+    }
+    .hone-finding__wing::before {
+      content: "";
+      position: sticky;
+      z-index: 2;
+      inset-block-start: var(--under);
+      display: block;
+      block-size: var(--top);
+      margin: 0 calc(var(--layer-end) * -1) calc(var(--top) * -1)
+        calc(var(--layer-start) * -1);
+      background: var(--block);
+    }
     .hone-finding__words {
       gap: 16px;
       padding-block-start: 30px;
