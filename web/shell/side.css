@@ -12,10 +12,6 @@
       --layer-width: calc(100cqi - var(--aisle, 0px));
       margin-inline-start: var(--aisle, 0px);
     }
-    /* The sheet's lower edge stops where the sheet does. */
-    .sheet-viewport:has(.shell-side--sheet)::after {
-      inset-inline-start: var(--aisle, 0px);
-    }
   }
 
   /* A side with an address is as tall before its read as after it, and so is the next one: the

@@ -246,7 +246,9 @@
     .tour-card:not([data-across]) .tour-card__foot:is([data-level] *) {
       padding-block: 2px 4px;
     }
-    .tour-card:not([data-across]) .tour-card__foot > .button:is([data-level] *) {
+    .tour-card:not([data-across])
+      .tour-card__foot
+      > .button:is([data-level] *) {
       min-block-size: 44px;
       padding-block: 0;
       line-height: 1.2;

@@ -882,16 +882,16 @@ export default function TourEngine({
       }
       // The height at which one line of the words shows.
       const say = card.current?.querySelector<HTMLElement>(".tour-card__say");
-      const least =
-        say &&
-        Math.ceil(
-          next.height -
-            Math.max(
-              0,
-              say.offsetHeight -
-                Number.parseFloat(getComputedStyle(say).lineHeight),
-            ),
-        );
+      const least = say
+        ? Math.ceil(
+            next.height -
+              Math.max(
+                0,
+                say.offsetHeight -
+                  Number.parseFloat(getComputedStyle(say).lineHeight),
+              ),
+          )
+        : 0;
       const past = raised ? 0 : pastOf(placed, next.spot, next.height, least);
       if (past) {
         raised = true;
