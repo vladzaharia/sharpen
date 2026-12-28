@@ -1021,7 +1021,7 @@
         grid-area: deck;
         align-content: start;
         gap: 14px;
-        padding: 116px var(--end, 28px) 20px 20px;
+        padding: max(116px, 10vw) var(--end, 28px) 20px 20px;
       }
       /* The paint cuts the black on the slant, whatever its height. */
       .hone-workout__open .hone-workout__deck::before {
