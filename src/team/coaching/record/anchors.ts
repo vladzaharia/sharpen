@@ -38,7 +38,7 @@ const ALONE = 1;
 
 /**
  * The goals of the league's own sheet, without a shootout's. `clock` null: the sheet does not say whether its times are
- * time left. An uploaded one has no goal here.
+ * time left. An uploaded one has no goal here; `all` says whether the game has none of those.
  */
 export function sheetOf(sql: Sql, game: string) {
   const link = `SELECT l.league_team_ref FROM team_league_links l WHERE l.team_id=g.team_id AND l.provider=g.provider
@@ -46,20 +46,22 @@ export function sheetOf(sql: Sql, game: string) {
   const rows = sql
     .exec<{
       provider: string;
+      source: string;
       period: string;
       clock: string;
       side: Anchor["side"];
       strength: string;
     }>(
-      `SELECT c.provider,c.period,c.clock,c.strength,CASE
+      `SELECT c.provider,c.source,c.period,c.clock,c.strength,CASE
           WHEN c.league_team_ref IN (${link}) THEN 'ours'
           WHEN c.league_team_ref<>'' AND EXISTS(${link}) THEN 'theirs' END side
         FROM games g JOIN game_goals c ON c.provider=g.provider AND c.league_ref=g.league_ref AND c.game_ref=g.game_ref
-        WHERE g.id=? AND c.source='league' ORDER BY c.seq`,
+        WHERE g.id=? ORDER BY c.seq`,
       game,
     )
     .toArray();
-  const goals = rows.map(({ period, clock, side, strength }) => {
+  const own = rows.filter((row) => row.source === "league");
+  const goals = own.map(({ period, clock, side, strength }) => {
     const [, minutes, seconds] = /^(\d{1,2}):([0-5]\d)$/.exec(clock) ?? [];
     const number = ["1", "2", "3", "OT"].indexOf(period) + 1;
     return {
@@ -71,9 +73,9 @@ export function sheetOf(sql: Sql, game: string) {
       ...{ side, strength },
     };
   });
-  const [first] = rows;
+  const [first] = own;
   const clock = (first && sourceOf(first.provider)?.sheetClock) ?? null;
-  return { goals, clock };
+  return { goals, clock, all: own.length === rows.length };
 }
 
 /** The sheet's goals of the three periods by the clock. Overtime has no opener to count from. */

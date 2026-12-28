@@ -607,10 +607,11 @@ const row = () =>
         tied: string | null;
         board: string | null;
         agreed: string | null;
+        ties: string | null;
         tries: number;
         next_at: number | null;
       }>(
-        "SELECT made,moments,tied,board,agreed,tries,next_at FROM hone_goal_moments",
+        "SELECT made,moments,tied,board,agreed,ties,tries,next_at FROM hone_goal_moments",
       )
       .toArray();
     return (
@@ -764,7 +765,7 @@ describe("in the Workshop", () => {
       });
       const stored = {
         ...{ made: null, moments: null, tied: null, tries },
-        ...{ board: null, agreed: null },
+        ...{ board: null, agreed: null, ties: null },
         next_at: tries < 3 ? next / 1000 : null,
       };
       expect(during).toEqual([stored, tries < 3 ? next : undefined]);
@@ -1057,6 +1058,14 @@ describe("in the Workshop", () => {
     expect(await shown()).toEqual([]);
     expect(await tick()).toBe(0);
     expect((await shown()).map((g) => g.score)).toEqual(["1–0", "2–1"]);
+    // An upload has our goals: they count as goals of the game, so the league's alone tell no score.
+    await db((sql) => {
+      sheet(sql, [...list, { period: 3, left: 100, ref: "them" }]);
+      sql.exec("UPDATE game_goals SET source='upload' WHERE seq=1");
+    });
+    await tick();
+    expect(await shown()).toHaveLength(2);
+    expect((await shown())[0]).not.toHaveProperty("score");
     // A goal without a usable clock, or of nobody known, leaves no score to tell.
     for (const odd of [
       { period: 1, left: 1200 },
@@ -1113,9 +1122,21 @@ describe("in the Workshop", () => {
     const { agreed, tied } = (await row()) ?? {};
     expect(tied).toBeNull();
     expect(agreed).toHaveLength(2);
-    await db((sql) => sql.exec("UPDATE hone_goal_moments SET next_at=0"));
+    const again = () =>
+      db((sql) => sql.exec("UPDATE hone_goal_moments SET next_at=0"));
+    await again();
     await tick();
     expect((await row())?.agreed).toEqual(agreed);
+    // The count has a game once, and says when it has it again with other numbers.
+    expect(logged("goal_ties")).toHaveLength(1);
+    await db((sql) => sheet(sql, goals.slice(0, 3)));
+    await tick();
+    await again();
+    await tick();
+    const lines = logged("goal_ties");
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).not.toHaveProperty("again");
+    expect(lines[1]).toMatchObject({ sheet: 3, again: true });
   });
 
   it("leaves a scrimmage with goals set by hand alone", async () => {

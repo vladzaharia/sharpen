@@ -24,13 +24,13 @@ const nextDay = 86_400;
 /**
  * `made`: the reading of the film it is from. `moments` empty: the film tells nothing. `tied` empty: there is no sheet, or
  * one that does not fit the film for sure. `board` empty: no scoreboard could be read. `agreed`: the sheet's goals that it
- * shows too.
+ * shows too. `ties`: the counts of them that were logged last.
  * `next_at` empty: nothing is to be done. `tries`: readings begun and not finished.
  */
 export function initGoals(sql: Sql) {
   sql.exec(`CREATE TABLE IF NOT EXISTS hone_goal_moments (
     team_id TEXT NOT NULL, film TEXT NOT NULL, made TEXT,
-    moments TEXT, tied TEXT, board TEXT, agreed TEXT, tries INTEGER NOT NULL DEFAULT 0, next_at INTEGER,
+    moments TEXT, tied TEXT, board TEXT, agreed TEXT, ties TEXT, tries INTEGER NOT NULL DEFAULT 0, next_at INTEGER,
     PRIMARY KEY(team_id,film),
     FOREIGN KEY(team_id,film) REFERENCES hone_path_films(team_id,film) ON DELETE CASCADE
   )`);
@@ -94,6 +94,7 @@ type Film = {
   game_id: string;
   moments: string | null;
   board: string | null;
+  ties: string | null;
   tries: number;
   next_at: number;
 };
@@ -101,7 +102,7 @@ type Film = {
 function due(sql: Sql, film: string | null = null): Film | undefined {
   return sql
     .exec<Film>(
-      `SELECT f.team_id,f.film,f.made,f.parts,j.game_id,
+      `SELECT f.team_id,f.film,f.made,f.parts,j.game_id,m.ties,
           CASE WHEN m.made IS f.made THEN m.moments END moments,
           CASE WHEN m.made IS f.made THEN m.board END board,
           CASE WHEN m.film IS NOT NULL AND m.made IS f.made THEN m.tries ELSE 0 END tries,
@@ -193,23 +194,32 @@ function tie(sql: Sql, game: string, moments: Moments) {
 
 /**
  * The goals that sheet and scoreboard both have. Undefined: there is no sheet or no board. The log line is the count of how
- * often they agree.
+ * often they agree: once for a game, and again where it comes out otherwise.
  */
-function check(sql: Sql, game: string, board: BoardGoal[] | null) {
-  const { goals: sheet, clock } = sheetOf(sql, game);
+function check(
+  sql: Sql,
+  { game_id, ties: before }: Pick<Film, "game_id" | "ties">,
+  board: BoardGoal[] | null,
+) {
+  const { goals: sheet, clock, all } = sheetOf(sql, game_id);
   if (!sheet.length) return;
-  const found = board && agree(board, sheet, clock);
+  const found = board && agree(board, sheet, clock, all);
   const agreed = found?.goals.length ?? 0;
-  console.log(
-    JSON.stringify({
-      event: "goal_ties",
-      ...{ sheet: sheet.length, agreed, late: found?.late ?? 0 },
-      board_only: found ? found.board - agreed : 0,
-      sheet_only: found ? sheet.length - agreed : 0,
-      no_board: found ? 0 : sheet.length,
-    }),
-  );
-  return found?.goals;
+  const counts = {
+    ...{ sheet: sheet.length, agreed, late: found?.late ?? 0 },
+    board_only: found ? found.board - agreed : 0,
+    sheet_only: found ? sheet.length - agreed : 0,
+    no_board: found ? 0 : sheet.length,
+  };
+  if (JSON.stringify(counts) !== before)
+    console.log(
+      JSON.stringify({
+        event: "goal_ties",
+        ...counts,
+        ...(before && { again: true }),
+      }),
+    );
+  return { goals: found?.goals, counts };
 }
 
 /** What a film's record says, whatever the sheet. */
@@ -235,16 +245,17 @@ export async function deliverGoals(core: Core) {
       if (row?.made !== made || row.parts !== film.parts) return;
       const waits = tries > 0 || at !== undefined;
       const tied = !waits && moments && tie(sql, row.game_id, moments);
-      const agreed = !waits && check(sql, row.game_id, board);
+      const checked = !waits && check(sql, row, board);
       sql.exec(
-        `INSERT INTO hone_goal_moments(team_id,film,made,moments,tied,board,agreed,tries,next_at)
-          VALUES(?,?,?,?,?,?,?,?,?)
+        `INSERT INTO hone_goal_moments(team_id,film,made,moments,tied,board,agreed,ties,tries,next_at)
+          VALUES(?,?,?,?,?,?,?,?,?,?)
           ON CONFLICT(team_id,film) DO UPDATE SET made=excluded.made,moments=excluded.moments,tied=excluded.tied,
-            board=excluded.board,agreed=excluded.agreed,tries=excluded.tries,next_at=excluded.next_at`,
+            board=excluded.board,agreed=excluded.agreed,ties=ifnull(excluded.ties,ties),tries=excluded.tries,next_at=excluded.next_at`,
         ...[teamId, film.film, made],
-        ...[moments, tied, board, agreed].map((v) =>
-          v ? JSON.stringify(v) : null,
-        ),
+        ...[
+          ...[moments, tied, board],
+          ...(checked ? [checked.goals, checked.counts] : [null, null]),
+        ].map((v) => (v ? JSON.stringify(v) : null)),
         ...[tries, at ?? null],
       );
     });

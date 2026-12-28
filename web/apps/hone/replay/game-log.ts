@@ -115,21 +115,26 @@ function possession(jumps: Jump[], spans: Window[]) {
   }
   return combine(samples);
 }
+/** Seconds between a goal of the score sheet and the same one seen on the film. */
+const near = 15;
 /** A goal found from the score sheet and the one seen on the film are one row, which plays the clip of the one seen. */
 function together(jumps: Jump[], highlights: ReplayHighlight[]) {
   const left = new Set(highlights);
-  let last = 0;
+  // One set by hand has its own id, and stays as it was set.
+  const found = jumps.filter((jump) => jump.goal && !jump.eventId);
+  const far = (h: ReplayHighlight, jump: Jump) =>
+    Math.abs(h.at - atEvent(jump));
   const entries = jumps.map((jump) => {
-    // One set by hand has its own id, and stays as it was set.
-    if (!jump.goal || jump.eventId) return jump;
-    const stop = atEvent(jump);
-    // One before the last goal's stop is not this goal.
-    const from = Math.max(jump.at, last);
-    last = stop;
-    const far = (h: ReplayHighlight) => Math.abs(h.at - stop);
+    if (!found.includes(jump)) return jump;
     const [seen] = [...left]
-      .filter((h) => h.kind === "goal" && h.at >= from && h.at <= stop + 5)
-      .sort((a, b) => far(a) - far(b));
+      .filter(
+        (h) =>
+          h.kind === "goal" &&
+          far(h, jump) <= near &&
+          // One that is nearer to another goal is that goal.
+          found.every((other) => far(h, other) >= far(h, jump)),
+      )
+      .sort((a, b) => far(a, jump) - far(b, jump));
     if (!seen) return jump;
     left.delete(seen);
     return { ...jump, at: seen.at, stamp: seen.at, highlight: seen };

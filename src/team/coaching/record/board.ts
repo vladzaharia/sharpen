@@ -19,8 +19,10 @@ export type BoardGoal = {
   game: number;
   /** The board around the window. Null: not known. */
   marks: [Mark, Mark] | null;
+  /** The last second with the old number, and the first with the new one. */
+  after: number;
   by: number;
-  /** The clock stood there: since when. */
+  /** The clock stood there, or shortly before: since when. */
   stood: { left: number; at: number } | null;
   /** When the puck left the net, each time, and when play came to rest. */
   puck: number[];
@@ -57,6 +59,8 @@ const NET = 8;
 const NEXT = 60;
 /** Seconds a clock shows the same when it stands. */
 const STANDS = 4;
+/** Two goals are this far apart at least, or half of what the sheet has between them where that is less. */
+const APART = 8;
 
 const spread = (runs: Shown[]) =>
   runs.flatMap(([pictures, value]) =>
@@ -108,6 +112,17 @@ function stoodAt({ times, clock }: Pictures, i: number): BoardGoal["stood"] {
         ? Math.min(time(first), time(before) + ran)
         : time(first),
   };
+}
+
+/** The clock's stop at a change, or the last one that ended shortly before it. */
+function stopAt(pictures: Pictures, i: number) {
+  const { times } = pictures;
+  const by = times[i] as number;
+  for (let n = i; n >= 0 && by - (times[n] as number) <= LAG; n--) {
+    const stood = stoodAt(pictures, n);
+    if (stood) return stood;
+  }
+  return null;
 }
 
 /** The last moment of each stay of the puck at a net, in seconds. */
@@ -179,9 +194,9 @@ export function boardGoals(
       if ((play[k] as number) >= FAST) rest = k / LOOKS;
     const goal: BoardGoal = {
       ...{ side: change.side, count: change.to - change.from },
-      ...{ game: games[b] ?? 0, by, rest, puck: [] },
+      ...{ game: games[b] ?? 0, after, by, rest, puck: [] },
       marks: first && second ? [first, second] : null,
-      stood: stoodAt(pictures, b),
+      stood: stopAt(pictures, b),
     };
     return {
       goal,
@@ -241,14 +256,16 @@ function pair(goals: Goal[], slots: Slot[]) {
 
 const count = (goals: BoardGoal[]) => goals.reduce((n, g) => n + g.count, 0);
 
-/** When a goal was, by its change. */
-function moment({ left, period }: Goal, { goal }: Slot) {
-  const { stood, puck, rest, by } = goal;
+/** When a goal was, by its change. `from`: it was later than this. */
+function moment({ left, period }: Goal, { goal }: Slot, from: number) {
+  const { stood, rest, after, by } = goal;
   const [first, last] = goal.marks as [Mark, Mark];
   if (stood && period === last.period && Math.abs(stood.left - left) <= SPARE)
     return stood.at;
-  if (goal.count === 1) return puck.at(-1) ?? rest ?? first.at;
-  // Of two goals in one window the sheet's clock says which is which.
+  const puck = goal.puck.filter((t) => t > from);
+  if (goal.count === 1 && by - after <= LAG)
+    return puck.at(-1) ?? rest ?? first.at;
+  // In a long window, or of two goals in one, the sheet's clock says when.
   const about = Math.min(
     by,
     Math.max(
@@ -262,15 +279,18 @@ function moment({ left, period }: Goal, { goal }: Slot) {
 }
 
 /**
- * The sheet's goals that the board shows too, in their order: same side, same period, the sheet's
- * clock inside the board's window. Which side of the board is ours, and which game of the film it is, says the one way
- * in which most goals fit. Where two ways fit as many, there is none. `clock` null: the sheet does not say whether
- * its times are time left or time played, and the board decides that too.
+ * The sheet's goals that the board shows too, in their order: same side, same period, the sheet's clock inside the
+ * board's window. Which side of the board is ours, and which game of the film it is, says the one way in which most
+ * goals fit. Where two ways fit as many, there is none. Nor where chance would do it: over half of what sheet or board
+ * has must fit, whichever has less, and two at least, but for the one goal of a game. `clock` null: the sheet does not
+ * say whether its times are time left or time played, and the board decides that too.
  */
 export function agree(
   board: BoardGoal[],
   sheet: SheetGoal[],
   clock: "left" | null,
+  /** Whether these are all the goals of the game. */
+  all = true,
 ): Agreed {
   let best = 0;
   let found: Agreed | undefined;
@@ -286,9 +306,9 @@ export function agree(
     );
     for (const game of new Set(board.map((b) => b.game)))
       for (const ours of ["home", "guest"] as const) {
-        const at = new Map<number, number>();
+        const sure: [Goal, Slot][] = [];
         const own = board.filter((b) => b.game === game);
-        let [size, late] = [0, 0];
+        let size = 0;
         for (const side of ["home", "guest"] as const) {
           const goals = usable.filter(
             (g) => g.side === (side === ours ? "ours" : "theirs"),
@@ -307,19 +327,40 @@ export function agree(
             if (
               pair(others, slots).size < pairs.size &&
               pair(goals, rest).size < pairs.size
-            ) {
-              at.set(goal.i, moment(goal, slot));
-              const [first] = slot.goal.marks as [Mark, Mark];
-              if (played(goal) < played(first)) late++;
-            }
+            )
+              sure.push([goal, slot]);
           }
         }
         if (size < best || !size) continue;
         // As many as another way: none, until one fits better.
         found = undefined;
-        if (size > best) {
+        const total = count(own);
+        const enough =
+          size * 2 > Math.min(sheet.length, total) &&
+          size >= Math.min(2, Math.max(sheet.length, total));
+        if (size > best && enough) {
+          const at = new Map<number, number>();
+          let late = 0;
+          let last: { goal: Goal; at: number } | undefined;
+          for (const [goal, slot] of sure.sort(
+            ([a], [b]) => played(a) - played(b) || a.i - b.i,
+          )) {
+            // The film goes on at least as long as the clock between two goals.
+            const gap = last ? played(goal) - played(last.goal) : 0;
+            const from = last ? last.at + Math.min(APART, gap / 2) : -1;
+            const second = Math.max(
+              moment(goal, slot, from),
+              last ? last.at + 1 : 0,
+            );
+            at.set(goal.i, second);
+            last = { goal, at: second };
+            const [first] = slot.goal.marks as [Mark, Mark];
+            if (played(goal) < played(first)) late++;
+          }
           const whole =
-            usable.length === sheet.length && usable.every((g) => g.side);
+            all &&
+            usable.length === sheet.length &&
+            usable.every((g) => g.side);
           let [us, them] = [0, 0];
           const goals = usable.flatMap(({ side, i }): AgreedGoal[] => {
             if (side === "ours") us++;
@@ -334,7 +375,7 @@ export function agree(
                   },
                 ];
           });
-          found = { goals, late, board: count(own) };
+          found = { goals, late, board: total };
         }
         best = size;
       }

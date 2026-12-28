@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   type AgreedGoal,
   agree,
+  type BoardGoal,
   boardGoals,
   type SheetGoal,
 } from "../src/team/coaching/record/board";
@@ -106,6 +107,52 @@ const ties = (
   end = 3480,
 ) => agree(boardGoals(part(lines, end, changes), ...around(end)), sheet, clock);
 
+describe("the moment of a goal by the sheet's clock", () => {
+  it("is near that clock where the board was dark for long", () => {
+    const dark: Line[] = [
+      { at: 0, period: 1, left: 1080, runs: true },
+      { at: 202, left: 0, dark: true },
+      { at: 400, left: 680, runs: true },
+    ];
+    const board = boardGoals(
+      part(dark, 600, [change("home", 0, 1, 400, 200)]),
+      ...around(600, [
+        [238, right],
+        [300, right],
+        [388, right],
+      ]),
+    );
+    expect(seconds(agree(board, [goal(1, 840)], "left").goals)).toEqual([238]);
+  });
+
+  it("is the stop that ended shortly before the number", () => {
+    const lines: Line[] = [
+      { at: 0, period: 1, left: 1080, runs: true },
+      { at: 500, left: 580 },
+      { at: 550, left: 580, runs: true },
+    ];
+    const board = boardGoals(
+      part(lines, 700, [change("home", 0, 1, 558)]),
+      ...around(700, [[546, right]]),
+    );
+    expect(seconds(agree(board, [goal(1, 580)], "left").goals)).toEqual([500]);
+  });
+
+  it("is never the same for two goals", () => {
+    const board = boardGoals(
+      part(running, 600, [
+        change("home", 0, 1, 300),
+        change("home", 1, 2, 316),
+      ]),
+      ...around(600, [[290, right]], 291),
+    );
+    const { goals } = agree(board, [goal(1, 790), goal(1, 774)], "left");
+    const [a, b] = seconds(goals) as [number, number];
+    expect(a).toBe(290);
+    expect(b).toBeGreaterThan(a);
+  });
+});
+
 describe("sheet and board", () => {
   it("agree from 30 seconds before the new number to the number, with 2 to spare", () => {
     const at = (left: number) =>
@@ -122,8 +169,12 @@ describe("sheet and board", () => {
   it("agree on nothing of another period or another side", () => {
     const changes = [change("home", 0, 1, 300), change("guest", 0, 1, 1500)];
     expect(
-      ties(running, changes, [goal(1, 780), goal(3, 780, "theirs")]).goals,
-    ).toEqual([{ side: "ours", at: expect.any(Number), score: "1–0" }]);
+      ties(
+        running,
+        [...changes, change("home", 1, 2, 700)],
+        [goal(1, 780), goal(1, 380), goal(3, 780, "theirs")],
+      ).goals.map((g) => g.score),
+    ).toEqual(["1–0", "2–0"]);
     // Both ours by the sheet: either way round one fits.
     expect(ties(running, changes, [goal(1, 780), goal(2, 780)])).toEqual({
       ...{ goals: [], late: 0, board: 2 },
@@ -273,10 +324,60 @@ describe("sheet and board", () => {
   it("tell no score where a goal of the sheet has no usable clock", () => {
     const { goals } = ties(
       running,
-      [change("home", 0, 1, 300)],
-      [goal(1, 785), goal(1, null)],
+      [change("home", 0, 1, 300), change("home", 1, 2, 700)],
+      [goal(1, 785), goal(1, 385), goal(1, null)],
     );
-    expect(goals).toEqual([{ side: "ours", at: expect.any(Number) }]);
+    expect(goals).toHaveLength(2);
+    expect(goals[0]).not.toHaveProperty("score");
+  });
+});
+
+describe("a board that has nothing to do with the sheet", () => {
+  /** How many of 3,000 such games show a goal, the same games every time. */
+  const shown = (size: (random: (n: number) => number) => [number, number]) => {
+    let state = 20301213;
+    const random = (n: number) => {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      return Math.floor((state / 2 ** 32) * n);
+    };
+    const clocks = (n: number) =>
+      Array.from({ length: n }, () => random(3240))
+        .sort((a, b) => a - b)
+        .map((at) => ({
+          ...{
+            at,
+            period: 1 + Math.floor(at / 1080),
+            left: 1080 - (at % 1080),
+          },
+        }));
+    let games = 0;
+    for (let i = 0; i < 3000; i++) {
+      const [ofSheet, ofBoard] = size(random);
+      const sheet = clocks(ofSheet).map(({ period, left }) =>
+        goal(period, left, random(2) ? "ours" : "theirs"),
+      );
+      const board = clocks(ofBoard).map(
+        (mark): BoardGoal => ({
+          ...{ side: random(2) ? "home" : "guest", count: 1, game: 0 },
+          ...{ marks: [mark, mark], after: mark.at - 2, by: mark.at },
+          ...{ stood: null, puck: [], rest: null },
+        }),
+      );
+      if (agree(board, sheet, "left").goals.length) games++;
+    }
+    return games;
+  };
+
+  it("shows next to none by chance, however many each has", () => {
+    // Under one in 200. One chance fit was enough in more than one in four.
+    expect(shown((r) => [1 + r(8), 1 + r(8)])).toBeLessThan(15);
+    expect(shown((r) => [3 + r(8), 3 + r(8)])).toBeLessThan(15);
+    for (const n of [2, 3, 5, 8])
+      for (const one of [
+        [1, n],
+        [n, 1],
+      ] as [number, number][])
+        expect(shown(() => one)).toBe(0);
   });
 });
 

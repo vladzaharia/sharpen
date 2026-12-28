@@ -642,16 +642,19 @@ describe("Game timeline", () => {
         ranges(index),
         highlights,
       );
-    const both = log([seen(12), seen(18), seen(34, "shot"), seen(41)]);
+    const both = log([seen(12), seen(18), seen(34, "shot"), seen(51)]);
     expect(both.entries.map((e) => [e.name, atEvent(e), jumpId(e)])).toEqual([
       ["Goal on video", 12, "highlight-goal-12"],
       ["Goal for, 1–0", 18, "highlight-goal-18"],
       ["Shot", 34, "highlight-shot-34"],
       ["Goal against, 1–1", 35, "goal-35"],
-      ["Goal on video", 41, "highlight-goal-41"],
+      ["Goal on video", 51, "highlight-goal-51"],
     ]);
     expect(both.goals).toEqual(both.entries.filter((e) => e.goal));
     expect(both.goals[0]?.highlight).toEqual(seen(18));
+    // The clip can come up to 15 seconds after the goal, and goes to the nearer one.
+    expect(log([seen(29), seen(50)]).goals.map(atEvent)).toEqual([20, 29]);
+    expect(log([seen(50)]).goals.map(atEvent)).toEqual([20, 50]);
     // One seen is one goal, also where two of the sheet lie around it.
     expect(log([seen(19)]).entries.map((e) => [e.name, !!e.highlight])).toEqual(
       [
