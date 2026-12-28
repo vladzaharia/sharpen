@@ -142,7 +142,7 @@ export function NewBatch({
       onClose={onClose}
       footer={
         <div className="grind-labels-page__foot">
-          {error && <Refusal>{error.message}</Refusal>}
+          {error && <Refusal error={error} />}
           <Button
             className="grind-rings-page__save"
             variant="primary"
@@ -881,7 +881,7 @@ function LabelEditor({
         onClose={onClose}
         footer={
           <div className="grind-labels-page__foot">
-            {refusal && <Refusal>{refusal}</Refusal>}
+            {refusal && <Refusal error={write.error}>{refusal}</Refusal>}
             <div className="grind-rings-page__two grind-labels-page__two">
               {dirty || outdated ? (
                 <>
