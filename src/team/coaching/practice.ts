@@ -52,6 +52,8 @@ type Stored = {
   position?: PracticeState["position"];
   goals?: PracticeState["goals"];
   steps?: PracticeState["steps"];
+  /** A focus that Done cleared, for "Not done". */
+  left?: PracticeState["goals"];
   otherPlan?: StoredPlan | null;
   otherWorkout?: NonNullable<PracticeState["strength"]>["plan"];
   strength?: PracticeState["strength"];
@@ -1090,6 +1092,7 @@ export function applyPractice(
     position,
     goals,
     steps,
+    left,
     otherPlan,
     otherWorkout,
   } = state;
@@ -1106,6 +1109,7 @@ export function applyPractice(
       position,
       goals,
       steps,
+      left,
       otherPlan,
       otherWorkout,
     }),

@@ -168,24 +168,16 @@ describe("Done", () => {
     expect(send).toHaveBeenCalledTimes(1);
     expect(toast).not.toHaveBeenCalled();
   });
-  it("can be taken back, with the focus unless another was chosen", async () => {
+  it("can be taken back", async () => {
     const id = player().steps.current as string;
     const { send, steps } = player({ goals: { skater: id } });
     await steps.finish(id);
     send.mockClear();
     undo()?.();
-    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
-    const calls = send.mock.calls as unknown as Parameters<
-      Parameters<typeof stepsOf>[0]["send"]
-    >[];
-    expect(calls).toMatchObject([
+    await vi.waitFor(() => expect(send).toHaveBeenCalled());
+    expect(send.mock.calls).toMatchObject([
       [{ op: "step", skill: id, done: false }, undefined, { wait: true }],
-      [{ op: "goal", skill: id }, undefined, { wait: true }],
     ]);
-    const when = calls[1]?.[2]?.when;
-    const now = (goals: object) => ({ goals }) as Data["practice"];
-    expect(when?.(now({}))).toBe(true);
-    expect(when?.(now({ skater: "shot-on-net" }))).toBe(false);
   });
   it("leaves a step done that is only looked at again", async () => {
     const id = player().steps.current as string;
@@ -199,6 +191,13 @@ describe("Done", () => {
     expect(own.send.mock.calls).toMatchObject([
       [{ op: "goal", skill: id }, undefined, { wait: true }],
     ]);
+    // Another one chosen in the meantime stays.
+    const [call] = own.send.mock.calls as unknown as Parameters<
+      Parameters<typeof stepsOf>[0]["send"]
+    >[];
+    const now = (goals: object) => ({ goals }) as Data["practice"];
+    expect(call?.[2]?.when?.(now({}))).toBe(true);
+    expect(call?.[2]?.when?.(now({ skater: "shot-on-net" }))).toBe(false);
   });
 });
 

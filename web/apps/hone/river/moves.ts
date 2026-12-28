@@ -1,11 +1,10 @@
 import { useState } from "react";
 import { toast } from "../../../../packages/ui/src";
 import { STEP_DONE, stepsDone } from "../../../../src/copy";
-import { stepsFor } from "../../../../src/team/coaching/next-step";
 import {
   before,
-  namedStep,
   rivers,
+  standingAt,
   suggested,
 } from "../../../../src/team/coaching/rivers";
 import { stepCard, stepPlace } from "../../../../src/team/coaching/step-card";
@@ -17,12 +16,11 @@ type Props = Pick<HomeProps, "data" | "send">;
 /** The player's streams, the step they are on, and what they can do with one.
  * They are on the step they picked, else on the one that comes next. */
 export function stepsOf({ data, send }: Props, role: Position) {
-  const place = stepPlace(data, role);
-  const at = place ?? "forward";
+  const { at, focus } = standingAt(
+    stepPlace(data, role),
+    data.practice.goals?.[role],
+  );
   const done = data.practice.steps ?? {};
-  const named = namedStep(data.practice.goals?.[role], role === "goalie");
-  // A step of the place they played before is not on this one's streams.
-  const focus = stepsFor(at).find((step) => step === named);
   const next = suggested(at, done)?.id;
   const current = focus?.id ?? next;
   const streams = rivers(at, done, current);
@@ -65,21 +63,17 @@ export function stepsOf({ data, send }: Props, role: Position) {
       if (past && !(await send({ op: "start", skill: id, ...own })))
         return false;
       const sent = await send({ op: "step", skill: id, done: true, ...own });
-      const undo = async () => {
-        const back =
-          again ||
-          (await send(
-            { op: "step", skill: id, done: false, ...own },
-            undefined,
-            { wait: true },
-          ));
-        // What they chose in the meantime stays.
-        if (back && focus?.id === id)
-          await send({ op: "goal", skill: id, ...own }, undefined, {
-            wait: true,
-            when: ({ goals }) => !goals?.[role],
-          });
-      };
+      // Taken back, the step is their focus again. One that was done before
+      // stays done. What they chose in the meantime stays too.
+      const undo = () =>
+        again
+          ? send({ op: "goal", skill: id, ...own }, undefined, {
+              wait: true,
+              when: ({ goals }) => !goals?.[role],
+            })
+          : send({ op: "step", skill: id, done: false, ...own }, undefined, {
+              wait: true,
+            });
       if (sent)
         toast(STEP_DONE, "success", {
           scope: "hone.step",

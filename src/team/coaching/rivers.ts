@@ -41,9 +41,16 @@ function stateOf(step: Step, here: Map<string, Step>, done: Done): StepState {
   return waiting(step, here, done).length ? "ahead" : "open";
 }
 
+/** A skater's step that their own spot lacks is taken at the other one. */
+function placeOf(id: string, place: Place, list: typeof stepList): Place {
+  const order = list.steps.find((s) => s.id === id)?.order;
+  if (place === "goalie" || !order || order[place] !== undefined) return place;
+  return place === "forward" ? "defense" : "forward";
+}
+
 /** Whether something before the step is still to be done at this place. */
 export function isAhead(id: string, place: Place, done: Done, list = stepList) {
-  const here = byId(stepsFor(place, list));
+  const here = byId(stepsFor(placeOf(id, place, list), list));
   const step = here.get(id);
   return !!step && stateOf(step, here, done) === "ahead";
 }
@@ -102,7 +109,7 @@ export function before(
   done: Done,
   list = stepList,
 ): string[] {
-  const steps = stepsFor(place, list);
+  const steps = stepsFor(placeOf(id, place, list), list);
   const here = byId(steps);
   const seen = new Set<string>();
   const walk = (at: string) => {
@@ -170,6 +177,22 @@ export function namedStep(
     : undefined;
 }
 
+/** Where a player stands for their steps, and the focus that shows there.
+ * `place` is what the lineup or the player says. A focus that place lacks
+ * stays saved and waits for them to be back. With no place known, a skater is
+ * with the skaters who have their focus, else with the forwards. */
+export function standingAt(
+  place: Place | undefined,
+  saved: string | undefined,
+  list = stepList,
+): { at: Place; focus?: Step } {
+  const named = namedStep(saved, place === "goalie", list);
+  const at =
+    place ??
+    (named && named.order.forward === undefined ? "defense" : "forward");
+  return { at, ...(named?.order[at] !== undefined && { focus: named }) };
+}
+
 /** A step that has left the list is forgotten. */
 export function knownSteps(done: Done, list = stepList): Done {
   return Object.fromEntries(
@@ -180,6 +203,8 @@ export function knownSteps(done: Done, list = stepList): Done {
 type River = {
   goals?: PracticeState["goals"];
   steps?: PracticeState["steps"];
+  /** The focus that marking its step done cleared. */
+  left?: PracticeState["goals"];
 };
 
 /** The player's focus and done steps after a change. Twice the same leaves
@@ -190,24 +215,25 @@ export function changeRiver(
   now: number,
   legacy: readonly string[] = [],
   list = stepList,
-): Required<River> {
+): River & Required<Pick<River, "goals" | "steps">> {
   const { op, position, skill } = change;
   const goalie = position === "goalie";
-  const place: Place = goalie
+  const lineup: Place = goalie
     ? "goalie"
     : change.place === "defense"
       ? "defense"
       : "forward";
   const steps = knownSteps(state.steps ?? {}, list);
   const goals = { ...state.goals };
+  const left = { ...state.left };
   const step = namedStep(skill, goalie, list);
+  const place = step ? placeOf(step.id, lineup, list) : lineup;
   const open = () => {
     if (step && isAhead(step.id, place, steps, list))
       throw new InputError("Finish the step before it first.");
   };
   const chosen = () => {
-    if (step?.order[place] === undefined)
-      throw new InputError("Choose a step.");
+    if (!step) throw new InputError("Choose a step.");
     return step.id;
   };
   if (op === "goal") {
@@ -216,22 +242,36 @@ export function changeRiver(
     if (skill && !legacy.includes(skill)) chosen();
     open();
     delete goals[position];
+    delete left[position];
     if (skill) goals[position] = skill;
   } else if (op === "start") {
     const id = chosen();
     for (const up of before(id, place, steps, list)) steps[up] = now;
     goals[position] = id;
+    delete left[position];
   } else {
-    // Taking a step back works wherever the player lines up now.
-    const id = change.done ? chosen() : step?.id;
-    if (!id) throw new InputError("Choose a step.");
-    if (!change.done) delete steps[id];
-    else {
+    const id = chosen();
+    if (typeof change.done !== "boolean")
+      throw new InputError("Choose a step.");
+    const names = (saved?: string) => namedStep(saved, goalie, list)?.id === id;
+    if (change.done) {
       open();
       steps[id] ??= now;
-      if (namedStep(goals[position], goalie, list)?.id === id)
+      if (names(goals[position])) {
+        left[position] = goals[position];
         delete goals[position];
+      }
+    } else {
+      delete steps[id];
+      if (names(left[position])) {
+        goals[position] ??= left[position];
+        delete left[position];
+      }
     }
   }
-  return { goals, steps };
+  return {
+    goals,
+    steps,
+    left: Object.keys(left).length ? left : undefined,
+  };
 }

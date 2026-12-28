@@ -333,6 +333,7 @@ export const ACTIONS = {
   skillplan: ["Skill plan", "plain"],
   stepdone: [STEP_DONE, "main"],
   stepundo: [STEP_NOT_DONE, "plain"],
+  stepahead: [START_HERE, "main"],
   stepstart: [START_HERE, "main"],
   reviewedclips: ["Reviewed clips", "plain"],
   fullcoaching: ["Full coaching", "plain"],

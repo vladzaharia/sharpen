@@ -47,7 +47,7 @@ import {
   trainingPosition,
 } from "../../../../src/team/coaching/practice-reads";
 import { forGame } from "../../../../src/team/coaching/reads";
-import { rivers } from "../../../../src/team/coaching/rivers";
+import { rivers, standingAt } from "../../../../src/team/coaching/rivers";
 import { stepDrills, stepPlace } from "../../../../src/team/coaching/step-card";
 import {
   type ClipMarker,
@@ -412,12 +412,11 @@ function Suggested({
 }: Pick<Props, "data" | "staff" | "go"> & {
   picks: ReturnType<typeof lessons>;
 }) {
+  const role = trainingPosition(data, staff);
+  const { at } = standingAt(stepPlace(data, role), data.practice.goals?.[role]);
   const setups = picks.length
     ? picks.map(({ setup }) => setup)
-    : rivers(
-        stepPlace(data, trainingPosition(data, staff)) ?? "forward",
-        data.practice.steps ?? {},
-      )
+    : rivers(at, data.practice.steps ?? {})
         .flatMap(({ next }) => (next ? stepDrills(next).slice(0, 1) : []))
         .map(({ i, x }) => ({
           i,

@@ -19,13 +19,13 @@ import {
 import { move } from "../../../../packages/ui/src/motion";
 import {
   DONE_TODAY,
+  EVERY_STEP_DONE,
   FOCUS_STEP,
   marksSteps,
   NEXT_STEP,
   START_HERE,
   STEP_DONE,
   STEP_NOT_DONE,
-  stepsDone,
 } from "../../../../src/copy";
 import { trainingPosition } from "../../../../src/team/coaching/practice-reads";
 import { stepKey } from "../../../../src/team/coaching/rating-types";
@@ -375,7 +375,7 @@ export function StepHome({
       <div className="hone-step">
         <FilmStyles href={css} />
         <div className="hone-step__say">
-          <Poster lines={[stepsDone(steps.total)]} cap={cap} as="p" />
+          <Poster lines={broken(EVERY_STEP_DONE)} cap={cap} as="p" />
         </div>
         <Foot>
           <Actions>
@@ -423,7 +423,7 @@ export function stepBlock(
   props: HomeProps,
 ): Omit<BlockProps, "id"> | undefined {
   const role = trainingPosition(props.data, false);
-  const { current, find, total } = stepsOf(props, role);
+  const { current, find } = stepsOf(props, role);
   const line = {
     sign: <PlusMark label="Hone+" />,
     name: NEXT_STEP,
@@ -432,7 +432,7 @@ export function stepBlock(
     paint: plusPaint,
     shut: {
       ...line,
-      fact: find(current)?.row.step.name ?? stepsDone(total),
+      fact: find(current)?.row.step.name ?? EVERY_STEP_DONE,
     },
     opened: line,
     children: <StepAlone {...props} role={role} />,

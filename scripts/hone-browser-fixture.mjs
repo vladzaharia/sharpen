@@ -440,7 +440,11 @@ function save(data, body, staff) {
       Object.assign(
         practice,
         changeRiver(
-          { goals: practice.goals ?? {}, steps: practice.steps },
+          {
+            goals: practice.goals ?? {},
+            steps: practice.steps,
+            left: practice.left,
+          },
           change,
           data.now,
         ),
