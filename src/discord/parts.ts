@@ -541,9 +541,13 @@ export const pick = (
 /* ---- pieces */
 export const text = (content: string): Part => ({ type: 10, content });
 export const line: Part = { type: 14, spacing: 2 };
-const headed = ({ say, note }: Words) => `### ${say}${note ? `\n${note}` : ""}`;
+/** A cut name ends in "…", which takes no period behind it. */
+const noFourth = (words: string) => words.replaceAll("….", "…");
+const headed = ({ say, note }: Words) =>
+  noFourth(`### ${say}${note ? `\n${note}` : ""}`);
 const head = (words: Words) => text(headed(words));
-const bold = ({ say, note }: Words) => `**${say}**${note ? `\n${note}` : ""}`;
+const bold = ({ say, note }: Words) =>
+  `**${noFourth(say)}**${note ? `\n${noFourth(note)}` : ""}`;
 const facts = (given: readonly Maybe<Fact>[] = []) =>
   given
     .filter((one): one is Fact => !!one)

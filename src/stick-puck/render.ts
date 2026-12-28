@@ -185,6 +185,8 @@ const same = <T>(values: readonly T[]) =>
 const EDGE = { "stick-puck": 0x1f5eff, "drop-in": 0x7fd6ff } as const;
 /** Rinks with a card and a strip of their own. The rest share the last card: Discord takes 40 parts, 10 files and 4,000 characters. */
 const CARDS = 10;
+/** With more rinks open than that, so few have a card that the post stays short on a phone; each other has a line. */
+const SHORT_CARDS = 4;
 const TEXT = 3_800;
 /** A group up to this size is named in full. */
 const NAMED = 8;
@@ -352,6 +354,25 @@ function rinkWords(
 const rinkName = (week: ArenaWeek) =>
   `**[${plain(week.rink.name)}](${siteOf(week)})**`;
 
+/** "**Hillcrest Arena**, Sat 10:30 AM, Sun 4:15 PM, 2 more" */
+function rinkLine(week: ArenaWeek, live: IceTime[]) {
+  const times = live.slice(0, 2).map((time, at) => {
+    const clock =
+      time.date === live[at - 1]?.date
+        ? time.clock
+        : `${upper(whenOf(time, week.today))} ${time.clock}`;
+    return `${tied(clock)}${only(time, false)}`;
+  });
+  const more = live.length - times.length;
+  return [
+    `**${plain(week.rink.name)}**`,
+    ...times,
+    more > 0 && tied(`${more} more`),
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
 const OVER = "Over for this week";
 const NOTHING = "Nothing this week";
 const WENT_HERE = "Went this week";
@@ -426,9 +447,10 @@ export function iceMessage(
   const rest = quietLines(
     shutAll.filter(({ week }) => !open.some((one) => one.week === week)),
   );
+  const many = open.length > CARDS;
   const draft = (count: number, most: number) => {
     const mine = new Set(
-      wanted.slice(0, open.length <= count ? count : count - 1),
+      wanted.slice(0, many || open.length <= count ? count : count - 1),
     );
     return {
       cards: open
@@ -439,16 +461,17 @@ export function iceMessage(
         })),
       others: open
         .filter((one) => !mine.has(one))
-        .map(
-          ({ week, live }) =>
-            `**${plain(week.rink.name)}**: ${timesLine(week, live, false, false, 1)}`,
+        .map(({ week, live }) =>
+          many
+            ? rinkLine(week, live)
+            : `**${plain(week.rink.name)}**: ${timesLine(week, live, false, false, 1)}`,
         )
         .join("\n"),
       after: under(rest, wentLine(most)),
     };
   };
   // Too long for Discord: first fewer names, then fewer cards.
-  const drafts = [CARDS, 6, 3].flatMap((count) =>
+  const drafts = (many ? [SHORT_CARDS, 3] : [CARDS, 6, 3]).flatMap((count) =>
     [NAMED, 3, 1].map((most) => [count, most] as const),
   );
   const fits = ({ cards, others, after }: ReturnType<typeof draft>) =>
