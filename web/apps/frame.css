@@ -185,9 +185,21 @@
   [data-app="dashboard"] .first-frame [data-for]:not([data-for~="dashboard"]) {
     display: none !important;
   }
-  /* The training place holds its room, and is filled where it was Training the last time. */
-  :root:not([data-training="training"]) .first-frame__training > * {
-    visibility: hidden;
+  /* Training or Hone+: what was here last, and the first time what the page that
+     comes tells by its paint. */
+  :root[data-training="training"] .first-frame__plus,
+  :root[data-training="plus"] .first-frame__training,
+  :root:not([data-training])
+    .first-frame:has(
+      .pending__slab:is([data-paint="teal"], [data-paint="black"])
+    )
+    .first-frame__training,
+  :root:not([data-training])
+    .first-frame:not(
+      :has(.pending__slab:is([data-paint="teal"], [data-paint="black"]))
+    )
+    .first-frame__plus {
+    display: none !important;
   }
   :is([data-app="sharpening"], [data-app="dashboard"]) .first-frame {
     --of: 3;
