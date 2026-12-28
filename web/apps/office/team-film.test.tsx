@@ -136,7 +136,7 @@ describe("Front Office team analysis", () => {
   it("leads with what is left, its reset day and what it went on", () => {
     const html = renderUsage(usage, []);
     expect(html).toContain("Team credits");
-    expect(html).toContain("Resets Feb 1");
+    expect(html).toContain("Resets Fri Feb 1");
     expect(html).toContain("<b>262</b> left");
     expect(html).toContain("Game analysis<small>2 games</small></dt><dd>30<");
     expect(html).toContain("Scrimmage</dt><dd>8<");

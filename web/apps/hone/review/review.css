@@ -179,6 +179,9 @@
   .hone-review .hr-dates > div + div {
     border-block-start: 1px solid var(--line);
   }
+  .hone-review .hr-dates h3 {
+    container: hr-date / inline-size;
+  }
   .hone-review .hr-dates h3 > button {
     inline-size: 100%;
     min-block-size: var(--control-height);
@@ -196,7 +199,7 @@
     cursor: pointer;
   }
   .hone-review .hr-dates h3 strong {
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
   .hone-review .hr-game__date,
   .hone-review .hr-game__count {
@@ -226,14 +229,24 @@
       max-inline-size: 32rem;
     }
   }
-  @container hone-review (inline-size < 19rem) {
+  /* A narrow row stacks by its own width, so the other side stays one word. */
+  @container hr-date (inline-size < 22rem) {
     .hone-review .hr-dates h3 > button {
-      grid-template-columns: auto minmax(0, 1fr) auto;
-      gap: var(--space-xs);
+      grid-template-columns: auto minmax(0, 1fr) auto auto;
+      column-gap: var(--space-sm);
+      row-gap: var(--space-xs);
     }
     .hone-review .hr-game__date {
       grid-column: 1 / -1;
     }
+  }
+  @container hr-date (inline-size < 14rem) {
+    .hone-review .hr-game__count {
+      grid-row: 3;
+      grid-column: 2;
+    }
+  }
+  @container hone-review (inline-size < 19rem) {
     .hone-review .game-figures:has(> :nth-child(4)) div {
       flex-basis: 50%;
     }

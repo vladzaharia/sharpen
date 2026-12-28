@@ -9,7 +9,7 @@ import {
   Target,
   Timer,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import {
   Action,
   Actions,
@@ -26,6 +26,7 @@ import {
   NEXT_STEP,
   REVIEWS,
   SKILL_PLAN,
+  TRAINING_TITLES,
 } from "../../../../src/copy";
 import type { Opportunity } from "../../../../src/team/coaching/learning-types";
 import {
@@ -74,10 +75,13 @@ type Page = { root?: Parameters<typeof Frame>[0]["root"]; choices?: ReactNode };
 export function StartDrill({
   i,
   detail,
+  named,
   props: { go, busy },
 }: {
   i: number;
   detail: string;
+  /** The drill's name stands large above, so the button does not say it. */
+  named?: boolean;
   props: Pick<Props, "go" | "busy">;
 }) {
   const x = drillOf(i, detail);
@@ -93,7 +97,7 @@ export function StartDrill({
       <span className="hl-two">
         <span>
           <Timer aria-hidden />
-          Start {x.title}
+          {named ? "Start drill" : `Start ${x.title}`}
         </span>
         <b>{x.minutes} min</b>
       </span>
@@ -375,13 +379,13 @@ function Habit({
         <DrillPlay key={`${i}${detail}`} x={x} />
       )}
       <div className="hl-ask">
+        <Poster lines={broken(x.title)} cap={wide ? 0.05 : 0.09} />
         <span className="hf-meta">{caption}</span>
-        <Poster lines={broken(x.pair.show.title)} cap={wide ? 0.05 : 0.09} />
         <p>{cue}</p>
       </div>
       <Foot>
         <div className="hl-stand">
-          <StartDrill i={i} detail={detail} props={props} />
+          <StartDrill i={i} detail={detail} props={props} named />
           <Actions>
             <Action
               sign={<ListTodo />}
@@ -465,10 +469,10 @@ export function Coaching({
       <Bare
         {...page}
         props={selection.props}
-        says={date ? "Nothing from this game yet" : "Nothing yet"}
+        says={date ? "No clips from this game yet" : "No clips yet"}
       />
     );
-  const { f, setup, missed } = pick;
+  const { f, setup } = pick;
   const topic = topics[f.key];
   return (
     <Habit
@@ -478,12 +482,7 @@ export function Coaching({
       selection={selection}
       name={topic.name}
       cue={topic.action}
-      caption={[
-        missed > 0 ? "Next adjustment" : "Repeat",
-        sampleScope(f, !date),
-      ]
-        .filter(Boolean)
-        .join(", ")}
+      caption={sampleScope(f, !date)}
       f={f}
       habits={
         picks.length > 1 && (
@@ -579,7 +578,7 @@ export function FirstDrill({
         disabled={busy}
         onClick={() => go(goalie ? "ice" : "onice")}
       >
-        {goalie ? "Open ice" : "OnIce sessions"}
+        {goalie ? "Open ice" : TRAINING_TITLES.onice}
       </Action>
       <Action
         sign={<ArrowRight />}
@@ -673,7 +672,7 @@ export function NoFilm({
           ? "Film not found"
           : goalies
             ? "No goalie footage reviewed"
-            : "No observations yet"
+            : "No clips yet"
       }
       action={
         stale ? (

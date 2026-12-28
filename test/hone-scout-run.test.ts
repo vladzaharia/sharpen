@@ -273,7 +273,7 @@ describe("the message about a scouting report", () => {
         { id: `hone-scout:t:${opponent}:1`, ring: "captain.today" },
       ]);
       const message = notices(ctx.sql)[0]?.message;
-      expect(message).toContain("Scouting report: Owls");
+      expect(message).toContain("Scouting: Owls");
       expect(message).toContain("Open in Rally");
     }));
 

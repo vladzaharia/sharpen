@@ -1,6 +1,7 @@
 import { ChevronLeft } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
 import { IconButton, Poster } from "../../../../packages/ui/src";
+import { watchClip } from "../../../../src/copy";
 import type { ReplayHighlight } from "../../../../src/team/coaching/replay-highlights";
 import { highlightNames } from "../../../../src/team/coaching/replay-highlights";
 import type { ReplayPlay } from "../../../../src/team/coaching/replay-plays";
@@ -127,7 +128,7 @@ export function Breakdown({
         activity={activity}
         practice={actions.practice}
         watch={run}
-        label="Watch play"
+        label={watchClip(replayClock(play.start))}
       />
       <ol className="hone-question__steps">
         {play.steps.map((s, i) => (
@@ -158,7 +159,6 @@ export function Breakdown({
           </li>
         ))}
       </ol>
-      <p className="hone-room__meta">{play.limit}</p>
       <p>
         <b>Next time</b> {play.counter}
       </p>

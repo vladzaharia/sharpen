@@ -1,6 +1,5 @@
 import {
   COACHING,
-  FILM_ROOM,
   GAME_FOCUS,
   GAME_PREP,
   GAME_REPLAYS,
@@ -228,9 +227,9 @@ function headOf(search: URLSearchParams, staff: boolean): Head | undefined {
     prep: [staff ? OPPONENT_BRIEF : GAME_PREP, "teal"],
     findings: reviews,
     review: reviews,
+    film: reviews,
     team: reviews,
     players: [PLAYER_COACHING, "teal"],
-    film: [FILM_ROOM, "teal"],
     scouting: [SCOUTING, "teal"],
     matchups: [HEAD_TO_HEAD, "teal"],
     video: [MANAGE_FILM, "black"],

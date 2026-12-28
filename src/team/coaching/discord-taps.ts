@@ -1,5 +1,7 @@
 // "Is this you?" in Discord. Reading a film and saving an answer wait on storage, so both happen before the press is
 // routed (`Workshop.handle`); the pages here draw what came of it.
+
+import { watchClip } from "../../copy";
 import { clock, dayLabel } from "../../core/game-clock";
 import { atMost } from "../../discord/parts";
 import { escapeMarkdown } from "../../discord-layout";
@@ -144,7 +146,7 @@ export function tapsPage(c: Training, s: Scrimmage, action: string) {
                 ? "Answer saved"
                 : "Film changed";
 
-  // The moment that is asked about: said here, and where "Watch it" opens.
+  // The moment that is asked about: said here, and where its button opens.
   const moment = question && Math.floor(question.clip.from);
   const rows: MessageRows = [];
   if (question) {
@@ -180,7 +182,7 @@ export function tapsPage(c: Training, s: Scrimmage, action: string) {
     row(
       ...(moment !== undefined && moment < s.endsAt - s.startsAt
         ? [
-            c.open("Watch it", {
+            c.open(watchClip(filmClock(moment)), {
               scrimmage: s.date,
               number: s.myNumber,
               replay: moment,

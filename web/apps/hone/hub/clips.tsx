@@ -10,7 +10,8 @@ import {
   ListRow,
   RowList,
 } from "../../../../packages/ui/src";
-import { REVIEWS } from "../../../../src/copy";
+import { REVIEWS, WATCH_REPLAY } from "../../../../src/copy";
+import { dayLabel } from "../../../../src/core/game-clock";
 import { goalieCounters } from "../../../../src/team/coaching/reads";
 import type { ReplayListing } from "../../../../src/team/coaching/replay-format";
 import { topics } from "../../../../src/team/coaching/topics";
@@ -27,12 +28,12 @@ import {
   useStills,
 } from "../film";
 import type { HomeProps } from "../hub";
-import { dayName } from "../jobs";
 import { PlusMark } from "../mark";
 import { Answer, answered } from "../replay/answer";
 import { answerWords } from "../replay/answer-words";
 import { type Moment, moments } from "../replay/moments";
 import { drillFor, setupCode } from "../training-choice";
+import { startNow } from "./drill";
 
 export type Clips = { game: ReplayListing; list: Moment[] };
 
@@ -69,7 +70,7 @@ export function clipsBlock(
   const { data } = props;
   const line = {
     sign: <PlusMark label="Hone+" />,
-    name: `${dayName(game.startsAt, data.now)}, ${game.opponent}`,
+    name: `${dayLabel(game.startsAt, data.now)}, ${game.opponent}`,
     fact: list.length === 1 ? "1 clip" : `${list.length} clips`,
   };
   const index = Math.min(shown.index, list.length - 1);
@@ -100,6 +101,7 @@ function Body({
   data,
   staff,
   go,
+  visit,
   jump,
   film,
   game,
@@ -129,7 +131,7 @@ function Body({
       <div className="hone-home__film" ref={near}>
         <Reel
           film={film}
-          label={`${dayName(game.startsAt, data.now)}, ${game.opponent}`}
+          label={`${dayLabel(game.startsAt, data.now)}, ${game.opponent}`}
           picture={pictures.decision ?? pictures.before}
           bleed
         />
@@ -164,9 +166,9 @@ function Body({
               variant="primary"
               size="big"
               className="hone-home__start"
-              onClick={() => go(own.i, own.detail)}
+              onClick={() => startNow({ visit, go }, own.i, own.detail)}
             >
-              <Play aria-hidden /> {staff ? "Time drill" : "Start drill"}
+              <Play aria-hidden /> Start drill
             </Button>
           ) : null}
           {list.length > 1 && (
@@ -192,7 +194,7 @@ function Body({
                 jump({ kind: "replay", id: game.id, at: moment.decision })
               }
             >
-              Full replay
+              {WATCH_REPLAY}
             </Action>
           )}
           <Action

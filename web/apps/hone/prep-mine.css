@@ -189,11 +189,6 @@
     display: grid;
     gap: 16px;
   }
-  .hone-prep-mine__aside .hone-prep__seen {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
   .hone-prep-mine__aside > p {
     margin: 0;
     text-wrap: pretty;

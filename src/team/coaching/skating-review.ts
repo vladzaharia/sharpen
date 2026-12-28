@@ -1,5 +1,5 @@
 import { counted } from "../../copy";
-import { monthDay } from "../../core/game-clock";
+import { dayLabel } from "../../core/game-clock";
 import { filmClock } from "../film-facts";
 import { validColor } from "./replay-print";
 import { personalSession } from "./review-summary";
@@ -168,7 +168,7 @@ function pattern(
   total: number,
 ) {
   const cue = skatingCues[move];
-  const day = monthDay(first.session.startsAt, Date.now() / 1000);
+  const day = dayLabel(first.session.startsAt, Date.now() / 1000);
   const scope =
     dates > 1 ? ` across ${dates} scrimmages` : total > 1 ? ` on ${day}` : "";
   const early = matches.filter(

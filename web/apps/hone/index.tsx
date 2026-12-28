@@ -495,6 +495,7 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
           goalieReview={netReview ? () => go("goalies", "findings") : undefined}
           offIce={plus && !staff ? () => go("away", "goalie") : undefined}
           detail={detail}
+          run={visit.run}
           origin={shared.origin}
           skills={filters?.skills}
           explore={(skills, next, detail) => {
@@ -593,6 +594,7 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
             at={at ?? 0}
             number={detail}
             playerView={playerView}
+            draw={visit.draw}
             onBack={back}
             bookmark={bookmark}
             addFilm={staff && plus ? () => go("video") : undefined}

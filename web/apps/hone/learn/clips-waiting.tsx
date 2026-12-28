@@ -1,6 +1,7 @@
 import { Play } from "lucide-react";
 import { useContext } from "react";
 import { Block, Button, Climb, Foot } from "../../../../packages/ui/src";
+import { WATCH_REPLAY } from "../../../../src/copy";
 import { PaneContext } from "../../../shell/frame";
 import { Touches } from "../../../shell/side";
 import { StageContext, useTop } from "../../../shell/stage";
@@ -64,7 +65,7 @@ export function ClipsWaiting() {
             disabled
           >
             <Play aria-hidden />
-            Watch the game
+            {WATCH_REPLAY}
           </Button>
         </Foot>
       </Block>

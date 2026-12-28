@@ -14,6 +14,7 @@ import {
   Poster,
 } from "../../../packages/ui/src";
 import { celly } from "../../../packages/ui/src/celly";
+import { TRAINING_TITLES } from "../../../src/copy";
 import { quickSessions } from "../../../src/training/sessions";
 import { PageBack } from "../../shell/back";
 import { useTop } from "../../shell/stage";
@@ -69,7 +70,10 @@ export function RunnerDone({
     (s) => String(s.drills) === String(drills.map(({ i }) => i)),
   );
   const only = drills.length === 1 ? drills[0]?.x.title : undefined;
-  const name = session?.title ?? only ?? plural(drills.length, "drill");
+  const name =
+    session?.title ??
+    only ??
+    (drills.length ? plural(drills.length, "drill") : TRAINING_TITLES.onice);
   const page = useRef<HTMLElement>(null);
   useEffect(() => {
     const drills = page.current?.querySelector("ol");

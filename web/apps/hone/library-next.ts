@@ -1,7 +1,6 @@
 import {
+  dayLabel,
   gameDateTime,
-  monthDay,
-  shortDay,
   weekdayOf,
 } from "../../../src/core/game-clock";
 import type {
@@ -25,10 +24,10 @@ export function nextSession(rows: SessionRow[], priorities: number[]) {
   );
 }
 
-/** "For Sat 19". A Captain's is the team's practice, or nothing. */
+/** "For Sat Dec 19". A Captain's is the team's practice, or nothing. */
 export function iceLine(next: NextIce | undefined, staff: boolean) {
   if (!next || (staff && next.kind !== "practice")) return;
-  return `For ${shortDay(next.startsAt, next.timeZone)}`;
+  return `For ${dayLabel(next.startsAt, Date.now() / 1000, next.timeZone)}`;
 }
 
 export type FilmNote = {
@@ -55,7 +54,7 @@ export function filmNote(
     const day =
       days < 7
         ? weekdayOf(date, true)
-        : monthDay(sample.startsAt, now, timeZone);
+        : dayLabel(sample.startsAt, now, timeZone);
     const jump = [sample.jump, sample.other].find((j) => j?.kind === "replay");
     return {
       words: `${hits} of ${seen} ${unitOf(card.key, seen)}, ${day}`,

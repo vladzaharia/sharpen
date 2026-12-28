@@ -9,6 +9,8 @@ export type Moment = {
   at: number;
   /** The film on screen, where a game has more than one. */
   reel?: string;
+  /** The player and clip somebody came here to draw on. */
+  ask?: { player: string; clip: string };
 };
 
 /** A teammate, and what a send of this moment to them names. */
@@ -44,7 +46,11 @@ export function sendable(data: HoneData, moment: Moment): Sendable[] {
           )
             continue;
           // Two clips of one player: the one whose middle is nearest.
-          const off = Math.abs((span.start + span.end) / 2 - moment.at);
+          // The one asked for wins over both.
+          const off =
+            moment.ask?.player === id && moment.ask.clip === clip.id
+              ? -1
+              : Math.abs((span.start + span.end) / 2 - moment.at);
           if (!best || off < best.off)
             best = { habit: key, clip: clip.id, off };
         }

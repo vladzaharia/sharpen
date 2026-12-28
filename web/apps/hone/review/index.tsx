@@ -2,7 +2,6 @@ import { ChevronLeft } from "lucide-react";
 import { type MouseEvent, useLayoutEffect, useRef, useState } from "react";
 import { Button, Empty, IconButton } from "../../../../packages/ui/src";
 import {
-  FILM_ROOM,
   GAME_PREP,
   HEAD_TO_HEAD,
   OPPONENT_BRIEF,
@@ -97,11 +96,11 @@ function title(page: Page, staff: boolean) {
     case "team":
       return TEAM.title;
     case "film":
-      return FILM_ROOM;
+      return REVIEWS;
     case "scouting":
       return SCOUTING;
     case "opponent":
-      return "Scouting report";
+      return "Scouting";
     case "meeting":
       return "Game review";
     case "matchups":
@@ -353,14 +352,14 @@ function Workspace(props: ReviewProps & { allowed: boolean; scope: string }) {
         ...(teamDate
           ? [
               {
-                name: "Team reviews",
+                name: REVIEWS,
                 go: () => open({ name: "team", game: teamDate }),
               },
             ]
           : team && visit
             ? [
                 {
-                  name: team === "recordings" ? "Team film" : "Team reviews",
+                  name: team === "recordings" ? "Team film" : REVIEWS,
                   go: () =>
                     visit({ page: "findings", filters: { subject: team } }),
                 },

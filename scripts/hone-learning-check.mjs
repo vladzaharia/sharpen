@@ -29,7 +29,7 @@ export function checkTeaching(capture) {
         .click();
     await lesson.waitFor();
     const body = (await lesson.textContent()) ?? "";
-    assert.match(body, /highlight/);
+    assert.match(body, /Jan 12, 2025/);
     assert.doesNotMatch(body, /My focus|Game focus/);
     assert.equal(body.includes("During shift 1"), !staff);
     // What to train stands first, the scrimmages under it, and the film review
@@ -65,7 +65,7 @@ export function checkTeaching(capture) {
     await resources.waitFor();
     assert.equal(await picker.textContent(), "Lesson 1 of 2");
     await resources
-      .getByText("Full replay, 1 teaching play, 3 highlights")
+      .getByText("Replay, 1 teaching play, 3 highlights")
       .waitFor();
     await picker.click();
     await page.getByRole("option", { name: `0:34, ${outlet.title}` }).click();
@@ -144,7 +144,11 @@ export function checkTeaching(capture) {
     await back.click();
     const opened = traffic.replays.length;
     await drill.locator("button.ui-strip__press").click();
-    await page.getByRole("button", { name: "Watch play", exact: true }).click();
+    // A Captain's second button is another drill: the play is behind its row.
+    if (staff) {
+      await lesson.getByRole("button").click();
+      await page.getByRole("button", { name: "Full screen" }).click();
+    } else await page.getByRole("button", { name: /^Watch \d+:\d\d$/ }).click();
     await checkAutoplay(page, 10.2);
     await frame(page, "blue");
     const clock = page.getByRole("slider", { name: /^The whole game/ });
@@ -218,7 +222,7 @@ export function checkTeaching(capture) {
         if (screen === "Reviews") {
           await page
             .getByRole("group", { name: "Game", exact: true })
-            .getByRole("button", { name: "Overall", exact: true })
+            .getByRole("button", { name: "All dates", exact: true })
             .click();
           await page
             .getByRole("button", { name: "Team film", exact: true })
@@ -230,7 +234,7 @@ export function checkTeaching(capture) {
         await page.getByText("During your shift 1").waitFor();
         assert.doesNotMatch(
           (await page.locator(".hone-root").textContent()) ?? "",
-          /No observations|Nothing from this game yet|Nothing yet/,
+          /No clips yet|No clips from this game yet/,
         );
         await capture(t, `stride-archive-${screen.toLowerCase()}`);
       }
@@ -340,7 +344,7 @@ export function checkLearning(capture) {
         .first()
         .waitFor();
       await screen.getByRole("button", { name: /^Compare 0:37/ }).click();
-      await heading("Film room");
+      await heading("Reviews");
       await page.locator(".hr-games video").waitFor();
       assert.deepEqual(traffic.clips, ["first"]);
       await button("Back").click();
@@ -354,7 +358,7 @@ export function checkLearning(capture) {
     assert.ok(title);
     await drill.click();
     await heading(title);
-    await button(staff ? "Time drill" : "Start drill").waitFor();
+    await page.getByRole("button", { name: /^Start drill/ }).waitFor();
     await button("Back").click();
     await heading(focus);
     for (const kind of staff ? ["Session"] : ["Session", "Workout"]) {
@@ -502,7 +506,7 @@ export function checkLearning(capture) {
         "team-0",
       );
       await link.click();
-      await heading("Film room");
+      await heading("Reviews");
       await page.getByRole("slider", { name: "Game clock" }).waitFor();
       assert.ok(traffic.replays.some((r) => r.id === "team-0"));
 

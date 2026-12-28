@@ -1,33 +1,25 @@
 @layer screens {
-  .hone-draw__key {
-    position: absolute;
-    right: 12px;
-    bottom: calc(var(--r) + 12px);
-    z-index: 6;
-    display: grid;
-    place-items: center;
-    width: 48px;
-    min-width: 0;
-    height: 48px;
-    min-height: 0;
+  /* Among the row's keys, at the right: what the angle's name takes does not
+     move it. */
+  .hone-draw__key:is(.hone-room__pictures button) {
+    width: 44px;
+    min-width: 44px;
     padding: 0;
-    border: 0;
-    border-radius: 0;
-    background: var(--black);
-    box-shadow: none;
     color: var(--film-ink);
-    clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
-    outline-offset: -6px;
-    cursor: pointer;
+    --icon-size: 20px;
   }
-  .hone-draw__key svg {
-    width: 22px;
-    height: 22px;
+  .hone-draw__key:is(.hone-room__pictures button)[aria-pressed="true"] {
+    color: var(--hone-ink);
   }
-  @media (hover: hover) {
-    .hone-draw__key:hover {
-      color: var(--hone);
-    }
+  .hone-draw__key:is(.hone-room__pictures button):disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+  .hone-draw__key:is(.hone-room__pictures-said + *) {
+    margin-left: auto;
+  }
+  .hone-draw__key + .hone-room__pictures-full {
+    margin-left: 0;
   }
   /* Everything is measured from this box: it is as large as the picture. */
   .hone-draw__on {
@@ -138,12 +130,6 @@
     color: var(--film-ink);
   }
   @media (min-width: 48em) and (min-height: 30em) {
-    .hone-draw__key {
-      right: 20px;
-      bottom: calc(var(--r) + 20px);
-      width: 52px;
-      height: 52px;
-    }
     .hone-draw__plate {
       right: 20px;
       bottom: calc(var(--r) + 20px);
@@ -354,10 +340,6 @@
     z-index: 31;
   }
   @media (orientation: landscape) {
-    .hone-draw__key:is(.hone-room[data-full] *) {
-      right: var(--pad);
-      bottom: 112px;
-    }
     .hone-draw__loupe:is(.hone-room[data-full] *) {
       top: 60px;
     }

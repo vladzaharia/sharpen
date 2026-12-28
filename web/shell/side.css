@@ -156,3 +156,13 @@
     letter-spacing: -0.018em;
   }
 }
+
+/* A review's side paints under the top row while it scrolls, so the pane's
+   own cut would leave that row black under the bell. */
+@layer shell {
+  @media (min-width: 68.75em) {
+    .shell-side__rest[data-scrolled]:has(.hone-finding__wing) {
+      clip-path: none;
+    }
+  }
+}

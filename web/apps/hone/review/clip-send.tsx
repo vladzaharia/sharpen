@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, Flag, Send, WifiOff } from "lucide-react";
+import { Check, Flag, Pencil, Send, WifiOff, X } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import {
   Actions,
@@ -28,6 +28,7 @@ import { clipKey, keepClipWords, keptClipWords } from "../clip-keep";
 import { momentStills, plusPaint } from "../film";
 import { Still } from "../replay/clips-list";
 import css from "./clip-send.css?url";
+import { sidesOf } from "./frame";
 import { counter, observationTime, type Subject, type Surface } from "./model";
 import type { Sendable } from "./sendable";
 
@@ -54,6 +55,25 @@ function ClipStill({ clip }: { clip: ClipMarker }) {
   );
 }
 
+type Choice = { game: string; clip: ClipMarker };
+
+/** The film of a clip's game, to draw on: its replay and the second. */
+function filmOf(data: Surface["data"], { game, clip }: Choice) {
+  const span = clip.replay;
+  if (!data.hone || !data.plus || !span) return;
+  const films = (data.replays ?? []).filter((r) => r.game === game);
+  const film = clip.reel
+    ? films.find((r) => r.id === clip.reel)
+    : films.length === 1
+      ? films[0]
+      : undefined;
+  if (!film) return;
+  const middle = (span.start + span.end) / 2;
+  const at = clip.at >= span.start && clip.at <= span.end ? clip.at : middle;
+  return { game: film.id, at: tenth(at) };
+}
+const tenth = (seconds: number) => Math.round(seconds * 10) / 10;
+
 /** A Captain or Alternate sends one player a clip and what to do. */
 export function SendClip({
   surface,
@@ -68,48 +88,52 @@ export function SendClip({
   name: string;
   focus?: Finding;
 }) {
-  const [shown, show] = useState<{ game: string; clip: ClipMarker }>();
-  const [done, setDone] = useState("");
+  const [open, setOpen] = useState(false);
+  const [done, setDone] = useState<string[]>([]);
   const self = surface.data.practice.self?.id;
-  const pick = focus && clipOf(focus);
-  if (!focus || !pick || !surface.tell || player === self) return null;
-  const sent =
-    done === pick.clip.id ||
-    surface.data.sent?.includes(`${player}.${pick.clip.id}`);
+  const first = focus && clipOf(focus);
+  if (!focus || !first || !surface.tell || player === self) return null;
+  const clips = focus.games
+    .toSorted((a, b) => b.at - a.at)
+    .flatMap((game) => game.clips.map((clip) => ({ game: game.id, clip })));
+  const sent = ({ clip }: Choice) =>
+    done.includes(clip.id) ||
+    !!surface.data.sent?.includes(`${player}.${clip.id}`);
+  const left = clips.filter((one) => !sent(one));
   const goalie = counter(focus.key, subject);
   const { action } = goalie ?? topics[focus.key];
   const more = goalie ? undefined : topics[focus.key].more;
   return (
     <>
       <Styles href={css} />
-      {sent ? (
+      {left.length ? (
+        <Button className="hone-clip-send__go" onClick={() => setOpen(true)}>
+          Send to {name}
+        </Button>
+      ) : (
         <p className="hone-clip-send__sent" role="status">
           <Check size={18} strokeWidth={3} aria-hidden />
           Sent
         </p>
-      ) : (
-        <Button className="hone-clip-send__go" onClick={() => show(pick)}>
-          Send to {name}
-        </Button>
       )}
-      {shown && (
+      {open && (
         <Sheet
-          key={shown.clip.id}
           surface={surface}
           player={player}
           name={name}
           habit={focus.key}
-          game={shown.game}
-          clip={shown.clip}
+          clips={clips}
+          first={sent(first) ? (left[0] ?? first) : first}
+          sent={sent}
           cue={[action, more]
             .filter(Boolean)
             .map((line) => `${line?.replace(/\.$/, "")}.`)
             .join(" ")
             .slice(0, WORDS)}
-          onClose={() => show(undefined)}
-          onSent={() => {
-            setDone(shown.clip.id);
-            show(undefined);
+          onClose={() => setOpen(false)}
+          onSent={(clip) => {
+            setDone((all) => [...all, clip]);
+            setOpen(false);
             toast(`Sent to ${name}`, "success");
           }}
         />
@@ -123,8 +147,9 @@ function Sheet({
   player,
   name,
   habit,
-  game,
-  clip,
+  clips,
+  first,
+  sent,
   cue,
   onClose,
   onSent,
@@ -132,23 +157,32 @@ function Sheet({
   surface: Surface;
   player: string;
   name: string;
-  habit: string;
-  game: string;
-  clip: ClipMarker;
+  habit: Finding["key"];
+  clips: Choice[];
+  first: Choice;
+  sent: (one: Choice) => boolean;
   cue: string;
   onClose: () => void;
-  onSent: () => void;
+  onSent: (clip: string) => void;
 }) {
-  const key = clipKey(surface.data.practice.self?.id, player, clip.id);
-  const [words, write] = useState(() => keptClipWords(key) ?? cue);
+  const [picked, pick] = useState(first.clip.id);
+  const chosen = clips.find(({ clip }) => clip.id === picked) ?? first;
+  const { game, clip } = chosen;
+  const self = surface.data.practice.self?.id;
+  const key = clipKey(self, player, clip.id);
+  // What was typed stands for whichever clip is chosen.
+  const [typed, write] = useState(() => keptClipWords(key));
+  const words = typed ?? cue;
   const [failed, fail] = useState<{ words: string; error?: Error }>();
   const [busy, setBusy] = useState(false);
   const locked = useRef(false);
   // One request for one message: a second try of it is not a second send.
   const request = useRef(crypto.randomUUID() as string);
   const online = useSignal().on;
+  const film = surface.replay && !sent(chosen) && filmOf(surface.data, chosen);
+  const { missed, made, judged } = sidesOf(habit);
   async function send() {
-    if (locked.current || !online || !words.trim()) return;
+    if (locked.current || !online || !words.trim() || sent(chosen)) return;
     locked.current = true;
     setBusy(true);
     fail(undefined);
@@ -161,7 +195,7 @@ function Sheet({
     setBusy(false);
     if (!ok) return;
     keepClipWords(key);
-    onSent();
+    onSent(clip.id);
   }
   return (
     <Task
@@ -174,17 +208,38 @@ function Sheet({
         <>
           {failed && <Refusal error={failed.error}>{failed.words}</Refusal>}
           <p className="hone-clip-send__sees">{name} sees it</p>
-          <Button
-            variant="primary"
-            size="big"
-            wide
-            aria-busy={busy}
-            disabled={busy || !online || !words.trim() || surface.busy}
-            onClick={() => void send()}
-          >
-            <Send size={20} aria-hidden />
-            Send
-          </Button>
+          <div className="hone-clip-send__ways">
+            {surface.replay && (
+              <Button
+                size="big"
+                disabled={busy || !film}
+                onClick={() => {
+                  if (!film) return;
+                  surface.replay?.({
+                    page: "replays",
+                    ...film,
+                    draw: { player, clip: clip.id },
+                  });
+                }}
+              >
+                <Pencil size={20} aria-hidden />
+                Draw
+              </Button>
+            )}
+            <Button
+              variant="primary"
+              size="big"
+              wide
+              aria-busy={busy}
+              disabled={
+                busy || !online || !words.trim() || sent(chosen) || surface.busy
+              }
+              onClick={() => void send()}
+            >
+              <Send size={20} aria-hidden />
+              Send
+            </Button>
+          </div>
         </>
       }
     >
@@ -193,6 +248,49 @@ function Sheet({
         <span className="hone-clip-send__still layer-fill">
           <ClipStill clip={clip} />
         </span>
+        {clips.length > 1 && (
+          <fieldset className="hone-clip-send__clips" disabled={busy}>
+            <legend className="sr-only">Clip</legend>
+            {clips.map((one) => (
+              <label key={`${one.game}-${one.clip.id}`}>
+                <input
+                  type="radio"
+                  name="clip"
+                  className="sr-only"
+                  checked={one.clip.id === picked}
+                  onChange={() => {
+                    pick(one.clip.id);
+                    fail(undefined);
+                    request.current = crypto.randomUUID();
+                  }}
+                />
+                <span>
+                  <Still
+                    film={{ id: one.clip.id }}
+                    at={one.clip.at}
+                    name={momentStills(one.clip).decision}
+                  />
+                  <small>{observationTime(one.clip.at)}</small>
+                </span>
+                <span>
+                  {sent(one) ? (
+                    "Sent"
+                  ) : (
+                    <>
+                      {judged &&
+                        (one.clip.matched ? (
+                          <Check size={16} strokeWidth={3} aria-hidden />
+                        ) : (
+                          <X size={16} strokeWidth={3} aria-hidden />
+                        ))}
+                      {one.clip.matched ? made : missed}
+                    </>
+                  )}
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        )}
         <TextArea
           label="Message"
           rows={3}
@@ -218,6 +316,7 @@ const listed = new Intl.ListFormat("en-US", { type: "conjunction" });
 export function SendDrawing({
   surface,
   players,
+  first: asked,
   drawing,
   children,
   over,
@@ -226,6 +325,8 @@ export function SendDrawing({
 }: {
   surface: Pick<Surface, "data" | "tell" | "busy">;
   players: Sendable[];
+  /** Chosen as the sheet opens: the player a review asked for. */
+  first?: string;
   drawing: Drawing;
   children: ReactNode;
   /** The film fills the screen: the sheet stands over it, never beside it. */
@@ -240,7 +341,9 @@ export function SendDrawing({
     `${first?.game}.${drawing.at}`,
   );
   const [words, write] = useState(() => keptClipWords(key) ?? "");
-  const [chosen, choose] = useState<string[]>([]);
+  const [chosen, choose] = useState<string[]>(() =>
+    players.some((p) => p.player === asked) && asked ? [asked] : [],
+  );
   const [done, finish] = useState<string[]>([]);
   const [failed, fail] = useState<{ words: string; error?: Error }>();
   const [busy, setBusy] = useState(false);

@@ -68,7 +68,7 @@ export function HowTheyPlay({
         !figures && (
           <>
             {!report
-              ? "No scouting report yet"
+              ? "No scouting yet"
               : report.state === "figures"
                 ? short
                 : facts[report.state]}

@@ -9,7 +9,7 @@ import {
 } from "../../../../src/team/coaching/replay-print";
 import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
 import { clubDay } from "../club-zone";
-import type { HubData, ReplayReturn } from "../data";
+import { gameHead, type HubData, type ReplayReturn } from "../data";
 import { Drawings, type Drawn } from "./drawings";
 import { replayLessons } from "./film-practice";
 import { moments } from "./moments";
@@ -24,6 +24,8 @@ type Props = {
   select?: (game: string) => void;
   number?: string;
   playerView?: boolean;
+  /** Arrive paused in the drawing tool, for this player's clip. */
+  draw?: Drawn["ask"];
   at: number;
   onBack: () => void;
   bookmark?: ReplayReturn;
@@ -40,7 +42,7 @@ const against = (game: ReplayListing) =>
   !game.sessionId && game.kind === "scrimmage" ? "Scrimmage" : game.opponent;
 
 function title(game: ReplayListing) {
-  return `${clubDay(game.startsAt)}, ${against(game)}`;
+  return gameHead(clubDay(game.startsAt), against(game));
 }
 
 // A bookmark can point to any visible sweater. Only the signed-in catalog
@@ -71,6 +73,7 @@ export function Replays({
   initialGame: choice,
   select,
   playerView,
+  draw,
   number,
   at,
   onBack,
@@ -105,7 +108,7 @@ export function Replays({
   const recap = reviews?.length === 1 ? reviews[0] : undefined;
   const id = session ? scrimmageKey(session.date) : game?.id;
   const label = session
-    ? `${clubDay(session.startsAt)}, ${session.opponent}`
+    ? gameHead(clubDay(session.startsAt), session.opponent)
     : game
       ? title(game)
       : "";
@@ -126,15 +129,18 @@ export function Replays({
   };
   const played = game?.game;
   const reel = game?.id;
+  // Coming back, the film is where it was left, without the tool.
+  const ask = bookmark ? undefined : draw;
   const drawn = useMemo<Drawn>(
     () => ({
       surface: { data, tell, busy, guild: data.guildId },
       staff,
       game: played,
       reel,
+      ask,
       kept,
     }),
-    [data, tell, busy, staff, played, reel, kept],
+    [data, tell, busy, staff, played, reel, ask, kept],
   );
   if (!id) {
     // A scrimmage's way on is its list, a game's the latest one with film.
@@ -161,7 +167,10 @@ export function Replays({
       </NoFilm>
     );
   }
-  const saved = bookmark?.game === choice ? bookmark : undefined;
+  // A film to draw on stands still.
+  const still: ReplayReturn | undefined =
+    ask && choice ? { game: choice, at, paused: true } : undefined;
+  const saved = bookmark?.game === choice ? bookmark : still;
   return (
     <Drawings value={drawn}>
       <Viewer

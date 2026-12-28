@@ -39,9 +39,6 @@ function Zones({ skater }: { skater: ScrimmageSkater }) {
     <section>
       <Climb as="h3">
         <span>Zone time</span>
-        {skater.located !== undefined && (
-          <small>{skater.located}% seen on film</small>
-        )}
       </Climb>
       <dl className="hone-scrim__zones">
         {zones.map(({ label, percent }) => (

@@ -1034,18 +1034,21 @@ export function applyPractice(
       const { people, goalie } = change;
       count(people, goalie);
       const drills = list(change.drills);
-      const minutes = total(drills);
-      check(
-        minutes > 0 &&
-          minutes <= 120 &&
-          drills.every((i) => validSetup(i, people, goalie)),
-      );
       const { elapsed } = change;
       check(
         elapsed === undefined ||
           (Number.isSafeInteger(elapsed) &&
             elapsed > 0 &&
             elapsed <= maxWorkoutSeconds),
+      );
+      // With no drill finished, the length is what has passed since the start.
+      const minutes = drills.length
+        ? total(drills)
+        : Math.min(120, Math.floor((elapsed ?? 0) / 60));
+      check(
+        minutes > 0 &&
+          minutes <= 120 &&
+          drills.every((i) => validSetup(i, people, goalie)),
       );
       const { ago = 0 } = change;
       check(Number.isSafeInteger(ago) && ago >= 0 && ago <= maxAgoSeconds);
