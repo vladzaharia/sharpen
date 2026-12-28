@@ -1,10 +1,4 @@
-import {
-  Layers,
-  ListChecks,
-  Route,
-  Target,
-  Users,
-} from "lucide-react";
+import { Layers, ListChecks, Route, Target, Users } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 import { Band } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
