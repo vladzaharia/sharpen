@@ -287,7 +287,7 @@
     justify-items: start;
     min-inline-size: 0;
   }
-  .hone-library .hone-drill-page__peek {
+  .hone-drill-page__peek:is(.hone-library *) {
     padding: 12px var(--pad-r, var(--pad)) 40px var(--pad);
   }
   .hone-drill-page__peek > :not(button) {
