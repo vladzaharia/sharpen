@@ -716,9 +716,19 @@
   }
 }
 @layer held {
-  /* A long name breaks between its parts or with a hyphen. */
+  /* A long name breaks between words or at its hyphen; a long word is set smaller. */
   .grind-rings-page__pane:has(.grind-labels-page__mat) .layer-heading h2 {
     overflow-wrap: break-word;
-    hyphens: auto;
+    hyphens: manual;
+  }
+  .grind-rings-page__pane:has(.grind-labels-page__mat[data-word="long"])
+    .layer-heading
+    h2 {
+    font-size: 1.25rem;
+  }
+  .grind-rings-page__pane:has(.grind-labels-page__mat[data-word="longer"])
+    .layer-heading
+    h2 {
+    font-size: 1.0625rem;
   }
 }

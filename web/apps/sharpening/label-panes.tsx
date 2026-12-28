@@ -478,16 +478,26 @@ function Inches() {
   );
 }
 
+/** A word too long for the heading at full size. It may break at a hyphen. */
+const wordOf = (title: string) => {
+  const longest = Math.max(...title.split(/[\s-]+/).map((word) => word.length));
+  if (longest > 15) return "longer";
+  if (longest > 11) return "long";
+};
+
 /** The cutting mat with an inch rule: what lies on it is drawn to one scale. */
 function Mat({
   waiting,
+  head,
   children,
 }: {
   waiting?: boolean;
+  /** The pane's title, which the style sizes by its longest word. */
+  head?: string;
   children: ReactNode;
 }) {
   return (
-    <div className="grind-labels-page__mat">
+    <div className="grind-labels-page__mat" data-word={head && wordOf(head)}>
       <div data-waiting={waiting || undefined}>
         <Cloth />
         {children}
@@ -929,7 +939,10 @@ function LabelEditor({
           </div>
         }
       >
-        <Mat waiting={Boolean(undrawn || !source)}>
+        <Mat
+          waiting={Boolean(undrawn || !source)}
+          head={player && nameOf(player)}
+        >
           {undrawn ? (
             <Trouble
               action={
