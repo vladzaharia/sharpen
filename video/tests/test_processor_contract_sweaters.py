@@ -78,3 +78,22 @@ class SweaterContractTests(unittest.TestCase):
             for level in ("medium", "deep"):
                 with self.assertRaisesRegex(JobError, "invalid_numbers"):
                     validate(request(kind=kind, level=level, numbers=[link]))
+
+    def test_the_sheets_one_goalie_of_a_side_is_a_color_and_a_number(self) -> None:
+        one = {"color": 9, "number": 30}
+        for goalies in ([], [one], [one, {"color": 1, "number": 30}]):
+            validate(request(kind="game", goalies=goalies))
+        for goalies in (
+            None,
+            {},
+            [one, dict(one, number=31)],
+            [one, dict(one, color=1), dict(one, color=2)],
+            [{"number": 30}],
+            [dict(one, name="local")],
+            [dict(one, number=100)],
+            [dict(one, number="30")],
+            [dict(one, color=0)],
+            [dict(one, color=17)],
+        ):
+            with self.subTest(goalies=goalies), self.assertRaisesRegex(JobError, "invalid_goalies"):
+                validate(request(kind="game", goalies=goalies))

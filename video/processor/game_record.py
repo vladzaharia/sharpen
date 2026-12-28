@@ -240,6 +240,7 @@ def write(
     until: float,
     worn: Worn | None = None,
     sightings: Sightings | None = None,
+    only: dict[int, int] | None = None,
 ) -> Record:
     """Status fields for the record of the replay in dest; {} after a fault.
 
@@ -267,6 +268,7 @@ def write(
             worn=worn,
             sightings=sightings,
             until=until,
+            only=only,
         )
         check_head(head)
         return {"record": head, "numbers": [list(row) for row in numbers]}
@@ -298,7 +300,8 @@ def record(
         return {"numbers": []}
     with times.span("record"):
         rinks = find_rinks(job, inputs, pano & set(sources), planes, until, known)
-        return write(index, sources, dest, rinks, of, hints, reads, until, worn, sightings)
+        only = {row["color"]: row["number"] for row in job.get("goalies", [])}
+        return write(index, sources, dest, rinks, of, hints, reads, until, worn, sightings, only)
 
 
 def record_path(status: Record, part: str, n: int) -> str | None:

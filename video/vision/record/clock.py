@@ -54,6 +54,7 @@ BLOCK = 120.0
 SEEN = 60.0
 VOTES = 3  # Line-ups that say which end a side defends,
 AGREED = 0.9  # and this share of them the same.
+UNSHOWN = 600.0  # No line-up says it for longer, and a period may have begun and ended there.
 GAME = 5  # Three periods and two overtimes. More are read from noise.
 SURE_PERIOD = 70  # Reasoned: no break of a real game was ever counted.
 
@@ -74,7 +75,6 @@ class Ice:
     ) -> None:
         self.dots = np.array(rink["dots"], float)
         self.looks = int(look.max()) + 1 if len(look) else 0
-        self.goalies = look[goalie], side[goalie], x[goalie] - rink["length"] / 2
         order = np.lexsort((look, who))
         look, who, side = (a[order] for a in (look, who, side))
         x, y, goalie = x[order], y[order], goalie[order]
@@ -210,8 +210,8 @@ def _turns(lean: Floats) -> list[int]:
     return out
 
 
-def _voted(ice: Ice, found: Sequence[Drop], start: int, end: int) -> Literal["a", "b"] | None:
-    """The side that defends the left end, by how the sides stood at the faceoffs.
+def _votes(ice: Ice, found: Sequence[Drop], start: int, end: int) -> list[tuple[int, bool]]:
+    """When the sides stood apart at a faceoff, and whether b was at the left end.
 
     Everybody waits on his own side then, whatever play was like before.
     """
@@ -220,7 +220,13 @@ def _voted(ice: Ice, found: Sequence[Drop], start: int, end: int) -> Literal["a"
         lean = ice.lean[drop.start : drop.end]
         lean = lean[np.isfinite(lean)]
         if start <= drop.start < end and len(lean) and abs(middle := np.median(lean)) >= LEAN:
-            votes.append(bool(middle > 0))
+            votes.append((drop.start, bool(middle > 0)))
+    return votes
+
+
+def _voted(ice: Ice, found: Sequence[Drop], start: int, end: int) -> Literal["a", "b"] | None:
+    """The side that defends the left end, by how the sides stood at the faceoffs."""
+    votes = [left for _, left in _votes(ice, found, start, end)]
     same = max(votes.count(True), votes.count(False))
     # Where the ends changed and no new period was found, the first and the last differ.
     if len(votes) < VOTES or same < AGREED * len(votes) or votes[0] != votes[-1]:
@@ -229,20 +235,17 @@ def _voted(ice: Ice, found: Sequence[Drop], start: int, end: int) -> Literal["a"
 
 
 def _left(ice: Ice, start: int, end: int) -> Literal["a", "b"] | None:
-    """The same beside a hole in the film, where few faceoffs are: if everything agrees."""
+    """The same beside a hole in the film, where few faceoffs are: if everything agrees.
+
+    Goalies say nothing here: their side is told from the ends, never the ends from it.
+    """
     lean = ice.lean[start:end]
     seen = lean[np.isfinite(lean)]
     if len(seen) < SEEN * HZ or abs(average := float(seen.mean())) < LEAN:
         return None
     if any(b * average < 0 for b in _blocks(lean) if np.isfinite(b)):
         return None
-    left = int(average > 0)
-    at, side, x = ice.goalies
-    for whose in (0, 1):
-        his = x[(at >= start) & (at < end) & (side == whose)]
-        if len(his) >= WINDOW * HZ and (his.mean() < 0) != (whose == left):
-            return None
-    return "b" if left else "a"
+    return "b" if average > 0 else "a"
 
 
 def _hockey(ice: Ice, found: Sequence[Drop]) -> list[tuple[int, int]]:
@@ -339,6 +342,24 @@ def _clock(ice: Ice) -> Clock:
 def clock(record: GameRecord, head: Head, paths: Sequence[PathRow]) -> Clock:
     """Read from the places through judge, and from the paths for the sides."""
     return _clock(_read(record, head, paths))
+
+
+def surely_left(
+    record: GameRecord, head: Head, paths: Sequence[PathRow], periods: Sequence[Period]
+) -> list[Period]:
+    """The periods, with a direction only where line-ups show it all along.
+
+    Where the ends changed twice and nobody noticed, the first and the last line-up agree.
+    """
+    ice = _read(record, head, paths)
+    found = _drops(ice)
+    out: list[Period] = []
+    for p in periods:
+        start, end = p["from"] // EVERY, p["to"] // EVERY + 1
+        shown = [at for at, b in _votes(ice, found, start, end) if b == (p["left"] == "b")]
+        steady = all(b - a <= UNSHOWN * HZ for a, b in pairwise([start, *shown, end]))
+        out.append(p if steady else {**p, "left": None})
+    return out
 
 
 def only_warmup(record: GameRecord, head: Head, paths: Sequence[PathRow]) -> bool:
