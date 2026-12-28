@@ -424,4 +424,10 @@
       --at: 70px;
     }
   }
+  /* A very low window: the last button stays off the sign at the foot. */
+  @media (orientation: landscape) and (max-height: 359px) {
+    .hone-draw__bar:is(.hone-room[data-full] *) button:nth-child(n + 4) {
+      translate: 0 -20px;
+    }
+  }
 }
