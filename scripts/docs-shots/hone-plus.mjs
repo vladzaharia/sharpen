@@ -26,6 +26,9 @@ import {
   wanted,
 } from "./common.mjs";
 
+const northshore = fileURLToPath(
+  new URL("../../test/fixtures/media/crest-northshore.png", import.meta.url),
+);
 const crest = fileURLToPath(
   new URL("../../test/fixtures/media/crest-ice-owls.png", import.meta.url),
 );
@@ -47,7 +50,12 @@ const guideNames = (page) =>
       const text = (await answer.text())
         .replaceAll("Blue Team", "Ice Owls")
         .replaceAll("Kraken Community Iceplex", "Paper Lake Arena")
-        .replaceAll(/\b(?:Wolves|Ice Hogs)\b/g, "Northshore");
+        .replaceAll(/\b(?:Wolves|Ice Hogs)\b/g, "Northshore")
+        // The checks' opponent has an orange square for a crest.
+        .replaceAll(
+          /data:image\/svg[^"]*d97706[^"]*/g,
+          "/team-logos/north.png",
+        );
       return new Response(status === 204 ? null : text, { status, headers });
     };
   });
@@ -67,6 +75,10 @@ async function scene(browser, kind, name, options, visit) {
   const t = await open([kind, width, height], undefined, { engine: sharp });
   try {
     await guideNames(t.page);
+    // The next opponent's crest in the menu.
+    await t.page.route("**/team-logos/**", (route) =>
+      route.fulfill({ path: northshore }),
+    );
     await mockHone(t, origin, { tier: "plus", drawn: true, ...options });
     await t.page.goto(options.staff ? url() : playerUrl(origin));
     const photo = await visit(t.page);
@@ -279,10 +291,7 @@ export async function run(browser) {
       });
       await visitHone(page, "Overview");
       await button(page, "Manage film").click();
-      await button(
-        page,
-        kind === "phone" ? "Set the sheet" : "Check video",
-      ).waitFor();
+      await button(page, "Set the sheet").waitFor();
     });
   // Two scouted games of the next opponent.
   for (const kind of ["desktop", "phone"])
