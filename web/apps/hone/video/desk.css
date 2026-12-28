@@ -93,6 +93,12 @@
       inline-size: 100%;
       margin: 0;
     }
+    /* A box that waits is dimmer than the rest, and still read on the paint. */
+    [data-paint]:not([data-paint="black"])
+      .ui-binary:has(:disabled)
+      > label {
+      color: color-mix(in oklab, var(--ink) 68%, var(--block));
+    }
     .hv-pick {
       position: relative;
     }
