@@ -188,36 +188,72 @@ export function saySweater(
   );
 }
 
+/** Who is In or marked here: only their word takes a sweater. */
+export const present = (sql: Sql, game: string) =>
+  new Set(
+    sql
+      .exec<{ person_id: string }>(
+        `SELECT person_id FROM availability v WHERE game_id=?1 AND status='in' AND wait_seq IS NULL AND reconfirm=0
+          AND NOT EXISTS (SELECT 1 FROM attendance a
+            WHERE a.game_id=?1 AND a.person_id=v.person_id AND a.status NOT IN ('here','late'))
+        UNION SELECT person_id FROM attendance WHERE game_id=?1 AND status IN ('here','late')`,
+        game,
+      )
+      .toArray()
+      .map((row) => row.person_id),
+  );
+
 /**
- * The words of an evening. None when the team has no scrimmage or two on that date, because a word could then be of the
- * other one. Somebody who has since said Out wore nothing.
+ * What was said at all the scrimmages of a date, by those who were there. `only` when the date has one scrimmage, so
+ * that a word cannot be of the other one.
  */
+export function wordsOf(sql: Sql, team: string, localDate: string) {
+  const games = sql
+    .exec<{ id: string }>(
+      `SELECT id FROM games WHERE team_id=? AND local_date=? AND kind='scrimmage'
+        AND status IN ('scheduled','final') AND archived_at IS NULL ORDER BY id`,
+      team,
+      localDate,
+    )
+    .toArray();
+  const words: { person_id: string; said: Sweater }[] = [];
+  // Numbers said by somebody who may yet have played: not there as far as we know, but neither Out nor a no-show.
+  const held: { person_id: string; number: number }[] = [];
+  for (const { id } of games) {
+    const here = present(sql, id);
+    const gone = new Set(
+      sql
+        .exec<{ person_id: string }>(
+          `SELECT person_id FROM availability WHERE game_id=?1 AND status='out'
+            UNION SELECT person_id FROM attendance WHERE game_id=?1 AND status='no_show'`,
+          id,
+        )
+        .toArray()
+        .map((row) => row.person_id),
+    );
+    for (const row of sql.exec<Row & { person_id: string }>(
+      "SELECT person_id,answer,number,color FROM hone_sweaters WHERE game_id=? AND team_id=? ORDER BY person_id",
+      id,
+      team,
+    )) {
+      const { person_id } = row;
+      const said = sweater(row);
+      if (here.has(person_id)) words.push({ person_id, said });
+      else if (!gone.has(person_id) && said.answer === "worn")
+        held.push({ person_id, number: said.number });
+    }
+  }
+  return { only: games.length === 1, words, held };
+}
+
+/** The words of an evening. None when the team has two scrimmages on that date. */
 export function sweatersOf(
   sql: Sql,
   team: string,
   localDate: string,
 ): { person_id: string; said: Sweater }[] {
-  const games = sql
-    .exec<{ id: string }>(
-      `SELECT id FROM games WHERE team_id=? AND local_date=? AND kind='scrimmage'
-        AND status IN ('scheduled','final') AND archived_at IS NULL LIMIT 2`,
-      team,
-      localDate,
-    )
-    .toArray();
-  const [only] = games;
-  if (!only || games.length > 1) return [];
-  return sql
-    .exec<Row & { person_id: string }>(
-      `SELECT person_id,answer,number,color FROM hone_sweaters s WHERE game_id=? AND team_id=?
-        AND NOT EXISTS (SELECT 1 FROM availability a
-          WHERE a.game_id=s.game_id AND a.person_id=s.person_id AND a.status='out')
-        ORDER BY person_id`,
-      only.id,
-      team,
-    )
-    .toArray()
-    .map((row) => ({ person_id: row.person_id, said: sweater(row) }));
+  const { only, words } = wordsOf(sql, team, localDate);
+  return only ? words : [];
 }
 
 onGameMerged(

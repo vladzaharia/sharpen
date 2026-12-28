@@ -25,6 +25,7 @@ import { gameJerseys, visiblePlayers } from "./game-jerseys";
 import { settleIcePrints } from "./ice-prints";
 import { iceRink } from "./ice-rinks";
 import { assignedNumbers, linked } from "./identity";
+import { nameScrimmage } from "./name-scrimmage";
 import type { NumberRow } from "./record/carry";
 import type { PathRow, Shift } from "./record/form";
 import { isGame, ownColor } from "./record/grant";
@@ -420,7 +421,8 @@ function dispatchNumbers(sql: Sql, j: Job): NumberHint[] {
   if (j.level !== "own") return [];
   const links = sql
     .exec<{ number: number; goalie: number; person_id: string }>(
-      `${assignedNumbers()} AND n.job=? ORDER BY n.number,n.color`,
+      // What we linked by ourselves in a scrimmage stays here: a part of the team would steer the film to them.
+      `${assignedNumbers()} AND n.job=? AND NOT (j.kind='scrimmage' AND n.sheet=1) ORDER BY n.number,n.color`,
       j.id,
     )
     .toArray();
@@ -878,6 +880,19 @@ export function lifecycle(
           update.iceConflicts,
         )
       : undefined;
+    // A scrimmage that was ordered by itself comes without numbers, and nobody links a sweater afterwards.
+    if (
+      j.kind === "scrimmage" &&
+      j.game_id &&
+      j.level === "own" &&
+      j.owner === "auto" &&
+      !ice &&
+      !camera
+    )
+      nameScrimmage(sql, j.team_id, j.id, j.game_id, {
+        clips: result.clips,
+        rows: update.numbers?.rows,
+      });
     coverage = saveEvidence(
       sql,
       {
