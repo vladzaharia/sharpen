@@ -672,7 +672,7 @@ export async function grind({
     await offer(page).waitFor({ state: "detached" });
     await lookup.fill("Wu");
     await lookup.press("/");
-    assert.equal(await lookup.inputValue(), "Alex/");
+    assert.equal(await lookup.inputValue(), "Wu/");
     // The first Escape empties the search, the second closes it.
     await page.keyboard.press("Escape");
     assert.equal(await lookup.inputValue(), "");
