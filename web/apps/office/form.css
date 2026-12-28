@@ -284,6 +284,34 @@
       flex-basis: 140px;
       inline-size: 140px;
     }
+    /* A number with its unit leaves the name no room beside it: the name stands over it. */
+    .office-form
+      :has(> .office-form__row .office-form__row-suffix:not(:empty))
+      > .office-form__row[data-shape="number"] {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 6px;
+    }
+    .office-form
+      :has(> .office-form__row .office-form__row-suffix:not(:empty))
+      > .office-form__row[data-shape="number"]
+      > .office-form__row-name {
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: baseline;
+      column-gap: 10px;
+    }
+    .office-form
+      :has(> .office-form__row .office-form__row-suffix:not(:empty))
+      > .office-form__row[data-shape="number"]
+      .field {
+      flex-basis: 196px;
+      inline-size: 196px;
+    }
+    .office-form
+      :has(> .office-form__row .office-form__row-suffix:not(:empty))
+      > .office-form__row[data-shape="number"]
+      .office-form__row-suffix {
+      flex: 1 1 0;
+    }
     /* "Post time (Pacific time)" keeps one line. */
     .office-form__row[data-row="postHour"] {
       grid-template-columns: minmax(0, 1fr) minmax(0, 132px);
