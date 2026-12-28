@@ -54,7 +54,7 @@ async function mockGrind(page, origin) {
   const next = person("31", "Germaine", "00");
   const change = person("32", "Michaels", "12");
   const reviewed = person("33", "Hollander", "24");
-  const walk = person("34", "Casey Park", "19");
+  const walk = person("34", "Goldberg", "33");
   const guest = person("35", "Reed", "44");
   for (const [slot, player] of [next, change, reviewed].entries()) {
     const done = player === reviewed;
@@ -541,7 +541,7 @@ export async function grind({
     const record = page.getByRole("dialog");
     await button(record, "Close").click();
     await record.waitFor({ state: "detached" });
-    await search.fill("Casey");
+    await search.fill("Goldberg");
     await latest.waitFor();
     await review();
     await step("walk-receipt", "3 of 3", null);

@@ -1,5 +1,13 @@
 import { Disclosure, Timeline as Steps } from "../../../packages/ui/src";
 import { dutyHeading, jerseyName, lockerRoomName } from "../../../src/copy";
+import {
+  awayZone,
+  dayLabel,
+  clock as gameClock,
+  gameDateTime,
+  range,
+  weekdayOf,
+} from "../../../src/core/game-clock";
 import { localDate } from "../../../src/local-time";
 import type { Plan } from "../../../src/mobile/model";
 import { minutes, type Trip } from "../../../src/mobile/planner";
@@ -7,25 +15,37 @@ import { RinkPlace } from "../../rinks/place";
 import { Badge, SelectField } from "../../ui";
 import { planGuide } from "./plans";
 
-export function dateLabel(plan: Plan, at = plan.start) {
-  return new Intl.DateTimeFormat("en-US", {
-    timeZone: plan.zone,
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  }).format(at);
-}
+export const dateLabel = (plan: Plan, at = plan.start) =>
+  dayLabel(at / 1000, null, plan.zone);
 
 export function clock(plan: Pick<Plan, "start" | "zone">, time: number) {
-  const other =
-    localDate(time / 1000, plan.zone) !==
-    localDate(plan.start / 1000, plan.zone);
-  return new Intl.DateTimeFormat("en-US", {
-    timeZone: plan.zone,
-    hour: "numeric",
-    minute: "2-digit",
-    ...(other && { weekday: "short" }),
-  }).format(time);
+  const at = time / 1000;
+  const words = gameClock(at, plan.zone);
+  return localDate(at, plan.zone) === localDate(plan.start / 1000, plan.zone)
+    ? words
+    : `${weekdayOf(gameDateTime(at, plan.zone))} ${words}`;
+}
+
+/** The zone after a time, with its space, only when it is not the reader's own. */
+export function elsewhere(time: number, zone: string) {
+  const { timeZone: reader } = Intl.DateTimeFormat().resolvedOptions();
+  const word = awayZone(time / 1000, zone, reader);
+  return word ? ` ${word}` : "";
+}
+
+/** "5:00–6:00 PM" of a block of the calendar. */
+export function BlockTimes({ block }: { block: Plan }) {
+  const [from, to] = range(
+    block.start / 1000,
+    block.end / 1000,
+    block.zone,
+  ).split("–");
+  return (
+    <>
+      <time dateTime={new Date(block.start).toISOString()}>{from}</time>–
+      <time dateTime={new Date(block.end).toISOString()}>{to}</time>
+    </>
+  );
 }
 
 export function planLabel(plan: Plan) {
@@ -71,7 +91,8 @@ export function PlanPicker({
     <span className="trip-event">
       <strong>{plan.title}</strong>
       <span>
-        {dateLabel(plan)}, {clock(plan, plan.start)} {zoneName(plan)}
+        {dateLabel(plan)}, {clock(plan, plan.start)}
+        {elsewhere(plan.start, plan.zone)}
       </span>
     </span>
   );
@@ -113,15 +134,6 @@ export function PlanPicker({
       )}
     </div>
   );
-}
-
-function zoneName(plan: Plan) {
-  return new Intl.DateTimeFormat("en-US", {
-    timeZone: plan.zone,
-    timeZoneName: "short",
-  })
-    .formatToParts(plan.start)
-    .find((s) => s.type === "timeZoneName")?.value;
 }
 
 export function TripSummary({
@@ -231,7 +243,7 @@ export function Timeline({
               when: (
                 <time dateTime={new Date(time).toISOString()}>
                   {clock(plan, time)}
-                  {name === start && ` ${zoneName(plan)}`}
+                  {name === start && elsewhere(plan.start, plan.zone)}
                 </time>
               ),
             },

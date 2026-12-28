@@ -325,6 +325,8 @@ export type Attempt = {
   undoable: boolean;
   /** It was not acknowledged, so it may or may not have been recorded. */
   failed?: boolean;
+  /** What it failed with, for its words. */
+  error?: unknown;
 };
 
 /** One thing tried on a pair, with its own message. The same input again is the same request. */

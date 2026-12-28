@@ -642,7 +642,7 @@ export default async function check({ browser, origin, output }) {
     await openDetails();
     loseNext = true;
     await drinks(sheet, "Out").click();
-    await page.getByText(asSaid("Reply not confirmed.")).waitFor();
+    await page.getByText(asSaid("Sharpen is down")).waitFor();
     assert.ok(state.actions.at(-1).requestId);
     await drinks(sheet, "Out").click();
     await pressed("Out");
