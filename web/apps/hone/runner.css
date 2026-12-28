@@ -197,6 +197,14 @@
     background: var(--paint);
     color: var(--paint-ink);
   }
+  /* The ice and time strip bleed to the sheet edge. Their controls and
+     skaters stay inside its slanted side. */
+  .hone-runner__film .hone-ruler--bleed .hone-ruler__strip {
+    padding-inline-start: var(--lean, 0px);
+  }
+  .hone-runner__film .hone-drill-page__film:not([data-full]) .ice-view__area {
+    inset-inline-start: var(--lean, 0px);
+  }
   .hone-runner__foot.hone-library__foot {
     position: static;
   }

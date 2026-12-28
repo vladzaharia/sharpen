@@ -290,6 +290,15 @@ export function layers({
   };
 
   return {
+    /** Resolve a roster choice only while its exact shift key is present.
+     * The roster may also list a sweater through a short gap. */
+    pathAt(key: string, at: number) {
+      const moment = Math.round(at * RATE);
+      known ??= everybody();
+      const path = known.find((one) => one.key === key)?.at.get(moment)?.path;
+      if (path === undefined || !isHeld(minute(moment))) return;
+      if (record.show(path, at)) return path;
+    },
     /** Ten points a second from `from` to `to`, oldest first, all of them. */
     trail(who: { shift: number } | string, from: number, to: number): Point[] {
       const shift =

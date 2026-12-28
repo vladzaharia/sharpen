@@ -1,3 +1,4 @@
+@import "./rink-screen.css";
 @layer screens {
   /* A length of the page: the parts inside the film read it as the page did. */
   @property --film-width {
@@ -247,6 +248,17 @@
   }
   .hone-room__view > * {
     pointer-events: auto;
+  }
+  /* The six jerseys and the menu share a line when the picture is wide. */
+  .hone-room__view:has(.hone-ice-row)
+    > :where(.hone-room__picture, .hone-keys__console) {
+    --rows: 102px;
+  }
+  @container (min-width: 660px) {
+    .hone-room__view:has(.hone-ice-row)
+      > :where(.hone-room__picture, .hone-keys__console) {
+      --rows: 56px;
+    }
   }
   .hone-room__view {
     --at: 50;
@@ -718,15 +730,18 @@
       gap: 14px;
     }
   }
+  .hone-room__drawn:has(.hone-room__leave) .hone-answer__row {
+    padding-inline-end: 56px;
+  }
   .hone-room__leave {
     position: absolute;
     z-index: 8;
-    top: calc(var(--safe-top) + 8px);
-    right: calc(env(safe-area-inset-right, 0px) + 8px);
+    inset: auto 4px calc(var(--r) + 4px) auto;
     display: grid;
     place-items: center;
-    width: var(--control-height);
-    height: var(--control-height);
+    width: 48px;
+    height: 48px;
+    --icon-size: 24px;
     border: 0;
     background: var(--film);
     color: var(--film-ink);
@@ -776,9 +791,6 @@
   .hone-room__over .hone-space__hidden {
     top: calc(var(--r) + 8px);
   }
-  .hone-room__over .hone-space__home {
-    bottom: calc(var(--r) + 8px);
-  }
   /* Upright in full screen the keys stand below: it covers the film whole. */
   .hone-room__over:is(.hone-room[data-full] *) {
     bottom: 0;
@@ -792,24 +804,21 @@
   .hone-room__over:is(.hone-room[data-full] *) .hone-space__hidden {
     top: 8px;
   }
-  /* A turned phone: the drawn rink starts under Film, From above and 3D. */
-  @media (orientation: landscape) and (max-height: 500px) {
-    .hone-room__over:is(.hone-room[data-full] *) {
-      padding-top: calc(52px + var(--safe-top));
-    }
+  .hone-room__timing {
+    display: contents;
   }
-  .hone-room__over > .hone-room__moved {
-    position: absolute;
-    left: var(--pad);
-    bottom: calc(var(--safe-y) + 8px);
-    padding: 6px 10px;
-    background: var(--black);
-    color: var(--white);
+  .hone-room__timing[inert] {
+    visibility: hidden;
   }
+  /* Comparison is in the same row as the roster actions. The full
+     rink, its labels and every drag target stay clear. */
   .hone-room__moved {
     display: flex;
     align-items: center;
-    gap: 12px;
+    justify-content: space-between;
+    width: 100%;
+    min-width: 0;
+    gap: 8px;
   }
   .hone-room__moved p {
     font: 800 var(--t-lead) / 1 var(--heading);
@@ -827,6 +836,26 @@
     white-space: nowrap;
     cursor: pointer;
   }
+  .hone-room__step {
+    display: flex;
+    gap: 4px;
+  }
+  .hone-room__step .hone-room__back {
+    padding: 0 10px;
+    font-size: min(1rem, 18px);
+  }
+  @container (max-width: 420px) {
+    .hone-room__step .hone-room__back {
+      padding-inline: 6px;
+      font-size: min(0.9375rem, 15px);
+    }
+    .hone-room__moved {
+      gap: 5px;
+    }
+    .hone-room__moved p {
+      font-size: min(1rem, 16px);
+    }
+  }
   .hone-room__back:focus-visible {
     outline: 3px solid currentcolor;
     outline-offset: 2px;
@@ -839,6 +868,24 @@
     align-items: center;
     height: 48px;
     padding: 0 var(--edge) 0 calc(var(--pad) - 10px);
+  }
+  .hone-room__pictures-clock {
+    display: none;
+    margin-left: auto;
+    font: 850 1.0625rem / 1 var(--heading);
+    font-stretch: 78%;
+    font-variant-numeric: tabular-nums;
+    padding-inline: 5px;
+  }
+  @container (max-width: 395px) {
+    .hone-room__pictures-clock {
+      display: block;
+    }
+    .hone-room__pictures
+      .hone-room__pictures-clock
+      + button.hone-room__pictures-angle {
+      display: none;
+    }
   }
   .hone-room__pictures > [role="group"] {
     display: flex;
@@ -879,6 +926,38 @@
     margin-left: auto;
     padding: 0 8px;
     color: var(--film-ink);
+  }
+  .hone-room__camera {
+    margin-left: auto;
+  }
+  .hone-room__camera button.hone-space__home {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 0 6px;
+    color: var(--film-ink);
+    --icon-size: 19px;
+  }
+  @container (max-width: 490px) {
+    .hone-room__camera button.hone-space__home {
+      padding: 0;
+      font-size: min(1rem, 16px);
+    }
+    .hone-room__camera .hone-space__home svg {
+      display: none;
+    }
+  }
+  @container (max-width: 395px) {
+    .hone-room__camera button.hone-space__home {
+      min-width: 44px;
+    }
+    .hone-room__camera .hone-space__home span {
+      display: none;
+    }
+    .hone-room__camera .hone-space__home svg {
+      display: block;
+    }
   }
   .hone-room__pictures-angle svg {
     --icon-size: 18px;
@@ -998,8 +1077,15 @@
      title stays where it is without them, clear of the bar. */
   @media (max-width: 47.99em) {
     .hone-room:not([data-full]) .hone-room__view .hone-glass__stage {
-      height: calc(var(--pic) - 48px);
+      --picker: 48px;
+      height: calc(var(--pic) - var(--picker));
     }
+  }
+  /* A 3D lesson uses the room left by the hidden jerseys. The steps and
+     the switch stay put when the viewer returns to the game. */
+  .hone-room:not([data-full]) .hone-glass__stage:has(> .ice-view[data-shown]) {
+    height: calc(var(--pic) - var(--picker, 0px) + var(--rows, 0px));
+    margin-block-end: calc(0px - var(--rows, 0px));
   }
   .hone-room__wake {
     display: none;
@@ -1016,9 +1102,16 @@
       );
       --pad: max(28px, 10px + var(--notch));
     }
-    /* A rink ends above the keys, so that nobody stands behind them. */
+    /* Leave the picture switch and comparison controls their own row.
+       Keep this inset while keys sleep so the camera never jumps. */
     .hone-room__over:is(.hone-room[data-full] *) {
       bottom: calc(var(--under) + var(--safe-bottom));
+    }
+    .hone-room__over:is(.hone-room[data-full] *)
+      > :is(.hone-space, .hone-world) {
+      position: absolute;
+      inset: calc(56px + var(--safe-top)) 0 0;
+      height: auto;
     }
     /* Nor does the film show through the keys beneath another picture. */
     .hone-room__over:is(.hone-room[data-full] *)::after {
@@ -1028,12 +1121,7 @@
       height: calc(var(--under) + var(--safe-bottom));
       background: var(--black);
     }
-    .hone-room__over:is(.hone-room[data-full] *)
-      :is(.hone-world__all, .hone-world__hidden, .hone-space__hidden) {
-      top: calc(60px + var(--safe-top));
-    }
-    .hone-room__over:is(.hone-room[data-full] *)
-      :is(.hone-world__all, .hone-space__home) {
+    .hone-room__over:is(.hone-room[data-full] *) .hone-world__all {
       left: var(--pad);
     }
     .hone-room__over:is(.hone-room[data-full] *)
@@ -1048,6 +1136,22 @@
         var(--safe-top) -
         60px
       );
+    }
+    .hone-room[data-full]
+      .hone-keys__console:has(.hone-passing__slot)
+      .hone-ice-row
+      :is(.hone-ice-row__six, .hone-my-shifts__key) {
+      visibility: hidden;
+    }
+    .hone-room__moved:is(.hone-room[data-full] *) {
+      grid-area: 1 / 1;
+      align-self: center;
+      visibility: visible;
+      width: fit-content;
+      max-width: 100%;
+      color: var(--film-ink);
+      background: var(--film);
+      padding-left: 6px;
     }
     .hone-room__pictures:is(.hone-room[data-full] *) {
       --veil: color-mix(in srgb, var(--film) 82%, transparent);
@@ -1087,6 +1191,38 @@
       display: block;
       touch-action: none;
       cursor: none;
+    }
+  }
+  @media (orientation: landscape) and (max-width: 46em) {
+    /* Put back and the map share the first row on a phone on its side. */
+    .hone-room__camera:is(.hone-room[data-full] *) .hone-space__home span {
+      display: none;
+    }
+    .hone-room__camera:is(.hone-room[data-full] *) .hone-space__home svg {
+      display: block;
+    }
+    .hone-room__pictures:is(.hone-room[data-full] *) button {
+      min-width: 44px;
+      padding-inline: 6px;
+      font-size: min(1rem, 16px);
+    }
+    .hone-room__moved:is(.hone-room[data-full] *) {
+      padding-left: 0;
+      gap: 5px;
+    }
+    .hone-room__moved:is(.hone-room[data-full] *) p {
+      max-width: 6rem;
+      font-size: min(1rem, 16px);
+    }
+    .hone-room__step:is(.hone-room[data-full] *) .hone-room__back {
+      padding-inline: 6px;
+      font-size: min(0.9375rem, 15px);
+    }
+  }
+  @media (orientation: landscape) and (max-width: 33em) {
+    .hone-room__moved:is(.hone-room[data-full] *) p {
+      position: absolute;
+      clip-path: inset(50%);
     }
   }
   @media (orientation: landscape) and (max-height: 500px) {

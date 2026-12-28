@@ -6,7 +6,9 @@ import { tryIn } from "../../../../../src/core/game-clock";
 import {
   MINUTE,
   maxId,
+  type PartName,
   type PathRow,
+  partBytes,
   RATE,
   type SentHead,
   type Shift,
@@ -17,10 +19,13 @@ import {
   type GameRecord,
   openRecord,
 } from "../../../../../src/team/coaching/record/judge";
-import { ApiError } from "../../../../client";
-import { type Asset, ReadContext, type ReadReplay } from "../context";
+import { ApiError, isRefusal } from "../../../../client";
+import type { RawTrack } from "../../../../ice/motion/stance";
+import { ReadContext, type ReadReplay, type RecordAsset } from "../context";
+import { readReplayFile } from "../media";
 import { layers } from "./layers";
 import { kitOf } from "./seen";
+import type { Drawing, DrawingRequest } from "./stance";
 import type { Look, Whose } from "./view";
 
 /** A stretch of a path under one number: tenths of a second, both included. */
@@ -102,12 +107,21 @@ function whose(v: unknown): Whose {
 async function ask(
   read: ReadReplay,
   id: string,
-  query: { record: string; minute?: number; more?: 1 },
+  query: RecordAsset,
   signal: AbortSignal,
 ) {
-  const answer = await read(id, query as unknown as Asset, signal);
-  if (!answer.ok) throw new Error("Refused");
+  const answer = await read(id, query, signal);
+  if (!answer.ok) throw new ApiError("Refused", answer.status);
   return answer;
+}
+
+/** A scrub can abort a request after its headers arrive. Cancel the stream
+ * too, with the same byte limit the unpacker enforces. */
+async function packedPart(name: PartName, file: Response, signal: AbortSignal) {
+  const blob = await readReplayFile(file, partBytes(name), signal);
+  const bytes = await blob.arrayBuffer();
+  signal.throwIfAborted();
+  return bytes;
 }
 
 /** The shifts this viewer is given, read once. A failure leaves none, never the
@@ -121,9 +135,14 @@ async function ownShifts(
   if (!head.parts.shifts) return [];
   try {
     const file = await ask(read, id, { record: "shifts", more: 1 }, signal);
-    const found = await unpackPart("shifts", await file.arrayBuffer(), head);
+    const found = await unpackPart(
+      "shifts",
+      await packedPart("shifts", file, signal),
+      head,
+    );
     return found as Shift[];
-  } catch {
+  } catch (error) {
+    if (isRefusal(error)) throw error;
     return [];
   }
 }
@@ -141,7 +160,11 @@ export async function loadGame(
   const { figures, today, own, twice, cuts, ...head } = answer as Answer;
   if (!validSentHead(head)) throw new Error("No record");
   const file = await ask(read, id, { record: "paths" }, signal);
-  const paths = await unpackPart("paths", await file.arrayBuffer(), head);
+  const paths = await unpackPart(
+    "paths",
+    await packedPart("paths", file, signal),
+    head,
+  );
   const some = whose(own);
   const mine = some === "all" ? [] : some;
   return {
@@ -190,49 +213,79 @@ export async function loadMinutes(
   const part = async (name: "places" | "movement" | "puck", minute: number) =>
     unpackPart(
       name,
-      await (
-        await ask(read, id, { record: name, minute }, signal)
-      ).arrayBuffer(),
+      await packedPart(
+        name,
+        await ask(read, id, { record: name, minute }, signal),
+        signal,
+      ),
       head,
     );
   const worn = async (minute: number) => {
     try {
-      const query = { record: "numbers", minute };
+      const query: RecordAsset = { record: "numbers", minute };
       const rows: unknown = await (await ask(read, id, query, signal)).json();
       return validNumbers(rows, head, minute) ? rows : undefined;
-    } catch {
+    } catch (error) {
+      if (isRefusal(error)) throw error;
       return undefined;
     }
   };
   const puck = async (minute: number) => {
     try {
       return head.parts.puck && (await part("puck", minute));
-    } catch {
+    } catch (error) {
+      if (isRefusal(error)) throw error;
       return undefined;
     }
   };
-  const found = await Promise.allSettled(
-    wanted.map(async (minute) => {
+  // One missing file only spoils its own minute. A refusal on *any* file,
+  // even a neighbour, ends access immediately, regardless of completion order.
+  const required = async (file: Promise<unknown>) => {
+    try {
+      return { value: await file };
+    } catch (error) {
+      if (isRefusal(error)) throw error;
+      return { error };
+    }
+  };
+  let failure: unknown;
+  const found = await Promise.all(
+    wanted.map(async (minute, index): Promise<Minute | undefined> => {
       const kept = held.get(minute);
       if (kept && complete(head, kept)) return kept;
       const [numbers, places, movement, dot] = await Promise.all([
         kept?.numbers ?? worn(minute),
-        kept ? kept.places : part("places", minute),
-        kept ? kept.movement : moving ? part("movement", minute) : undefined,
+        kept ? { value: kept.places } : required(part("places", minute)),
+        kept
+          ? { value: kept.movement }
+          : moving
+            ? required(part("movement", minute))
+            : { value: undefined },
         kept?.puck ?? puck(minute),
       ]);
-      return { places, movement, numbers, ...(dot ? { puck: dot } : {}) };
+      if ("error" in places) {
+        if (!index) failure = places.error;
+        return;
+      }
+      if ("error" in movement) {
+        if (!index) failure = movement.error;
+        return;
+      }
+      return {
+        places: places.value,
+        movement: movement.value,
+        numbers,
+        ...(dot ? { puck: dot } : {}),
+      };
     }),
   );
-  if (found[0]?.status !== "fulfilled") throw found[0]?.reason;
-  return new Map(
-    wanted
-      .flatMap((minute, i): [number, Minute][] => {
-        const one = found[i];
-        return one?.status === "fulfilled" ? [[minute, one.value]] : [];
-      })
-      .sort((a, b) => a[0] - b[0]),
-  );
+  if (!found[0]) throw failure;
+  const minutes: Minutes = new Map();
+  for (const [i, minute] of wanted.entries()) {
+    const row = found[i];
+    if (row) minutes.set(minute, row);
+  }
+  return new Map([...minutes].sort((a, b) => a[0] - b[0]));
 }
 
 export function open(game: Game, held: Minutes): GameRecord {
@@ -343,18 +396,278 @@ const nothing = (): Look => ({
   sure: 0,
 });
 
-/** The record of replay `id` around film time `now`, in seconds. */
-export function useRecord(id: string, now: number, playing = false) {
-  const read = useContext(ReadContext);
-  const [game, setGame] = useState<{ id: string; game: Game }>();
+export type BodyTrack = { id: number; goalie: boolean; track: RawTrack };
+type DrawingMinute = {
+  minute: number;
+  places: unknown;
+  stop: AbortController;
+  rows?: Drawing[];
+};
+
+// Append only across a continuous sample boundary. A gap, a different role,
+// or a cut even halfway between looks starts a new fit.
+function joinDrawings(minutes: DrawingMinute[]): BodyTrack[] {
+  const chains: Drawing[][] = [];
+  const last = new Map<number, Drawing[]>();
+  for (const page of minutes.toSorted((a, b) => a.minute - b.minute)) {
+    for (const row of page.rows ?? []) {
+      const chain = last.get(row.id);
+      const tail = chain?.at(-1);
+      if (
+        chain &&
+        tail &&
+        tail.goalie === row.goalie &&
+        tail.piece === row.piece &&
+        tail.from + tail.xyz.length === row.from
+      ) {
+        chain.push(row);
+      } else {
+        const next = [row];
+        chains.push(next);
+        last.set(row.id, next);
+      }
+    }
+  }
+  return chains.map((chain) => {
+    const first = chain[0] as Drawing;
+    return {
+      id: first.id,
+      goalie: first.goalie,
+      track: {
+        from: first.from,
+        rate: RATE / 2,
+        xyz: chain.flatMap((r) => r.xyz),
+        how: chain.flatMap((r) => r.marks),
+        sure: chain.flatMap((r) => r.sure),
+        skates: chain.flatMap((r) => r.skates),
+        skatesSure: chain.flatMap((r) => r.skatesSure),
+        head: chain.flatMap((r) => r.head),
+        headSure: chain.flatMap((r) => r.headSure),
+        anglesHow: chain.flatMap((r) => r.anglesHow),
+        stick: {
+          xyz: chain.flatMap((r) => r.stick),
+          how: chain.flatMap((r) => r.stickMarks),
+          sure: chain.flatMap((r) => r.stickSure),
+        },
+      },
+    };
+  });
+}
+
+async function readDrawings(
+  read: ReadReplay,
+  id: string,
+  game: Game,
+  page: DrawingMinute,
+) {
+  const {
+    minute,
+    places,
+    stop: { signal },
+  } = page;
+  // SentHead omits drawing parts. Only the record endpoint knows which
+  // bodies the current viewer can see, and checks again after the read.
+  const response = await ask(read, id, { record: "body", minute }, signal);
+  const packed = await packedPart("body", response, signal);
+  const first = minute * MINUTE;
+  const paths = (game.paths as PathRow[]).filter(
+    ([, , , , , start, end]) => start < first + MINUTE && end >= first,
+  );
+  const worker = new Worker(new URL("./stance.ts", import.meta.url), {
+    type: "module",
+  });
+  try {
+    return await new Promise<Drawing[]>((resolve) => {
+      signal.addEventListener("abort", () => resolve([]), { once: true });
+      worker.onmessage = ({ data }: MessageEvent<Drawing[] | null>) =>
+        resolve(data ?? []);
+      worker.onerror = worker.onmessageerror = () => resolve([]);
+      const message: DrawingRequest = {
+        packed,
+        minute,
+        places,
+        paths,
+        head: game.head,
+        cuts: game.cuts,
+      };
+      worker.postMessage(message, [packed]);
+    });
+  } finally {
+    worker.terminate();
+  }
+}
+
+function useDrawings(
+  read: ReadReplay | undefined,
+  id: string,
+  game: Game | undefined,
+  held: Minutes | undefined,
+  minute: number,
+  edge: number | undefined,
+  denied: () => void,
+) {
+  const jobs = useRef(new Map<number, DrawingMinute>());
   const [loaded, setLoaded] = useState<{
+    game: Game;
+    pages: DrawingMinute[];
+    tracks: BodyTrack[];
+  }>();
+  // A game object belongs to one replay and one ReadContext generation.
+  // Leaving 3D drops even successfully loaded data.
+  useEffect(() => {
+    const pages = jobs.current;
+    if (!game) setLoaded(undefined);
+    return () => {
+      for (const page of pages.values()) page.stop.abort();
+      pages.clear();
+    };
+  }, [game]);
+
+  useEffect(() => {
+    if (!read || !game) return;
+    const pages = jobs.current;
+    const publish = () => {
+      const ready = [...pages.values()].filter((p) => p.rows?.length);
+      setLoaded(
+        ready.length
+          ? { game, pages: ready, tracks: joinDrawings(ready) }
+          : undefined,
+      );
+    };
+    let removed = false;
+    for (const [n, page] of pages) {
+      if (held?.get(n)?.places === page.places && Math.abs(n - minute) <= 1)
+        continue;
+      page.stop.abort();
+      pages.delete(n);
+      if (page.rows?.length) removed = true;
+    }
+    if (removed) publish();
+    if (!held?.has(minute) || typeof Worker === "undefined") return;
+
+    // The normal record reader already applies dwell to unresolved seeks.
+    // Ask for a neighbour only on approach to that edge.
+    for (const n of [minute, edge]) {
+      if (n === undefined || pages.has(n)) continue;
+      const known = held.get(n);
+      if (!known) continue;
+      const stop = new AbortController();
+      const page: DrawingMinute = { minute: n, places: known.places, stop };
+      pages.set(n, page);
+      const ask = (attempt: number) => {
+        if (stop.signal.aborted) return;
+        readDrawings(read, id, game, page).then(
+          (rows) => {
+            if (stop.signal.aborted) return;
+            page.rows = rows;
+            if (rows.length) publish();
+          },
+          (error) => {
+            if (stop.signal.aborted) return;
+            if (isRefusal(error)) {
+              for (const p of pages.values()) p.stop.abort();
+              pages.clear();
+              setLoaded(undefined);
+              denied();
+              return;
+            }
+            // ReplayAccess handles rate limits. Only retry transient errors
+            // here. A withheld or missing minute stays blank.
+            const delay = waits.at(attempt);
+            if (!delay) return;
+            if (
+              error instanceof ApiError &&
+              error.status < 500 &&
+              error.status !== 408
+            )
+              return;
+            const timer = setTimeout(ask, delay, attempt + 1);
+            stop.signal.addEventListener("abort", () => clearTimeout(timer), {
+              once: true,
+            });
+          },
+        );
+      };
+      ask(0);
+    }
+  }, [game, held, id, read, minute, edge, denied]);
+
+  // A minute boundary or an unrelated numbers retry must not invalidate a
+  // still-authorized fit. Drop any stale result before the cleanup effect runs.
+  if (!game || loaded?.game !== game || !held?.has(minute)) return;
+  if (
+    loaded.pages.every(
+      (p) =>
+        held.get(p.minute)?.places === p.places &&
+        Math.abs(p.minute - minute) <= 1,
+    )
+  )
+    return loaded.tracks;
+}
+
+// Seeing a teammate's figures does not make their path the viewer's.
+// A change of wearer needs an explicitly personal shift at this moment.
+function viewer(game: Game, record: GameRecord) {
+  const changes = new Set(game.cuts.map(([path]) => path));
+  const own = game.own.filter((id) => !changes.has(id));
+  const shifts = game.shifts.filter((shift) => shift.mine);
+  const sides = new Map(
+    (game.paths as PathRow[]).map(([id, , , side]) => [id, side]),
+  );
+  const known = new Set(
+    [...own.map((id) => sides.get(id)), ...shifts.map((s) => s.side)].filter(
+      Boolean,
+    ),
+  );
+  const ours = known.size === 1 ? known.values().next().value : undefined;
+  return (at: number) => {
+    const moment = Math.round(at * RATE);
+    let mine: number | undefined;
+    for (const shift of shifts) {
+      if (moment < shift.on || moment > shift.off) continue;
+      const id = shift.parts.find(
+        ([, from, to]) => moment >= from && moment <= to,
+      )?.[0];
+      if (id !== undefined && record.show(id, at)) {
+        if (mine !== undefined && mine !== id) return { ours };
+        mine = id;
+      }
+    }
+    if (mine === undefined)
+      for (const id of own) {
+        if (!record.show(id, at)) continue;
+        if (mine !== undefined && mine !== id) return { ours };
+        mine = id;
+      }
+    return {
+      mine,
+      ours: mine === undefined ? ours : (sides.get(mine) ?? ours),
+    };
+  };
+}
+
+/** The record of replay `id` around film time `now`, in seconds. */
+export function useRecord(
+  id: string,
+  now: number,
+  playing = false,
+  three = false,
+  unavailable?: () => void,
+) {
+  const read = useContext(ReadContext);
+  const [game, setGame] = useState<{
     id: string;
+    read: ReadReplay;
+    game: Game;
+  }>();
+  const [loaded, setLoaded] = useState<{
+    game: Game;
     record: GameRecord;
     held: Minutes;
     numbers: NumberRow[];
   }>();
   // The latest ask brought nothing for the moment at hand, or was refused.
-  const [failed, fail] = useState<boolean | ApiError>(false);
+  const [failed, fail] = useState<boolean | ApiError | "denied">(false);
   const refused = typeof failed === "object" ? failed : undefined;
   /** The refusal whose wait is over. */
   const [woken, wake] = useState<ApiError>();
@@ -380,23 +693,38 @@ export function useRecord(id: string, now: number, playing = false) {
     const timer = setTimeout(stand, stands, minute);
     return () => clearTimeout(timer);
   }, [minute, stood, on]);
-  const mine = game?.id === id ? game.game : undefined;
-  const ready = loaded?.id === id ? loaded : undefined;
+  const mine = game?.id === id && game.read === read ? game.game : undefined;
+  const ready = loaded?.game === mine ? loaded : undefined;
   // What is held is read when the minute changes, and does not ask again.
   const kept = useRef<Minutes>(new Map());
 
+  const report = useRef(unavailable);
+  useEffect(() => {
+    report.current = unavailable;
+  }, [unavailable]);
+  const denied = useRef(() => {
+    kept.current = new Map();
+    setGame(undefined);
+    setLoaded(undefined);
+    fail("denied");
+    report.current?.();
+  });
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: games asks again
   useEffect(() => {
-    if (!read || !id) return;
-    const stop = new AbortController();
     setGame(undefined);
     setLoaded(undefined);
     kept.current = new Map();
     fail(false);
+    if (!read || !id) return;
+    const stop = new AbortController();
     loadGame(read, id, stop.signal).then(
-      (found) => stop.signal.aborted || setGame({ id, game: found }),
-      // No record, whatever the reason.
-      (error) => stop.signal.aborted || fail(why(error)),
+      (found) => stop.signal.aborted || setGame({ id, read, game: found }),
+      (error) => {
+        if (stop.signal.aborted) return;
+        if (isRefusal(error)) denied.current();
+        else fail(why(error));
+      },
     );
     return () => stop.abort();
   }, [read, id, games]);
@@ -419,7 +747,7 @@ export function useRecord(id: string, now: number, playing = false) {
           const { held, record } = fitting(mine, at, found);
           kept.current = held;
           const numbers = [...held.values()].flatMap((m) => m.numbers ?? []);
-          setLoaded(record && { id, record, numbers, held });
+          setLoaded(record && { game: mine, record, numbers, held });
           fail(!record);
           const partial = [...held.values()].some(
             (m) => !complete(mine.head, m),
@@ -428,6 +756,7 @@ export function useRecord(id: string, now: number, playing = false) {
         })
         .catch((error) => {
           if (stop.signal.aborted) return;
+          if (isRefusal(error)) return denied.current();
           setLoaded(undefined);
           fail(why(error));
           again();
@@ -444,7 +773,8 @@ export function useRecord(id: string, now: number, playing = false) {
   // What failed offline is asked for again once the page can reach it.
   // biome-ignore lint/correctness/useExhaustiveDependencies: retry follows mine
   useEffect(() => {
-    if (!failed || typeof document === "undefined") return;
+    if (!failed || failed === "denied" || typeof document === "undefined")
+      return;
     const back = () => {
       if (document.visibilityState !== "hidden") retry();
     };
@@ -476,7 +806,31 @@ export function useRecord(id: string, now: number, playing = false) {
       }),
     [mine, ready],
   );
+  const atHand = mine
+    ? Math.min(minute, mine.head.parts.places.files - 1)
+    : minute;
+  const into = now - atHand * (MINUTE / RATE);
+  const edge =
+    into < 4 ? atHand - 1 : into > MINUTE / RATE - 4 ? atHand + 1 : undefined;
+  const tracks = useDrawings(
+    read,
+    id,
+    three ? mine : undefined,
+    ready?.held,
+    atHand,
+    edge,
+    denied.current,
+  );
+  const identify = useMemo(
+    () => (mine && ready ? viewer(mine, ready.record) : undefined),
+    [mine, ready],
+  );
+  const identity = identify?.(now);
   return {
+    tracks,
+    cuts: ready ? mine?.cuts : undefined,
+    ours: identity?.ours,
+    mine: identity?.mine,
     /** What the player draws from: trail, on, myShifts, held and puck. */
     layers: drawn,
     record: ready?.record,
