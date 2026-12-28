@@ -1945,10 +1945,23 @@ describe("a wrong number, put right by hand", () => {
       writeNumbers(sql, "t", "game-first", read, drawn);
       for (let i = 0; i < 400; i++)
         sql.exec(
-          "INSERT INTO hone_number_fixes(team_id,film,path,first,moment,number,by,at) VALUES ('t','game-first',?,0,0,1,'captain',1)",
+          "INSERT INTO hone_number_fixes(team_id,film,path,first,moment,number,by,at,waits) VALUES ('t','game-first',?,0,0,NULL,'captain',1,'-1')",
           1000 + i,
         );
     });
+    // Nobody entered those: they stand for a change that waits.
+    await change(to(19));
+    await change({ ...to(19), undo: true });
+    await db((sql) =>
+      sql.exec("UPDATE hone_number_fixes SET waits=NULL WHERE path>=1000"),
+    );
+    await expect(change(to(19))).rejects.toThrow(no);
+    // Those that wait were entered too.
+    await db((sql) =>
+      sql.exec(
+        "UPDATE hone_number_fixes SET path=-path,waits='{}' WHERE path>=1000",
+      ),
+    );
     await expect(change(to(19))).rejects.toThrow(no);
     await db((sql) => {
       sql.exec("DELETE FROM hone_path_films WHERE film='game-first'");

@@ -117,13 +117,26 @@ const during = (first: number, last: number, m: number) =>
   first <= m && m <= last;
 const rowAt = (rows: readonly NumberRow[], path: number, m: number) =>
   rows.find((row) => row[0] === path && during(row[5], row[6], m));
-const shiftAt = ({ shifts }: Reading, path: number, m: number) =>
-  shifts.find((s) =>
+const byPath = new WeakMap<Shift[], Map<number, Set<Shift>>>();
+/** The shifts with a part on this path. Kept, since an hour has thousands of rows and every correction asks for all. */
+function shiftsOn({ shifts }: Reading, path: number) {
+  let on = byPath.get(shifts);
+  if (!on) {
+    on = new Map();
+    for (const shift of shifts)
+      for (const [p] of shift.parts)
+        on.set(p, (on.get(p) ?? new Set()).add(shift));
+    byPath.set(shifts, on);
+  }
+  return [...(on.get(path) ?? [])];
+}
+const shiftAt = (reading: Reading, path: number, m: number) =>
+  shiftsOn(reading, path).find((s) =>
     s.parts.some((p) => p[0] === path && during(p[1], p[2], m)),
   );
 /** The shifts that wear a row's number. */
-const wearing = ({ shifts }: Reading, row: NumberRow) =>
-  shifts.filter((s) =>
+const wearing = (reading: Reading, row: NumberRow) =>
+  shiftsOn(reading, row[0]).filter((s) =>
     s.parts.some(([p, a, b]) => p === row[0] && a <= row[6] && row[5] <= b),
   );
 type Place = Pick<Spot, "x" | "y">;
@@ -219,13 +232,12 @@ type Told<T> = T & { stood: Stood };
 type Entry<T> = { entry: Told<T>; fresh: boolean; old?: From };
 
 /** A correction with all that finds its person in another reading. */
-function tellFix(fix: Fix, { old, was, fixes }: Saying): Entry<Fix> {
+function tellFix(fix: Fix, { old, was, counted }: Saying): Entry<Fix> {
   if (fix.stood) return { entry: fix as Told<Fix>, fresh: false };
   const row = was.find((r) => r[0] === fix.path && r[5] === fix.first);
   if (!row || row[1] === null) throw new Refused("old");
   const wearers = wearing(old, row);
   const shift = wearers.length === 1 ? wearers[0] : undefined;
-  const counted = lay(was, fixes);
   const worn = was.flatMap((r, i): NonNullable<Stood["said"]>["worn"] => {
     const now = counted[i]?.[1];
     return shift &&
@@ -320,7 +332,15 @@ function moveTap({ entry, old }: Entry<Tap>, { now }: Saying): Tap {
  */
 function marksFor(fix: Told<Fix>, { now, rows }: Saying): Fix[] {
   const { at, said } = fix.stood;
-  const before = new Map(at.map(([m, x, y]) => [m, { x, y }]));
+  // Who stands where that person stood, by path: when, and whether nobody stands nearer.
+  const close = new Map<number, (readonly [m: number, nearest: boolean])[]>();
+  for (const [m, x, y] of at) {
+    const spots = now.all(m).map(([p, s]) => [p, feet({ x, y }, s)] as const);
+    const least = Math.min(...spots.map(([, far]) => far));
+    for (const [p, far] of spots)
+      if (far <= near)
+        close.set(p, [...(close.get(p) ?? []), [m, far === least]]);
+  }
   return rows.flatMap((row) => {
     const [path, number, color, , , first, last] = row;
     if (!said || number === UNKNOWN || number === (fix.number ?? UNKNOWN))
@@ -328,23 +348,16 @@ function marksFor(fix: Told<Fix>, { now, rows }: Saying): Fix[] {
     const wrong =
       number === said.number &&
       (color === null || said.color === null || color === said.color);
-    const parts = wearing(now, row).flatMap((s) => s.parts);
-    let [together, long] = [0, 0];
-    for (const [p, m] of moments(
-      parts.length ? parts : [[path, first, last]],
-    )) {
-      long++;
-      const here = before.get(m);
-      const there = here && now.record.show(p, m / RATE);
-      if (!here || !there || feet(here, there) > near) continue;
-      // Any other number may be that of somebody who only came by: whoever stands nearest counts.
-      if (
-        wrong ||
-        now.all(m).every(([, s]) => feet(here, s) >= feet(here, there))
-      )
-        together++;
-    }
+    const worn = wearing(now, row).flatMap((s) => s.parts);
+    const parts: Part[] = worn.length ? worn : [[path, first, last]];
+    // Any other number may be that of somebody who only came by: whoever stands nearest counts.
+    const together = parts.flatMap(([p, a, b]) =>
+      (close.get(p) ?? []).filter(
+        ([m, nearest]) => during(a, b, m) && (wrong || nearest),
+      ),
+    ).length;
     if (together < Math.min(enough, Math.max(1, at.length / 2))) return [];
+    const long = [...moments(parts)].length;
     if (!wrong && 2 * together < Math.min(at.length, long)) return [];
     const moment = Math.min(Math.max(fix.moment, first), last);
     const { by, at: when } = fix;
@@ -354,7 +367,7 @@ function marksFor(fix: Told<Fix>, { now, rows }: Saying): Fix[] {
   });
 }
 
-type Saying = {
+type Given = {
   old: Reading;
   now: Reading;
   /** The numbers as they were read, without the corrections. */
@@ -364,6 +377,8 @@ type Saying = {
   fixes: readonly Fix[];
   taps: readonly Tap[];
 };
+/** `counted`: the numbers of the old record with the corrections. */
+type Saying = Given & { counted: readonly NumberRow[] };
 export type CarriedOver = {
   fixes: Fix[];
   taps: Tap[];
@@ -436,7 +451,7 @@ function sameStart(old: Reading, now: Reading) {
 }
 
 /** The same corrections and answers on the new paths, or why the film keeps its old record. */
-export function carryOver(given: Saying): CarriedOver | Refusing {
+export function carryOver(given: Given): CarriedOver | Refusing {
   try {
     const { old, now } = given;
     // Every moment here is one of the film's. Under a tenth of a second it is the same one.
@@ -448,7 +463,7 @@ export function carryOver(given: Saying): CarriedOver | Refusing {
     const count = given.fixes.length + given.taps.length;
     if (count && !sameStart(old, now)) throw new Refused("clock");
     const rows = given.rows.filter((r) => r[0] !== 0 && r[1] !== null);
-    const all = { ...given, rows };
+    const all = { ...given, rows, counted: lay(given.was, given.fixes) };
     const fixes = settle(
       all.fixes.map((fix) => tellFix(fix, all)),
       (entry) => moveFix(entry, all),

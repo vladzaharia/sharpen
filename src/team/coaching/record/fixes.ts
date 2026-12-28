@@ -14,12 +14,13 @@ import {
   putFix,
   readFilmAgain,
   readOf,
+  waitingOf,
 } from "./numbers";
 import { Busy } from "./places";
 
 const refused = "That number can't be changed here.";
 const moved = "Film changed. Try again.";
-// Changes of one film.
+// Changes that people entered in one film.
 const most = 400;
 
 type Who = Parameters<typeof recordGrant>[1] &
@@ -218,11 +219,13 @@ function change(
   const read = readOf(sql, who.teamId, film).find(
     (r) => r[0] === on && r[5] === first,
   );
-  const fixes = fixesOf(sql, who.teamId, film);
+  const fixes = fixesOf(sql, who.teamId, film).filter(
+    (f) => f.of === undefined,
+  );
   if (
     !read ||
     (number !== read[1] &&
-      fixes.length >= most &&
+      fixes.length + waitingOf(sql, who.teamId, film).fixes.length >= most &&
       !fixes.some((f) => f.path === on && f.first === first))
   )
     throw new InputError(refused);
