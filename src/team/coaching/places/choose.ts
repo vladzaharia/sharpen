@@ -64,15 +64,31 @@ export class Places {
   reading(): number | undefined {
     return Object.values(this.#chosen()).find(({ own }) => own)?.since;
   }
-  /** Under `none`, and to a courier that is too old, no job goes. */
+  /** It asked for work a moment ago, and no job has it. */
+  idle(): boolean {
+    const asked = this.#asked;
+    return !this.holder() && !!asked?.free && Date.now() - asked.at <= gone;
+  }
+  /** The run of the night gives way: until that is over, a job waits for `own`. */
+  yielding() {
+    this.#freed = Date.now();
+  }
+  /** Whether the place was there. It asks again within seconds, so to a job it is free. */
+  yielded(there: boolean) {
+    this.#asked = there ? { at: Date.now(), free: true } : this.#asked;
+    if (!there) this.#freed = undefined;
+  }
+  /** Under `none`, and to a courier that is too old, no job goes. `night` has `own` while no job does. */
   work(
     { state, package: has }: { state: WorkState; package: string | null },
     refused = false,
+    night?: string,
   ) {
     this.#refused = refused;
     // A place with another package cannot take a job, so none is kept for it.
     const free = !refused && state === "free" && has === this.#package;
-    const holder = this.holder();
+    const job = this.holder();
+    const holder = job ?? night;
     const runner = free && holder;
     this.#asked = runner ? undefined : { at: Date.now(), free };
     this.#paused = state === "paused";
@@ -80,6 +96,7 @@ export class Places {
     return {
       package: this.#package,
       ...(runner ? { runner } : holder && { holder }),
+      ...(!job && night && { night: true as const }),
     };
   }
   choose(token: string, job: Job, deadline: number): Choice {

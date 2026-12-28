@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import type { ReplayIndex } from "../../../../src/team/coaching/replay-format";
@@ -23,14 +24,16 @@ import type { Scrimmage } from "../../../../src/team/coaching/scrimmage-types";
 import type { Film } from "../../../../src/team/film-types";
 import { useSignal } from "../../../offline/signal";
 import type { ReplayReturn } from "../data";
-import { ReadContext } from "./context";
+import { ReadContext, type ReadReplay } from "./context";
 import { currentStudy, type ReplayLessons } from "./film-practice";
 import { isHighlightId } from "./game-log";
 import { Player } from "./player";
+import { readingOf } from "./readings";
 import { type Heading, NoFilm } from "./room";
 import { askAgain, refused } from "./route-load";
 import type { ReviewFrame } from "./stops";
 import { type Jump, ranges, validIndex, type Window } from "./timeline";
+import type { Stood } from "./use-desk";
 
 export type ViewProps = {
   id: string;
@@ -72,9 +75,13 @@ export function Viewer(props: ViewProps) {
   const [media, update] = useState<{
     id: string;
     index: ReplayIndex;
+    /** Which reading of the film this is, and the reader that keeps to it. */
+    reading: string;
+    load: ReadReplay;
     /** The game's record is there for this reader, and will be asked for. */
     recorded: boolean;
   }>();
+  const stood = useRef<Stood>(undefined);
   const [examples, updateExamples] = useState<{
     id: string;
     plays: ReplayPlay[];
@@ -179,6 +186,8 @@ export function Viewer(props: ViewProps) {
       update({
         id,
         index,
+        reading: readingOf(initial),
+        load,
         recorded: !clip && initial.headers.get("X-Replay-Record") === "1",
       });
       if (history) {
@@ -246,19 +255,24 @@ export function Viewer(props: ViewProps) {
         )}
       </NoFilm>
     );
+  // A film that was read again is another player: nothing of the reading before stays but the place in the film.
   return (
-    <Player
-      key={id}
-      {...props}
-      clip={clip}
-      load={load}
-      index={media.index}
-      plays={plays ?? []}
-      highlights={items}
-      puckPaths={highlights?.id === id ? highlights.paths : undefined}
-      unavailable={() => fail(failure())}
-      unmarked={unmarked}
-      recorded={media.recorded}
-    />
+    <ReadContext value={media.load}>
+      <Player
+        key={`${id} ${media.reading}`}
+        {...props}
+        clip={clip}
+        load={media.load}
+        index={media.index}
+        reading={media.reading}
+        stood={stood}
+        plays={plays ?? []}
+        highlights={items}
+        puckPaths={highlights?.id === id ? highlights.paths : undefined}
+        unavailable={() => fail(failure())}
+        unmarked={unmarked}
+        recorded={media.recorded}
+      />
+    </ReadContext>
   );
 }

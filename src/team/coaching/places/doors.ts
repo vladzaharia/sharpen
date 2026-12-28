@@ -41,6 +41,8 @@ export type Found = {
   runner?: string;
   /** Holds `own`, where no `runner` is named. */
   holder?: string;
+  /** It is the run of the night: nobody waits for it. */
+  night?: true;
   /** The stop word, where it is not `all`. */
   word?: StopWord;
 };
@@ -242,7 +244,7 @@ async function work(
   // The place runs one job at a time and asks only between them.
   const holder = found.runner ?? found.holder;
   const lost = !!holder && (await runnerOf(holder).drop("own"));
-  if (lost) await coordinator.lost();
+  if (lost && !found.night) await coordinator.lost();
   const word = found.word ?? "all";
   if (old) return say(426, { "X-Word": word });
   const runner =

@@ -25,7 +25,7 @@ const mine = [0, 56];
 export async function answerTaps(page) {
   const film = {
     there: true,
-    /** @type {"" | "refuse" | "fail"} */
+    /** @type {"" | "refuse" | "fail" | "out"} */
     next: "",
     /** @type {TapPress[]} */
     presses: [],
@@ -76,6 +76,11 @@ export async function answerTaps(page) {
           return route.fulfill({
             status: 400,
             json: { error: "Overlaps another of your shifts" },
+          });
+        if (next === "out")
+          return route.fulfill({
+            status: 401,
+            json: { error: "Sign in with Discord." },
           });
         if (next === "fail")
           return route.fulfill({ status: 503, body: "Unavailable" });
@@ -166,12 +171,18 @@ export async function checkTaps(t) {
   await back();
   assert.deepEqual(film.presses, []);
 
-  // A refusal keeps the server's words, a lost answer offers the same press again.
+  // A refusal keeps the server's words, a session that ran out offers the way in, and a lost
+  // answer offers the same press again.
   await row.click();
   await shift("Shift 2 of 5, 0:06 into the film");
   film.next = "refuse";
   await me.click();
   await shift("Overlaps another of your shifts");
+  assert.deepEqual(await place(), stands);
+  film.next = "out";
+  await me.click();
+  await shift("Session expired.");
+  await question.getByRole("link", { name: "Sign in" }).waitFor();
   assert.deepEqual(await place(), stands);
   film.next = "fail";
   await me.click();
@@ -181,6 +192,7 @@ export async function checkTaps(t) {
   await shift("Shift 3 of 5, 0:26 into the film");
   assert.deepEqual(await place(), stands);
   assert.deepEqual(film.presses.splice(0), [
+    { shift: "a", answer: "me" },
     { shift: "a", answer: "me" },
     { shift: "a", answer: "me" },
     { shift: "a", answer: "me" },

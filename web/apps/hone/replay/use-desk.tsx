@@ -1,4 +1,5 @@
 import {
+  type RefObject,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -50,9 +51,17 @@ import type { ViewProps } from "./viewer";
 import { firstWay } from "./way";
 import { copyFilm } from "./world/beside";
 
+/** Where a film stood when its player went, for the player of its next reading to go on from. */
+export type Stood =
+  | { id: string; reading?: string; lost: Deck["lost"]; range?: Window }
+  | undefined;
+
 export type DeskProps = ViewProps & {
   load: ReadReplay;
   index: ReplayIndex;
+  /** Which reading of the film this is. */
+  reading?: string;
+  stood?: RefObject<Stood>;
   plays: ReplayPlay[];
   highlights?: ReplayHighlight[];
   puckPaths?: ReplayPuckPath[];
@@ -109,6 +118,8 @@ export function useDesk({
   bookmark,
   load,
   index,
+  reading,
+  stood,
   clip,
   netId,
   review,
@@ -631,7 +642,7 @@ export function useDesk({
   const [again, setAgain] = useState(0);
   /** A picture of the film stands on the screen. */
   const [drawn, setDrawn] = useState(false);
-  const held = useRef<{ lost: Deck["lost"]; range: typeof range }>(undefined);
+  const held = useRef<{ lost: Deck["lost"]; range?: Window }>(undefined);
   useEffect(() => {
     if (!lost) return;
     const back = () => {
@@ -687,6 +698,9 @@ export function useDesk({
     });
     deck.current = d;
     choose(undefined);
+    const before = stood?.current;
+    if (stood) stood.current = undefined;
+    if (before?.id === id && before.reading !== reading) held.current = before;
     const from = held.current?.lost;
     const then = held.current?.range;
     held.current = undefined;
@@ -709,6 +723,10 @@ export function useDesk({
       document.removeEventListener("visibilitychange", suspend);
       mapSeek.current = undefined;
       target.current = undefined;
+      if (stood) {
+        const lost = d.lost ?? d.place();
+        stood.current = { id, reading, lost, range: cued.current };
+      }
       d.dispose();
       deck.current = null;
     };
@@ -724,6 +742,8 @@ export function useDesk({
     fromStart,
     passed,
     again,
+    reading,
+    stood,
   ]);
   useLayoutEffect(() => deck.current?.speed(pace), [pace]);
   useLayoutEffect(() => {

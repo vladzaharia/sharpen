@@ -33,7 +33,7 @@ from vision.record.sightings import Sightings
 from vision.rinkmap import Rink
 from vision.shape import CANVAS, FULL
 
-from . import cache, closeups, evidence, game_record, pieces, stills, weights
+from . import again, cache, closeups, evidence, game_record, pieces, stills, weights
 from .citations import annotate
 from .contract import (
     EXTRA,
@@ -49,7 +49,7 @@ from .director import Observation
 from .media import Halves, RecordingGate, Usage, acquire
 from .moments import replay_moments
 from .puck_paths import PuckPath, puck_paths
-from .replay_delivery import OwnArchive, cameras, deliver
+from .replay_delivery import OwnArchive, _direct, cameras, deliver
 from .replay_plan import context_seconds
 from .report import coverage, publish, publish_clip, timed_evidence, within
 from .screening import (
@@ -169,6 +169,8 @@ def _record(
         worn=archive.cloth.worn,
         sightings=sightings,
         known=archive.rinks,
+        make=job["again"]["make"] if "again" in job else None,
+        stretches=again.stretches(job, inputs) if "again" in job else None,
     )
 
 
@@ -211,27 +213,24 @@ def _record_alone(
     observations: list[Observation],
     dest: Path,
     deadline: float | None,
+    stopped: Callable[[], bool],
 ) -> None:
     """The record of a game, and nothing else of its film.
 
     The record is made from the replay's maps and pieces, so they are made and then removed.
     """
-    replay, sources = deliver(
-        inputs,
-        job,
-        [],
-        dest,
-        pano,
-        observations,
-        archive.hints,
-        archive.heard,
-        archive.reads,
-        archive.cloth,
-        archive.whole,
-        archive.view,
-    )
+    found = (archive.hints, archive.heard, archive.reads, archive.cloth, archive.whole, archive.view)
+    if "again" in job:  # The stored pieces are the replay.
+        index, sources = again.layout(job)
+        replay = _direct(index, sources, pano, observations, dest, [], *found)
+    else:
+        replay, sources = deliver(inputs, job, [], dest, pano, observations, *found)
     if replay is not None:
         _record(job, archive, replay, sources, inputs, pano, deadline)
+    if "again" in job and "record" in archive.record:
+        head = archive.record["record"]
+        maps = again.finish(job, dest.parent.parent, dest, head, stopped)
+        archive.record["maps"] = maps
     for path in dest.iterdir() if dest.exists() else ():
         if path.name != "record":
             if path.is_dir():
@@ -380,6 +379,10 @@ def _candidates(
     if job.get("recordOnly"):
         # Only the search of a team's own film follows its people and reads their numbers.
         options |= {"level": "own", "maxClips": _RECORD_CLIPS}
+        if own_replay(job):
+            # Read again, as it was the first time: only a search for five clips or more tells
+            # the goal posts of a session from people. None is chosen or cut.
+            options |= {"maxClips": 5, "advice": True}
     if scope.level == "medium" and job["maxClips"]:
         # The optional upgrade packet must never change which clips are
         # offered to the current review or how many audit slots it gets.
@@ -610,7 +613,9 @@ def _run(
     _confirm_lens(job, inputs, archive, pano, deadline)
     if job.get("recordOnly"):
         cutting.stop()  # Its clip is shown to nobody.
-        _record_alone(job, archive, inputs, pano, observations, out / "replay", deadline)
+        stopped = lambda: getattr(gate, "closing", False)
+        dest = out / "replay"
+        _record_alone(job, archive, inputs, pano, observations, dest, deadline, stopped)
         return {
             "state": "complete",
             "coverage": report,

@@ -1,5 +1,6 @@
 **
 !video/
+!video/record-versions.json
 !video/Dockerfile
 !video/browser/
 !video/browser/package.json

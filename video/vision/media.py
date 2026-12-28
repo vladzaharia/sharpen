@@ -127,6 +127,7 @@ class Source:
     panorama: Shape | None = None
     # A panorama ordered from the provider. Never set for an upload.
     ordered: bool = False
+    codec: str = ""
     offset_us: int | None = None
     duration_pts: int | None = None
     window: GameWindow | None = None
@@ -268,7 +269,7 @@ def probe(
             "v:0",
             "-show_entries",
             (
-                "stream=width,height,time_base,duration,duration_ts,avg_frame_rate,r_frame_rate:"
+                "stream=codec_name,width,height,time_base,duration,duration_ts,avg_frame_rate,r_frame_rate:"
                 "stream_side_data=rotation:format=duration,start_time"
             ),
             "-of",
@@ -328,10 +329,24 @@ def probe(
             start,
             panorama=shape,
             ordered=ordered,
+            codec=stream.get("codec_name", ""),
             offset_us=round(offset * 1_000_000),
             duration_pts=int(stream["duration_ts"]) if "duration_ts" in stream else None,
         )
     except (KeyError, IndexError, ValueError, TypeError, ArithmeticError):
+        raise VisionError("invalid_video", index) from None
+
+
+def apart(path: Path, index: int) -> float:
+    """The longest time from a key picture to the next, or to the film's end, in seconds."""
+    shown = ["-select_streams", "v:0", "-show_entries", "packet=pts_time,flags", "-of", "json"]
+    command = ["ffprobe", "-v", "error", *_GUARDS, *shown, str(_local_file(index, str(path)))]
+    try:
+        packets = json.loads(_run(command, index, "invalid_video", 20))["packets"]
+        keys = [float(p["pts_time"]) for p in packets if "K" in p["flags"]]
+        ends = [*keys[1:], float(packets[-1]["pts_time"])]
+        return max(end - key for key, end in zip(keys, ends, strict=True))
+    except (LookupError, TypeError, ValueError):
         raise VisionError("invalid_video", index) from None
 
 
@@ -388,8 +403,8 @@ def join(parts: list[tuple[Path, float]], target: Path, index: int) -> None:
         )
         if target.stat().st_size >= most:
             raise VisionError("invalid_video", index)
-    except OSError:
-        raise VisionError("media_io", index) from None
+    except OSError as error:
+        raise VisionError("media_io", index) from error
     finally:
         listed.unlink(missing_ok=True)
 

@@ -10034,7 +10034,7 @@ describe("Hone+ a game at another place", () => {
       await evictDurableObject(h.stub);
       await until(h.step, () => files(h, /^\/read$/).length);
       expect(await leases(h)).toMatchObject([
-        { ended: { why: "stopped" }, step: 3 },
+        { ended: { why: "silent" }, step: 3 },
         { n: 2, place: "container" },
       ]);
       await endsAtContainer(h);

@@ -138,6 +138,7 @@ describe("migrations", () => {
       sql.exec("DROP TRIGGER IF EXISTS time_away_game_made");
       sql.exec("DROP TRIGGER IF EXISTS time_away_game_moved");
       for (const table of [
+        "hone_again",
         "hone_bodies",
         "hone_number_fixes",
         "hone_paths",

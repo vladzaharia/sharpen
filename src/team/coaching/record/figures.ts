@@ -29,6 +29,7 @@ import {
   sidedRows,
 } from "./grant";
 import { openRecord } from "./judge";
+import { madeIn, OtherMaking, sameMaking } from "./making";
 import type { Places } from "./places";
 import type { SideOf } from "./scout";
 import list from "./stats.json" with { type: "json" };
@@ -196,8 +197,9 @@ function wearers(sql: Sql, a: Viewer, id: string) {
 }
 
 async function files(sql: Sql, bucket: R2Bucket, viewer: Viewer, id: string) {
-  const prefix = granted(sql, viewer, id)?.prefix;
-  if (!prefix) return;
+  const loc = granted(sql, viewer, id);
+  if (!loc) return;
+  const prefix = madeIn(loc);
   const head = await recordHead(bucket, prefix);
   if (!head) return;
   const own = countedFor(sql, id);
@@ -775,7 +777,7 @@ function answer(
 /**
  * One film's numbers for the replay page: the asked player's if the viewer may see them, else the team's,
  * which is then the very answer to asking for nobody. Nothing: the film is not theirs to see.
- * `who` is asked again once there is a place for the film.
+ * `who` is asked again once there is a place for the film. `make` is the reading of the page that asks.
  */
 export async function filmFigures(
   sql: Sql,
@@ -784,9 +786,10 @@ export async function filmFigures(
   who: () => Viewer,
   id: string,
   sweater?: { number: number; color: number },
+  make?: string | null,
 ): Promise<FiguresAnswer | undefined> {
   if (!granted(sql, who(), id)) return;
-  return places.film(() => oneFilm(sql, bucket, who(), id, sweater));
+  return places.film(() => oneFilm(sql, bucket, who(), id, sweater, make));
 }
 
 async function oneFilm(
@@ -795,14 +798,19 @@ async function oneFilm(
   viewer: Viewer,
   id: string,
   sweater?: { number: number; color: number },
+  make?: string | null,
 ): Promise<FiguresAnswer | undefined> {
+  const stands = () => {
+    const now = granted(sql, viewer, id);
+    if (now && !sameMaking(make, now.made)) throw new OtherMaking();
+    return now;
+  };
+  stands();
   const read = await files(sql, bucket, viewer, id);
+  const there = stands();
   const game = read && film(sql, viewer, read);
   // With no counts most tiles would only say that too little was seen.
-  if (!game?.tally)
-    return granted(sql, viewer, id)
-      ? { about: "team", figures: [] }
-      : undefined;
+  if (!game?.tally) return there && { about: "team", figures: [] };
   // Nobody is told of a sweater no member wears here.
   const worn = (number: number) =>
     game.worn(number, sweater?.color ?? 0).present.length > 0;

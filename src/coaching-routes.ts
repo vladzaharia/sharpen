@@ -10,6 +10,7 @@ import { tryIn } from "./core/game-clock";
 import type { Env } from "./env";
 import { InputError } from "./errors";
 import {
+  changed,
   crowded,
   figuresResponse,
   missing,
@@ -26,6 +27,7 @@ import type {
   SeasonAnswer,
 } from "./team/coaching/record/figures";
 import type { RecordGrant } from "./team/coaching/record/grant";
+import { madeIn } from "./team/coaching/record/making";
 import { readsAnHour } from "./team/coaching/record/places";
 import type { HoneSurface } from "./team/coaching/service";
 import { stillAsks } from "./team/coaching/stills";
@@ -130,6 +132,8 @@ export async function coachingRoute(
   const range = request.headers.has("If-Range")
     ? null
     : request.headers.get("Range");
+  // Which reading of the film the page has.
+  const make = url.searchParams.get("make");
   const readsRecord =
     resource === "figures" ||
     resource === "number" ||
@@ -178,13 +182,9 @@ export async function coachingRoute(
       loc && ["tracks", "motion", "sightings"].some((k) => query.has(k))
         ? await granted()
         : undefined;
-    return replayResponse(
-      env.HONE_FILM,
-      loc,
-      query,
-      range,
-      grant?.prefix === loc?.prefix ? grant : undefined,
-    );
+    // Another reading took the place between the two calls.
+    if (loc && grant && grant.prefix !== madeIn(loc)) return changed();
+    return replayResponse(env.HONE_FILM, loc, query, range, grant);
   }
   if (resource === "figures/season") {
     return seasonResponse(
@@ -202,14 +202,17 @@ export async function coachingRoute(
       url.searchParams,
       // The call's own types widen a pair to a plain list.
       async (sweater) =>
-        (await workshop.honeFigures(actor, surface, team, id, sweater))
-          .result as FiguresAnswer | "busy" | undefined,
+        (await workshop.honeFigures(actor, surface, team, id, sweater, make))
+          .result as FiguresAnswer | "busy" | "changed" | undefined,
     );
   }
   if (resource === "number") {
     const id = url.searchParams.get("id") ?? "";
-    const reply = await workshop.honeNumber(actor, surface, team, id, body);
+    const reply = await workshop.honeNumber(
+      ...([actor, surface, team, id, body, make] as const),
+    );
     if (reply.result === "busy") return crowded();
+    if (reply.result === "changed") return changed();
     // Someone who may not ask is answered as if there were nothing there.
     if (reply.denied) return missing();
     if (reply.error) return bad(reply.error);
@@ -217,8 +220,11 @@ export async function coachingRoute(
   }
   if (resource === "taps") {
     const id = url.searchParams.get("id") ?? "";
-    const reply = await workshop.honeTaps(actor, surface, team, id, body);
+    const reply = await workshop.honeTaps(
+      ...([actor, surface, team, id, body, make] as const),
+    );
     if (reply.result === "busy") return crowded();
+    if (reply.result === "changed") return changed();
     if (reply.denied) return missing();
     if (reply.error) return bad(reply.error);
     return reply.result ? success(reply.result) : missing();

@@ -1,0 +1,473 @@
+// Films whose record an older film program made are read again at night: the Workshop's side. Here is which film is
+// due, when, and what becomes of its row. The work is the runner's (`again-work.ts`), and only the machine of our own
+// does it: nothing here holds or spends money, and nobody is told.
+
+import { Temporal } from "@js-temporal/polyfill";
+import type { Core } from "../../../core/module";
+import type { Env } from "../../../env";
+import { DEFAULT_TIMEZONE } from "../../../zones";
+import { lineupSettings } from "../../smartmatch/method";
+import { iceRink } from "../ice-rinks";
+import { storedSheets } from "../job-sheets";
+import { privateSession } from "../jobs";
+import {
+  manifestBytes,
+  replayPartLimit,
+  validReplayManifest,
+} from "../replay-format";
+import { filmReady, keyOf } from "../resources";
+import type { TeamSheet } from "../scout-side";
+import { recordOnly } from "../storage";
+import type { JerseyColors } from "../video-api";
+import {
+  type Again,
+  closedAgain,
+  reserveAgain,
+  type Stopped,
+  switchFilm,
+} from "./again-switch";
+import type { NumberRow } from "./carry";
+import { headKey, readHead } from "./form";
+import type { CountedFor } from "./grant";
+import { madeIn, madeOf } from "./making";
+import { storeWait, within } from "./store";
+import { dueParts, versionsNow } from "./versions";
+
+type Sql = Pick<SqlStorage, "exec">;
+
+/** Longer films would need more of the Workshop's memory at the switch than it has. */
+const longest = 90 * 60;
+/**
+ * What a film takes, for each second of it. A scrimmage of 72 minutes took 0.51 with its
+ * skeletons, its goal posts looked for in the film's order. The rest is room.
+ */
+const pace = 0.65;
+const maxTries = 3;
+/** A start that was lost is sent again. The runner knows a try it already has. */
+const resend = 300;
+/** While something else comes first, or a file could not be read. */
+const later = 600;
+/** Films looked at in one alarm. */
+const looks = 10;
+
+/**
+ * A film without a row has not been looked at. `versions`: the numbers of the film code the row speaks of; under others the
+ * film is new again. `rests`: it is as new as it can be, or cannot be read, or failed too often.
+ */
+export function initAgain(sql: Sql) {
+  sql.exec(`CREATE TABLE IF NOT EXISTS hone_again (
+    team_id TEXT NOT NULL, film TEXT NOT NULL,
+    state TEXT NOT NULL CHECK(state IN ('waiting','running','rests')),
+    versions TEXT NOT NULL, tries INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL, run TEXT,
+    PRIMARY KEY(team_id,film),
+    FOREIGN KEY(team_id,film) REFERENCES hone_path_films(team_id,film) ON DELETE CASCADE
+  )`);
+}
+
+/** One try, `made` its name and that of its folder. */
+export type AgainJob = Again & {
+  /** The end of the night, in milliseconds. */
+  until: number;
+  seconds: number;
+  startsAt: number;
+  kind: string;
+  /** Stick & puck or a drop-in, which is no game of the team. */
+  openIce?: true;
+  side: unknown;
+  colors?: JerseyColors;
+  rink: { venue: string; surface: string };
+};
+/** Why a try ended without a new record. `stopped` is no failure of the film. */
+export type AgainEnd = "stopped" | "failed" | "never" | "gone";
+export type AgainUpdate =
+  | { action: "enter" }
+  /** Asked with the order, and kept nowhere. */
+  | { action: "sheets" }
+  /** Before every step that writes files. */
+  | { action: "write" }
+  | { action: "closed"; rows: NumberRow[] }
+  | {
+      action: "switch";
+      revision: string;
+      closed: number[];
+      rows: NumberRow[];
+    }
+  | { action: "end"; why: AgainEnd };
+export type AgainAnswer =
+  | { go: boolean }
+  | { sheets: TeamSheet[] | null }
+  | { own: CountedFor }
+  | { revision: string; closed: number[] }
+  | { done: true }
+  | Stopped
+  /** The row is of another try, or of none. */
+  | { over: true };
+
+/** From 1:00 to 7:00 Pacific time, in milliseconds: the night that is, or the next one. */
+export function nightOf(now: number) {
+  const on = (day: Temporal.PlainDate) => {
+    const at = (hour: number) =>
+      day.toZonedDateTime({
+        timeZone: DEFAULT_TIMEZONE,
+        plainTime: new Temporal.PlainTime(hour),
+      }).epochMilliseconds;
+    return { from: at(1), until: at(7) };
+  };
+  const today = Temporal.Instant.fromEpochMilliseconds(now)
+    .toZonedDateTimeISO(DEFAULT_TIMEZONE)
+    .toPlainDate();
+  const night = on(today);
+  return now < night.until ? night : on(today.add({ days: 1 }));
+}
+/** Whether a film that begins now ends before the night does. */
+export const fitsNight = (seconds: number, now: number, until: number) =>
+  now + seconds * pace * 1000 <= until;
+/** In seconds, as every time in the row. */
+function nextNight(now: number) {
+  const night = nightOf(now);
+  return (night.from > now ? night.from : nightOf(night.until).from) / 1000;
+}
+
+type Row = { team_id: string; film: string };
+const numbersNow = () => JSON.stringify(versionsNow());
+
+function put(
+  sql: Sql,
+  { team_id, film }: Row,
+  state: "waiting" | "running" | "rests",
+  { at = 0, tries = 0, run }: { at?: number; tries?: number; run?: AgainJob },
+  versions = numbersNow(),
+) {
+  sql.exec(
+    `INSERT INTO hone_again(team_id,film,state,versions,tries,next_at,run) VALUES(?,?,?,?,?,?,?)
+      ON CONFLICT(team_id,film) DO UPDATE SET state=excluded.state,versions=excluded.versions,tries=excluded.tries,
+        next_at=excluded.next_at,run=excluded.run`,
+    team_id,
+    film,
+    state,
+    versions,
+    tries,
+    at,
+    run ? JSON.stringify(run) : null,
+  );
+}
+
+type Waiting = Row & {
+  tries: number;
+  next_at: number;
+  request: string;
+  starts_at: number;
+  kind: string;
+};
+/** The films that may be due, the newest first. Of scouting nothing is kept that a person reads. */
+function waiting(sql: Sql, now?: number): Waiting | undefined {
+  return sql
+    .exec<Waiting>(
+      `SELECT * FROM (SELECT f.team_id,f.film,j.request,j.starts_at,j.kind,
+          CASE WHEN a.versions=?1 THEN a.tries ELSE 0 END tries,CASE WHEN a.versions=?1 THEN a.next_at ELSE 0 END next_at
+        FROM hone_path_films f JOIN hone_jobs j ON j.id=f.job AND j.team_id=f.team_id
+        LEFT JOIN hone_again a ON a.team_id=f.team_id AND a.film=f.film
+        WHERE j.level='own' AND j.state='complete' AND NOT ${recordOnly("j")}
+          AND CASE WHEN json_valid(j.coverage) THEN j.coverage->'$.replay.record' IS NOT NULL END
+          AND (a.versions IS NOT ?1 OR a.state='waiting'))
+        WHERE ?2 IS NULL OR next_at<=?2
+        ORDER BY ${now === undefined ? "next_at," : ""}starts_at DESC,film LIMIT 1`,
+      numbersNow(),
+      now ?? null,
+    )
+    .toArray()[0];
+}
+/** Both open the places of two readings in the Workshop's memory, which holds that once, never twice. */
+const opening = new WeakSet<DurableObjectStorage>();
+async function alone<T>(storage: DurableObjectStorage, work: () => Promise<T>) {
+  if (opening.has(storage)) return { refused: "busy" } as const;
+  opening.add(storage);
+  try {
+    return await work();
+  } finally {
+    opening.delete(storage);
+  }
+}
+
+const underWay = (sql: Sql) =>
+  sql
+    .exec<Row & { next_at: number; run: string }>(
+      "SELECT team_id,film,next_at,run FROM hone_again WHERE state='running'",
+    )
+    .toArray()[0];
+
+/** Everything a person waits for comes first: reviews, scouting, and the first skeletons of a film. */
+const quiet = (sql: Sql, now: number) =>
+  !sql
+    .exec(
+      `SELECT 1 FROM hone_jobs WHERE state IN ('reserved','running') UNION ALL
+        SELECT 1 FROM hone_bodies WHERE state='running' OR (state='waiting' AND stale=0 AND next_at<=?) LIMIT 1`,
+      now,
+    )
+    .toArray().length;
+
+const hasAgain = (sql: Sql) =>
+  sql
+    .exec(
+      "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='hone_again'",
+    )
+    .toArray().length > 0;
+
+export function againWake(sql: Sql, now = Date.now()) {
+  if (!hasAgain(sql)) return [];
+  const running = underWay(sql);
+  if (running) return [running.next_at * 1000];
+  const next = waiting(sql);
+  if (!next) return [];
+  const at = Math.max(nightOf(now).from, next.next_at * 1000);
+  if (at > now) return [at];
+  return [quiet(sql, now / 1000) ? now : now + later * 1000];
+}
+
+export const filmFolder = ({
+  guildId,
+  teamId,
+  film,
+}: Pick<Again, "guildId" | "teamId" | "film">) =>
+  `replays/${keyOf(guildId, teamId)}/${film}/`;
+
+/** What the files say: the length of a film that is due, or that it never is. It throws when they cannot be read. */
+async function look(
+  bucket: R2Bucket,
+  guild: string,
+  { team_id, film }: Row,
+  made: string | undefined,
+) {
+  const prefix = filmFolder({ guildId: guild, teamId: team_id, film });
+  const read = async (key: string) => {
+    const file = await bucket.get(key);
+    if (!file) return;
+    if (file.size > manifestBytes) {
+      await file.body.cancel();
+      return;
+    }
+    return file.arrayBuffer();
+  };
+  const [index, head] = await within(
+    Promise.all([
+      // The film's own: what a later reading marks in its index is no word on the movie.
+      read(`${prefix}index.json`),
+      read(headKey(madeIn({ prefix, made }))),
+    ]),
+    AbortSignal.timeout(storeWait),
+  );
+  if (!index || !head) return;
+  try {
+    const film: unknown = JSON.parse(new TextDecoder().decode(index));
+    return validReplayManifest(film) &&
+      film.lens &&
+      !film.view &&
+      film.seconds <= longest &&
+      film.parts.length <= replayPartLimit &&
+      !film.parts.some((part) => part.plain) &&
+      dueParts(readHead(head).versions).length
+      ? film.seconds
+      : undefined;
+  } catch {
+    return;
+  }
+}
+
+/** Only film of a rink's own camera goes to our machine, and only where the rink is known. It goes under the names the
+ * building uses, like every order. What the first order said of the film is said again: the search follows and reads the
+ * players of a game, a scrimmage and open ice each in its own way. */
+function orderOf({ request, starts_at: startsAt, kind }: Waiting) {
+  const { recording, feeds, assignment, sessionId } = JSON.parse(request);
+  const sheet = recording && iceRink(recording);
+  if (!sheet || feeds?.length) return;
+  const { venue, surface } = sheet;
+  return {
+    startsAt,
+    kind,
+    ...(sessionId && { openIce: true }),
+    side: assignment?.expectedSide,
+    ...(!privateSession(kind) && { colors: assignment?.colors }),
+    rink: { venue, surface },
+  } as Pick<
+    AgainJob,
+    "startsAt" | "kind" | "openIce" | "side" | "colors" | "rink"
+  >;
+}
+
+export const againRunner = (
+  env: Pick<Env, "HONE_RUNNERS">,
+  { guildId, teamId, film, made }: Again,
+) =>
+  // Of one try alone: an object gets the machine once.
+  env.HONE_RUNNERS.getByName(`${keyOf(guildId, teamId)}:again:${film}:${made}`);
+
+/** One film at a time. Every way out of a step leaves a row that waits, so the same film is not looked at in a circle. */
+export async function deliverAgain(core: Core) {
+  const guild = core.league?.guildId;
+  const { env, storage } = core;
+  const { sql } = storage;
+  if (!guild || !env) return;
+  for (let n = 0; n < looks; n++) {
+    const now = Date.now();
+    const seconds = Math.floor(now / 1000);
+    const running = underWay(sql);
+    if (running) {
+      if (running.next_at > seconds) return;
+      sql.exec(
+        "UPDATE hone_again SET next_at=? WHERE state='running'",
+        seconds + resend,
+      );
+      const job: AgainJob = JSON.parse(running.run);
+      return againRunner(env, job).startAgain(job);
+    }
+    const night = nightOf(now);
+    if (now < night.from || !quiet(sql, seconds)) return;
+    const next = waiting(sql, seconds);
+    if (!next) return;
+    const { team_id, film, tries } = next;
+    const order = orderOf(next);
+    const made = madeOf(sql, team_id, film);
+    const ready =
+      filmReady(env) && lineupSettings(sql, team_id).honePlusEnabled;
+    let length: number | undefined;
+    let read = true;
+    if (ready && order)
+      try {
+        length = await look(env.HONE_FILM, guild, next, made);
+      } catch {
+        read = false;
+      }
+    const job = storage.transactionSync(() => {
+      const at = Math.floor(Date.now() / 1000);
+      // The files took their time: another alarm, a review or another reading may have come meanwhile.
+      if (
+        underWay(sql) ||
+        !quiet(sql, at) ||
+        waiting(sql, at)?.film !== film ||
+        madeOf(sql, team_id, film) !== made
+      )
+        return;
+      if (!ready) put(sql, next, "waiting", { at: nextNight(now), tries });
+      else if (!read) put(sql, next, "waiting", { at: at + later, tries });
+      else if (!order || length === undefined) put(sql, next, "rests", {});
+      else if (!fitsNight(length, Date.now(), night.until))
+        put(sql, next, "waiting", { at: nextNight(now), tries });
+      else {
+        const run: AgainJob = {
+          guildId: guild,
+          teamId: team_id,
+          film,
+          made: crypto.randomUUID().replaceAll("-", "").slice(0, 12),
+          until: night.until,
+          seconds: length,
+          ...order,
+        };
+        put(sql, next, "running", { at: at + resend, tries, run });
+        return run;
+      }
+    });
+    if (job) return againRunner(env, job).startAgain(job);
+    // A store that does not answer is not asked for the next film in the same alarm.
+    if (!read) return;
+  }
+}
+
+/** What the runner says of its try, and asks for it. Said again, everything is answered as before. */
+export async function commitAgain(
+  storage: DurableObjectStorage,
+  bucket: R2Bucket,
+  enabled: boolean,
+  again: Again,
+  update: AgainUpdate,
+): Promise<AgainAnswer> {
+  const { sql } = storage;
+  const { teamId, film, made } = again;
+  const mine = () => {
+    const [row] = sql
+      .exec<{ versions: string; tries: number; run: string | null }>(
+        "SELECT versions,tries,run FROM hone_again WHERE team_id=? AND film=? AND state='running'",
+        teamId,
+        film,
+      )
+      .toArray();
+    return row?.run && JSON.parse(row.run).made === made ? row : undefined;
+  };
+  // Under the numbers it began with: if others came meanwhile, the film is due for those.
+  const settle = (why?: AgainEnd, row = mine()) =>
+    storage.transactionSync(() => {
+      if (!row) return;
+      const tries = row.tries + (why === "failed" ? 1 : 0);
+      const waits = why === "stopped" || (why === "failed" && tries < maxTries);
+      if (why === "gone")
+        sql.exec(
+          "DELETE FROM hone_again WHERE team_id=? AND film=?",
+          teamId,
+          film,
+        );
+      else
+        put(
+          sql,
+          { team_id: teamId, film },
+          waits ? "waiting" : "rests",
+          { at: waits ? nextNight(Date.now()) : 0, tries },
+          row.versions,
+        );
+      console.log(
+        JSON.stringify({ event: "film_again_ended", code: why ?? "new" }),
+      );
+    });
+  // It stands: the answer to the switch was lost.
+  if (madeOf(sql, teamId, film) === made) {
+    settle();
+    return { done: true };
+  }
+  if (!mine()) return { over: true };
+  if (
+    update.action !== "end" &&
+    !(enabled && lineupSettings(sql, teamId).honePlusEnabled)
+  ) {
+    settle("stopped");
+    return { over: true };
+  }
+  switch (update.action) {
+    case "enter":
+      return { go: quiet(sql, Math.floor(Date.now() / 1000)) };
+    case "sheets": {
+      const { id } = sql
+        .exec<{ id: string }>(
+          "SELECT job id FROM hone_path_films WHERE team_id=? AND film=?",
+          teamId,
+          film,
+        )
+        .one();
+      const ticket = { guildId: again.guildId, teamId, id };
+      return { sheets: storedSheets(storage, ticket) };
+    }
+    case "write":
+      return reserveAgain(storage, again, Date.now());
+    case "closed":
+      return alone(storage, () =>
+        closedAgain(storage, bucket, again, update.rows),
+      );
+    case "switch": {
+      const { revision, closed, rows } = update;
+      // The switch writes the film's line anew, and this row goes with the old one.
+      const row = mine();
+      const answer = await alone(storage, () =>
+        switchFilm(
+          storage,
+          bucket,
+          again,
+          { revision, closed, rows },
+          Date.now(),
+        ),
+      );
+      if ("refused" in answer) return answer;
+      settle(undefined, row);
+      return { done: true };
+    }
+    case "end":
+      settle(update.why);
+      return { over: true };
+  }
+}

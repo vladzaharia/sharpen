@@ -259,6 +259,11 @@ function NumberForm({ numbers }: { numbers: WrongNumber }) {
           work(true);
           fail(undefined);
           numbers.save(next).catch((thrown) => {
+            // Another reading of the film opens by itself, and takes this form with it.
+            if (thrown instanceof ApiError && thrown.status === 409) {
+              numbers.close();
+              return toast(refusal(thrown), "error");
+            }
             // For a session that ran out the refusal has its own words, and Sign in.
             const out = thrown instanceof ApiError && thrown.status === 401;
             fail({ words: out ? undefined : refusal(thrown), thrown });
