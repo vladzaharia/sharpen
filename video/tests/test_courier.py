@@ -805,6 +805,14 @@ class Spare(Leased):
     def states(self) -> list[str]:
         return [json.loads(seen[3])["state"] for seen in self.app.seen]
 
+    def test_a_store_that_does_not_answer_is_named_once_until_it_answers(self) -> None:
+        answer = self.courier.store.once
+        for reply in (None, None, answer, None):
+            self.courier.store.once = reply if reply else lambda *_, **__: None
+            self.courier.store_after = 0.0
+            self.courier.ask()
+        self.assertEqual(self.said.getvalue().count("store_silent"), 2)
+
     def test_a_job_of_the_store_from_the_question_to_the_end(self) -> None:
         self.assertEqual(self.courier.ask(), 0)
         method, path, headers, body = self.store.seen[0]

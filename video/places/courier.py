@@ -73,6 +73,7 @@ class Courier:
         self.last: dict[str, object] | None = None  # The last job, for the report.
         self.app_heard = 0.0  # When the app last said something, in a job of the store.
         self.store_after = 0.0  # Not before this is the store asked again.
+        self.store_silent = False  # Said once, until it answers again.
         self.telling: threading.Thread | None = None  # Telling the store a job ended.
 
     def want(self) -> bool:
@@ -269,6 +270,9 @@ class Courier:
             body,
             over=lambda: self.now() >= limit,
         )
+        if not reply and not self.store_silent:
+            log("store_silent")
+        self.store_silent = not reply
         if not reply or reply.status != 200:
             if reply and reply.status != 204:
                 log("store_refused", reply.status)
