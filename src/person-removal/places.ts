@@ -348,6 +348,16 @@ export const PLACES: Record<string, Place> = {
       "game_id team_id starts_at at counted_at skaters miss_mean miss_rated source format",
   },
 
+  // How many came to games: numbers of a game or a team, and sums over teams.
+  who_comes_looks: {
+    kind: "other",
+    plain: "game_id team_id look at will ins average came",
+  },
+  who_comes: {
+    kind: "other",
+    plain: "team_id format counted_at counts silent",
+  },
+
   // Suspensions and penalties.
   suspensions: {
     kind: "suspensions",
