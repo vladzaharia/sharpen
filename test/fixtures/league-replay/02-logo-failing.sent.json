@@ -376,7 +376,8 @@
           "accept": "html",
           "ttlMs": 1800000,
           "maxBytes": 500000,
-          "cls": 0
+          "cls": 0,
+          "background": true
         },
         "cls": 0,
         "due_at": 1893530220000,
@@ -394,7 +395,8 @@
           "accept": "html",
           "ttlMs": 1800000,
           "maxBytes": 500000,
-          "cls": 0
+          "cls": 0,
+          "background": true
         },
         "cls": 0,
         "due_at": 1893530220000,
@@ -412,7 +414,8 @@
           "accept": "html",
           "ttlMs": 1800000,
           "maxBytes": 500000,
-          "cls": 0
+          "cls": 0,
+          "background": true
         },
         "cls": 0,
         "due_at": 1893530220000,
