@@ -3,6 +3,7 @@
 // about one, so it is the shift that has to be the same person's. One without a certain place waits, with where that
 // person stood: it shows nowhere, and the next reading may have a place for it. A name on somebody else is worse.
 import { forgottenIn } from "../forgotten";
+import { validColor } from "../replay-print";
 import { NoFit, type NumberRow } from "./carry";
 import {
   type Head,
@@ -195,6 +196,23 @@ function find(to: Reading, m: number, here: Place): number | Refusal {
 /** By color: "a" of one reading may be "b" of the other. Not known, or the same on both sides, is no side. */
 const colorOf = ({ head: { sides } }: Reading, side: Side) =>
   side && sides.a !== sides.b ? sides[side] : null;
+/** The color of a side and that of the other one. */
+const colorsOf = (reading: Reading, side: Side) => ({
+  color: colorOf(reading, side),
+  other: colorOf(reading, side && (side === "a" ? "b" : "a")),
+});
+
+/**
+ * What the side somebody was on goes by in a new reading. A league game's team may have lost its color's name for a
+ * neutral code since. It is the same team only where the other side has kept its color; with both changed nobody can say.
+ */
+function sideNow({ color, other }: Stood, { head: { sides } }: Reading) {
+  const { a, b } = sides;
+  if (color === null || color === a || color === b) return color;
+  if (typeof other !== "number" || (other !== a && other !== b)) return color;
+  const left = other === a ? b : a;
+  return left === null || validColor(left) ? color : left;
+}
 
 type From = { reading: Reading; shift: Shift };
 /** The shift of the same person, and each moment at which that is certain. Without `old`, by what was kept of it. */
@@ -215,7 +233,7 @@ function place(was: Stood, now: Reading, old?: From) {
   if (more.length) throw new Refused("cut");
   if (!shift) throw new Refused("shiftless");
   const color = colorOf(now, shift.side);
-  if (color === null || color !== was.color) throw new Refused("side");
+  if (color === null || color !== sideNow(was, now)) throw new Refused("side");
   if (shift.kind !== was.kind) throw new Refused("kind");
 
   const is = stood(now, shift.parts);
@@ -325,7 +343,7 @@ function tellFix(fix: Fix, { old, was, counted }: Saying): Entry<Fix> {
     ...fix,
     stood: {
       // In no shift, or in two, nobody can say whose number it is. Where it stood is known.
-      color: shift ? colorOf(old, shift.side) : null,
+      ...colorsOf(old, shift?.side ?? null),
       kind: shift?.kind ?? "",
       at: stood(old, shift?.parts ?? [[row[0], row[5], row[6]]]),
       said: {
@@ -358,7 +376,8 @@ function moveFix({ entry, old }: Entry<Fix>, { now, rows }: Saying): Fix {
   if (!first) throw new Refused("unread");
   const { row } = first;
   if (row[1] !== said.number && row[1] !== meant) throw new Refused("third");
-  if (row[2] !== said.color) throw new Refused("side");
+  const color = said.color === was.color ? sideNow(was, now) : said.color;
+  if (row[2] !== color) throw new Refused("side");
   if (wearing(now, row).length > 1) throw new Refused("joined");
   // The correction speaks for the whole stretch and for nothing else.
   const again = rows.filter(
@@ -386,9 +405,9 @@ function tellTap(tap: Tap, { old }: Saying): Entry<Tap> {
     s.parts.some(([path, first]) => path === tap.path && first === tap.first),
   );
   if (!shift) throw new Refused("old");
-  const [color, at] = [colorOf(old, shift.side), stood(old, shift.parts)];
+  const [colors, at] = [colorsOf(old, shift.side), stood(old, shift.parts)];
   return {
-    entry: { ...tap, stood: { color, kind: shift.kind, at } },
+    entry: { ...tap, stood: { ...colors, kind: shift.kind, at } },
     ...{ fresh: true, old: { reading: old, shift } },
   };
 }
@@ -405,6 +424,7 @@ function moveTap({ entry, old }: Entry<Tap>, { now }: Saying): Tap {
  */
 function marksFor(fix: Told<Fix>, { now, rows }: Saying): Fix[] {
   const { at, said } = fix.stood;
+  const { a: one, b: two } = now.head.sides;
   // Who stands where that person stood, by path: when, and whether nobody stands nearer.
   const close = new Map<number, (readonly [m: number, nearest: boolean])[]>();
   for (const [m, x, y] of at) {
@@ -418,9 +438,11 @@ function marksFor(fix: Told<Fix>, { now, rows }: Saying): Fix[] {
     const [path, number, color, , , first, last] = row;
     if (!said || number === UNKNOWN || number === (fix.number ?? UNKNOWN))
       return [];
+    // A neutral code may be the team whose color no side has any more.
+    const maybe = !validColor(color) && ![one, two].includes(said.color);
     const wrong =
       number === said.number &&
-      (color === null || said.color === null || color === said.color);
+      (color === null || said.color === null || color === said.color || maybe);
     const worn = wearing(now, row).flatMap((s) => s.parts);
     const parts: Part[] = worn.length ? worn : [[path, first, last]];
     // Any other number may be that of somebody who only came by: whoever stands nearest counts.

@@ -116,6 +116,8 @@ function awaitBodies(sql: Sql, team: string, film: string, before?: BodyRow) {
 export type Stood = {
   /** Of the sweater, by its side. Null: not known. */
   color: number | null;
+  /** Of the other side's. Not there in what has waited since before it was kept. */
+  other?: number | null;
   kind: string;
   /** Tenths of a second, feet, and whether nobody else was near. */
   at: (readonly [m: number, x: number, y: number, alone: number])[];

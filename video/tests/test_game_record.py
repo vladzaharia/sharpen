@@ -873,6 +873,28 @@ class CameraTests(Offline):
                 self.assertEqual(got, {"numbers": []})
                 search.assert_not_called()
 
+    def test_only_a_leagues_game_is_built_as_one(self) -> None:
+        """By the kind its order names. A film without a known one is like any other."""
+        index = {"version": 1, "seconds": 20, "parts": [{"start": 0, "seconds": 20}]}
+        for job, league in (
+            ({"kind": "game"}, True),
+            ({"kind": "playoff"}, True),
+            ({"kind": "scrimmage"}, False),
+            ({"kind": "practice", "openIce": True}, False),
+            ({"kind": "other"}, False),
+            ({}, False),
+        ):
+            with (
+                self.subTest(job=job),
+                patch("processor.game_record.find_rinks", return_value={0: _rink()}),
+                patch("processor.game_record.build", side_effect=TimeoutError) as built,
+                redirect_stderr(io.StringIO()),
+            ):
+                until = monotonic() + 60
+                rest = Path("unused"), {}, {}, {}, until
+                game_record.record(job, [], {0}, frozenset(), index, [0], *rest)
+                self.assertIs(built.call_args.kwargs["league"], league)
+
 
 class SheetTests(unittest.TestCase):
     def test_goals_and_dots_stand_where_the_sheets_own_book_has_them(self) -> None:

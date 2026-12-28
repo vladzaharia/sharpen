@@ -408,19 +408,11 @@ class FormTests(unittest.TestCase):
         needed = 20 * record_build._PUCK + record_build._AFTER_PUCK
         # Time is asked for at the start, for the shifts, and before each part after them.
         for stands, missing, word in (
-            (
-                2,
-                {"clock", "tally", "puck", "plays", "answers"},
-                "record_no_sides short\nrecord_out_of_time clock tally puck\n",
-            ),
-            (
-                3,
-                {"tally", "puck", "plays", "answers"},
-                "record_no_sides short\nrecord_out_of_time tally puck\n",
-            ),
-            (4, {"puck", "plays", "answers"}, "record_no_sides short\nrecord_out_of_time puck\n"),
-            (5, {"plays"}, "record_no_sides short\nrecord_out_of_time plays\n"),
-            (6, set(), "record_no_sides short\n"),
+            (2, {"clock", "tally", "puck", "plays", "answers"}, "record_out_of_time clock tally puck\n"),
+            (3, {"tally", "puck", "plays", "answers"}, "record_out_of_time tally puck\n"),
+            (4, {"puck", "plays", "answers"}, "record_out_of_time puck\n"),
+            (5, {"plays"}, "record_out_of_time plays\n"),
+            (6, set(), ""),
         ):
             asked: list[float] = []
 
@@ -467,7 +459,7 @@ class FormTests(unittest.TestCase):
             self.assertTrue(list((folder / "record").glob("puck-*")))
         self.assertIn("puck", head["parts"])
         self.assertNotIn("puck", head)
-        self.assertEqual(log.getvalue(), "record_no_sides short\nrecord_no_puck_figure\n")
+        self.assertEqual(log.getvalue(), "record_no_puck_figure\n")
 
     def test_the_puck_is_told_of_a_film_of_only_a_warmup(self) -> None:
         looks = _draw({1: _skater(1, 0)}, _times(20))
@@ -511,8 +503,9 @@ class FormTests(unittest.TestCase):
             self.assertIs(kept.call_args.args[8], sheet)
             lines.append(log.getvalue())
             makes.append(head["parts"]["shifts"]["make"])
-        said = ["", "", "record_sheet open 0 0 0 0\n", "record_sheet known 0 0 0 0\n", ""]
-        self.assertEqual(lines, ["record_no_sides short\n" + line for line in said])
+        self.assertEqual(
+            lines, ["", "", "record_sheet open 0 0 0 0\n", "record_sheet known 0 0 0 0\n", ""]
+        )
         # A film where nobody kept a net has the names it had without the rule.
         self.assertEqual(makes[:4], makes[:1] * 4)
         self.assertNotEqual(makes[4], makes[0])
@@ -556,10 +549,12 @@ class FormTests(unittest.TestCase):
         self.assertEqual(row[3], mate["side"])
         self.assertLess(row[4], 90)
 
-    def _two_teams(self, named: int) -> tuple[Any, dict[str, Any], set[int], str]:
+    def _two_teams(
+        self, named: int, league: bool = True, unnamed: bool = True
+    ) -> tuple[Any, dict[str, Any], set[int], str]:
         """A film of a white team and a black one, with every so many of the black one's looks
         named: its head, its rows, the paths in black, and the log. Two lines of five a side,
-        one side changing a little after the other."""
+        one side changing a little after the other. unnamed: with the cloth of the others."""
 
         def off(ident: int, at: float) -> bool:
             line = int((at + (4 if ident % 2 else 0)) // 45) % 2
@@ -581,6 +576,7 @@ class FormTests(unittest.TestCase):
             worn[path] = [
                 (1 if path not in dark else 5 * (k % named == 0), (v, v, v))
                 for k, v in enumerate(lit)
+                if unnamed or path not in dark or k % named == 0
             ]
         index = {
             "version": 1,
@@ -597,7 +593,7 @@ class FormTests(unittest.TestCase):
                 ]
                 (folder / f"{n}.json").write_text(json.dumps(ticks))
             of = {"map": "drawn.1", "rules": "1"}
-            head, _ = build(index, folder, _rink(), of, {}, {}, worn=worn)
+            head, _ = build(index, folder, _rink(), of, {}, {}, worn=worn, league=league)
             read = {}
             for name in ("paths", "shifts"):
                 part = head["parts"][name]
@@ -624,6 +620,15 @@ class FormTests(unittest.TestCase):
         self.assertEqual(head["sides"], {"a": 1, "b": 5})
         told = {row[0]: row[3] for row in read["paths"]}
         self.assertEqual(told, {path: "b" if path in dark else "a" for path in told})
+
+    def test_only_a_leagues_game_has_its_teams_told_by_their_cloth(self) -> None:
+        """Any other film has the record it has by the names alone, file names and all."""
+        for named, sides in ((3, {"a": 1, "b": 5}), (1000, {"a": None, "b": None})):
+            with self.subTest(named=named):
+                head, read, _, log = self._two_teams(named, league=False)
+                self.assertEqual((head["sides"], log), (sides, ""))
+                by_names = self._two_teams(named, league=False, unnamed=False)
+                self.assertEqual((head, read), by_names[:2])
 
     def test_build_writes_the_record_beside_the_maps(self) -> None:
         paths = {i + 1: _skater(i, (-70, -20, 20, 70)[i % 4]) for i in range(12)}

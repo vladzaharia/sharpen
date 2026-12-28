@@ -235,6 +235,33 @@ describe("a correction and an answer in a new reading", () => {
     expect(both(old, [reads(1, 9, [100, 400], 6)]).fix).toEqual(waits("side"));
   });
 
+  it("follow a side whose color lost its name, where the other side kept its own", () => {
+    const [their, neutral] = [6, 17];
+    const rows = [reads(1, 9, [100, 400], neutral)];
+    const letters = { a: neutral, b: their };
+    const now = made(three(), undefined, { sides: letters });
+    expect(both(now, rows)).toEqual({
+      ...{ fix: moves({ fixes: [fix()] }), tap: moves({ taps: [tap()] }) },
+    });
+    const refused = { fix: waits("side"), tap: waits("side") };
+    // On the side that kept its color it is somebody else.
+    const turned = { sides: { a: their, b: neutral } };
+    expect(both(made(three(), undefined, turned), rows)).toEqual(refused);
+    // With no color left, or another color's name, nobody can say which side it was.
+    for (const sides of [
+      { a: neutral, b: 18 },
+      { a: 18, b: neutral },
+      { a: neutral, b: 11 },
+      { a: 11, b: their },
+      { a: neutral, b: null },
+    ])
+      expect(both(made(three(), undefined, { sides }), rows)).toEqual(refused);
+    // The number was read on the other side's sweater, in this reading or in the one before.
+    const other = [reads(1, 9, [100, 400], their)];
+    expect(both(now, other).fix).toEqual(waits("side"));
+    expect(both(now, rows, old, other).fix).toEqual(waits("side"));
+  });
+
   it("wait where a path is cut in two and a part would lose what was said", () => {
     const pieces: Path[] = [
       { id: 11, way: ann, last: 290 },
@@ -406,6 +433,45 @@ describe("what finds no certain place", () => {
     expect(carryOver({ ...all, rows, fixes: [fix()], taps: [] })).toMatchObject(
       { fixes: [{ path: 1, number: null, of: -1 }], why: ["side"] },
     );
+  });
+
+  it("finds its place on a side that lost its color's name, and is not back as the wrong number until then", () => {
+    const [here, rows] = [{ a: 17, b: 6 }, [reads(1, 9, [100, 400], 17)]];
+    const crowd = made([...three(), { id: 9, way: lane(21) }]);
+    const got = carryOver({ ...all, now: crowd, fixes: [fix()], taps: [] });
+    if ("refused" in got) throw new Error(got.refused);
+    const [{ stood, ...one }] = got.waiting.fixes as [
+      (typeof got.waiting.fixes)[0],
+    ];
+    const next = (sides: Record<"a" | "b", number>, kept = stood) =>
+      carryOver({
+        ...{ old: crowd, was: [], rows, taps: [] },
+        now: made(three(), undefined, { sides }),
+        fixes: [{ ...one, stood: kept }],
+      });
+    expect(next(here)).toEqual(moves({ fixes: [fix()] }));
+    // Both without a name, or kept before the other side's color was: nobody can say.
+    const { other, ...before } = stood;
+    expect(other).toBe(6);
+    for (const some of [next({ a: 17, b: 18 }), next(here, before)])
+      expect(some).toMatchObject({
+        fixes: [{ path: 1, first: 100, number: null, of: -1 }],
+        why: ["side"],
+      });
+    // Somebody else stands nearer to where she stood. Her color's side may still be the one without a name.
+    const near = [
+      { id: 1, way: lane(22) },
+      { id: 9, way: lane(19) },
+    ];
+    const marks = (sides: Record<"a" | "b", number>) =>
+      carryOver({
+        ...{ ...all, rows, fixes: [fix()], taps: [] },
+        now: made(near, undefined, { sides }),
+      });
+    expect(marks({ a: 17, b: 18 })).toMatchObject({
+      fixes: [{ path: 1, number: null, of: -1 }],
+    });
+    expect(marks({ a: 17, b: 1 })).toMatchObject({ fixes: [], why: ["crowd"] });
   });
 
   it("lets no other number stand there either, and leaves everybody else theirs", () => {

@@ -46,7 +46,7 @@ from .goalies import keep
 from .judge import open_record
 from .make import LOOK, place_rows, solve
 from .movement import move_rows
-from .paths import ways
+from .paths import paths, ways
 from .press import press
 from .press import read as read_press
 from .puck import People, Places, both_had, find, minutes, only_in_play, worth_showing
@@ -56,7 +56,7 @@ from .sides import settle
 from .sightings import Checked, Sightings, checked
 from .steady import puck_figure
 from .tally import tally
-from .teams import by_names, lopsided, told_paths
+from .teams import Told, by_names, lopsided, told_paths, with_names
 
 Hints = dict[int, list[int]]  # Path to the counts of the four hints.
 # Path to (film seconds, number read, how sure the reader is, 0 to 1).
@@ -200,6 +200,7 @@ def build(
     until: float = inf,
     make: str | None = None,
     sheets: Sequence[TeamSheet] = (),
+    league: bool = False,
 ) -> tuple[Head, list[NumberRow]]:
     """Writes folder/record; the head comes last, so no head means no record.
 
@@ -208,8 +209,8 @@ def build(
 
     reads are every number reading, for the shifts, and are never written. closed
     are the paths of forgotten players: no number may reach them. blind are the
-    spans of film with no places. worn is the skaters' trunk cloth, by which the two
-    teams are told apart and drawn. sightings are what the puck finders saw; without
+    spans of film with no places. worn is the skaters' trunk cloth, from which each
+    side's color for drawing is taken. sightings are what the puck finders saw; without
     any there is no puck. until is when check will raise: the puck ends before it, so
     that a slow one costs only itself. sheets are the numbers both teams dressed, in no
     order: the film tells which is which.
@@ -221,6 +222,9 @@ def build(
     begins only with the time it takes a film of this length.
 
     make names every part's files, where a film is read again beside its first record.
+
+    league says that two teams play in uniforms: only then are they told apart by their
+    cloth. Elsewhere people wear what they like, and only the names of colors tell sides.
     """
     of = dict(of)
     read = {"read": of.pop("read")} if "read" in of else {}
@@ -236,7 +240,12 @@ def build(
     places = place_rows(moments, rink)
     length, width = rink.sheet.length, rink.sheet.width
     found, cloth, first = ways(places, hints, length, width), worn or {}, looks
-    looks, dyed, rows, sides, by_cloth, why = told_paths(first, found, cloth)
+    if league:
+        told = told_paths(first, found, cloth)
+    else:
+        cloth = with_names(cloth)
+        told = Told(first, cloth, *paths(first, found), False, ())
+    looks, dyed, rows, sides, by_cloth, why = told
     out = folder / "record"
     parts: dict[str, Made] = {}
     late: list[str] = []  # Left out for want of time.
@@ -305,7 +314,7 @@ def build(
             # A head names its paths, and these are still to be judged by the ends.
             parts["paths"] = made(of, after, 1)
             record = open_record(head, {"places": spots})
-            told_clock = clock(record, head, rows)
+            told_clock = clock(record, head, rows, league)
             check_part("clock", told_clock, head)
             ends = surely_left(record, head, rows, told_clock["periods"])
             times = told_clock

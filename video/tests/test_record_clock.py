@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import random
 import unittest
+from functools import partial
 from math import cos, pi, sin
 from typing import Any
 from unittest.mock import patch
@@ -330,13 +331,15 @@ class PeriodTests(unittest.TestCase):
         def faceoffs() -> Drawing:
             return Drawing().play(100).wait(3, 1).play(100).wait(3, 7).play(100).wait(3, 0)
 
-        for seconds, left in ((900, "a"), (2000, None)):
+        # A film that is no league's game keeps it: nobody says how long people play there.
+        for league, seconds, left in ((True, 900, "a"), (True, 2000, None), (False, 2000, "a")):
             drawing = faceoffs()
             drawing.looks += [
                 {100 + i: at for i, at in look.items()} for look in Drawing().play(seconds).looks
             ]
             drawing.looks += faceoffs().looks
-            self.assertEqual([p["left"] for p in drawing.clock()["periods"]], [left])
+            told: Any = drawing.clock(read=partial(clock, league=league))
+            self.assertEqual([p["left"] for p in told["periods"]], [left])
 
 
 class EndsTests(unittest.TestCase):

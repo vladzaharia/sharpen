@@ -293,7 +293,7 @@ def _breaks(
     return sorted(out) if len(out) < GAME else []
 
 
-def _clock(ice: Ice) -> Clock:
+def _clock(ice: Ice, league: bool) -> Clock:
     periods: list[Period] = []
     stops: list[Stop] = []
     found = _drops(ice)
@@ -334,16 +334,19 @@ def _clock(ice: Ice) -> Clock:
         ]
         last = (end - 1) * EVERY
         # Not for more than one period: ends may have changed there and back while unseen.
-        long = (end - since) * EVERY > LONGEST_PERIOD
+        long = league and (end - since) * EVERY > LONGEST_PERIOD
         left = None if long else _voted(ice, found, since, end)
         periods.append({"from": start * EVERY, "to": last, "left": left})
     # No game has more than the form holds, so more are noise.
     return {"periods": periods, "stops": stops if len(stops) <= MAX_STOPS else []}
 
 
-def clock(record: GameRecord, head: Head, paths: Sequence[PathRow]) -> Clock:
-    """Read from the places through judge, and from the paths for the sides."""
-    return _clock(_read(record, head, paths))
+def clock(record: GameRecord, head: Head, paths: Sequence[PathRow], league: bool = False) -> Clock:
+    """Read from the places through judge, and from the paths for the sides.
+
+    league says that it is a league's game: no period of it is longer than the longest.
+    """
+    return _clock(_read(record, head, paths), league)
 
 
 def surely_left(

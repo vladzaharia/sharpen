@@ -346,6 +346,12 @@ def _by_split(looks: list[Look], found: Ways, worn: Worn, cloth: Split) -> Told:
     return Told(looks, dyed, rows, sides, True, ())
 
 
+def with_names(worn: Worn) -> Worn:
+    """The looks that have a color's name, of the paths with any."""
+    named = {ident: [look for look in some if look[0]] for ident, some in worn.items()}
+    return {ident: some for ident, some in named.items() if some}
+
+
 def by_names(looks: list[Look], found: Ways, worn: Worn, why: tuple[Why, ...]) -> Told:
     """The sides by the two color names most worn, unless the game speaks against them. Few
     with a name, a short film or fewer than five a side do not."""
@@ -354,8 +360,7 @@ def by_names(looks: list[Look], found: Ways, worn: Worn, why: tuple[Why, ...]) -
     if said and weigh(found, said)[2] == "mixed":
         why = (*why, "mixed")
         rows, sides = paths(looks, found, ())
-    named = {ident: [look for look in some if look[0]] for ident, some in worn.items()}
-    return Told(looks, named, rows, sides, False, why if sides["a"] is None else ())
+    return Told(looks, with_names(worn), rows, sides, False, why if sides["a"] is None else ())
 
 
 def told_paths(looks: list[Look], found: Ways, worn: Worn) -> Told:
