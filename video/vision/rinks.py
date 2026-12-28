@@ -15,7 +15,7 @@ import cv2 as cv
 import numpy as np
 
 from .media import Image
-from .rinkmap import Rink, read, seen
+from .rinkmap import Rink, read, seen, seen_turned
 
 MAPS = Path(__file__).with_name("rinks")
 # A share of the picture's width: how much less the right map's camera must have
@@ -37,9 +37,14 @@ def maps(folder: Path = MAPS) -> list[Rink]:
 def find(picture: Image, known: Sequence[Rink] | None = None) -> Rink | None:
     """The map of the sheet in this clear picture, its camera turned as the picture is."""
     gray = np.asarray(cv.cvtColor(picture, cv.COLOR_BGR2GRAY), dtype=np.uint8)
-    fits = [got for rink in (maps() if known is None else known) if (got := seen(rink, gray))]
+    known = maps() if known is None else known
+    fits = [got for rink in known if (got := seen(rink, gray))]
+    if not fits:
+        # Only a camera nobody finds where it hung is looked for further away.
+        far = [got for rink in known if (got := seen_turned(rink, gray))]
+        return far[0] if len(far) == 1 else None
     fits.sort(key=lambda got: got[1])
-    if not fits or (len(fits) > 1 and fits[1][1] - fits[0][1] < _CLEAR * picture.shape[1]):
+    if len(fits) > 1 and fits[1][1] - fits[0][1] < _CLEAR * picture.shape[1]:
         return None
     return fits[0][0]
 
