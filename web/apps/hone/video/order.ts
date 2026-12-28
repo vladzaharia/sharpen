@@ -149,8 +149,7 @@ export function useOrder(desk: Desk, targets: Target[]) {
       );
       if (!signal.aborted) show(checked);
     } catch (e) {
-      if (!signal.aborted)
-        fail(failure(e, "Couldn’t check the video. Try again."));
+      if (!signal.aborted) fail(failure(e));
     } finally {
       finish();
       if (transfer.length && !signal.aborted) refresh();
@@ -168,8 +167,7 @@ export function useOrder(desk: Desk, targets: Target[]) {
       cache.current = new WeakMap();
       set(targets.map((t) => fresh(t, desk)));
     } catch (e) {
-      if (!signal.aborted)
-        fail(failure(e, "Check analysis history before trying again."));
+      if (!signal.aborted) fail(failure(e));
     } finally {
       show(undefined);
       finish();

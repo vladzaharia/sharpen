@@ -128,12 +128,7 @@ function Recent({
 }) {
   const { busy, options } = desk;
   if (query.error)
-    return (
-      <Failure
-        error={failure(query.error, "Couldn’t load games")}
-        retry={again}
-      />
-    );
+    return <Failure error={failure(query.error)} retry={again} />;
   if (!games)
     return query.data && query.data.attempt >= polls && !query.isFetching ? (
       <Empty action={<Button onClick={again}>Check again</Button>}>
