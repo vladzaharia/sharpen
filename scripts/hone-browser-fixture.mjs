@@ -566,7 +566,7 @@ export async function mockHone(
   const { page, context, server } = t;
   const team = {
     id: "t1",
-    name: "Blue Team",
+    name: "Ice Owls",
     logo: null,
     color: teamColor,
     ...(theme.startsWith("team-") && { jerseyColors: teamKits }),

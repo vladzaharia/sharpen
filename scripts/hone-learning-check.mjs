@@ -321,7 +321,7 @@ export function checkLearning(capture) {
       const confirmation = page.getByRole("dialog", {
         name: "Set game focus?",
       });
-      await confirmation.getByText(/Everyone on Blue Team/).waitFor();
+      await confirmation.getByText(/Everyone on Ice Owls/).waitFor();
       await capture(t, "focus-confirm");
       await confirmation.getByRole("button", { name: "Cancel" }).click();
       assert.deepEqual(traffic.writes, []);
@@ -509,7 +509,7 @@ export function checkLearning(capture) {
       await page.goto(url("/team/players"));
       // A player is a page of its own, opened from the sweaters.
       await page.locator('[data-player="p1"]').click();
-      await heading("Kim Lee");
+      await heading("Hollander");
       const coaching = page.locator(".hone-footer").getByRole("link", {
         name: /Player coaching/,
       });
@@ -524,7 +524,7 @@ export function checkLearning(capture) {
       await unfold(page, "Numbers");
       await page
         .locator(".hr-bio")
-        .getByText("Kim Lee", { exact: true })
+        .getByText("Hollander", { exact: true })
         .waitFor();
       await heading("Video estimates");
       await capture(t, "player-coaching");

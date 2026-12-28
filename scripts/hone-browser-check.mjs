@@ -686,7 +686,7 @@ async function savedSession(t, traffic) {
 async function clips(t, traffic) {
   const { page } = t;
   await heading(page, "Recent games");
-  const recent = page.getByRole("button", { name: /Ice Hogs.*1 of 2/ });
+  const recent = page.getByRole("button", { name: /Northshore.*1 of 2/ });
   const older = page.getByRole("button", { name: /Falcons.*2 of 3/ });
   await recent.press("ArrowDown");
   assert.ok(await older.evaluate((node) => node === document.activeElement));
@@ -1229,7 +1229,7 @@ async function gated(t, traffic, { staff, tier }) {
     entry.searchParams.set("team", "outside");
     await page.goto(entry.href);
     await page.getByRole("heading", { name: "Pick a team" }).waitFor();
-    await page.getByRole("link", { name: "Blue Team", exact: true }).waitFor();
+    await page.getByRole("link", { name: "Ice Owls", exact: true }).waitFor();
     assert.equal(
       traffic.reads,
       reads,
@@ -1249,7 +1249,7 @@ const told = (values) =>
 const skatingFigures = [
   {
     id: "hogs",
-    name: "Ice Hogs",
+    name: "Northshore",
     state: /** @type {const} */ ("figures"),
     game: { at: 1797800400, vs: "Bears" },
     theirs: told([48, 32, 71, 38]),
@@ -2415,7 +2415,7 @@ async function skatingReview(t, traffic) {
   // Where there is only film, the recordings go by the team's name.
   await page
     .getByRole("group", { name: "Review", exact: true })
-    .getByRole("button", { name: "Blue Team", exact: true })
+    .getByRole("button", { name: "Ice Owls", exact: true })
     .click();
   const footage = page.getByRole("combobox", { name: "Footage", exact: true });
   await footage.selectOption(`scrimmage-${dates[2]}`);
