@@ -3,8 +3,6 @@ import { type MouseEvent, useLayoutEffect, useRef, useState } from "react";
 import { Button, Empty, IconButton } from "../../../../packages/ui/src";
 import {
   GAME_PREP,
-  HEAD_TO_HEAD,
-  OPPONENT_BRIEF,
   PLAYER_COACHING,
   REVIEWS,
   SCOUTING,
@@ -88,7 +86,7 @@ function phaseName(
 function title(page: Page, staff: boolean) {
   switch (page.name) {
     case "prep":
-      return staff ? OPPONENT_BRIEF : GAME_PREP;
+      return staff ? SCOUTING : GAME_PREP;
     case "review":
       return REVIEWS;
     case "players":
@@ -98,14 +96,12 @@ function title(page: Page, staff: boolean) {
     case "film":
       return REVIEWS;
     case "scouting":
-      return SCOUTING;
     case "opponent":
-      return "Scouting";
-    case "meeting":
-      return "Game review";
     case "matchups":
     case "match":
-      return HEAD_TO_HEAD;
+      return SCOUTING;
+    case "meeting":
+      return "Game review";
   }
 }
 

@@ -3,12 +3,10 @@ import {
   GAME_PREP,
   GAME_REPLAYS,
   GROUP_PLAN,
-  HEAD_TO_HEAD,
   MANAGE_FILM,
   MY_FOCUS,
   MY_PLAN,
   OPEN_ICE,
-  OPPONENT_BRIEF,
   REVIEWED_CLIPS,
   REVIEWS,
   SCOUTING,
@@ -56,7 +54,7 @@ export const desk = (
 /** Every other part of Hone this reader can open, in the order it is used. */
 export function wings(data: HubData, staff: boolean, goalie: boolean): Wing[] {
   const plus = data.plus && data.hone;
-  const { evidence, learning, practice, scrimmages } = data;
+  const { learning, practice, scrimmages } = data;
   const own = staff ? learning?.team : learning?.personal;
   const cards = learning?.cards ?? [];
   const card = cards.find(({ id }) => id === own?.id) ?? cards[0];
@@ -108,22 +106,17 @@ export function wings(data: HubData, staff: boolean, goalie: boolean): Wing[] {
               },
             },
             { name: OPEN_ICE, sign: "openIce", go: ["ice"] },
-            !!data.next && {
-              name: staff ? OPPONENT_BRIEF : GAME_PREP,
-              sign: "brief",
-              go: ["prep"],
-            },
+            !staff &&
+              !!data.next && {
+                name: GAME_PREP,
+                sign: "brief",
+                go: ["prep"],
+              },
             staff && {
               name: "Player coaching",
               sign: "numbers",
               go: ["players"],
             },
-            staff &&
-              !!evidence?.matchups.length && {
-                name: HEAD_TO_HEAD,
-                sign: "games",
-                go: ["matchups"],
-              },
             (staff || goalie) &&
               profiles(data, staff, true).length > 0 && {
                 name: REVIEWS,
