@@ -46,9 +46,13 @@ import {
 /** Every outbound league request goes through this object, one per source. Its limits and rules come from the source's descriptor; robots.txt, spacing and holds are kept per host. */
 
 export type FeedClass = 0 | 1 | 2 | 3 | 4 | 5;
-/** `sealed` holds a per-link request's url, encrypted: the stored row carries only the host. */
+/**
+ * `sealed` holds a per-link request's url, encrypted: the stored row carries only the host. `background` marks reading
+ * no team waits for: it goes only into a quiet time, and its refusal stops such reading alone.
+ */
 export type QueuedRequest = FeedRequest & {
   cls: FeedClass;
+  background?: boolean;
   sealed?: string;
   keyId?: string;
 };
@@ -117,6 +121,10 @@ const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 export const MIN_GAP_MS = 10 * SECOND;
+/** A background request waits until its host has been asked for nothing this long. */
+export const BACKGROUND_GAP_MS = 5 * MINUTE;
+/** The pause after a refused background request: a day, doubled each time, up to this many days. */
+const BACKGROUND_PAUSE_DAYS = 32;
 const BODY_CAP = 1_000_000;
 /** Class ceilings for classes 0 to 4, as a share of the budget (5.1 rule 8). */
 export const CLASS_CEILING = [0.6, 0.7, 0.8, 0.85, 0.9] as const;
@@ -244,6 +252,10 @@ export class LeagueFeed extends DurableObject<Env> {
         `);
       });
     this.deliveries = new FeedDeliveries(ctx.storage.sql);
+    // Saved-sheet asks queued before `background` existed.
+    ctx.storage.sql.exec(
+      "UPDATE queue SET request=json_set(request,'$.background',json('true')) WHERE job_id LIKE 'saved-sheet:%'",
+    );
   }
 
   private get sql() {
@@ -373,8 +385,15 @@ export class LeagueFeed extends DurableObject<Env> {
         return;
       }
       if (this.serveCached(guildId, jobId, request, now)) return;
+      if (request.background && this.paused(this.hostOf(request.url), now)) {
+        this.refuse(guildId, jobId, request, "budget", now);
+        return;
+      }
+      // A background ask never takes over a row a team waits for; its answer reaches both, by the key.
       this.sql.exec(
-        "INSERT INTO queue(guild_id,key,job_id,request,cls,due_at,enqueued_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(guild_id,key) DO UPDATE SET job_id=excluded.job_id,request=excluded.request,cls=MAX(queue.cls,excluded.cls)",
+        `INSERT INTO queue(guild_id,key,job_id,request,cls,due_at,enqueued_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(guild_id,key) DO UPDATE SET job_id=excluded.job_id,request=excluded.request,cls=MAX(queue.cls,excluded.cls),
+           due_at=CASE WHEN json_extract(queue.request,'$.background') THEN excluded.due_at ELSE queue.due_at END
+         WHERE json_extract(excluded.request,'$.background') IS NOT 1 OR json_extract(queue.request,'$.background') IS 1`,
         guildId,
         request.key,
         jobId,
@@ -767,6 +786,32 @@ export class LeagueFeed extends DurableObject<Env> {
       this.kv.delete(this.slot("hold", host));
   }
 
+  private pause(host: string): { until: number; step: number } | undefined {
+    return this.kv.get(this.slot("background", host));
+  }
+  private paused(host: string, now: number): boolean {
+    return (this.pause(host)?.until ?? 0) > now;
+  }
+  /** Stops background reading of a host, and says for how many days. */
+  private pauseBackground(host: string): number {
+    const step = (this.pause(host)?.step ?? 0) + 1;
+    const days = Math.min(BACKGROUND_PAUSE_DAYS, 2 ** (step - 1));
+    this.kv.put(this.slot("background", host), {
+      until: Date.now() + days * DAY,
+      step,
+    });
+    return days;
+  }
+  /** Notes a request as it leaves, so that a refusal can say how many went out in the minute up to it. */
+  private noteSent(host: string, now: number) {
+    this.kv.put(this.slot("recent", host), [...this.recent(host, now), now]);
+  }
+  private recent(host: string, now: number): number[] {
+    return (this.kv.get<number[]>(this.slot("recent", host)) ?? []).filter(
+      (at) => now - at < MINUTE,
+    );
+  }
+
   private robotsState(host: string): RobotsState | undefined {
     return this.kv.get<RobotsState>(this.slot("robots", host));
   }
@@ -1073,6 +1118,25 @@ export class LeagueFeed extends DurableObject<Env> {
         continue;
       }
       const name = this.nameOf(request.url);
+      if (request.background) {
+        if (this.paused(host, now)) {
+          this.ctx.storage.transactionSync(() => {
+            this.refuse(row.guild_id, row.job_id, request, "budget", now);
+            this.dequeue(row);
+          });
+          continue;
+        }
+        const quiet = this.lastSent(host) + BACKGROUND_GAP_MS;
+        if (quiet > now) {
+          this.sql.exec(
+            "UPDATE queue SET due_at=? WHERE guild_id=? AND key=?",
+            quiet,
+            row.guild_id,
+            row.key,
+          );
+          continue;
+        }
+      }
       if (this.robotsDue(host, now)) {
         // A per-link host's robots.txt is read because of this server's link: it is charged to this server.
         const payer = this.perLink ? row.guild_id : "*";
@@ -1208,6 +1272,7 @@ export class LeagueFeed extends DurableObject<Env> {
     )
       return false;
     this.spend(guildId, cls, name, now);
+    this.noteSent(this.perLink ? name : "", now);
     return true;
   }
 
@@ -1221,6 +1286,7 @@ export class LeagueFeed extends DurableObject<Env> {
   ) {
     this.ctx.storage.transactionSync(() => {
       this.kv.put(this.slot("lastSent", host), now);
+      this.noteSent(host, now);
       this.spend(guildId, cls, name, now);
       if (guildId !== "*")
         this.sql.exec(
@@ -1457,7 +1523,12 @@ export class LeagueFeed extends DurableObject<Env> {
     }
     this.kv.put(this.slot("robots", host), state);
     if (outcome !== "read" && outcome !== "missing")
-      log("league_robots", { outcome, status });
+      log("league_robots", {
+        outcome,
+        status,
+        challenge: !!response && isChallenge(response, bytes),
+        lastMinute: this.recent(host, now).length,
+      });
   }
 
   private async send(
@@ -1490,18 +1561,35 @@ export class LeagueFeed extends DurableObject<Env> {
     const bytes = got.bytes;
     const failure = got.failure;
     let status = failure ? 0 : (response?.status ?? 0);
+    const answered = status;
     const etag = response?.headers.get("ETag") ?? undefined;
     const lastModified = response?.headers.get("Last-Modified") ?? undefined;
     const challenge = response ? isChallenge(response, bytes) : false;
+    const refused = !failure && (challenge || status === 401 || status === 403);
+    // Background reading stops at a refusal or a request to slow down.
+    const pauseDays =
+      request.background && (refused || status === 429)
+        ? this.pauseBackground(host)
+        : undefined;
+    const said = () => ({
+      page: request.page,
+      status: answered,
+      challenge,
+      background: !!request.background,
+      lastMinute: this.recent(host, now).length,
+      ...(pauseDays ? { pauseDays } : {}),
+    });
     if (failure) {
       // A link's own failure (a refusal of the guard, a body that is too large or no calendar) holds nothing for the host.
       // Only a network error does: the host itself did not answer.
       if (got.network) this.holdPage(host, row, "error");
-    } else if (challenge || status === 401 || status === 403) {
+    } else if (refused) {
       status = 403;
-      // A refusal of one link is that link's; only a source with fixed hosts holds the host for it.
-      if (!this.perLink) this.setHold(host, "refused", DAY, 0);
-      log("league_refused", { page: request.page });
+      // A refusal of one link is that link's; only a source with fixed hosts holds the host for it. A background
+      // request's holds nothing: a page the teams need has to be refused for that.
+      if (!this.perLink && !request.background)
+        this.setHold(host, "refused", DAY, 0);
+      log("league_refused", said());
     } else if (status === 429 || status === 503) {
       this.holdPage(
         host,
@@ -1514,6 +1602,12 @@ export class LeagueFeed extends DurableObject<Env> {
     } else {
       this.kv.delete(this.slot("hold", host));
       this.kv.delete(`linkhold:${row.key}`);
+    }
+    if (request.background) {
+      if (status === 429) log("league_refused", said());
+      else if (!refused) log("league_background", said());
+      if (status === 200 || status === 304)
+        this.kv.delete(this.slot("background", host));
     }
     if (!failure && status === 200 && bytes === null) status = 413;
     this.ctx.storage.transactionSync(() => {
@@ -1637,6 +1731,8 @@ export class LeagueFeed extends DurableObject<Env> {
       if (now - redirect.at >= 2 * DAY) this.kv.delete(key);
     for (const [key, sentAt] of this.kv.list<number>({ prefix: "lastSent:" }))
       if (now - sentAt >= DAY) this.kv.delete(key);
+    for (const [key, sent] of this.kv.list<number[]>({ prefix: "recent:" }))
+      if (now - (sent.at(-1) ?? 0) >= MINUTE) this.kv.delete(key);
     for (const prefix of ["hold:", "linkhold:"])
       for (const [key, hold] of this.kv.list<Hold>({ prefix }))
         if (hold.until <= now) this.kv.delete(key);

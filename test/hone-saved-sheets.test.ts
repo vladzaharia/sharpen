@@ -34,6 +34,7 @@ if (!found) throw new Error("Missing a source with sheets");
 const provider = found.id;
 const guild = "saved-sheets";
 const HOUR = 3_600_000;
+const MINUTE = 60_000;
 const DAY = 24 * HOUR;
 const NOW = Date.UTC(2030, 0, 15, 20);
 
@@ -359,10 +360,13 @@ describe("the numbers dressed in a saved league game", () => {
       game(ctx.sql, "53471", "2030-01-11T20:00");
       ctx.to.films.add("2030-01-11T20:00");
       await ctx.day();
+      later(5 * MINUTE);
+      await ctx.day();
       for (const one of ctx.sent) ctx.answer({}, one);
       ctx.sql.exec(
         "UPDATE hone_saved_sheets SET numbers='{\"home\":' WHERE game_ref='53471'",
       );
+      later(5 * MINUTE);
       await ctx.day();
       expect([...ctx.to.kept.keys()]).toEqual([FILMED]);
       // Asked for afresh.
@@ -448,22 +452,47 @@ describe("the numbers dressed in a saved league game", () => {
       expect(ctx.to.asked[1]).toEqual([]);
     }));
 
-  it("asks for at most twenty at a time, newest first, and the rest an hour later", () =>
+  it("asks for one sheet at a time, newest first, the next one minutes later", () =>
     run(async (ctx) => {
-      for (let n = 1; n <= 24; n++) {
-        const start = `2029-12-${String(n).padStart(2, "0")}T20:00`;
+      for (const n of [1, 2]) {
+        const start = `2029-12-0${n}T20:00`;
         game(ctx.sql, `6${n}`, start);
         ctx.to.films.add(start);
       }
       await ctx.day();
-      expect(ctx.sent).toHaveLength(20);
-      expect(ctx.sent[1]?.id).toBe("saved-sheet:624");
-      expect(ctx.wake()).toEqual([NOW + HOUR]);
-      later(HOUR);
+      expect(ctx.sent.map((one) => one.id)).toEqual(["saved-sheet:53470"]);
+      expect(ctx.wake()).toEqual([NOW + 5 * MINUTE]);
+      // An answer, and new games with it, do not bring the next ask forward.
+      ctx.answer();
       await ctx.day();
-      expect(ctx.sent).toHaveLength(25);
-      expect(new Set(ctx.sent.map((one) => one.key)).size).toBe(25);
+      game(ctx.sql, "53471", "2030-01-14T20:00");
+      ctx.answer({}, page);
+      await ctx.day();
+      expect(ctx.sent).toHaveLength(1);
+      later(5 * MINUTE);
+      await ctx.day();
+      expect(ctx.sent.map((one) => one.id)).toEqual([
+        "saved-sheet:53470",
+        "saved-sheet:62",
+      ]);
     }));
+
+  it.each([403, 429])("stops for a day at the first refusal: %i", (status) =>
+    run(async (ctx) => {
+      game(ctx.sql, "53471", "2030-01-11T20:00");
+      ctx.to.films.add("2030-01-11T20:00");
+      await ctx.day();
+      ctx.answer({ status, body: "" });
+      expect(ctx.stored()).toMatchObject([{ tries: 0, outcome: "refused" }]);
+      later(DAY - 1);
+      await ctx.day();
+      expect(ctx.sent).toHaveLength(1);
+      expect(ctx.wake()).toEqual([Date.now() + 100]);
+      later(1);
+      await ctx.day();
+      expect(ctx.sent).toHaveLength(2);
+    }),
+  );
 
   it("runs again at once when a results page has brought new games, and only then", () =>
     run(async (ctx) => {
@@ -476,14 +505,15 @@ describe("the numbers dressed in a saved league game", () => {
       expect(ctx.wake()).toEqual([NOW + DAY]);
       game(ctx.sql, "53471", "2030-01-14T20:00");
       ctx.to.films.add("2030-01-14T20:00");
+      later(5 * MINUTE);
       ctx.answer({}, page);
-      expect(ctx.wake()).toEqual([NOW + 100]);
+      expect(ctx.wake()).toEqual([Date.now() + 100]);
       await ctx.day();
       expect(ctx.sent.map((one) => one.id)).toEqual([
         "saved-sheet:53470",
         "saved-sheet:53471",
       ]);
-      expect(ctx.wake()).toEqual([NOW + DAY]);
+      expect(ctx.wake()).toEqual([Date.now() + DAY]);
     }));
 
   it("does not lose new games that come while it runs", () =>
@@ -522,7 +552,10 @@ describe("the numbers dressed in a saved league game", () => {
       // One film is of a game this server does not know.
       for (const start of [...starts, "2030-01-07T20:00"])
         ctx.to.films.add(start);
-      await ctx.day();
+      for (let ask = 0; ask < 3; ask++) {
+        await ctx.day();
+        later(5 * MINUTE);
+      }
       expect(lines()).toEqual([line(4, 3, {})]);
       const [whole, partial, refused] = ctx.sent;
       ctx.answer({}, whole);
