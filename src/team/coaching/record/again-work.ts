@@ -99,6 +99,7 @@ const hopeless = new Set([
   "again_flat",
   "again_shape",
   "invalid_job",
+  "invalid_options",
   "no_record",
 ]);
 const faultOf = (error: unknown): AgainEnd =>
@@ -107,8 +108,14 @@ const faultOf = (error: unknown): AgainEnd =>
     : hopeless.has(String(error))
       ? "never"
       : "failed";
-/** Why a lease ended. These say something of the film; the others only of the machine. */
-const itsFault = new Set(["program", "again", "time"]);
+/** Why a lease ended. These say something of the film; the others only of the machine. A film may take its machine down:
+ * silence is the word only once the program had begun, and three such nights are enough. A pause is never the film's. */
+const itsFault = new Set(["program", "again", "time", "silent"]);
+const leaseEnd = (lease?: Lease): AgainEnd =>
+  !lease?.paused &&
+  itsFault.has(lease?.ended?.why ?? (lease?.program ? "silent" : "start"))
+    ? "failed"
+    : "stopped";
 
 /** The order of a record alone: nothing to download, to cut, to ask or to pay. */
 export function orderAgain(job: AgainJob, saved: Piece[]) {
@@ -169,9 +176,9 @@ export class AgainWork {
   }
 
   /** A job wants the machine: it has it when this returns. The answer says whether the machine was there a moment ago;
-   * undefined, when it never had this film. */
+   * with the film program of today; undefined, when it never had this film. */
   async yield(): Promise<boolean | undefined> {
-    const { leases, ctx } = this.on();
+    const { leases, ctx, env } = this.on();
     const work = this.stored();
     const lease = leases.last();
     const seen = lease?.seen ?? lease?.handed;
@@ -185,7 +192,9 @@ export class AgainWork {
       await ctx.storage.setAlarm(Date.now() + 1);
     return seen === undefined
       ? undefined
-      : !lease?.paused && Date.now() - seen <= gone;
+      : !lease?.paused &&
+          lease?.package === env.HONE_PACKAGE &&
+          Date.now() - seen <= gone;
   }
 
   /** True: this object reads a film again, and the alarm was for it. */
@@ -235,10 +244,24 @@ export class AgainWork {
     }
     const lease = leases.last();
     const silent = !!lease?.ended || Date.now() - (lease?.seen ?? 0) > gone;
+    if (work.stage !== "switch" && silent)
+      return this.end(work, leaseEnd(lease));
     await this.end(
       work,
-      work.stage !== "switch" && silent ? "stopped" : "failed",
+      (await this.storeAnswers(work)) ? "failed" : "stopped",
     );
+  }
+  /** While the film store is out no film can be read, and that is not the film's fault. */
+  private async storeAnswers({ job }: Work) {
+    try {
+      await within(
+        this.on().env.HONE_FILM.head(`${filmFolder(job)}index.json`),
+        AbortSignal.timeout(callWait),
+      );
+      return true;
+    } catch {
+      return false;
+    }
   }
   private limit(ms: number) {
     return AbortSignal.any([this.making.signal, AbortSignal.timeout(ms)]);
@@ -282,11 +305,7 @@ export class AgainWork {
     // The machine's part is done: a job may have it by now.
     const lease = this.on().leases.last();
     if (work.stage === "switch") return this.switch(work, lease);
-    if (lease?.ended)
-      return this.end(
-        work,
-        itsFault.has(lease.ended.why) ? "failed" : "stopped",
-      );
+    if (lease?.ended) return this.end(work, leaseEnd(lease));
     if (!lease || lease.n !== work.n || lease.paused)
       return this.end(work, "stopped");
     if (now - work.said >= sayEvery) {

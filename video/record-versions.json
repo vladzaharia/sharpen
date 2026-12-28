@@ -1,6 +1,6 @@
 {
-  "made": "715929a31330fb33:1,1,1,1",
-  "no": "A stored replay can be read again; a film read the first time is read as before",
+  "made": "1b4cd53337fdf8b5:1,1,1,1",
+  "no": "The last picture of a film is kept when the stated length leaves it too little: at most a picture and a half at the very end, nothing for a stored film to gain",
   "places": [
     {
       "gain": "What main made on December 27, 2026"

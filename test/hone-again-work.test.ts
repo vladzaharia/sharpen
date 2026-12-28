@@ -26,6 +26,7 @@ import {
   type Message,
 } from "../src/team/coaching/places/lease";
 import {
+  type AgainEnd,
   type AgainJob,
   againRunner,
   deliverAgain,
@@ -54,6 +55,7 @@ import type { ReviewedClip } from "../src/team/coaching/video-api";
 import { honeView } from "../src/team/coaching/view";
 import { teamModule } from "../src/team/module";
 import said from "./fixtures/places-report.json";
+import orders from "./fixtures/record/again-orders.json";
 import { bytes, gz } from "./fixtures/record/bodies";
 import fixture from "./fixtures/record/body.json";
 import {
@@ -68,6 +70,7 @@ import {
   three,
 } from "./fixtures/record/readings";
 import { guildId, workshop } from "./helpers";
+import { admitted } from "./hone-admitted-fixture";
 import { player, plays, press } from "./hone-ratings-fixture";
 import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
@@ -196,9 +199,15 @@ const play: ReviewedClip = {
 /** A film of three seconds with its first reading, on the evening before the night. */
 async function store() {
   await workshop().bootstrap(guildId);
+  const job = await admitted("game");
+  // As a camera cuts them: at whole pictures, not at whole seconds.
   const index: ReplayManifest = {
-    ...{ version: 1, seconds: 3, lens: [0, 0, 0] },
-    parts: [0, 1, 2].map((start) => ({ start, seconds: 1 })),
+    ...{ version: 1, seconds: 2.702711, lens: [0, 0, 0] },
+    parts: [
+      { start: 0, seconds: 1.001011 },
+      { start: 1.001011, seconds: 1.001 },
+      { start: 2.002011, seconds: 0.7007 },
+    ],
   };
   const put = (name: string, data: string) =>
     bucket().put(`${prefix}${name}`, data);
@@ -237,9 +246,9 @@ async function store() {
     sql.exec("DELETE FROM hone_replay_cleanup");
     sql.exec("UPDATE hone_bodies SET state='done'");
     sql.exec(
-      `UPDATE hone_jobs SET request=json_object('recording',json(?),'feeds',json('[]'),'startsAt',starts_at,
-        'expectedSide',json('{"color":1}')),coverage='{"complete":true,"replay":{"parts":3,"mapped":true,"record":true}}'`,
-      JSON.stringify({ venue: "Kraken Community Iceplex", surface: "Rink 1" }),
+      `UPDATE hone_jobs SET request=?,
+        coverage='{"complete":true,"replay":{"parts":3,"mapped":true,"record":true}}'`,
+      job.request,
     );
   });
 }
@@ -449,6 +458,10 @@ async function night() {
     deaths,
     kills: false,
     twice: false,
+    /** The film store answers nobody. */
+    out: false,
+    /** The film program that this release has. */
+    package: real.HONE_PACKAGE,
     stub: undefined as unknown as DurableObjectStub<HoneRunner>,
     job: undefined as unknown as AgainJob,
     /** The Workshop's alarm. */
@@ -459,8 +472,8 @@ async function night() {
           env: { ...real, ...policy },
         } as unknown as Core),
       ),
-    begin: async () => {
-      vi.setSystemTime(one);
+    begin: async (at = one) => {
+      vi.setSystemTime(at);
       await mini.turn();
       await h.tick();
       const found = await row();
@@ -505,9 +518,10 @@ async function night() {
             return typeof method !== "function"
               ? method
               : (...args: unknown[]) =>
-                  call(`${String(name)} ${short(args[0])}`, async () =>
-                    method.apply(target, args),
-                  );
+                  call(`${String(name)} ${short(args[0])}`, async () => {
+                    if (h.out) throw new Error("No answer");
+                    return method.apply(target, args);
+                  });
           },
         });
         const far = <T extends object>(name: string, there: T, twice = false) =>
@@ -522,6 +536,12 @@ async function night() {
                       (target as Record<string, CallableFunction>)[
                         String(method)
                       ]?.(...args);
+                    const { action = "" } = (args[1] ?? {}) as {
+                      action?: string;
+                    };
+                    // The Workshop reads the files itself there.
+                    if (h.out && ["closed", "switch"].includes(action))
+                      throw new Error("No answer");
                     if (twice && h.twice) await say();
                     return say();
                   },
@@ -530,7 +550,7 @@ async function night() {
         const its = {
           HONE_FILM: file,
           HONE_WEIGHTS: { get: async () => null },
-          HONE_PACKAGE: real.HONE_PACKAGE,
+          HONE_PACKAGE: h.package,
           WORKSHOPS: {
             getByName: (id: string) =>
               far("workshop", real.WORKSHOPS.getByName(id), true),
@@ -671,7 +691,7 @@ describe("a night with one film", () => {
       expect.objectContaining({
         ...{ recordOnly: true, openaiMicros: 0, downloads: 0, maxClips: 0 },
         again: { make: h.job.made, scouting: false },
-        saved: [0, 1, 2].map((offset) => ({ offset, seconds: 1 })),
+        saved: orders.game.saved,
       }),
     ]);
     expect(h.mini.pieces).toEqual({
@@ -702,6 +722,30 @@ describe("a night with one film", () => {
       ),
     ).toEqual([]);
   });
+
+  // `video/tests/test_again.py` puts the same file through the program's own rules.
+  it.each(["game", "scrimmage"] as const)(
+    "orders the film of a %s in the words that the film program takes",
+    async (kind) => {
+      const h = await night();
+      const job = await admitted(kind);
+      await db((sql) =>
+        sql.exec(
+          "UPDATE hone_jobs SET request=?,starts_at=?,kind=?",
+          ...[job.request, job.starts_at, job.kind],
+        ),
+      );
+      await h.begin();
+      await h.until("film");
+      while (!h.mini.ran.length) await h.step();
+      const [order] = h.mini.ran;
+      expect(order?.again).toEqual({ make: h.job.made, scouting: false });
+      expect({
+        ...order,
+        again: { make: "0123456789ab", scouting: false },
+      }).toEqual(orders[kind]);
+    },
+  );
 
   it("buys nothing, spends nothing and tells nobody", async () => {
     const h = await night();
@@ -838,7 +882,11 @@ describe("a night that is cut off", () => {
         expect(await row()).toMatchObject(
           done
             ? { state: "rests" }
-            : { state: "waiting", tries: 0, next_at: tomorrow, run: null },
+            : {
+                ...{ state: "waiting", next_at: tomorrow, run: null },
+                // A film may take its machine down each night: that one counts.
+                tries: +(name === "the machine is off"),
+              },
         );
         expect((await kept()).night).toBeUndefined();
         await h.dayAfter();
@@ -849,7 +897,7 @@ describe("a night that is cut off", () => {
 
   it.each([
     ...["again_long", "again_scouting", "again_broken", "again_flat"],
-    ...["again_shape", "invalid_job", "no_record"],
+    ...["again_shape", "invalid_job", "invalid_options", "no_record"],
   ])("rests for good after %s", async (error) => {
     const h = await night();
     h.mini.ends = { state: "failed", error };
@@ -899,6 +947,47 @@ describe("a night that is cut off", () => {
       expect(await listed(prefix)).toEqual(files);
     },
   );
+
+  it.each(["film", "take", "close", "bodies", "switch"])(
+    "does not count against the film when the store is out at %s",
+    async (stage) => {
+      const h = await night();
+      const files = await listed(prefix);
+      await h.begin();
+      await h.until(stage);
+      h.out = true;
+      const ended = () =>
+        runInDurableObject(
+          h.stub,
+          (_, { storage }) => storage.kv.get<{ end?: AgainEnd }>("again")?.end,
+        );
+      while (!(await ended())) await h.step();
+      expect(await ended()).toBe("stopped");
+      h.out = false;
+      await h.until("forgotten");
+      expect(await row()).toMatchObject({ state: "waiting", tries: 0 });
+      expect(await stands()).toBe(1);
+      await h.dayAfter();
+      expect(await listed(prefix)).toEqual(files);
+    },
+  );
+
+  it("rests a film that took its machine down on three nights", async () => {
+    const h = await night();
+    for (const tries of [1, 2, 3]) {
+      await h.begin(one + (tries - 1) * day);
+      await h.until("film");
+      while (!h.mini.ran.length) await h.step();
+      // It is back at once, and asks for work as if nothing had been.
+      h.mini.lease = undefined;
+      h.mini.ran = [];
+      await h.mini.turn();
+      await h.until("forgotten");
+      expect(await row()).toMatchObject({
+        ...{ state: tries < 3 ? "waiting" : "rests", tries },
+      });
+    }
+  });
 
   it.each<[string, (mini: Night["mini"]) => void, number]>([
     [
@@ -1014,6 +1103,15 @@ describe("a new game goes first", () => {
       expect(await row()).toMatchObject({ state: "waiting", tries: 0 });
     });
 
+  it("goes elsewhere at once when the machine has the program of the release before", async () => {
+    const h = await night();
+    await h.begin();
+    while (!h.mini.ran.length) await h.step();
+    h.package = "f".repeat(64);
+    await h.live();
+    expect((await arrives()).place.place).toBe("container");
+  });
+
   it("keeps the film out while anything works, waits or is unsure", async () => {
     const h = await night();
     vi.setSystemTime(one);
@@ -1070,6 +1168,7 @@ describe("a new game goes first", () => {
     await h.mini.turn();
     expect((await coordinator().machine()).failures).toEqual([]);
     await h.until("forgotten");
-    expect(await row()).toMatchObject({ state: "waiting", tries: 0 });
+    // Perhaps the film took it down.
+    expect(await row()).toMatchObject({ state: "waiting", tries: 1 });
   });
 });

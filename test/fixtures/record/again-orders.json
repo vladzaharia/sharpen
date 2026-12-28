@@ -1,0 +1,78 @@
+{
+  "game": {
+    "level": "medium",
+    "kind": "game",
+    "startsAt": 1894564800,
+    "endsAt": 1894564803,
+    "footageMinutes": 1,
+    "downloads": 0,
+    "upgrade": false,
+    "numbers": [],
+    "expectedSide": "home",
+    "maxClips": 0,
+    "openaiMicros": 0,
+    "feeds": [],
+    "recording": {
+      "venue": "Sno-King Renton",
+      "surface": "Rink #1",
+      "view": "pano"
+    },
+    "recordOnly": true,
+    "saved": [
+      {
+        "offset": 0,
+        "seconds": 1.001011
+      },
+      {
+        "offset": 1.001011,
+        "seconds": 1.001
+      },
+      {
+        "offset": 2.002011,
+        "seconds": 0.7007
+      }
+    ],
+    "again": {
+      "make": "0123456789ab",
+      "scouting": false
+    }
+  },
+  "scrimmage": {
+    "level": "medium",
+    "kind": "game",
+    "startsAt": 1894564800,
+    "endsAt": 1894564803,
+    "footageMinutes": 1,
+    "downloads": 0,
+    "upgrade": false,
+    "numbers": [],
+    "expectedSide": "home",
+    "maxClips": 0,
+    "openaiMicros": 0,
+    "feeds": [],
+    "recording": {
+      "venue": "Sno-King Renton",
+      "surface": "Rink #1",
+      "view": "pano"
+    },
+    "recordOnly": true,
+    "saved": [
+      {
+        "offset": 0,
+        "seconds": 1.001011
+      },
+      {
+        "offset": 1.001011,
+        "seconds": 1.001
+      },
+      {
+        "offset": 2.002011,
+        "seconds": 0.7007
+      }
+    ],
+    "again": {
+      "make": "0123456789ab",
+      "scouting": false
+    }
+  }
+}

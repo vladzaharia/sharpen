@@ -28,6 +28,7 @@ import { keyOf } from "../src/team/coaching/resources";
 import { teamModule } from "../src/team/module";
 import { head } from "./fixtures/record/readings";
 import { guildId, userId, workshop } from "./helpers";
+import { admitted } from "./hone-admitted-fixture";
 import { outbound } from "./setup";
 import { seedTeam } from "./smartmatch-golden";
 import { useTeamModule } from "./team-stub";
@@ -41,7 +42,7 @@ const policy = {
   HONE_PROCESSING: "on",
   HONE_OPENAI_API_KEY: "test-only-openai",
 };
-const rink = { venue: "Kraken Community Iceplex", surface: "Rink 1" };
+const rink = { venue: "Sno-King Renton", surface: "Rink #1" };
 
 let restore = () => {};
 beforeAll(() => {
@@ -100,10 +101,7 @@ async function game(
 ) {
   const starts = Math.floor((one - ago * day) / 1000);
   const said = {
-    recording: rink,
-    feeds: [],
-    startsAt: starts,
-    expectedSide: { color: 1 },
+    ...JSON.parse((await admitted("game")).request),
     ...request,
   };
   await db((sql) => {
@@ -228,7 +226,7 @@ describe("the films that are read again", () => {
       const job = await only();
       expect(job).toMatchObject({
         ...{ guildId, teamId: "t", film: film(id), seconds: 4500, rink },
-        ...{ until: one + 6 * hour, side: { color: 1 } },
+        ...{ until: one + 6 * hour, side: "home" },
       });
       expect(job.made).toMatch(/^[0-9a-f]{12}$/);
       names.add(job.made);
@@ -336,6 +334,20 @@ describe("the films that are read again", () => {
   it("are taken at ninety minutes exactly", async () => {
     await game("first", { seconds: 90 * 60 });
     await only();
+  });
+
+  it("are looked at one an alarm while the store does not answer", async () => {
+    for (const [n, id] of ["first", "second", "third"].entries())
+      await game(id, { ago: 2 + n });
+    const get = vi.fn(async () => {
+      throw new Error("No answer");
+    });
+    expect(await tick({ HONE_FILM: { get } as unknown as R2Bucket })).toEqual(
+      [],
+    );
+    expect((await rows()).map(({ film }) => film)).toEqual([film("first")]);
+    // The others are due at once: nothing waits longer than its own store does.
+    expect(await wake()).toBe(one);
   });
 
   it("rest when their files are not there, and wait ten minutes when the store does not answer", async () => {
@@ -494,7 +506,13 @@ describe("the end of a try", () => {
       ...{ feeds: [], numbers: [], maxClips: 0, footageMinutes: 75 },
       recording: { ...rink, view: "pano" },
     });
-    expect(order.endsAt - order.startsAt).toBe(4500);
+    const starts = await db(
+      (sql) =>
+        sql.exec<{ at: number }>("SELECT starts_at at FROM hone_jobs").one().at,
+    );
+    expect(order.startsAt).toBe(starts);
+    expect(order.endsAt).toBe(starts + 4500);
+    expect(order.expectedSide).toMatch(/^(home|away)$/);
     expect(order).not.toHaveProperty("proxy");
     expect(JSON.stringify(order)).not.toMatch(/openai[^M]|livebarn|key|pass/i);
   });

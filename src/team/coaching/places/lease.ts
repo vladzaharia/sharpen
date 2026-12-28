@@ -299,12 +299,13 @@ export class Leases {
     return { lease: `${this.#holder.id}.${lease.n}`, pass, until };
   }
 
-  /** Ends this place's open lease once it has begun, or with `offered` also before. */
+  /** Ends this place's open lease once it has begun, or with `offered` also before. Without it the place has asked for
+   * work anew: it came back from being down, and the job is lost as if it were silent. */
   drop(place: keyof typeof limits, offered = false): boolean {
     this.#check();
     const lease = this.current();
     if (lease?.place !== place || !(offered || lease.program)) return false;
-    this.end("stopped");
+    this.end(offered ? "stopped" : "silent");
     return true;
   }
 

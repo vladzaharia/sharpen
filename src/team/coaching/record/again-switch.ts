@@ -543,8 +543,8 @@ export async function switchFilm(
     // Who was closed in the old skeletons since they were made is asked now, not at the next alarm.
     outdateBodies(sql, Math.floor(now / 1000));
     const [bodies] = sql
-      .exec<{ state: string; stale: number }>(
-        "SELECT state,stale FROM hone_bodies WHERE team_id=? AND film=?",
+      .exec<{ state: string; stale: number; tries: number }>(
+        "SELECT state,stale,tries FROM hone_bodies WHERE team_id=? AND film=?",
         teamId,
         film,
       )
@@ -577,6 +577,14 @@ export async function switchFilm(
       teamId,
       film,
     );
+    // Given up before, and again without them. The film's new line has forgotten that, and they would be ordered anew.
+    if (!has && bodies?.state === "without")
+      sql.exec(
+        "UPDATE hone_bodies SET state='without',tries=? WHERE team_id=? AND film=?",
+        bodies.tries,
+        teamId,
+        film,
+      );
     sql.exec(
       "DELETE FROM hone_replay_cleanup WHERE team_id=? AND kind='own' AND target=?",
       teamId,

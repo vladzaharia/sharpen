@@ -138,7 +138,12 @@ function put(
   );
 }
 
-type Waiting = Row & { tries: number; next_at: number; request: string };
+type Waiting = Row & {
+  tries: number;
+  next_at: number;
+  request: string;
+  starts_at: number;
+};
 /** The films that may be due, the newest first. Of scouting nothing is kept that a person reads. */
 function waiting(sql: Sql, now?: number): Waiting | undefined {
   return sql
@@ -252,12 +257,15 @@ async function look(
   }
 }
 
-/** Only film of a rink's own camera goes to our machine, and only where the rink is known. */
-function orderOf(text: string) {
-  const { recording, feeds, startsAt, expectedSide } = JSON.parse(text);
-  if (!recording || feeds?.length || !iceRink(recording)) return;
-  const { venue, surface } = recording;
-  return { startsAt, side: expectedSide, rink: { venue, surface } } as Pick<
+/** Only film of a rink's own camera goes to our machine, and only where the rink is known. It goes under the names the
+ * building uses, like every order. */
+function orderOf({ request, starts_at: startsAt }: Waiting) {
+  const { recording, feeds, assignment } = JSON.parse(request);
+  const sheet = recording && iceRink(recording);
+  if (!sheet || feeds?.length) return;
+  const { venue, surface } = sheet;
+  const side = assignment?.expectedSide;
+  return { startsAt, side, rink: { venue, surface } } as Pick<
     AgainJob,
     "startsAt" | "side" | "rink"
   >;
@@ -294,7 +302,7 @@ export async function deliverAgain(core: Core) {
     const next = waiting(sql, seconds);
     if (!next) return;
     const { team_id, film, tries } = next;
-    const order = orderOf(next.request);
+    const order = orderOf(next);
     const made = madeOf(sql, team_id, film);
     const ready =
       filmReady(env) && lineupSettings(sql, team_id).honePlusEnabled;
@@ -336,6 +344,8 @@ export async function deliverAgain(core: Core) {
       }
     });
     if (job) return againRunner(env, job).startAgain(job);
+    // A store that does not answer is not asked for the next film in the same alarm.
+    if (!read) return;
   }
 }
 

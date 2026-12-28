@@ -64,6 +64,15 @@ def ordered(parts: list[dict], seconds: int = 3600, **more: Any) -> dict:
 
 
 class Order(unittest.TestCase):
+    def test_the_order_that_the_app_makes_is_taken(self) -> None:
+        # test/hone-again-work.test.ts makes these from requests as they are admitted, and compares them with this file.
+        folder = Path(__file__).parents[2] / "test" / "fixtures" / "record"
+        orders = json.loads((folder / "again-orders.json").read_bytes())
+        self.assertEqual(set(orders), {"game", "scrimmage"})
+        for kind, order in orders.items():
+            with self.subTest(kind=kind):
+                validate(order)
+
     def test_hundreds_of_pieces_are_taken_only_to_be_read_again(self) -> None:
         parts = [{"start": n * 10, "seconds": 10} for n in range(300)]
         job = ordered(parts)

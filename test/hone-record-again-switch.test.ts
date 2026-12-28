@@ -654,6 +654,21 @@ describe("a film that was read again", () => {
     ).toEqual({ state: "done", run: null, stale: 0, shut: "[]" });
   });
 
+  it("orders no skeletons for a film that was given up without them", async () => {
+    await store(false);
+    await db((sql) =>
+      sql.exec("UPDATE hone_bodies SET state='without',tries=3"),
+    );
+    expect(await all(run(2, folder(2), false))).toEqual({
+      ok: true,
+      waiting: [],
+    });
+    expect(await stands()).toBe(2);
+    expect(
+      await db((sql) => sql.exec("SELECT state,tries FROM hone_bodies").one()),
+    ).toEqual({ state: "without", tries: 3 });
+  });
+
   it("does not switch to a reading that lost a file", async () => {
     await store();
     const it = run();
