@@ -8,7 +8,7 @@ from __future__ import annotations
 import hashlib
 import shutil
 import sys
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import replace
 from itertools import pairwise
 from math import ceil
@@ -64,7 +64,8 @@ def rink_of(
 
     plane: the film passes the fixed ice plane. made: the sheet's kept map and those found
     in this job so far.
-    stop: when a new sheet is given up, so that the record keeps time for itself.
+    stop: when a new sheet or a turned camera is given up, so that the record keeps time
+    for itself.
     """
     if source.panorama is None:
         return None
@@ -92,18 +93,23 @@ def rink_of(
             continue
         if len(raw) == wide * high * 3:
             frames.append(np.frombuffer(raw, np.uint8).reshape(high, wide, 3))
+
+    def check() -> None:
+        if monotonic() > (until if stop is None else stop):
+            raise TimeoutError
+
     rink, why = None, "paint" if frames else "pictures"
     try:
         picture = clear_picture(frames)
-        rink = find(picture, _shaped(maps(), high))
+        rink = find(picture, _shaped(maps(), high), check)
         if rink is None and not plane:
             frames.clear()
             # Each sheet once: two of its cameras fit as well, and then neither is told.
             sheets = {m.sheet_id: m for m in made if m.sheet_id.startswith(_FOUND)}
             own = _shaped(sheets.values(), high)
-            rink = find(picture, own) if own else None
+            rink = find(picture, own, check) if own else None
             if rink is None:
-                rink = _new_rink(picture, until if stop is None else stop, made)
+                rink = _new_rink(picture, check, made)
         if rink is not None:
             rink = rink.onto(CANVAS[1])
     except Exception:  # noqa: BLE001, S110 - a film without a rink still gets its review
@@ -145,13 +151,8 @@ def own_rink() -> Rink | None:
     return next((m for m in maps() if m.sheet_id == "r1"), None)
 
 
-def _new_rink(picture: Image, stop: float, made: Collection[Rink]) -> Rink | None:
+def _new_rink(picture: Image, check: Callable[[], None], made: Collection[Rink]) -> Rink | None:
     """A sheet met for the first time, mapped from its paint."""
-
-    def check() -> None:
-        if monotonic() > stop:
-            raise TimeoutError
-
     rink, _ = discover(picture, "new", check)
     if rink is None:
         return None

@@ -57,6 +57,7 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
   let pending;
   /** @param {URL} url */
   const routePattern = (url) => url.origin === origin && url.pathname === path;
+  let down = false;
   /** @param {import("playwright").Route} route */
   async function handle(route) {
     const req = route.request();
@@ -73,6 +74,10 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
       assert.equal(req.headers()["x-csrf-token"], "csrf");
       const body = req.postDataJSON();
       posts.push(body.action);
+      if (down) {
+        down = false;
+        return route.fulfill({ status: 500, json: { error: "Unavailable" } });
+      }
       if (body.action === "preview") {
         const { id } = body;
         assert.match(id, /^[a-f0-9-]{36}$/);
@@ -314,6 +319,11 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
     }
     assert.deepEqual(posts, ["preview"]);
     pending = undefined;
+    down = true;
+    await button("Analyze session").click();
+    await page.getByText("Sharpen is down").first().waitFor();
+    await capture("review-down");
+    posts.splice(1);
     await button("Analyze session").click();
     await button("Analyze").waitFor();
     assert.deepEqual(posts, ["preview", "preview"]);

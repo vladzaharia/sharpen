@@ -16,7 +16,7 @@ import {
   iceHighlights,
   iceJumps,
 } from "../../../../src/team/coaching/ice-api";
-import { ApiError, workspaceKey } from "../../../client";
+import { workspaceKey } from "../../../client";
 import { useSignal } from "../../../offline/signal";
 import { playerPaths } from "../../../routes";
 import { useSide } from "../../../shell/area";
@@ -33,6 +33,7 @@ import costStyles from "../cost-sheet.css?url";
 import type { Payer } from "../credit-view";
 import { plusPaint } from "../film";
 import { FilmStyles } from "../film/styles";
+import { failure } from "../video/api";
 import { iceAction, iceQuery, listed, type Scope } from "./api";
 import styles from "./ice.css?url";
 import {
@@ -69,12 +70,6 @@ export function IceFilm(props: Props) {
       {...props}
     />
   );
-}
-
-function failure(error: unknown, message: string) {
-  return error instanceof ApiError && error.status < 500
-    ? error
-    : new Error(message);
 }
 
 /** The calendar of the app that is open, with Find ice turned on. */
@@ -312,11 +307,10 @@ function Workspace(props: Props) {
       fail(
         failure(
           e,
-          stage === "watch"
-            ? "Couldn’t open the replay."
-            : stage === "preview"
-              ? "Couldn’t check this session."
-              : "Check the session before trying again.",
+          // It may have been charged without an answer.
+          stage === "save"
+            ? "Check the session before trying again."
+            : undefined,
         ),
       );
       // A missing reply doesn't mean a write failed. Read back, never repeat it.

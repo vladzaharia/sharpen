@@ -112,7 +112,9 @@ function Workspace({
     refresh: reload,
     openReport,
   };
-  const open = data.corrections?.length ?? 0;
+  const open =
+    (data.corrections?.length ?? 0) +
+    (desk ? (desk.options.asks?.length ?? 0) : 0);
   const count = desk ? desk.options.jobs.length : 0;
   const fact = open ? `${open} to answer` : count ? String(count) : undefined;
   const rest = desk && (
