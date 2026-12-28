@@ -110,17 +110,16 @@ const theirs = (
     ?.games.find((g) => g.id === game)
     ?.clips.some((c) => c.id === clip) === true;
 
-/** Words as sent: the length is checked before anything reads them. */
-function words(value: unknown) {
+/** Words as sent: the length is checked before anything reads them. A drawing may go without any. */
+function words(value: unknown, drawn: boolean) {
   if (typeof value !== "string" || value.length > CLIP_WORDS * 2)
     throw new InputError(`Keep it to ${CLIP_WORDS} characters.`);
   const text = value.replaceAll("\r\n", "\n").trim();
   if (text.length > CLIP_WORDS)
     throw new InputError(`Keep it to ${CLIP_WORDS} characters.`);
-  if (
-    !/[^\p{C}\p{Z}]/u.test(text) ||
-    /[\p{Cc}\p{Bidi_Control}]/u.test(text.replaceAll("\n", ""))
-  )
+  const empty = !/[^\p{C}\p{Z}]/u.test(text);
+  if (empty && drawn) return "";
+  if (empty || /[\p{Cc}\p{Bidi_Control}]/u.test(text.replaceAll("\n", "")))
     throw new InputError("Write a message.");
   return text;
 }
@@ -150,7 +149,7 @@ export function sendClip(
   )
     throw new InputError("Team unavailable.");
   if (a.review) throw new InputError("Demo. Nothing was sent.");
-  const text = words(body.words);
+  const text = words(body.words, body.drawing != null);
   if (
     typeof player !== "string" ||
     player === me ||
@@ -227,7 +226,7 @@ export function sendClip(
 
 /** A clip and the words sent with it. */
 export function clipMessage(
-  row: Pick<Row, "id" | "habit" | "words">,
+  row: Pick<Row, "id" | "habit" | "words" | "drawing">,
   sender: string,
   guildId: string,
   url: string,
@@ -237,7 +236,10 @@ export function clipMessage(
     facts: [
       // Line by line: no markup, mention or address in the words acts.
       // Each is quoted, so that only the line that says who sent it stands outside.
-      ...row.words.split("\n").map((line) => `> ${escapeMarkdown(line)}`),
+      ...(row.words
+        ? row.words.split("\n").map((line) => `> ${escapeMarkdown(line)}`)
+        : []),
+      ...(row.drawing ? ["With a drawing"] : []),
       `${textEmoji("people")} From ${name(sender)}`,
     ],
     above: rowsOfFour([

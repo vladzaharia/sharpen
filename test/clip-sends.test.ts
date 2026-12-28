@@ -404,6 +404,33 @@ describe("a clip sent to a player", () => {
     expect(await rows()).toMatchObject([{ drawing: null }]);
   });
 
+  it("sends a drawing without words, as one fact and no empty quote", async () => {
+    const clip = await clipOf("t-a");
+    await expect(send({ ...clip, words: "" })).rejects.toThrow(
+      "Write a message",
+    );
+    const drawing = await drawingOf(clip.clip);
+    await send({ ...clip, words: " \u200b ", drawing });
+    expect((await read("t-a")).cues).toMatchObject([{ words: "", drawing }]);
+    const [notice] = await notices();
+    const message = JSON.parse(notice?.message ?? "{}");
+    expect(message.components[1].content).toMatch(
+      /^With a drawing\n<:\S+> From Player t-d/,
+    );
+    expect(notice?.message).not.toContain('"> ');
+    expect(await ready()).toBe("send");
+  });
+
+  it("stores neither words nor drawing for a blocked send", async () => {
+    const clip = await clipOf("t-a");
+    await block("t-a", "t-d");
+    await send({ ...clip, drawing: await drawingOf(clip.clip) });
+    expect(await rows()).toMatchObject([
+      { words: "", drawing: null, refused: 1 },
+    ]);
+    expect(await notices()).toEqual([]);
+  });
+
   it("refuses the whole send for a wrong drawing or a player's own", async () => {
     const clip = await clipOf("t-a");
     const drawing = await drawingOf(clip.clip);
@@ -573,6 +600,7 @@ describe("a clip sent to a player", () => {
     expect(message.components[1].content).toMatch(
       /> Wide\n> From Coach Real\n<:\S+> From Player t-d/,
     );
+    expect(message.components[1].content).not.toContain("With a drawing");
   });
 
   it("goes with the team", async () => {
