@@ -190,6 +190,13 @@
   .hone-workouts__line--nobody {
     --stage: 230px;
   }
+  @media (min-width: 48em) {
+    .hone-workouts__line--nobody ~ .ui-foot > .button {
+      inline-size: auto;
+      justify-self: start;
+      padding-inline: 32px;
+    }
+  }
   .hone-workouts__line--nobody > svg {
     opacity: 0.24;
     filter: grayscale(1);
@@ -663,6 +670,27 @@
   }
   .hone-workouts__row {
     min-block-size: 76px;
+  }
+  /* A narrow list has the figures above the words, so no word is broken. */
+  @container list-rows (inline-size < 30rem) {
+    .hone-workouts__row.hone-workouts__row--line.list-row {
+      grid-template-columns: minmax(0, 1fr) auto;
+      row-gap: 8px;
+    }
+    .hone-workouts__row.hone-workouts__row--line > .list-row__lead {
+      grid-area: 1 / 1 / 2 / -1;
+      justify-content: stretch;
+    }
+    .hone-workouts__row.hone-workouts__row--line .hone-workouts__pic--line {
+      inline-size: 100%;
+      block-size: 76px;
+    }
+    .hone-workouts__row.hone-workouts__row--line > .list-row__text {
+      grid-area: 2 / 1;
+    }
+    .hone-workouts__row.hone-workouts__row--line > .list-row__fact {
+      grid-area: 2 / 2;
+    }
   }
   .hone-workouts__row [class*="lead"] {
     inline-size: auto;
@@ -1272,7 +1300,8 @@
     --band-min: calc(var(--head) + var(--safe-top) + 64px);
   }
   .hone-workouts__head,
-  .hone-workouts__head ~ .hone-workouts__page {
+  .hone-workouts__head ~ .hone-workouts__page,
+  .hone-workouts__beside {
     --on: var(--hone);
     --on-ink: var(--hone-ink);
   }

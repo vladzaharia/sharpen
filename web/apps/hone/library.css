@@ -587,6 +587,7 @@
     list-style: none;
   }
   .hone-library__down {
+    container-type: inline-size;
     --per: max(12px, 1.6dvh);
     display: flex;
     flex-direction: column;
@@ -674,6 +675,37 @@
     margin-block-start: 3px;
     color: var(--muted);
     font: 600 0.875rem / 1.1 var(--body);
+  }
+  /* A narrow list reads as rows: the drawing at the start, the words over all the rest. */
+  @container (inline-size < 48rem) {
+    .hone-library__deep {
+      background: var(--ground);
+    }
+    .hone-library__deep[data-current] {
+      background: var(--snow);
+    }
+    .hone-library .hone-library__deep > * {
+      --tag: calc(100cqi - clamp(96px, 28cqi, 176px));
+    }
+    .hone-library .hone-library__deep > .hone-drills__still {
+      background: var(--ice);
+    }
+    .hone-library__deep > .hone-library__tag {
+      gap: 10px;
+      padding-inline-start: 12px;
+      background: none;
+    }
+    .hone-library__tag > span {
+      flex: 1;
+      min-inline-size: 0;
+    }
+  }
+  /* The largest text: the minutes stand under the name. */
+  @container (inline-size < 16rem) {
+    .hone-library__deep > .hone-library__tag {
+      flex-direction: column;
+      align-items: flex-start;
+    }
   }
   /* What was done: every board carries its tick in the corner. */
   .hone-library__spent {
@@ -783,6 +815,40 @@
     inline-size: 100%;
   }
 
+  /* On a phone the name takes what the drawing leaves, and the minutes and the plus stand
+     under it. */
+  @container (16rem <= inline-size < 30rem) {
+    .hone-library__drl {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 0;
+    }
+    .hone-library__drl > .hone-library__row {
+      display: grid;
+      grid-area: 1 / 1 / 2 / 3;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-content: center;
+      gap: 4px 14px;
+    }
+    .hone-library__drl > .hone-library__row > .hone-library__small {
+      grid-area: 1 / 1 / 3 / 2;
+      align-self: center;
+    }
+    .hone-library__drl > .hone-library__row > .hone-library__name {
+      grid-area: 1 / 2;
+    }
+    .hone-library__drl > .hone-library__row > em {
+      grid-area: 2 / 2;
+      align-content: center;
+      min-block-size: 44px;
+    }
+    .hone-library__drl > :not(.hone-library__row) {
+      z-index: 1;
+      grid-area: 1 / 2;
+      align-self: end;
+      margin-block-end: 7px;
+    }
+  }
   /* The largest text: a name has the whole line, its picture and minutes stand in the one
      below, with what is pressed at its end. */
   @container (inline-size < 16rem) {

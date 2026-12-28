@@ -40,9 +40,11 @@
     color: var(--on-ink, var(--primary-ink));
   }
   .ui-steps button {
+    /* 44 high without more room than its words; two lines keep the row's own. */
+    --reach: max(0px, (44px - 1lh) / 2);
     min-block-size: 44px;
-    margin-block: -11px;
-    padding: 0;
+    margin-block: calc(-1 * var(--reach));
+    padding: var(--reach) 0;
     border: 0;
     background: none;
     color: inherit;
