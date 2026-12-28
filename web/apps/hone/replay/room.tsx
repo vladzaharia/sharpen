@@ -271,7 +271,9 @@ export function Frame({
     <section
       {...paintProps("black")}
       className={
-        ice ? "hone-room hone-stand hone-rink-screen" : "hone-room hone-stand"
+        ice
+          ? "hone-room hone-low hone-stand hone-rink-screen"
+          : "hone-room hone-low hone-stand"
       }
       aria-label="Film"
       ref={room}

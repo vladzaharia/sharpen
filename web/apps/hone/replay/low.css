@@ -1,12 +1,12 @@
-@layer screens {
+@layer held {
   /* A phone on its side: the film and all that works it stand at the left, whole,
      and the name with the ways to watch beside them. The page itself never scrolls. */
-  .shell-shell__page:has(.hone-room[data-full="beside"]) {
+  .shell-shell__page:has(.hone-low[data-full="beside"]) {
     --aisle: 0px;
     --rail: 0px;
     --nav: 0px;
   }
-  .shell-shell:has(.hone-room[data-full="beside"]) {
+  .shell-shell:has(.hone-low[data-full="beside"]) {
     display: block;
     position: relative;
     height: 100dvh;
@@ -18,7 +18,9 @@
       display: none;
     }
   }
-  .hone-room[data-full="beside"] {
+}
+@layer screens {
+  .hone-low[data-full="beside"] {
     --name: 46px;
     --under: 106px;
     --notch: env(safe-area-inset-left, 0px);
@@ -126,7 +128,7 @@
   /* Beside the jerseys the time line would be too short to press on the
      smallest phones: it gets a row of its own. */
   @media (width < 48em) {
-    .hone-room[data-full="beside"] {
+    .hone-low[data-full="beside"] {
       &:has(.hone-ice-row) {
         --under: 154px;
 
@@ -171,7 +173,7 @@
   }
 
   /* The way back stands at the left of the name wherever the head is away. */
-  .hone-room[data-full] > .hone-room__name > .hone-room__name-up {
+  .hone-low[data-full] > .hone-room__name > .hone-room__name-up {
     display: flex;
     top: var(--safe-top);
     justify-content: center;
@@ -182,7 +184,7 @@
 
   /* With the whole screen for the film the name comes and goes with the keys. */
   @media (orientation: landscape) and (max-height: 500px) {
-    .hone-room[data-full="true"] {
+    .hone-low[data-full="true"] {
       --name: 44px;
 
       & > .hone-room__name {
