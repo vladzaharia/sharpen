@@ -36,7 +36,7 @@ type Selection = {
 
 function saved({ home, away }: StudyKits) {
   if (validColor(home) && validColor(away) && home !== away)
-    return `Home ${shirtColors[home].toLowerCase()}, away ${shirtColors[away].toLowerCase()}`;
+    return `Home ${shirtColors[home]?.toLowerCase()}, away ${shirtColors[away]?.toLowerCase()}`;
 }
 
 // The recording is the only source of choices. Keep a saved pair removable

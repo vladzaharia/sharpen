@@ -314,7 +314,7 @@ describe("Open ice film", () => {
         select={vi.fn()}
       />,
     );
-    expect(list).toContain("Kraken Community Iceplex · Rink 2");
+    expect(list).toContain("Kraken Community Iceplex, Rink 2");
     for (const html of [
       list,
       dialog({
@@ -487,7 +487,7 @@ describe("Open ice film", () => {
       html.indexOf("Stick and Puck"),
     );
     expect(html).toContain("Reviewed");
-    expect(html).toContain("First Arena · South");
+    expect(html).toContain("First Arena, South");
     expect(html).toContain('aria-current="true"');
     expect(recording(ice).time.replaceAll("\u00a0", " ")).toBe(
       "Sun Jan 6, 8:30 PM – 9:20 PM PT",
