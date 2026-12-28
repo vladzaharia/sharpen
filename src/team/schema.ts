@@ -19,6 +19,7 @@ import {
   initTaps,
   initWaits,
 } from "./coaching/record/numbers";
+import { initSavedSheets } from "./coaching/saved-sheets";
 import {
   chartNumber,
   legacyScrimmageEligible,
@@ -2684,6 +2685,13 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     name: "team-0120-hone-again",
     run(sql) {
       initAgain(sql);
+    },
+  },
+  {
+    // When a division's games began, and the numbers dressed that are on their way to the learning store.
+    name: "team-0121-hone-saved-sheets",
+    run(sql) {
+      initSavedSheets(sql);
     },
   },
 ];

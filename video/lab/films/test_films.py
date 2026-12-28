@@ -100,6 +100,7 @@ class Server:
         self.done = True
         self.asked: list[str] = []
         self.cases: list[dict] = []
+        self.sheets: list[dict] = []
         # The key it takes, the one before, and which requests go to a place that still has that one.
         self.key: str = "key"
         self.old: str | None = None
@@ -165,6 +166,9 @@ class Server:
 
     def on_cases(self, _body):
         self.reply(200, self.cases)
+
+    def on_sheets(self, _body):
+        self.reply(200, self.sheets)
 
     def on_status(self, _body):
         self.reply(200, {"films": list(self.films.values()), "files": list(self.files.values()), "leftOut": []})
@@ -1092,6 +1096,21 @@ class CopyTest(Films):
             seen.unlink()
         self.assertEqual(self.run_program("cases", str(run), str(run / "no-such-program"))[0], 1)
         self.assertFalse(path.exists())
+
+    def test_the_numbers_dressed_last_as_long_as_one_program(self):
+        self.close()
+        run = self.env.parent
+        path, seen = run / "rosters.json", run / "seen.json"
+        script = "import os,shutil,sys; a=sys.argv; shutil.copy(a[1], a[2]); assert not os.stat(a[1]).st_mode & 0o077; sys.exit(int(a[3]))"
+        teams = {"home": {"skaters": [7, 85], "goalies": [31]}, "away": {"skaters": [9], "goalies": [1, 30]}}
+        for sheets, wanted, ends in (([], {}, 0), ([{"game": "kraken-398908", **teams}], {"398908": teams}, 3)):
+            self.server.sheets = sheets
+            program_ = (sys.executable, "-I", "-c", script, str(path), str(seen), str(ends))
+            code, shown = self.run_program("sheets", str(run), *program_)
+            self.assertEqual((code, json.loads(seen.read_bytes())), (bool(ends), wanted))
+            self.assertIn(f"{len(sheets)} sheets.", shown)
+            self.assertFalse(path.exists())
+            seen.unlink()
 
     def test_nothing_is_copied_while_the_daily_job_is_not_loaded(self):
         self.server.add_file(self.server.add_film())

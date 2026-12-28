@@ -19,6 +19,7 @@ import {
 } from "../../../../src/team/coaching/replay-format";
 import { printNumber } from "../../../../src/team/coaching/replay-print";
 import { filmClock } from "../../../../src/team/film-facts";
+import { useRinkBar } from "../../../ice/controls";
 import listStyles from "../../../parts/season/figures.css?url";
 import { PageBack } from "../../../shell/back";
 import { Task } from "../../../shell/side";
@@ -445,7 +446,6 @@ export function Room({
   const [who, choose] = useState<Chosen>();
   const tap = useIsYou(desk, !!heading && own);
   const [open, set] = useState<Opened>();
-  const glass = useAwake(state.playing, !!open);
   const pictures = usePictures({
     passingOpen: open === "passing",
     id: heading ? desk.id : "",
@@ -465,7 +465,6 @@ export function Room({
       desk.leaveAsked();
     },
     toggle: desk.toggle,
-    wake: desk.wide && !glass.awake ? glass.stir : undefined,
     film: () => desk.image.current?.shown?.(),
     span: desk.index.view,
     asked: desk.part && tap.question,
@@ -672,6 +671,10 @@ export function Room({
               : "default";
   const drawn = view === "answer" && asked.side === "do";
   const spatial = drawn ? pictures.three : !!pictures.rink;
+  const fullRink = desk.wide && spatial;
+  const glass = useAwake(state.playing && !fullRink, !!open);
+  // Keep the comparison and Put back visible while a skater is out of place.
+  useRinkBar(glass.view.ref, fullRink && !open && !pictures.field);
   const skip = (direction: 1 | -1) => {
     if (reel) return desk.hopShift(reel.at + direction);
     const entry = neighbor(log.entries, now, direction, key);

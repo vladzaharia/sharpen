@@ -372,7 +372,7 @@ describe("Hone+ opponent discovery", () => {
         ["12", "second", "9"],
       ] as const)
         sql.exec(
-          "INSERT INTO division_results VALUES(?,?,?, ?,?,'2',?,2,1,1)",
+          "INSERT INTO division_results(provider,league_ref,season_ref,division_ref,game_ref,home_ref,away_ref,home_score,away_score,fetched_at) VALUES(?,?,?, ?,?,'2',?,2,1,1)",
           provider,
           league,
           season,

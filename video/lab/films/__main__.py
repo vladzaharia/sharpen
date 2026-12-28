@@ -223,6 +223,9 @@ def arguments() -> argparse.Namespace:
     asking = commands.add_parser("cases", help="run one comparison with the cases from the thumbs")
     asking.add_argument("folder", type=Path, help="the run's folder: it has cases.json until the program ends")
     asking.add_argument("program", nargs=argparse.REMAINDER, help="the comparison")
+    asking = commands.add_parser("sheets", help="run one program with the numbers both teams dressed")
+    asking.add_argument("folder", type=Path, help="the run's folder: it has rosters.json until the program ends")
+    asking.add_argument("program", nargs=argparse.REMAINDER, help="the program")
     copying = commands.add_parser("copy", help="copy one game to this Mac")
     copying.add_argument("game", type=int)
     copying.add_argument("--for", dest="purpose", choices=PURPOSES, required=True)
@@ -299,14 +302,13 @@ def take(lab: Lab, folder: Folder, status: dict, options: argparse.Namespace, un
     save(lab, folder, allowed, games, functools.partial(enter, options.env), print, again, options.spend, unsaved)
 
 
-def compare(folder: Path, cases: list, program: list[str]) -> None:
-    """The cases are there for one comparison: what a removal takes from the store is in no file that stays."""
-    path = folder / "cases.json"
+def compare(path: Path, rows: list | dict, what: str, program: list[str]) -> None:
+    """The file is there for one program: what a removal takes from the store is in no file that stays."""
     try:
-        path.write_text(json.dumps(cases), encoding="utf-8")
-        print(f"{len(cases)} cases.", flush=True)
+        path.write_text(json.dumps(rows), encoding="utf-8")
+        print(f"{len(rows)} {what}.", flush=True)
         if subprocess.run(program, check=False).returncode:
-            raise Stopped("The comparison failed. Its cases are deleted.")
+            raise Stopped(f"The program failed. Its {what} are deleted.")
     finally:
         path.unlink(missing_ok=True)
 
@@ -331,7 +333,10 @@ def run(options: argparse.Namespace, unsaved: dict) -> None:
                     when = datetime.fromtimestamp(row["at"] / 1000).strftime("%Y-%m-%d %H:%M")
                     print(f"{when}  {row['action']}  {row['reason']}  {row['film'] or ''}  {row['file'] or ''}")
             elif options.command == "cases":
-                cases = lab.call("cases")
+                handed = "cases.json", lab.call("cases"), "cases"
+            elif options.command == "sheets":
+                teams = {number(row): {side: row[side] for side in ("home", "away")} for row in lab.call("sheets")}
+                handed = "rosters.json", teams, "sheets"
             elif options.command == "copy":
                 copy(lab, folder, status, options.game, options.reason, options.purpose, print)
             elif options.command == "change":
@@ -352,8 +357,9 @@ def run(options: argparse.Namespace, unsaved: dict) -> None:
     finally:
         folder.close()
     # After the key is replaced and the folder is free: a comparison is long.
-    if options.command == "cases":
-        compare(options.folder, cases, options.program)
+    if options.command in ("cases", "sheets"):
+        name, rows, what = handed
+        compare(options.folder / name, rows, what, options.program)
 
 
 def main() -> int:

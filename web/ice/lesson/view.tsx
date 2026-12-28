@@ -7,6 +7,7 @@ import {
   useState,
 } from "react";
 import { Styles } from "../../shell/styles";
+import { compactRink } from "../controls";
 import type { Drawing } from "./picture";
 import type { Lesson } from "./scene";
 import css from "./view.css?url";
@@ -47,7 +48,9 @@ export function LessonView({
   const [active, show] = useState<string>();
   const [turned, turn] = useState(false);
   const shown = active === scope;
-  const playing = useEffectEvent(play);
+  const playing = useEffectEvent(() => {
+    if (button.current && !compactRink(button.current)) play();
+  });
   const read = useEffectEvent(() => ({
     percent: clock ? (100 * clock.state.seconds) / lesson.scene.duration : time,
     guides,
