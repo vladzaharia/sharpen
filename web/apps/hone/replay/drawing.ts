@@ -98,32 +98,27 @@ export function fromAbove(
   };
 }
 
-/** The film: `film` is the frame's camera, from the ice to the panorama, and
- * `view` how that picture is framed now, or nothing where it is shown whole. */
-export function onFilm(
-  film: (place: Point) => Mark | null,
-  view: Camera | null,
+/** Any picture of the ice that says where a place of it lies. */
+export function iceView(
+  project: IceView["project"],
   width: number,
   height: number,
   rink: Sheet,
 ): IceView {
-  const project = (place: Point): Point | null => {
-    const mark = film(place);
-    if (!mark) return null;
-    const p = view
-      ? view.project(mark.x, mark.y)
-      : [(mark.x + 0.5) / across, (mark.y + 0.5) / down];
-    return p && [(p[0] as number) * width, (p[1] as number) * height];
-  };
   // There is no way back in one step: start from the nearest of a few places,
   // then close in on the one that falls under the finger.
-  const starts: [Point, Point][] = [];
-  for (let x = 0; x <= rink.length; x += 10)
-    for (let y = 0; y <= rink.width; y += 8.5) {
-      const p = project([x, y]);
-      if (p) starts.push([[x, y], p]);
-    }
+  let starts: [Point, Point][] | undefined;
+  function spread() {
+    const all: [Point, Point][] = [];
+    for (let x = 0; x <= rink.length; x += 10)
+      for (let y = 0; y <= rink.width; y += 8.5) {
+        const p = project([x, y]);
+        if (p) all.push([[x, y], p]);
+      }
+    return all;
+  }
   function solve(goal: Point): Point | null {
+    starts ??= spread();
     const nearest = starts.reduce<[Point, Point] | undefined>(
       (best, one) =>
         !best || far(one[1], goal) < far(best[1], goal) ? one : best,
@@ -173,6 +168,29 @@ export function onFilm(
     },
   };
 }
+
+/** The film: `film` is the frame's camera, from the ice to the panorama, and
+ * `view` how that picture is framed now, or nothing where it is shown whole. */
+export const onFilm = (
+  film: (place: Point) => Mark | null,
+  view: Camera | null,
+  width: number,
+  height: number,
+  rink: Sheet,
+): IceView =>
+  iceView(
+    (place) => {
+      const mark = film(place);
+      if (!mark) return null;
+      const p = view
+        ? view.project(mark.x, mark.y)
+        : [(mark.x + 0.5) / across, (mark.y + 0.5) / down];
+      return p && [(p[0] as number) * width, (p[1] as number) * height];
+    },
+    width,
+    height,
+    rink,
+  );
 
 /** Feet of the ice under one pixel, at a place, in a direction. */
 function fine(view: IceView, [x, y]: Point, [nx, ny]: Point) {

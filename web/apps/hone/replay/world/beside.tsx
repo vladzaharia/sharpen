@@ -1,7 +1,9 @@
 // The other picture, small beside the film: the rink from above, or the film
 // itself while something lies over it. A press changes their places.
 import { useCallback, useMemo } from "react";
+import type { Shape } from "../../../../../src/team/coaching/clip-drawing";
 import type { SentHead } from "../../../../../src/team/coaching/record/form";
+import { InkPaths } from "../ink";
 import type { Laid, Shown } from "../trails";
 import { outlined, Rink, Shirt, units } from "./above";
 import { stillness } from "./puck";
@@ -88,12 +90,35 @@ function People({
   );
 }
 
+/** The whole rink, and what is drawn on it. */
+export function SmallRink({
+  head,
+  view,
+  trails,
+  shapes,
+}: {
+  head: SentHead;
+  view?: ViewProps;
+  trails?: { laid: Laid; shown: Shown };
+  shapes?: Shape[];
+}) {
+  const { length, width } = head.rink;
+  return (
+    <svg aria-hidden="true" viewBox={`-2 -2 ${length + 4} ${width + 4}`}>
+      <Rink rink={head.rink} />
+      {view && <People {...view} trails={trails} />}
+      {!!shapes?.length && <InkPaths shapes={shapes} rink={head.rink} />}
+    </svg>
+  );
+}
+
 export function Beside({
   head,
   view,
   trails,
   film,
   press,
+  shapes,
 }: {
   head: SentHead;
   /** Who is on the ice; nothing while that is not known. */
@@ -103,8 +128,9 @@ export function Beside({
   film?(canvas: HTMLCanvasElement | null): void;
   /** Nothing where there is nobody to see from above. */
   press?(): void;
+  /** What is drawn on the ice. */
+  shapes?: Shape[];
 }) {
-  const { length, width } = head.rink;
   const label = film ? "Enlarge the film" : "Enlarge the rink";
   // The column scrolls separately. Stop asking for pictures once the
   // small film leaves it, even when the main view keeps playing.
@@ -140,10 +166,7 @@ export function Beside({
       {film ? (
         <canvas ref={attach} width={856} height={374} />
       ) : (
-        <svg aria-hidden="true" viewBox={`-2 -2 ${length + 4} ${width + 4}`}>
-          <Rink rink={head.rink} />
-          {view && <People {...view} trails={trails} />}
-        </svg>
+        <SmallRink head={head} view={view} trails={trails} shapes={shapes} />
       )}
     </button>
   );

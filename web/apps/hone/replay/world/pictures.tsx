@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { toast } from "../../../../../packages/ui/src";
+import type { Shape } from "../../../../../src/team/coaching/clip-drawing";
 import type { XY } from "../../../../../src/team/coaching/record/form";
 import type { GameRecord } from "../../../../../src/team/coaching/record/judge";
 import {
@@ -30,8 +31,8 @@ import {
   trailsOf,
   wordOf,
 } from "../trails";
-import { Above } from "./above";
-import { Beside } from "./beside";
+import { Above, type AboveProps } from "./above";
+import { Beside, SmallRink } from "./beside";
 import { kitsOf, useRecord } from "./load";
 import { usePassing } from "./passing";
 import { type Cuts, placeAt } from "./place";
@@ -59,6 +60,13 @@ function drawable() {
     return false;
   }
 }
+
+/** Along the middle of the ice. */
+const spots: XY[] = [
+  [50, 42],
+  [100, 42],
+  [150, 42],
+];
 
 /** The title after a move. */
 export const movedTitle = (number: number | null | undefined, far: number) =>
@@ -120,6 +128,7 @@ export function Switch({
   loading,
   line,
   again,
+  drawing,
   pick,
 }: {
   shown: Picture;
@@ -131,6 +140,9 @@ export function Switch({
   line?: string;
   /** Nothing opened: the way to ask again, shut while asking is refused. */
   again?: { waiting: boolean; press(): void };
+  /** Something is drawn on the ice: not in 3D, and on the film only where it
+   * says where the ice lies. */
+  drawing?: { film: boolean };
   pick(next: Picture): void;
 }) {
   const all: Picture[] = three ? ["film", "above", "space"] : ["film", "above"];
@@ -144,7 +156,11 @@ export function Switch({
             type="button"
             aria-pressed={shown === one}
             aria-busy={(one === "space" && loading) || undefined}
-            disabled={gap && one !== "film"}
+            disabled={
+              (gap && one !== "film") ||
+              (drawing &&
+                (one === "space" || (one === "film" && !drawing.film)))
+            }
             onPointerEnter={one === "space" && !gap ? prepare : undefined}
             onFocus={one === "space" && !gap ? prepare : undefined}
             onClick={() => pick(one)}
@@ -186,6 +202,8 @@ export function usePictures({
   span,
   asked: question,
   answers,
+  drawing,
+  overhead,
 }: {
   /** Empty: a film without the choice. */
   id: string;
@@ -215,6 +233,10 @@ export function usePictures({
   asked?: { shift: string; path: number };
   /** See `useRecord`. */
   answers?: number;
+  /** Something is drawn on it: who can be pressed waits until that is over. */
+  drawing?: { film: boolean };
+  /** Told how the rink from above lies in its box. */
+  overhead?: AboveProps["seen"];
 }) {
   const [wanted, want] = useState<Picture>("film");
   const [presented, show] = useState(false);
@@ -398,7 +420,7 @@ export function usePictures({
   acts.current = { choose, drop };
   const pause = useMemo<Pause | undefined>(
     () =>
-      stands && head && record && layers && all.length
+      stands && !drawing && head && record && layers && all.length
         ? {
             all,
             one,
@@ -415,7 +437,7 @@ export function usePictures({
             ways: (fine, trim) => ways(layers, all, now, fine, trim, cuts),
           }
         : undefined,
-    [stands, head, layers, record, all, one, back, now, cuts],
+    [stands, drawing, head, layers, record, all, one, back, now, cuts],
   );
   useEffect(() => {
     if (shown !== "space") show(false);
@@ -529,7 +551,9 @@ export function usePictures({
   };
   let over = null;
   if (seen && shown === "above")
-    over = <Above {...seen} lens={film} slot={slot} pause={pause} />;
+    over = (
+      <Above {...seen} lens={film} slot={slot} pause={pause} seen={overhead} />
+    );
   else if (seen && shown === "space" && Space)
     over = (
       <Space
@@ -568,6 +592,15 @@ export function usePictures({
     film: at,
     /** Where the one the page follows is. */
     chase,
+    /** A place of the ice can be drawn on now. */
+    draws: stands && !moved.length,
+    /** The film says where the ice lies. */
+    filmed: !!at && spots.some((one) => at(one)),
+    /** The size of the ice. */
+    sheet: head?.rink,
+    /** Which picture stands. */
+    shown,
+    pick,
     covered:
       shown === "above" || waitingAbove || (shown === "space" && presented),
     beneath: waitingAbove && seen && <Above {...seen} lens={film} />,
@@ -594,6 +627,7 @@ export function usePictures({
     beside: (
       hidden: boolean,
       paint: (canvas: HTMLCanvasElement | null) => void,
+      shapes?: Shape[],
     ) => {
       if (!head)
         return held ? <div className="hone-world__beside" data-held /> : null;
@@ -608,6 +642,7 @@ export function usePictures({
           view={(known && view) || undefined}
           trails={drawn}
           film={under ? paint : undefined}
+          shapes={shapes}
           press={
             under
               ? () => pick("film")
@@ -618,6 +653,15 @@ export function usePictures({
         />
       );
     },
+    /** The rink from above, small, with something drawn on it. */
+    small: (shapes: Shape[], bare = false) =>
+      head && (
+        <SmallRink
+          head={head}
+          view={(!bare && known && view) || undefined}
+          shapes={shapes}
+        />
+      ),
     field,
     switch:
       offered || shut || held ? (
@@ -628,6 +672,7 @@ export function usePictures({
           loading={loading || (shown === "space" && !presented)}
           line={shut ? refused : line}
           again={shut ? { waiting, press: retry } : undefined}
+          drawing={drawing}
           pick={pick}
         />
       ) : null,

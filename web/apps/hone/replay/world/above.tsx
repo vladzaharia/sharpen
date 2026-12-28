@@ -19,6 +19,7 @@ import type {
   SentHead,
   XY,
 } from "../../../../../src/team/coaching/record/form";
+import type { Overhead } from "../eye";
 import type { Camera as Lens } from "../lens";
 import { NameOf } from "../names";
 import {
@@ -362,6 +363,8 @@ export type AboveProps = ViewProps & {
   trails?: { laid: Laid; shown: Shown };
   /** Whom a press measures from, and everybody's last seconds. */
   pause?: Pause;
+  /** Told how the ice lies in the box, each time it is drawn. */
+  seen?(view: Overhead, box: HTMLElement | null): void;
 };
 
 /** The shape of the film's picture. */
@@ -831,6 +834,21 @@ export function Above(props: AboveProps) {
   const cy = centre(part.y + camera.y, ppf, h, width, under.y);
   const [ox, oy] = [w / 2 - cx * ppf, h / 2 - cy * ppf];
   const screen = (x: number, y: number): XY => [ox + x * ppf, oy + y * ppf];
+
+  const { seen: tell } = props;
+  useLayoutEffect(() => {
+    tell?.(
+      {
+        cx,
+        cy: width - cy,
+        scale: ppf,
+        width: w,
+        height: h,
+        rink: head.rink,
+      },
+      root.current,
+    );
+  }, [tell, cx, cy, ppf, w, h, width, head]);
 
   // The film's camera is read after it has drawn: looked for once more.
   // biome-ignore lint/correctness/useExhaustiveDependencies: each new moment is looked at again, though nothing here reads it.
