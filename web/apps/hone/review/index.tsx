@@ -89,7 +89,7 @@ function title(page: Page, staff: boolean) {
     case "team":
       return TEAM.title;
     case "film":
-      return "Film room";
+      return REVIEWS;
     case "scouting":
       return "Scouting";
     case "opponent":

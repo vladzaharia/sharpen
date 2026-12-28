@@ -780,8 +780,7 @@ async function player(t, traffic) {
   await button(page, "Game prep").click();
   await heading(page, "Game prep");
   await button(page, "Examples").click();
-  await button(page, "Film room").click();
-  await heading(page, "Film room");
+  await heading(page, "Reviews");
   await heading(page, "Teaching example");
   await heading(page, "Recent games");
   assert.deepEqual(traffic.clips, []);
@@ -801,8 +800,7 @@ async function player(t, traffic) {
   await heading(page, "Game prep");
   await heading(page, "My unit");
   await button(page, "Examples").click();
-  await button(page, "Film room").click();
-  await heading(page, "Film room");
+  await heading(page, "Reviews");
   await clips(t, traffic);
   await page
     .getByRole("button", { name: /^Staggered entry/ })

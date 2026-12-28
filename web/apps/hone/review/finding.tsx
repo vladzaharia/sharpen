@@ -87,7 +87,7 @@ type Seen = Shown & { id: string; matched: boolean };
 const mine = ({ kind }: Subject) => kind === "personal" || kind === "player";
 const headOf = (subject: Subject): Head => ({
   id: mine(subject) ? MINE.id : TEAM.id,
-  title: "Film room",
+  title: REVIEWS,
 });
 
 /** Every clip of a finding that can stand on the stage, the newest game first. */

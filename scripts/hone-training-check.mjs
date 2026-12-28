@@ -472,7 +472,7 @@ export function checkCoaching(capture) {
     );
     await unfold(page, "Follow-up");
     await button("Examples").click();
-    await heading("Film room");
+    await heading("Reviews");
     await back(title);
     await oneGame();
     await period.getByRole("button", { name: "Overall", exact: true }).click();
@@ -713,7 +713,7 @@ export function checkNet(capture) {
     await heading("In net");
     const history = button("History, Second efforts");
     await history.press("Enter");
-    await heading("Film room");
+    await heading("Reviews");
     await button("Back").press("Enter");
     await heading("In net");
     assert.equal(

@@ -340,7 +340,7 @@ export function checkLearning(capture) {
         .first()
         .waitFor();
       await screen.getByRole("button", { name: /^Compare 0:37/ }).click();
-      await heading("Film room");
+      await heading("Reviews");
       await page.locator(".hr-games video").waitFor();
       assert.deepEqual(traffic.clips, ["first"]);
       await button("Back").click();
@@ -502,7 +502,7 @@ export function checkLearning(capture) {
         "team-0",
       );
       await link.click();
-      await heading("Film room");
+      await heading("Reviews");
       await page.getByRole("slider", { name: "Game clock" }).waitFor();
       assert.ok(traffic.replays.some((r) => r.id === "team-0"));
 

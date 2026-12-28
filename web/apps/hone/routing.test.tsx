@@ -701,7 +701,7 @@ describe("Back from a review drill", () => {
     expect(resume?.history.at(-1)).toEqual({ page: player, top: 90, focus: 3 });
     expect(resume?.current.page).not.toHaveProperty("watch");
     const html = render({ ...staff, resume });
-    expect(html).toContain("Film room");
+    expect(html).toContain(">Reviews<");
     expect(html).toContain(other.name);
     expect(html).not.toMatch(/aria-expanded="true"|Loading clip|<video/);
     expect(staff.clip).not.toHaveBeenCalled();
@@ -715,7 +715,9 @@ describe("Back from a review drill", () => {
       },
       { ...staff, data: { ...staff.data, plus: false } },
     ])
-      expect(render({ ...changed, resume })).not.toMatch(/Film room|Robin/);
+      expect(render({ ...changed, resume })).not.toMatch(
+        /Teaching example|Robin/,
+      );
   });
 });
 
