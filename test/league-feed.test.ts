@@ -603,6 +603,15 @@ describe("cache", () => {
     },
   );
 
+  it("reads a page once for two asks that wait for it", async () => {
+    const guild = await server();
+    await feed().request(guild, "round", schedule(1));
+    await feed().request(guild, "film", schedule(1));
+    await drain();
+    expect(pages()).toHaveLength(1);
+    expect(responses(guild)).toHaveLength(1);
+  });
+
   it("serves the suspensions page at most once an hour, whatever asks", async () => {
     const guild = await server();
     const suspensions = request("/suspensions/?page=1", {

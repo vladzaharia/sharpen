@@ -437,6 +437,35 @@ describe("game sheet fetch plan", () => {
     });
   });
 
+  // Another ask for the same page takes the round's place in the feed's queue, and the answer comes under its name.
+  it("applies an answer that comes under another ask's name, unless it was read before the round was due", async () => {
+    await inServer(async (ctx) => {
+      const round = await ctx.run(NOW);
+      const one = round.find((sent) => sent.page === "scoresheet");
+      if (!one) throw new Error("No scoresheet asked");
+      const state = () =>
+        ctx.sql
+          .exec<{ state: string }>(
+            "SELECT state FROM league_jobs WHERE id = ?",
+            one.jobId,
+          )
+          .one().state;
+      const answer = (fetchedAt: number, status: number, body: string) =>
+        ctx.storage.transactionSync(() =>
+          leagueJobResponse(
+            ctx.core,
+            "hone-sheets:film",
+            { key: one.key, status, body, fetchedAt, fromCache: true },
+            s(NOW),
+          ),
+        );
+      answer((one.notBefore ?? 0) - 1, 404, "");
+      expect(state()).toBe("waiting");
+      answer(NOW, 200, scoresheet);
+      expect(state()).toBe("done");
+    });
+  });
+
   it("asks nothing at the 'schedule' scope", async () => {
     await inServer(async (ctx) => {
       ctx.storage.kv.put("settings", {
