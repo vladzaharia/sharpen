@@ -254,7 +254,9 @@ export function SettingsSide({ name: asked, rest, onClose }: SideProps) {
   // Credits have a frame of their own once they are read.
   const Body = credits && me && !waits ? Fragment : PanelBody;
   const paying = credits && me ? creditsTeam(me, rest, guild) : undefined;
-  const paint = useCreditsPaint(me?.teams.find((club) => club.id === paying));
+  const own = useCreditsPaint(me?.teams.find((club) => club.id === paying));
+  // The ground of Credits before the team is read, so that nothing changes colour once it is.
+  const paint = credits ? (own ?? "steel") : undefined;
   return (
     <SettingsPanel name={name} onBack={onBack} onClose={onClose} paint={paint}>
       <Body>
