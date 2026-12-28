@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass, field, replace
-from math import cos, isfinite, pi, sin
+from math import ceil, cos, isfinite, pi, sin
 
 import cv2 as cv
 import numpy as np
@@ -30,6 +30,7 @@ MIDDLE_FT = 30.0
 MIN_MARKS, MAX_MARKS = 16, 40
 _FOLDS = 4
 _CORNER_FT, _MARGIN_FT = 28.0, 3.2
+_POST_FT, _BAR_FT = 3.1, 4.1  # The middle of a net's pipes: across from its own, and up.
 _FOOT = 0.979  # The skates' share of a skater's box, from the top.
 _RECORD_BYTES = 64 * 1024
 
@@ -87,6 +88,8 @@ def _spots() -> dict[str, Callable[[Sheet], tuple[float, float | None]]]:
             spots[f"{name}-goal-line-{part}"] = lambda s, a=a: (a * s.goal, None)  # type: ignore[misc]
             spots[f"{name}-neutral-dot-{part}"] = lambda s, a=a, b=b: (a * s.neutral_dot, b * s.across)  # type: ignore[misc]
             spots[f"{name}-end-dot-{part}"] = lambda s, a=a, b=b: (a * s.end_dot, b * s.across)  # type: ignore[misc]
+            # The foot of a net's front post.
+            spots[f"{name}-post-{part}"] = lambda s, a=a, b=b: (a * s.goal, b * _POST_FT)  # type: ignore[misc]
     return spots
 
 
@@ -100,6 +103,68 @@ class Mark:
     v: float
     snapped: bool = False
     error_ft: float | None = None  # From a fit that never saw this mark.
+
+
+def _turned(yaw: float, pitch: float, roll: float) -> Floats:
+    a, b, c, d, e, f = cos(yaw), sin(yaw), cos(pitch), sin(pitch), cos(roll), sin(roll)
+    return (
+        np.array([[a, 0, b], [0, 1, 0], [-b, 0, a]])
+        @ np.array([[1, 0, 0], [0, c, -d], [0, d, c]])
+        @ np.array([[e, -f, 0], [f, e, 0], [0, 0, 1]])
+    )
+
+
+_BENT = 0.8  # Radians from column and row: what a half of the picture holds, and a little.
+
+
+@dataclass(frozen=True, slots=True)
+class Half:
+    """One of two lenses in one housing, turned from the housing's own look.
+
+    A pixel covers equal angles, but for a bend that grows with the third power of the
+    angle from the lens's middle.
+    """
+
+    yaw: float
+    pitch: float
+    roll: float
+    pixel: float  # Radians, across.
+    row: float
+    column: float
+    upright: float  # What a pixel covers up and down, against across.
+    bend: tuple[float, float, float, float]  # Across by across and up, up by across and up.
+    middle: tuple[float, float]  # Radians from column and row.
+
+    def _bent(self, a: Floats, b: Floats) -> tuple[Floats, Floats]:
+        # Past the picture's edge the bend is not known, and stays what it was there.
+        x = np.clip(a, -_BENT, _BENT) - self.middle[0]
+        y = np.clip(b, -_BENT, _BENT) - self.middle[1]
+        p, q, r, s = self.bend
+        return a + x * (p * x**2 + q * y**2), b * self.upright + y * (r * x**2 + s * y**2)
+
+    def look(self, u: Floats, v: Floats) -> Floats:
+        """The way out of the housing through a pixel."""
+        a, b = (u - self.column) * self.pixel, (v - self.row) * self.pixel
+        a, b = self._bent(a, b)
+        look = np.stack([np.sin(a) * np.cos(b), np.sin(b), np.cos(a) * np.cos(b)])
+        return np.asarray(np.tensordot(_turned(self.yaw, self.pitch, self.roll), look, 1))
+
+    def pixels(self, look: Floats) -> tuple[Floats, Floats]:
+        a, b, c = np.tensordot(_turned(self.yaw, self.pitch, self.roll).T, look, 1)
+        far, down = np.arctan2(a, c), np.arctan2(b, np.hypot(a, c))
+        a, b = far, down / self.upright
+        for _ in range(40):
+            across, up = self._bent(a, b)
+            (aa, ba), (ab, bb) = (
+                (np.subtract(self._bent(a + d, b + e), (across, up)) / 1e-6)
+                for d, e in ((1e-6, 0), (0, 1e-6))
+            )
+            off, over, size = across - far, up - down, aa * bb - ab * ba
+            step = (bb * off - ab * over) / size, (aa * over - ba * off) / size
+            a, b = (k - np.clip(s, -0.2, 0.2) for k, s in zip((a, b), step, strict=True))
+            if np.nanmax(np.abs(step), initial=0) <= 1e-9:
+                break
+        return a / self.pixel + self.column, b / self.pixel + self.row
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,28 +182,56 @@ class Camera:
     column: float
     # How much taller the picture is than the one the camera was measured on.
     tall: float = 1.0
+    # Two lenses side by side, joined at a column. Then pixel, row and column are not used.
+    halves: tuple[Half, Half] | None = None
+    seam: float = 0.0
 
     def _turn(self) -> Floats:
-        a, b, c, d = cos(self.yaw), sin(self.yaw), cos(self.pitch), sin(self.pitch)
-        e, f = cos(self.roll), sin(self.roll)
-        return (
-            np.array([[a, 0, b], [0, 1, 0], [-b, 0, a]])
-            @ np.array([[1, 0, 0], [0, c, -d], [0, d, c]])
-            @ np.array([[e, -f, 0], [f, e, 0], [0, 0, 1]])
-        )
+        return _turned(self.yaw, self.pitch, self.roll)
 
     def picture(self, x: Floats, y: Floats, z: Floats | float = 0.0) -> tuple[Floats, Floats]:
         """Where a point in space, z above the ice, lies in the picture."""
         under = np.broadcast_to(self.height - z, np.shape(x))
         place = np.stack([x - self.x, under, y - self.y])
+        if self.halves:
+            look = np.tensordot(self._turn().T, place, 1)
+            (u, v), (right, beside) = (half.pixels(look) for half in self.halves)
+            left = u < self.seam
+            u, v = np.where(left, u, np.maximum(right, self.seam)), np.where(left, v, beside)
+            return u, v * self.tall
         a, b, c = np.tensordot(self._turn().T, place, 1)
         u = np.arctan2(a, c) / self.pixel + self.column
         return u, (np.arctan2(b, np.hypot(a, c)) / self.pixel + self.row) * self.tall
 
+    def covers(self, x: Floats, y: Floats, z: float = 0.0) -> Floats | float:
+        """The angle one pixel covers at a place; two lenses have no one size."""
+        if not self.halves:
+            return self.pixel
+        place = np.stack([x - self.x, np.broadcast_to(self.height - z, np.shape(x)), y - self.y])
+        look = np.tensordot(self._turn().T, place, 1)
+        look = look / np.sqrt((look**2).sum(0))
+        side = np.stack([look[2], np.zeros(np.shape(x)), -look[0]])
+        side /= np.sqrt((side**2).sum(0))
+        sizes = []
+        for half in self.halves:
+            u, v = half.pixels(look)
+            ways = (half.pixels(look + 1e-4 * w) for w in (side, np.cross(look, side, axis=0)))
+            sizes.append((u, [np.hypot(a - u, b - v) * 1e4 for a, b in ways]))
+        (u, left), (_, right) = sizes
+        one, other = (np.where(u < self.seam, a, b) for a, b in zip(left, right, strict=True))
+        return np.asarray(1 / np.sqrt(one * other))
+
     def feet(self, u: Floats, v: Floats) -> tuple[Floats, Floats]:
         """Not a number where the pixel looks level or up."""
+        if self.halves:
+            left, right = (half.look(u, v / self.tall) for half in self.halves)
+            return self._down(np.where(u < self.seam, left, right))
         a, b = (u - self.column) * self.pixel, (v / self.tall - self.row) * self.pixel
         look = np.stack([np.sin(a) * np.cos(b), np.sin(b), np.cos(a) * np.cos(b)])
+        return self._down(look)
+
+    def _down(self, look: Floats) -> tuple[Floats, Floats]:
+        """Where a look meets the ice."""
         ray = np.tensordot(self._turn(), look, 1)
         with np.errstate(divide="ignore", invalid="ignore"):
             t = np.where(ray[1] > 1e-3, self.height / ray[1], np.nan)
@@ -195,6 +288,8 @@ class Rink:
             del raw["camera"]["tall"]
         if not self.sheet.metric:  # Said only where it is so.
             del raw["sheet"]["metric"]
+        if self.camera.halves is None:
+            del raw["camera"]["halves"], raw["camera"]["seam"]
         return json.dumps({"kind": "rink-map", **raw}, separators=(",", ":"))
 
 
@@ -204,6 +299,28 @@ def _number(value: object, low: float, high: float) -> float:
     if not low <= value <= high:  # Refuses what is not finite too.
         raise ValueError("Not a rink record")
     return float(value)
+
+
+def _half(raw: dict[str, object], wide: int, high: float) -> Half:
+    turn = (-pi, pi)
+    ranges = {
+        "yaw": turn,
+        "pitch": turn,
+        "roll": turn,
+        "pixel": (1e-5, 0.02),
+        "row": (-high, 2 * high),
+        "column": (0, wide),
+        "upright": (0.25, 4),
+    }
+    a, b, c, d = raw.pop("bend")  # type: ignore[misc]
+    x, y = raw.pop("middle")  # type: ignore[misc]
+    if set(raw) != set(ranges):
+        raise ValueError
+    return Half(
+        **{k: _number(raw[k], *ranges[k]) for k in ranges},
+        bend=(_number(a, -1, 1), _number(b, -1, 1), _number(c, -1, 1), _number(d, -1, 1)),
+        middle=(_number(x, -1.5, 1.5), _number(y, -1.5, 1.5)),
+    )
 
 
 def read(text: str | bytes) -> Rink:
@@ -233,6 +350,10 @@ def read(text: str | bytes) -> Rink:
             "tall": (0.25, 4),
         }
         metric = raw["sheet"].pop("metric", False)
+        halves, seam = raw["camera"].pop("halves", None), raw["camera"].pop("seam", 0.0)
+        if halves is not None:
+            left, right = (_half(one, wide, high / tall) for one in halves)
+            halves, seam = (left, right), _number(seam, 0, wide)
         if (
             type(metric) is not bool
             or set(raw["camera"]) != set(ranges)
@@ -272,7 +393,11 @@ def read(text: str | bytes) -> Rink:
             texts[0],
             raw["version"],
             (wide, high),
-            Camera(**{k: _number(raw["camera"][k], *ranges[k]) for k in ranges}),
+            Camera(
+                **{k: _number(raw["camera"][k], *ranges[k]) for k in ranges},
+                halves=halves,
+                seam=seam,
+            ),
             Sheet(**{k: _number(raw["sheet"][k], *_RANGE[k]) for k in _RANGE}, metric=metric),
             tuple(marks),
             {k: None if e is None else _number(e, 0, 1e4) for k, e in raw["errors"].items()},
@@ -468,6 +593,7 @@ def _judge(
 # ---- Snap to the paint ---------------------------------------------------------
 
 _REACH_FT, _STEP_FT = 1.5, 0.1
+_PIPE = 15.0  # How much darker than beside it a net's pipe is at least.
 
 
 def _snappable(mark: Mark) -> bool:
@@ -475,10 +601,17 @@ def _snappable(mark: Mark) -> bool:
     return mark.name != "center-dot" and not mark.name.endswith("end")
 
 
+def _peak(a: float, b: float, c: float) -> float:
+    bend = a - 2 * b + c
+    return 0.5 * (a - c) / bend if bend < 0 else 0.0
+
+
 def _snap(gray: Image, camera: Camera, mark: Mark, least: float = 6) -> Mark:
     """Move a click to the middle of its dot or line, if one stands out within reach."""
     if not _snappable(mark):
         return mark
+    if "-post-" in mark.name:
+        return _post(gray, camera, mark)
     x, y = (float(a[0]) for a in camera.feet(np.array([mark.u]), np.array([mark.v])))
     if not isfinite(x) or not isfinite(y):
         return mark
@@ -518,14 +651,44 @@ def _snap(gray: Image, camera: Camera, mark: Mark, least: float = 6) -> Mark:
     if score[j, i] < max(least, 2 * noise) or i in (0, 2 * m) or (dot and j in (0, 2 * m)):
         return mark
 
-    def peak(a: float, b: float, c: float) -> float:
-        bend = a - 2 * b + c
-        return 0.5 * (a - c) / bend if bend < 0 else 0.0
-
-    dx = (i - m + peak(*score[j, i - 1 : i + 2])) * _STEP_FT
-    dy = (j - m + peak(*score[j - 1 : j + 2, i])) * _STEP_FT if dot else 0.0
+    dx = (i - m + _peak(*score[j, i - 1 : i + 2])) * _STEP_FT
+    dy = (j - m + _peak(*score[j - 1 : j + 2, i])) * _STEP_FT if dot else 0.0
     a, b = camera.picture(np.array([x + dx]), np.array([y + dy]))
     return replace(mark, u=float(a[0]), v=float(b[0]), snapped=True)
+
+
+def _post(gray: Image, camera: Camera, mark: Mark) -> Mark:
+    """Move a click to the foot of its net's post, if that post and half the bar stand there."""
+    x, y = camera.feet(np.array([mark.u]), np.array([mark.v]))
+    if not (isfinite(x[0]) and isfinite(y[0])):
+        return mark
+    to_middle = -1.0 if mark.name.endswith("far") else 1.0
+    along = np.linspace(0, 1, 40)
+    post = camera.picture(np.full(40, x), np.full(40, y), 0.6 + 3 * along)
+    bar = camera.picture(np.full(40, x), y + to_middle * 2.6 * (0.1 + 0.9 * along), _BAR_FT)
+    m = ceil(np.hypot(*np.subtract(camera.picture(x + _REACH_FT, y), camera.picture(x, y)))[0])
+    # A pipe is darker than the picture on both its sides.
+    thick = 2 * round(gray.shape[1] * 0.0016) + 1
+    pipes = []
+    for (u, v), kernel in ((post, np.ones((1, thick))), (bar, np.ones((thick, 1)))):
+        left, top = int(min(u)) - m - thick, int(min(v)) - m - thick
+        right, low = int(max(u)) + m + thick + 2, int(max(v)) + m + thick + 2
+        if left < 0 or top < 0 or right > gray.shape[1] or low > gray.shape[0]:
+            return mark
+        patch = gray[top:low, left:right]
+        dark = cv.morphologyEx(patch, cv.MORPH_BLACKHAT, kernel.astype(np.uint8)).clip(0, 60)
+        shift = np.arange(-m, m + 1)
+        at_u = (u - left)[None, None, :] + shift[None, :, None]
+        at_v = (v - top)[None, None, :] + shift[:, None, None]
+        at_u, at_v = (a.reshape(-1, 40).astype(np.float32) for a in np.broadcast_arrays(at_u, at_v))
+        pipes.append(cv.remap(dark, at_u, at_v, cv.INTER_LINEAR).mean(1).reshape(2 * m + 1, -1))
+    score = np.minimum(*pipes)
+    j, i = (int(k) for k in np.unravel_index(score.argmax(), score.shape))
+    if score[j, i] < _PIPE or i in (0, 2 * m) or j in (0, 2 * m):
+        return mark
+    du = i - m + _peak(*pipes[0][j, i - 1 : i + 2])
+    dv = j - m + _peak(*pipes[1][j - 1 : j + 2, i])
+    return replace(mark, u=mark.u + du, v=mark.v + dv, snapped=True)
 
 
 def _look_again(gray: Image, camera: Camera, sheet: Sheet, mark: Mark) -> Mark:
@@ -736,7 +899,7 @@ def _look(
             return None
     if len(agreed) < max(_AGREE, len(marks) // 2):
         return None
-    dots = sum(m.name.endswith(("dot-far", "dot-near")) for _, m in agreed)
+    dots = sum("-dot-" in m.name or "-post-" in m.name for _, m in agreed)
     if third(agreed) < 2 or dots < _AGREE_DOTS:
         return None
     if np.median(np.hypot(*off(camera, agreed))) > _TYPICAL * wide:
