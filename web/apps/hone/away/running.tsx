@@ -281,7 +281,7 @@ export function RunningWorkout({
               onward={() => pick(undefined)}
               more={() => more(line.id)}
               paired={!!(line.pair || sheet.lines[at - 1]?.pair)}
-              note={[sheet.note, line.note].filter(Boolean).join(" · ")}
+              note={[sheet.note, line.note].filter(Boolean).join(", ")}
             />
           ) : (
             <div className="hone-workout__deck hone-workout__deck--empty">
@@ -403,7 +403,7 @@ function Exercise({
   const { hold, start, stop } = useHold(sides, paused || off, submit);
   const last = line.sets.map((s) => !!s.order).lastIndexOf(true);
   const previous = previousSet(log, x.id, set ?? 0);
-  const name = `Set ${(set ?? 0) + 1} · ${x.title}`;
+  const name = `Set ${(set ?? 0) + 1}, ${x.title}`;
   const seconds = Number(state?.fields.value);
   const gear =
     x.equipment !== "None"
@@ -500,7 +500,7 @@ function Exercise({
             <b>
               {[gear, sides && "Each side", paired && "Superset"]
                 .filter(Boolean)
-                .join(" · ")}
+                .join(", ")}
             </b>
           )}
           {previous && (
@@ -523,7 +523,7 @@ function Exercise({
         {state && (
           <div className="hone-workout__dials">
             <Dial
-              label={`${name} · ${label}`}
+              label={`${name}, ${label}`}
               says={label}
               unit={timed ? "s" : "reps"}
               step={timed ? 5 : 1}
@@ -533,7 +533,7 @@ function Exercise({
             />
             {(weighted(x) || state.fields.load) && (
               <Dial
-                label={`${name} · ${unit}`}
+                label={`${name}, ${unit}`}
                 says="load"
                 unit={unit}
                 none={bare(x)}
@@ -554,7 +554,7 @@ function Exercise({
           <button
             type="button"
             className="hone-workout__undo"
-            aria-label={`Undo set ${last + 1} · ${x.title}`}
+            aria-label={`Undo set ${last + 1}, ${x.title}`}
             disabled={off || last < 0}
             onClick={() =>
               void apply({ move: "uncheck", exercise: x.id, set: last })

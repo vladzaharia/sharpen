@@ -36,9 +36,9 @@ export function usagePage(c: Training, monthPicker: boolean) {
     before,
   });
   const lines = [
-    `${textEmoji("stats")} **${c.staff ? "Team credits" : YOUR_CREDITS}** · ${plans[b.plan].name} · ${creditMonthName(b.month)}`,
-    `**${creditWords(b.available)} available** · ${b.included} monthly · ${b.grantBalance} from grants`,
-    `${b.used} used · ${b.reserved} reserved`,
+    `${textEmoji("stats")} **${c.staff ? "Team credits" : YOUR_CREDITS}**: ${plans[b.plan].name}, ${creditMonthName(b.month)}`,
+    `**${creditWords(b.available)} available**, ${b.included} monthly, ${b.grantBalance} from grants`,
+    `${b.used} used, ${b.reserved} reserved`,
     `${textEmoji("history")} **${creditMonthName(month)} activity**`,
   ];
   if (month !== b.month) lines.push(monthlyActivity(summary));
@@ -46,7 +46,7 @@ export function usagePage(c: Training, monthPicker: boolean) {
   if (!shown.length) lines.push("No credit activity.");
   for (const entry of shown)
     lines.push(
-      `${c.day(entry.at)} · ${entryName(entry)} · ${entryAmount(entry)}`,
+      `${c.day(entry.at)}, ${entryName(entry)}, ${entryAmount(entry)}`,
     );
   const rows: MessageRows = [];
   if (months.length > 1) {

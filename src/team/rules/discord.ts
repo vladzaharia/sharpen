@@ -239,10 +239,10 @@ function card(
           e.citation.split(",")[0] === entry.replaces),
     );
   lines.push(
-    `${textEmoji("rules")} [${ruleSource(entry)}](${entry.url})${national ? ` · replaces [${ruleSource(national)}](${national.url})` : ""}`,
+    `${textEmoji("rules")} [${ruleSource(entry)}](${entry.url})${national ? `, replaces [${ruleSource(national)}](${national.url})` : ""}`,
   );
   for (const link of entry.related ?? [])
-    lines.push(`${link.label} · [${escapeMarkdown(link.title)}](${link.url})`);
+    lines.push(`${link.label}, [${escapeMarkdown(link.title)}](${link.url})`);
   const book = lib.books.find((b) => b.book.id === lib.sets[entry.group]?.id);
   return shown(lib, [
     titled(escapeMarkdown(entry.title)),
@@ -457,7 +457,7 @@ export function rulesAutocomplete(core: Core, i: Interaction) {
   const matches = rankRules(library(core).entries, searchText(i));
   const choices = matches.slice(0, MAX).map((e) => ({
     name: matches.some((other) => other !== e && other.title === e.title)
-      ? `${e.title} · ${ruleSource(e)}`.slice(0, 100)
+      ? `${e.title}, ${ruleSource(e)}`.slice(0, 100)
       : e.title,
     value: identity(e),
   }));

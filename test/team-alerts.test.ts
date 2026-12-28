@@ -327,7 +327,7 @@ describe("migration and raising", () => {
       teamId: "t1",
       gameId: g,
       mention: true,
-      title: "Below 10 players · vs Wolves",
+      title: "Below 10 players, vs Wolves",
       lines: ["In 9"],
       now: nowSeconds(),
     };
@@ -359,7 +359,7 @@ describe("migration and raising", () => {
       teamId: "t1",
       gameId: long,
       mention: true,
-      title: "Below 10 players · vs Wolves",
+      title: "Below 10 players, vs Wolves",
       lines: ["In 9"],
       now: nowSeconds(),
     };
@@ -486,7 +486,7 @@ describe("detection", () => {
     // The league's name for the other team is text, never formatting.
     expect(
       (await alerts()).find((a) => a.kind === "goalie-out")?.detail,
-    ).toContain(JSON.stringify("Goalie out · vs \\*Wolves\\*").slice(1, -1));
+    ).toContain(JSON.stringify("Goalie out, vs \\*Wolves\\*").slice(1, -1));
     await answer(g, "pat", "in");
     await inServer((core) => detectAlerts(core, nowSeconds()));
     expect(
@@ -581,16 +581,16 @@ describe("detection", () => {
 describe("alert titles", () => {
   it("only a warning kind gets the warning emoji", () => {
     const warning = textEmoji("warning");
-    expect(alertTitle("goalie-out", "Goalie out · vs Wolves", false)).toBe(
-      `${warning} Goalie out · vs Wolves`,
+    expect(alertTitle("goalie-out", "Goalie out, vs Wolves", false)).toBe(
+      `${warning} Goalie out, vs Wolves`,
     );
-    expect(alertTitle("goalie-out", "Goalie out · vs Wolves", true)).toBe(
-      "Goalie out · vs Wolves",
+    expect(alertTitle("goalie-out", "Goalie out, vs Wolves", true)).toBe(
+      "Goalie out, vs Wolves",
     );
-    expect(alertTitle("cancelled", "Postponed · vs Wolves", false)).toBe(
-      "Postponed · vs Wolves",
+    expect(alertTitle("cancelled", "Postponed, vs Wolves", false)).toBe(
+      "Postponed, vs Wolves",
     );
-    const moved = `${textEmoji("game_moved")} Moved · vs Wolves`;
+    const moved = `${textEmoji("game_moved")} Moved, vs Wolves`;
     expect(alertTitle("moved", moved, false)).toBe(moved);
   });
 });

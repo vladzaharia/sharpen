@@ -119,7 +119,7 @@ export async function run(kinds) {
     (s, g) => {
       s.gate = {
         hash: "aaaa1111",
-        lines: ["Dunlop is suspended · game 1 of 2"],
+        lines: ["Dunlop is suspended, game 1 of 2"],
       };
       g.roster = draft();
       g.people = withSuspended(people);

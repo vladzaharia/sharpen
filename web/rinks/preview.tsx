@@ -214,7 +214,7 @@ export default function Preview({
         ) : game || !instruction ? (
           <>
             <strong>{place.name}</strong>
-            {place.hint && <span> · {place.hint}</span>}
+            {place.hint && <span>, {place.hint}</span>}
           </>
         ) : (
           instruction

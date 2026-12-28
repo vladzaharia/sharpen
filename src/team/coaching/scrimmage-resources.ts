@@ -17,7 +17,7 @@ export function chapterCount(study: Scrimmage["study"]) {
     study.highlights && counted(study.highlights, "highlight"),
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 }
 
 // The selected jersey is a report filter, never an identity. Only the server's

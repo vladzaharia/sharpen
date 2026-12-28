@@ -93,18 +93,18 @@ describe("Team film in the scrimmage report", () => {
   it("opens on the confirmed shift but keeps the full recording and picker counts separate", () => {
     const cards = examples();
     const html = markup(cards);
-    expect(html).toContain("Full replay · 1 teaching play · 3 highlights");
+    expect(html).toContain("Full replay, 1 teaching play, 3 highlights");
     expect(html).toContain("Lesson 2 of 2");
     expect(html).toContain("During your shift 1");
     expect(html).toContain("Completed pass");
-    expect(html).toContain("OnIce · ");
-    expect(html).toContain("TrainAway · ");
+    expect(html).toContain("OnIce, ");
+    expect(html).toContain("TrainAway, ");
     expect(html).not.toMatch(/<video|<iframe|https?:\/\/youtu/);
     expect(markup(cards, "0")).toContain("During your shift 1");
     expect(markup(cards, "7")).not.toContain("During your shift");
     expect(markup(examples(true), "0")).not.toContain("During your shift");
     const rally = markup(examples(true), "0", undefined, session.study, true);
-    expect(rally).toContain("OnIce · ");
+    expect(rally).toContain("OnIce, ");
     expect(rally).not.toMatch(/During your shift|TrainAway/);
   });
 
@@ -116,7 +116,7 @@ describe("Team film in the scrimmage report", () => {
     expect(html).toContain("Lesson 1 of 2");
     expect(html).toContain("<h3>Offer two passes off the wall</h3>");
     expect(html).toContain("Show your blade.");
-    expect(html).toContain("OnIce · Low outlet");
+    expect(html).toContain("OnIce, Low outlet");
     expect(html).not.toContain("During your shift");
   });
 
@@ -128,7 +128,7 @@ describe("Team film in the scrimmage report", () => {
     expect(changed).not.toMatch(
       /Practice from film|Related training|During your shift/,
     );
-    expect(markup([])).toContain("1 teaching play · 3 highlights");
+    expect(markup([])).toContain("1 teaching play, 3 highlights");
     expect(markup([], "", undefined, { plays: 0, highlights: 0 })).toBe("");
   });
 

@@ -648,7 +648,7 @@ describe("Device calendars", () => {
       plan: {
         captain: true,
         confirmed: true,
-        bench: ["Line 1 · #18 Member"],
+        bench: ["Line 1, #18 Member"],
         published: (now - 10) * 1000,
         roll: { active: true, arrived: 0, expected: 0 },
       },

@@ -31,7 +31,7 @@ export function RinkPlace({
     sheet && guide.sheets.length > 1 ? guide.sheets[sheet - 1] : place.surface;
   return (
     <PlaceButton id={guide.id} sheet={sheet}>
-      {children ?? [guide.name, surface].filter(Boolean).join(" · ")}
+      {children ?? [guide.name, surface].filter(Boolean).join(", ")}
     </PlaceButton>
   );
 }
@@ -54,7 +54,7 @@ function PlaceButton({
       onClick={() => browser.show(id, sheet)}
     >
       {children}
-      <span className="sr-only"> · Rink guide</span>
+      <span className="sr-only">, Rink guide</span>
     </button>
   );
 }

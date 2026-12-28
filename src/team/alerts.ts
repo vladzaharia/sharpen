@@ -632,7 +632,7 @@ const ROW = 40;
 /** A row with the place's partners after it, or on rows of their own when it would run long. */
 function withPartners(head: string, partners: string[], join: string) {
   if (!partners.length) return [head];
-  const one = `${head}${join}${partners.join(" · ")}`;
+  const one = `${head}${join}${partners.join(", ")}`;
   if (visible(one) < ROW) return [one];
   return [head, ...partners.map((p, n) => `${n ? "and" : "with"} ${p}`)];
 }
@@ -689,21 +689,21 @@ function filledDone(
     ? currentCa(core, alert.team_id).find((c) => c.personId === by)
     : undefined;
   return {
-    title: `Late out filled · ${vsShort(game)}`,
+    title: `Late out filled, ${vsShort(game)}`,
     lines: [
       ...withPartners(
-        `${place(slot)} · ${mark(filler)}`,
+        `${place(slot)}, ${mark(filler)}`,
         partnersOf(roster, slot).map(mark),
-        " · ",
+        ", ",
       ),
       ...(mover
         ? ca
           ? [
               `${escapeMarkdown(mover.name)} ${rankTag(ca.rank)}`,
-              `Moved ${first(filler)} in · ${timeOf(core, now)}`,
+              `Moved ${first(filler)} in, ${timeOf(core, now)}`,
             ]
           : [
-              `${escapeMarkdown(mover.name)} moved ${first(filler)} in · ${timeOf(core, now)}`,
+              `${escapeMarkdown(mover.name)} moved ${first(filler)} in, ${timeOf(core, now)}`,
             ]
         : []),
     ],
@@ -870,7 +870,7 @@ export function alertMessage(
       (c) => c.personId === alert.claimed_by,
     );
     lines.push(
-      `${isOnIt(`${escapeMarkdown(claimant ?? "A Captain")}${ca ? ` ${rankTag(ca.rank)}` : ""}`)} · ${timeOf(core, alert.claimed_at as number)}`,
+      `${isOnIt(`${escapeMarkdown(claimant ?? "A Captain")}${ca ? ` ${rankTag(ca.rank)}` : ""}`)}, ${timeOf(core, alert.claimed_at as number)}`,
     );
   }
   if (resolved && !done)
@@ -878,7 +878,9 @@ export function alertMessage(
       `${claimant ? `${escapeMarkdown(claimant)} took care of it` : "Settled"} ${timeOf(core, alert.resolved_at as number)}`,
     );
   const plainly = (title: string) =>
-    title.replace(" · vs ", " vs ").replace(" · ", ": ");
+    /(?: ·|,) vs /.test(title)
+      ? title.replace(/(?: ·|,) vs /, " vs ")
+      : title.replace(/(?: ·|,) /, ": ");
   const title = done
     ? alertTitle(
         alert.kind,
@@ -1246,9 +1248,9 @@ export function detectAlerts(core: Core, now: number) {
           kind: "goalie-out",
           about: [goalie.personId],
           mention: true,
-          title: `Goalie out · ${vs}`,
+          title: `Goalie out, ${vs}`,
           lines: [
-            `${textEmoji("goalie_start")} ${goalie.number ? `${jerseyEmoji(goalie.number)} ` : ""}${escapeMarkdown(goalie.name)} dropped out · ${timeOf(core, goalie.at)}`,
+            `${textEmoji("goalie_start")} ${goalie.number ? `${jerseyEmoji(goalie.number)} ` : ""}${escapeMarkdown(goalie.name)} dropped out, ${timeOf(core, goalie.at)}`,
           ],
         });
       }
@@ -1260,9 +1262,9 @@ export function detectAlerts(core: Core, now: number) {
         ...base,
         kind: "below-start",
         mention: true,
-        title: `${BELOW_MINIMUM} · ${vs}`,
+        title: `${BELOW_MINIMUM}, ${vs}`,
         lines: [
-          `${textEmoji("answer_in")} In ${short.count} · need ${short.minimum} · ${clock(game.starts_at)}`,
+          `${textEmoji("answer_in")} In ${short.count}, need ${short.minimum}, ${clock(game.starts_at)}`,
           ...(short.source ? [`${textEmoji("rules")} ${short.source}`] : []),
         ],
       });
@@ -1276,9 +1278,9 @@ export function detectAlerts(core: Core, now: number) {
           ...base,
           kind: "below-min",
           mention: true,
-          title: `Below ${need} players · ${vs}`,
+          title: `Below ${need} players, ${vs}`,
           lines: [
-            `${textEmoji("answer_in")} In ${inCount} · need ${need} · ${clock(game.starts_at)}`,
+            `${textEmoji("answer_in")} In ${inCount}, need ${need}, ${clock(game.starts_at)}`,
             ...placeLines(sql, game),
           ],
         });
@@ -1291,7 +1293,7 @@ export function detectAlerts(core: Core, now: number) {
         kind: "moved",
         key: String(game.moved_at),
         mention: true,
-        title: `${textEmoji("game_moved")} Moved · ${vs}`,
+        title: `${textEmoji("game_moved")} Moved, ${vs}`,
         lines: [...movedLines(game, now), ...placeLines(sql, game)],
       }).id;
     }
@@ -1311,7 +1313,7 @@ export function detectAlerts(core: Core, now: number) {
         ...base,
         kind: "cancelled",
         mention: true,
-        title: `${calledOffStatus(game)} · ${vs}`,
+        title: `${calledOffStatus(game)}, ${vs}`,
         lines: [
           `Was ${dayAndTime(game.starts_at, now, game.time_zone, "context")}`,
         ],
@@ -1341,7 +1343,7 @@ export function detectAlerts(core: Core, now: number) {
         ...base,
         kind: "cant-post",
         mention: true,
-        title: `Could not post · ${vs}`,
+        title: `Could not post, ${vs}`,
         lines: [
           `The Who’s in card could not be posted in ${channel ? `<#${channel}>` : "the team channel"}`,
         ],
@@ -1429,10 +1431,10 @@ function lineupEligibilityAlerts(
         key,
         about: [issue.personId],
         mention: true,
-        title: `${ELIGIBILITY_TITLE[issue.kind] ?? INELIGIBLE_IN_LINEUP} · ${name}`,
+        title: `${ELIGIBILITY_TITLE[issue.kind] ?? INELIGIBLE_IN_LINEUP}, ${name}`,
         lines: [
           `${textEmoji(ISSUE_EMOJI[issue.kind] ?? "warning")} ${issueWords(issue, name) ?? name}`,
-          `${escapeMarkdown(versus(game))} · <t:${game.starts_at}:R>`,
+          `${escapeMarkdown(versus(game))}, <t:${game.starts_at}:R>`,
         ],
       });
     }
@@ -1596,10 +1598,10 @@ function lateAlerts(
         slot: late.slot,
         ...(suggest ? { suggest } : {}),
         mention: true,
-        title: `Late out · ${vs}`,
+        title: `Late out, ${vs}`,
         lines: [
           `${textEmoji("answer_out")} ${mark(late.personId)}`,
-          `Dropped out${at ? ` · ${timeOf(core, at)}` : ""}`,
+          `Dropped out${at ? `, ${timeOf(core, at)}` : ""}`,
           ...fill,
         ],
       });
@@ -1612,7 +1614,7 @@ function lateAlerts(
         slot: late.slot,
         ...(suggest ? { suggest } : {}),
         mention: false,
-        title: `Late in · ${vs}`,
+        title: `Late in, ${vs}`,
         lines: [
           mark(late.personId),
           `${textEmoji("lineup_published")} Lineup out ${timeOf(core, roster.publishedAt as number)}`,
@@ -3290,7 +3292,7 @@ export function lateAction(
       late.kind === "late-out" && after
         ? filledDone(core, alert, after, offer.slot, personId, now)
         : undefined;
-    notice = `${textEmoji("lineup_published")} Lineup updated${told ? ` · ${told} ${told === 1 ? "player" : "players"} told` : ""}`;
+    notice = `${textEmoji("lineup_published")} Lineup updated${told ? `, ${told} ${told === 1 ? "player" : "players"} told` : ""}`;
   } else {
     if (late.kind !== "late-in")
       throw new InputError(

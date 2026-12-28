@@ -157,7 +157,7 @@ export const setTile = (page, set, title) =>
   page
     .locator(".hone-workout__tiles button")
     .and(
-      page.getByRole("button", { name: new RegExp(`^Set ${set} · ${title}`) }),
+      page.getByRole("button", { name: new RegExp(`^Set ${set}, ${title}`) }),
     );
 
 /** Marks the set that is on as done, having read that it is the one named.

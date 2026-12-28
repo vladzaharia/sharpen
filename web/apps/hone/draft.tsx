@@ -275,7 +275,7 @@ function LinePractice({ team, draft }: { team: string; draft: DraftInsights }) {
               section={i}
               detail={detail}
             >
-              {title} · {counted(count, "skater")}
+              {title}, {counted(count, "skater")}
             </HoneLink>
           </li>
         ))}
@@ -306,7 +306,7 @@ function Sighting({
       game={scrimmage ? source.slice("scrimmage-".length) : source}
       replay={String(at)}
     >
-      Replay {filmClock(at)} · {groupLabel(slots, names)}
+      Replay {filmClock(at)}, {groupLabel(slots, names)}
     </HoneLink>
   );
 }
@@ -343,8 +343,8 @@ function Unit({
   return (
     <li>
       <p>
-        {swap && "After swap · "}
-        {slotTitle(first)} · {groupLabel(before, names)}
+        {swap && "After swap, "}
+        {slotTitle(first)}, {groupLabel(before, names)}
       </p>
       <div>
         <h4>{outcomes[key]}</h4>
@@ -409,7 +409,7 @@ function Matchup({
       <div>
         <p>
           {forecheck[pressure]}
-          {matched === undefined ? " · " : ` on ${matched} of `}
+          {matched === undefined ? ", " : ` on ${matched} of `}
           {counted(attempts, "exit")}
         </p>
         <Sample games={games} />
@@ -424,7 +424,7 @@ function Matchup({
           game={e.watch}
           detail={e.key}
         >
-          {forecheck[e.pressure]} · {monthDay(e.startsAt, Date.now() / 1000)} ·{" "}
+          {forecheck[e.pressure]}, {monthDay(e.startsAt, Date.now() / 1000)},{" "}
           {filmClock(e.at)}
         </HoneLink>
       ))}
@@ -462,10 +462,10 @@ function Swap({
         {comparison && (
           <>
             {comparison.gains.length > 0 && (
-              <KeyValue label="Gain">{comparison.gains.join(" · ")}</KeyValue>
+              <KeyValue label="Gain">{comparison.gains.join(", ")}</KeyValue>
             )}
             {comparison.costs.length > 0 && (
-              <KeyValue label="Cost">{comparison.costs.join(" · ")}</KeyValue>
+              <KeyValue label="Cost">{comparison.costs.join(", ")}</KeyValue>
             )}
             {comparison.caution && (
               <KeyValue label="Caution">{comparison.caution}</KeyValue>

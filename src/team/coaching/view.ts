@@ -212,9 +212,9 @@ function gameView(
     : null;
   const spot = slot
     ? /^L\d+(?:C|W[12])$/.test(slot)
-      ? `Line ${slotLine(slot)} · ${seat(slot)}`
+      ? `Line ${slotLine(slot)}, ${seat(slot)}`
       : /^P\d+[LR]$/.test(slot)
-        ? `Pair ${slotLine(slot)} · ${seat(slot)}`
+        ? `Pair ${slotLine(slot)}, ${seat(slot)}`
         : slotWords(slot)
     : null;
   return {

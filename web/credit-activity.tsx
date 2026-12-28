@@ -62,9 +62,7 @@ export function CreditActivity<T extends CreditEntry>({
             key={entry.id}
             item={entry.id}
             name={entryName(entry)}
-            meta={[when(entry.at), details?.(entry)]
-              .filter(Boolean)
-              .join(" · ")}
+            meta={[when(entry.at), details?.(entry)].filter(Boolean).join(", ")}
             badge={entryAmount(entry)}
           />
         ))}

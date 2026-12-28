@@ -142,7 +142,7 @@ export async function run(h, size) {
     await settle.getByText("Jo Park can make it after all").waitFor();
     await settle.getByText("Dana Cruz is out").waitFor();
     await settle.getByText("Sam is on it").waitFor();
-    await settle.getByText("In 1 · need 8").waitFor();
+    await settle.getByText("In 1, need 8").waitFor();
     await settle.getByText("Game sheet differs").waitFor();
     await shot(t, "lineup-settle");
     // Someone else's claim never stops this Captain: the goalie alert keeps Dismiss.

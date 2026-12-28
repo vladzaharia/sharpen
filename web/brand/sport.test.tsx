@@ -50,7 +50,7 @@ describe("game clock", () => {
     expect(at(1).detail).toBe("In 1 min");
     expect(at(0)).toMatchObject({
       label: "Started",
-      detail: "Sat Dec 12 · PT",
+      detail: "Sat Dec 12, PT",
     });
   });
   it("distinguishes the expected end, an unreported result and a finished practice", () => {
@@ -62,7 +62,7 @@ describe("game clock", () => {
     const running = { ...timing, now: late + 3599 };
     expect(gameTime(running)).toMatchObject({
       top: "In progress",
-      detail: "Sat Dec 12 · PT",
+      detail: "Sat Dec 12, PT",
     });
     const ended = { ...timing, now: late + 3600 };
     expect(gameTime(ended)).toMatchObject({

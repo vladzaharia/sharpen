@@ -79,7 +79,7 @@ export function widgetCaption(team: string, channels: Channels, phone: Phone) {
   return [
     [promotionTeam(team), "Next game widgets", widgetEdition(phone)]
       .filter(Boolean)
-      .join(" · "),
+      .join(", "),
     "Stride shows when to leave, arrive and get dressed. Tap Rink details to check your room.",
     "Captains and Alternates can add Rally too. Check goalie coverage, then tap Roll call to mark who’s here.",
     `Add the widgets\n${widgetUrl(phone)}`,
@@ -87,7 +87,7 @@ export function widgetCaption(team: string, channels: Channels, phone: Phone) {
       downloads.map((link) => link.channel ?? ""),
       true,
     ),
-    ...downloads.map((link) => `${link.label} · ${link.channel}\n${link.url}`),
+    ...downloads.map((link) => `${link.label}, ${link.channel}\n${link.url}`),
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -108,7 +108,7 @@ export function widgetGuide(
     "“In” is a reply. Mark who’s here in Roll call.",
   ].filter(Boolean);
   const svg = page(
-    `${title} · ${phone}`,
+    `${title}, ${phone}`,
     `${masthead(title, team, false)}
     ${band(256, 330, VIVID.ink)}
     ${climb(

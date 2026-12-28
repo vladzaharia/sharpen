@@ -20,7 +20,7 @@ export async function checkOfficeService(browser, origin, fixture, output) {
   const dashboard = structuredClone(fixture);
   const [game, series] = dashboard.sessions;
   const booked = game.reservations[0];
-  const long = "Anaïs Dubois-Hämäläinen · 国际曲棍球协会";
+  const long = "Anaïs Dubois-Hämäläinen, 国际曲棍球协会";
   Object.assign(booked, {
     player_name: long,
     outcome: "not-sharpened",

@@ -196,7 +196,7 @@ export async function phoneFeatures(page, shot) {
   const apple = await page.evaluate(() =>
     navigator.userAgent.includes(" iOS "),
   );
-  const add = (label) => button(features, `Add widget · ${label}`);
+  const add = (label) => button(features, `Add widget, ${label}`);
   if (apple) {
     assert.equal(
       await features.getByRole("button", { name: /^Add widget/ }).count(),

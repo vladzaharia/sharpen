@@ -624,7 +624,7 @@ describe("answers", () => {
       { gameId: g, status: "in" },
     );
     expect(refused).toBeInstanceOf(SuspendedError);
-    expect((refused as Error).message).toBe("Suspended · vs Wolves");
+    expect((refused as Error).message).toBe("Suspended, vs Wolves");
     expect(await inServer((sql) => answerOf(sql, g, p))).toBeNull();
     for (const status of ["out", "maybe"] as const) {
       expect(
@@ -1481,7 +1481,7 @@ describe("a refusal names the opponent as plain text", () => {
       { opponent: "[Free](https://evil.example.test) *Wolves*" } as never,
     );
     expect(refused.message).toBe(
-      "Suspended · vs \\[Free\\]\\(https:\u200b//evil.example.test\\) \\*Wolves\\*",
+      "Suspended, vs \\[Free\\]\\(https:\u200b//evil.example.test\\) \\*Wolves\\*",
     );
   });
 });

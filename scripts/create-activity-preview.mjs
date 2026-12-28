@@ -98,7 +98,7 @@ async function encode(name, w, h, quality) {
   const output = path.join(destination, name);
   await copyFile(file, output);
   console.log(
-    `${output} · ${w}×${h} · ${format.duration}s · ${format.size} bytes`,
+    `${output}, ${w}×${h}, ${format.duration}s, ${format.size} bytes`,
   );
 }
 

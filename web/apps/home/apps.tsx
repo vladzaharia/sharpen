@@ -644,7 +644,7 @@ function Hem({ club, outline }: { club?: Club; outline?: Club }) {
         // Two apps can describe the same game. That fact is said once, beside Stride.
         const same =
           app.id === "gameday" && server.context === player?.server.context;
-        const teams = server.teams?.map(({ name }) => name).join(" · ") ?? "";
+        const teams = server.teams?.map(({ name }) => name).join(", ") ?? "";
         const context = !same
           ? server.context
           : teams === server.context

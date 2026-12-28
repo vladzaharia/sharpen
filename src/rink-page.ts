@@ -33,7 +33,7 @@ function plain(
   return `<link rel="stylesheet" href="/entry/rink.css"><div class="rink-plain"><header><img src="/app-icons/launcher/ink.svg" alt="">Sharpen<a href="${signIn}">Sign in</a></header><main><h1><span>${name}</span></h1>${body}</main></div>`;
 }
 const PHOTO =
-  '<a href="https://commons.wikimedia.org/wiki/File:Kraken_Community_Iceplex_east_entrance,_Sept._2021.jpg">SounderBruce</a> · September 2021 · <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>';
+  '<a href="https://commons.wikimedia.org/wiki/File:Kraken_Community_Iceplex_east_entrance,_Sept._2021.jpg">SounderBruce</a>, September 2021, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>';
 
 /** A public guide is safe to open from an ice listing or a shared link.
  * Only the signed game route reads a team's posting. Even a link preview

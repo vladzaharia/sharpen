@@ -31,22 +31,22 @@ describe("finding a jersey in one recording", () => {
     const html = renderToStaticMarkup(
       <Sightings number={0} times={[0]} now={0} jump={() => {}} />,
     );
-    expect(html).toContain("Sightings of #0 · Color unclear");
-    expect(html).toContain(">#0 · Color unclear<");
+    expect(html).toContain("Sightings of #0, Color unclear");
+    expect(html).toContain(">#0, Color unclear<");
     expect(html).toContain(">Sighting 1 of 1<");
-    expect(html).toContain('aria-label="Jump to #0 · Color unclear"');
+    expect(html).toContain('aria-label="Jump to #0, Color unclear"');
     expect(html).toContain("0:00");
     expect(html.match(/<button[^>]+disabled/g)).toHaveLength(2);
     const many = renderToStaticMarkup(
       <Sightings number={99} times={[0, 61.8]} now={20} jump={() => {}} />,
     );
-    expect(many).toContain(">#99 · Color unclear<");
+    expect(many).toContain(">#99, Color unclear<");
     expect(many).toContain(">2 sightings<");
   });
 
   it.each([
-    [11, "#82 · Purple"],
-    [14, "#82 · Light blue"],
+    [11, "#82, Purple"],
+    [14, "#82, Light blue"],
   ] as const)(
     "uses the sweater label for color %i throughout the sighting controls",
     (color, label) => {

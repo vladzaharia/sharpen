@@ -115,7 +115,7 @@ export function payload(name, now) {
     game("g1", now, {
       startsAt: now + 2 * DAY,
       endsAt: now + 2 * DAY + HOUR,
-      place: "<:rink:123> Iceplex Rink 2 · Locker room 3",
+      place: "<:rink:123> Iceplex Rink 2, Locker room 3",
       opponentTeamLogo: "/team-logos/hogs.png",
       ...o,
     });

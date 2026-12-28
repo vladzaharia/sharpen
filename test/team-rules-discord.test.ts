@@ -399,7 +399,7 @@ describe("/rules", () => {
       search("Appeals", 4),
     )) as unknown as { data: { choices: { name: string; value: string }[] } };
     const choices = completion.data.choices.filter((c) =>
-      c.name.startsWith("Appeals ·"),
+      c.name.startsWith("Appeals,"),
     );
     expect(choices).toHaveLength(2);
     const nationalChoice = choices.find((c) => c.name.includes("USAH"));
@@ -451,7 +451,7 @@ describe("/rules", () => {
       search(`${national.id}/penalties-in-one-game`),
     );
     expect(text(nationalCount)).toContain(
-      "Local variation · [Three penalties in a game]",
+      "Local variation, [Three penalties in a game]",
     );
   });
 

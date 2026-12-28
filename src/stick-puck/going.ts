@@ -97,9 +97,9 @@ function optionsOf(
     const date = localDate(s.startsAt, zone);
     const surface =
       showSurface(week.rink.id, sheets.get(date)?.size ?? 0) && s.surface
-        ? ` · ${s.surface}`
+        ? `, ${s.surface}`
         : "";
-    const when = `${dayLabel(date)} · ${clock(s.startsAt, zone)} to ${clock(s.endsAt, zone)}${surface}`;
+    const when = `${dayLabel(date)}, ${clock(s.startsAt, zone)} to ${clock(s.endsAt, zone)}${surface}`;
     const dropIn = week.kind === "drop-in";
     const detail = dropIn ? s.name : spotsLabel(s);
     const restriction = iceRestriction(
@@ -113,12 +113,12 @@ function optionsOf(
       postedGear(s.posting),
     ]
       .filter(Boolean)
-      .join(" · ");
+      .join(", ");
     options.push({
       key,
       surface: s.surface,
       roles: availableRoles(s),
-      label: `${when}${detail ? ` · ${detail}` : ""}`.slice(0, LONGEST),
+      label: `${when}${detail ? `, ${detail}` : ""}`.slice(0, LONGEST),
       ...(description && { description: description.slice(0, LONGEST) }),
     });
   }

@@ -9,7 +9,7 @@ export const RINK_GUIDES = [
     address: "10601 5th Ave NE, Seattle, WA 98125",
     phone: "+12062797770",
     checkIn: "Check the screens outside Rinks 2 and 3.",
-    sheets: ["Rink 1 · Starbucks", "Rink 2 · Smartsheet", "Rink 3 · VMFH"],
+    sheets: ["Rink 1, Starbucks", "Rink 2, Smartsheet", "Rink 3, VMFH"],
   },
   {
     id: "kirkland",

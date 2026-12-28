@@ -364,7 +364,7 @@ function Pool({
             subFree(whenWords(who.availableUntil, zone, now)),
         ]
           .filter(Boolean)
-          .join(" · ")}
+          .join(", ")}
         fact={
           <span className="gd-ask-fact">
             {fact}
@@ -445,7 +445,7 @@ function Answers({
           name={who.name}
           meta={[positionName(who.positions[0]), meta]
             .filter(Boolean)
-            .join(" · ")}
+            .join(", ")}
           fact={fact}
           action={
             reply && (
@@ -545,7 +545,7 @@ function AskFoot({
       : closed
         ? ASK_CLOSED
         : ended &&
-          `${SUB_ASK_ENDED[ended.state as "stopped" | "ended"]} · ${askedOf(ended.asked, ended.of, kind, position)}`;
+          `${SUB_ASK_ENDED[ended.state as "stopped" | "ended"]}, ${askedOf(ended.asked, ended.of, kind, position)}`;
   if (askable.length === 0 && !starting)
     return (
       <>

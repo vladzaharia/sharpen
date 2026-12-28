@@ -52,7 +52,7 @@ export function PassingPanel({
             )}
             {available.map((s) => (
               <option key={s.id} value={s.id}>
-                {team(s)} · {label(s)}
+                {team(s)}, {label(s)}
               </option>
             ))}
           </select>
@@ -123,7 +123,7 @@ export function PassingPanel({
                       {distance && <small>{distance}</small>}
                       <span>
                         {verdict}
-                        {blocked && " · #" + blocked}
+                        {blocked && ", #" + blocked}
                       </span>
                     </span>
                   </button>

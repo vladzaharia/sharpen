@@ -485,7 +485,7 @@ export function schedulePayload({
             key: `${kind}-${date}`,
             kind,
             kindName: kind === "drop-in" ? "Drop-in" : "Stick and Puck",
-            title: `${kind === "drop-in" ? "Drop-in" : "Stick and Puck"} · ${rink.name}`,
+            title: `${kind === "drop-in" ? "Drop-in" : "Stick and Puck"}, ${rink.name}`,
             rinkId: rink.rinkId,
             rinkName: rink.name,
             monday: date.subtract({ days: date.dayOfWeek - 1 }).toString(),
@@ -593,7 +593,7 @@ export function calendarIcePayload({
             goingCount,
             goingGoalies,
             goingSkaters: goingCount - goingGoalies,
-            spots: skatersFull ? "Skaters full · 1 goalie spot left" : null,
+            spots: skatersFull ? "Skaters full, 1 goalie spot left" : null,
             canGo: startsAt > now,
             state: startsAt > now ? (skatersFull ? "full" : "open") : "started",
             goingAs:

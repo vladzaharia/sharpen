@@ -68,7 +68,7 @@ export function monthlyActivity({ used, reserved, granted }: CreditTotals) {
     granted && `${granted.toLocaleString("en-US")} granted`,
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 }
 
 export type CreditStatement = {

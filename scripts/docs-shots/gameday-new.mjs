@@ -56,8 +56,8 @@ const withIssues = (list) =>
 const gate = {
   hash: "aaaa1111",
   lines: [
-    "Jonesy is suspended · game 2 of 3",
-    "Conway is suspended · game 1 of 1",
+    "Jonesy is suspended, game 2 of 3",
+    "Conway is suspended, game 1 of 1",
   ],
 };
 
@@ -215,10 +215,10 @@ async function lineups(kinds, phone) {
     async ({ go, page, shot }) => {
       await go("/g1", "lineup");
       await page.getByRole("button", { name: /^Issues/ }).click();
-      await page.getByText("Suspended · 2 of 3").waitFor();
+      await page.getByText("Suspended, 2 of 3").waitFor();
       // Cut to the list the guide speaks of, without the app's bars around it.
       const from = await button(page, "Nudge 1 player").boundingBox();
-      const to = await page.getByText("Suspended · 1 of 1").boundingBox();
+      const to = await page.getByText("Suspended, 1 of 1").boundingBox();
       const top = from.y - 16;
       await shot("eligibility", {
         clip: { x: 0, y: top, width: 390, height: to.y + to.height + 8 - top },

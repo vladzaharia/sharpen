@@ -97,7 +97,7 @@ export function Drive({
         )}
         {visible?.at && (
           <span>
-            Apple Maps ·{" "}
+            Apple Maps,{" "}
             {new Intl.DateTimeFormat("en-US", {
               timeZone: plan.zone,
               month: "short",
@@ -165,7 +165,7 @@ export function Drive({
           disabled={blocked}
           onClick={() => save(withDrive(settings, plan))}
         >
-          Use usual drive · {settings.trip.drive} min
+          Use usual drive, {settings.trip.drive} min
         </Button>
       )}
     </Form>

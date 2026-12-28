@@ -57,12 +57,12 @@ function sessionInfo(session: Scrimmage, staff: boolean) {
     chapterCount(session.study),
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
   return (
     <>
       {skater && (
         <strong className="hl-shifts">
-          {sessionJersey(session, skater.number)} · {iceTime(skater)} ·{" "}
+          {sessionJersey(session, skater.number)}, {iceTime(skater)},{" "}
           {plural(skater.shifts, "shift")}
         </strong>
       )}
@@ -87,7 +87,7 @@ export function Dates({
       cells={{ lead: true, last: true }}
     >
       {sessions.map((s) => {
-        const name = `${clubDay(s.startsAt)} · vs ${s.opponent}`;
+        const name = `${clubDay(s.startsAt)}, vs ${s.opponent}`;
         const score = scoring(s).score;
         const example =
           watch &&
@@ -108,7 +108,7 @@ export function Dates({
             open={
               <button
                 type="button"
-                aria-label={`Scrimmage · ${name} · ${score}`}
+                aria-label={`Scrimmage, ${name}, ${score}`}
                 disabled={busy}
                 onClick={() =>
                   page === "findings"
@@ -121,7 +121,7 @@ export function Dates({
               watch && jump ? (
                 <Button
                   variant="quiet"
-                  aria-label={`${label} · ${name}${example ? ` · ${example.card.title}` : ""}`}
+                  aria-label={`${label}, ${name}${example ? `, ${example.card.title}` : ""}`}
                   disabled={busy}
                   onClick={() =>
                     example
@@ -165,7 +165,7 @@ function Practice({
       >
         {drill && (
           <ListRow
-            name={`OnIce · ${drill.title}`}
+            name={`OnIce, ${drill.title}`}
             meta={check}
             lead={<DrillPreview x={drill} />}
             open={
@@ -179,7 +179,7 @@ function Practice({
         )}
         {move && (
           <ListRow
-            name={`TrainAway · ${move.title}`}
+            name={`TrainAway, ${move.title}`}
             meta={awayFocus}
             lead={<Figure id={move.id} time={50} />}
             open={
@@ -208,7 +208,7 @@ export function Replays({
       <h2>Game replays</h2>
       <RowList label="Game replays" cells={{ last: true }}>
         {games.map((game) => {
-          const name = `${when(game.startsAt)} · ${game.kind === "scrimmage" ? "Scrimmage" : game.opponent}`;
+          const name = `${when(game.startsAt)}, ${game.kind === "scrimmage" ? "Scrimmage" : game.opponent}`;
           return (
             <ListRow
               key={game.id}
@@ -219,7 +219,7 @@ export function Replays({
                 <button
                   type="button"
                   disabled={busy}
-                  aria-label={`Watch replay · ${name}`}
+                  aria-label={`Watch replay, ${name}`}
                   onClick={() => go("replays", game.id)}
                 />
               }

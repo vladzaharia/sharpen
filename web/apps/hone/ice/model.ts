@@ -40,7 +40,7 @@ export function personalIce(replays: ReplayListing[] = []) {
         {
           sessionId,
           name: opponent,
-          meta: [stamp(startsAt, Date.now() / 1000), label].join(" · "),
+          meta: [stamp(startsAt, Date.now() / 1000), label].join(", "),
         },
       ];
     })
@@ -104,7 +104,7 @@ export function recording(event: IceSession) {
   const kind = KIND_NAMES[event.kind];
   const label = [kind, time, rink, event.going && GOING]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
   return { kind, time, rink, label };
 }
 

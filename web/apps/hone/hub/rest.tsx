@@ -206,7 +206,7 @@ export function sessionsBlock(
             <Row
               key={i}
               name={item.title}
-              meta={`${item.setup.minutes} min · ${groupLabel(item.setup.people, item.setup.goalie)} · ${plural(item.drills.length, "drill")}`}
+              meta={`${item.setup.minutes} min, ${groupLabel(item.setup.people, item.setup.goalie)}, ${plural(item.drills.length, "drill")}`}
               onOpen={() => go("sessions", String(i))}
             />
           ))}
@@ -220,7 +220,7 @@ export function sessionsBlock(
           {!staff && log[0] && (
             <Row
               name="Training log"
-              meta={`${when(log[0].at, Date.now() / 1000)} · ${log[0].minutes} min`}
+              meta={`${when(log[0].at, Date.now() / 1000)}, ${log[0].minutes} min`}
               onOpen={() => go("log")}
             />
           )}
@@ -297,8 +297,8 @@ export function scrimmageBlock({
                 name={`${when(s.startsAt, Date.now() / 1000)}, ${s.opponent}`}
                 meta={
                   me
-                    ? `${sessionJersey(s, me.number)} · ${clock(me.seconds)} on ice · ${plural(me.shifts, "shift")}`
-                    : `${clock(s.endsAt - s.startsAt)} of play · ${plural(s.skaters.length, "skater")}`
+                    ? `${sessionJersey(s, me.number)}, ${clock(me.seconds)} on ice, ${plural(me.shifts, "shift")}`
+                    : `${clock(s.endsAt - s.startsAt)} of play, ${plural(s.skaters.length, "skater")}`
                 }
                 onOpen={() =>
                   review
@@ -376,7 +376,7 @@ function Games({ data, staff }: HomeProps) {
                   ? "Game report"
                   : (!staff && g.spot) || "Game details"
               }
-              meta={`${when(g.startsAt, Date.now() / 1000)} · ${g.title}`}
+              meta={`${when(g.startsAt, Date.now() / 1000)}, ${g.title}`}
               open={
                 staff ? (
                   <Link
@@ -496,7 +496,7 @@ function Started({
               next && `Set ${next.n} of ${next.line.sets.length}`,
             ]
               .filter(Boolean)
-              .join(" · ")}
+              .join(", ")}
           </p>
         )}
       </div>
@@ -541,7 +541,7 @@ function Started({
           }}
         >
           <p>
-            {sheet.name} · {plural(active.done, "completed set")}
+            {sheet.name}, {plural(active.done, "completed set")}
           </p>
         </ConfirmDialog>
       )}

@@ -372,7 +372,7 @@ describe("Is this you? in Discord", () => {
     const page = await done.click("My shifts");
     expect(page.text).toContain(counted(mine.length, "shift"));
     expect(page.text).toContain(
-      `**Shift 1 of ${mine.length} · ${filmClock(Math.floor(mine[0] ?? -1))} from faceoff**`,
+      `**Shift 1 of ${mine.length}, ${filmClock(Math.floor(mine[0] ?? -1))} from faceoff**`,
     );
     expect(page.text).toContain("on the ice");
   });
@@ -452,7 +452,7 @@ describe("Is this you? in Discord", () => {
     const page = await (await (await question()).click("Me")).click(
       "My shifts",
     );
-    const ice = /(\d+:\d\d on the ice · \d+ shifts?)/.exec(page.text)?.[1];
+    const ice = /(\d+:\d\d on the ice, \d+ shifts?)/.exec(page.text)?.[1];
     expect.assert(ice);
     expect(page.options("Pick a jersey")[0]?.description).toBe(ice);
   });
@@ -467,7 +467,7 @@ describe("Is this you? in Discord", () => {
     expect(theirs.text).toContain("Skater #17");
     // Not read here, so the report's count is not given as the player's own.
     expect(theirs.options("Pick a jersey")[0]).toMatchObject({
-      label: "Skater #9 · you",
+      label: "Skater #9, you",
     });
     expect(theirs.options("Pick a jersey")[0]?.description).toBeUndefined();
     expect(taps).not.toHaveBeenCalled();
@@ -512,7 +512,7 @@ describe("Is this you? in Discord", () => {
     expect(page.labels).not.toContain("Is this you?");
     // No record: the report's shifts stand.
     expect(page.text).toContain(`${filmClock(nine.seconds)} on ice`);
-    expect(page.text).toContain("**Shift 1 · ");
+    expect(page.text).toContain("**Shift 1, ");
     const old = await send(
       press(userId, `tm:me:${team}:train-scrim-you:${date}`),
     );

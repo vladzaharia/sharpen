@@ -143,7 +143,7 @@ export function previousTime(row: PlayerGameRow, zone = row.timeZone) {
   const time = clock(before, zone);
   return dayKey(before, zone) === dayKey(row.startsAt, zone)
     ? time
-    : `${dateShort(before, zone)} · ${time}`;
+    : `${dateShort(before, zone)}, ${time}`;
 }
 
 /** "Today", "Tomorrow", else "Thu Dec 10". */
@@ -238,7 +238,7 @@ export function changedWords(
 ) {
   const status = row.mine?.status;
   if (row.reconfirm || row.startsAt !== seenStartsAt)
-    return `Time changed. ${dateShort(row.startsAt, row.timeZone)} · ${clock(row.startsAt, row.timeZone)}.`;
+    return `Time changed. ${dateShort(row.startsAt, row.timeZone)}, ${clock(row.startsAt, row.timeZone)}.`;
   if (!status) return "Answers changed. You have no answer now.";
   return row.waitlist && status === "in"
     ? `Answers changed. ${yesWords(row.waitlist.place)}.`
@@ -783,7 +783,7 @@ export function GuestGame({ row }: { row: PlayerGameRow }) {
     return <p className="player-note">Invitation closed.</p>;
   return (
     <p className="player-guest" role="status">
-      <b>Subbing</b> · {row.spot ?? subSeat(guest)}
+      <b>Subbing</b>: {row.spot ?? subSeat(guest)}
     </p>
   );
 }
@@ -942,7 +942,7 @@ export function SubReply({
             <span>
               <b>{matchupName(row.teamName, row)}</b>
               <span>
-                {dateShort(row.startsAt, row.timeZone)} · {game.local} ·{" "}
+                {dateShort(row.startsAt, row.timeZone)}, {game.local},{" "}
                 {subSeat(ask)}
               </span>
               {game.visitor && <span>{game.visitor}</span>}
@@ -959,7 +959,7 @@ export function SubReply({
       )}
       <Facts items={bring} />
       {ask.turnEnded && (
-        <p className="player-note">Turn ended · Spot still open</p>
+        <p className="player-note">Turn ended, Spot still open</p>
       )}
       <div
         className="player-pair"

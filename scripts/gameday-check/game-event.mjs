@@ -320,10 +320,10 @@ export async function run(h, size) {
   await edit.waitFor(closure);
   await back();
   await dinner.waitFor(closure);
-  await section.getByText("Event link · Sending").waitFor();
+  await section.getByText("Event link, Sending").waitFor();
   assert.equal(same.gameId, "g1");
   await t.context.setOffline(false);
-  await section.getByText("Event link · Sending").waitFor(closure);
+  await section.getByText("Event link, Sending").waitFor(closure);
   for (let left = 100; left && writes.at(-1).gameId !== null; left--)
     await page.waitForTimeout(100);
   assert.equal(writes.at(-1).gameId, null);

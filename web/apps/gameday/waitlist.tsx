@@ -150,7 +150,7 @@ export function WaitlistPanel({
       stamp(row.personId),
     ]
       .filter(Boolean)
-      .join(" · ");
+      .join(", ");
 
   const waiting = SEATS.map((seat) => ({
     ...seat,

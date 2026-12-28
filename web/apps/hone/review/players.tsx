@@ -163,7 +163,7 @@ export function Range({
           disabled={d.id === game}
           onClick={() => choose(d.id)}
         >
-          {day(d.at)} · {d.title}
+          {day(d.at)}, {d.title}
         </MenuItem>
       ))}
     </Menu>

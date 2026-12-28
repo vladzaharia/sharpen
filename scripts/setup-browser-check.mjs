@@ -604,7 +604,7 @@ try {
       // Teams are read here and changed on their own page, to which only the end leads.
       const teamRows = page.getByRole("list", { name: "Teams" });
       await teamRows.getByText("Rink Rats", { exact: true }).waitFor();
-      await teamRows.getByText("Kraken Hockey League · Rink Rats A").waitFor();
+      await teamRows.getByText("Kraken Hockey League, Rink Rats A").waitFor();
       await teamRows.getByText("No league", { exact: true }).waitFor();
       assert.equal(await page.locator("main").getByRole("link").count(), 0);
       await shot("3-teams-league");

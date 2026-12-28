@@ -435,7 +435,7 @@ function addIce(
         kind: "ice",
         title: shortText(s.title),
         place: shortText(
-          [s.rinkName, s.surface].filter(Boolean).join(" · "),
+          [s.rinkName, s.surface].filter(Boolean).join(", "),
           500,
         ),
         start: s.startsAt * 1000,
@@ -478,7 +478,7 @@ function addBookings(
         id: `cut-${key(r.sessionId)}`,
         kind: "sharpening",
         title: shortText(
-          ["Skate drop-off", r.description].filter(Boolean).join(" · "),
+          ["Skate drop-off", r.description].filter(Boolean).join(", "),
         ),
         place: gameId ? (related.get(gameId)?.place ?? "") : "",
         start: r.at * 1000,
@@ -575,7 +575,7 @@ export function deviceAgenda(
             return {
               id,
               title: shortText(
-                [rule.citation, rule.title].filter(Boolean).join(" · "),
+                [rule.citation, rule.title].filter(Boolean).join(", "),
                 200,
               ),
               path: `${path}?${query}`,

@@ -24,7 +24,7 @@ const sections = [
     imports: `
 import { LineDiagram, SessionHero, TacticalRink } from "./web/brand";`,
     source: `
-const rink = "Iceplex · Rink 2";
+const rink = "Iceplex, Rink 2";
 const shifts = [
   {position:"LW",number:"7",name:"Sam Ortiz"},
   {position:"C",number:"19",name:"Kim Lee"},
@@ -53,7 +53,7 @@ function Section() {
           <TacticalRink slots={slots} />
         </div>
       </div>
-      <div data-session><SessionHero title="Saturday skate" when="Tonight · 7–9 PM" rink={rink} staff="Kim Lee" reviewed={count} total={4} heading="h2" /></div>
+      <div data-session><SessionHero title="Saturday skate" when="Tonight, 7–9 PM" rink={rink} staff="Kim Lee" reviewed={count} total={4} heading="h2" /></div>
       <div className="kit-content kit-row">
         <button type="button" className="button" data-answer onClick={()=>answer(10)}>Join</button>
         <button type="button" className="button" data-review onClick={()=>review(count===3?4:3)}>Review</button>

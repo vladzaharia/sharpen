@@ -98,7 +98,7 @@ async function checkCarpool(page, tab) {
     await open.getAttribute("aria-describedby"),
     await stop.getAttribute("id"),
   );
-  assert.equal(await stop.textContent(), "North gate · 5\u00a0PM");
+  assert.equal(await stop.textContent(), "North gate, 5\u00a0PM");
 
   await check.focus();
   await page.keyboard.press("Space");
@@ -119,17 +119,17 @@ async function checkCarpool(page, tab) {
   assert(await change.isEnabled());
   assert(await check.isChecked());
   await change.click();
-  await stop.getByText("South gate · 5:15 PM").waitFor();
+  await stop.getByText("South gate, 5:15 PM").waitFor();
   assert(!(await details.isVisible()));
   assert(await check.isChecked());
   await open.click();
   await details.getByText("Hollander").waitFor();
-  await details.getByText("South gate · 5:15 PM").waitFor();
+  await details.getByText("South gate, 5:15 PM").waitFor();
   await checkLayout(page);
   await button(details, "Close").click();
   await details.waitFor({ state: "hidden" });
   await change.press("Enter");
-  await stop.getByText("North gate · 5 PM").waitFor();
+  await stop.getByText("North gate, 5 PM").waitFor();
 }
 
 export async function check({ page, tab }) {

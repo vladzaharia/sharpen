@@ -105,7 +105,7 @@ describe("Front Office team analysis", () => {
 
   it("shows the Pacific month and the server's usage without a quota", () => {
     const html = renderUsage(usage, []);
-    expect(html).toContain("January 2030 · PT");
+    expect(html).toContain("January 2030, PT");
     expect(html).toContain("Uploads and LiveBarn");
     expect(html).toContain("Video</dt><dd>240 min");
     expect(html).toContain("Recording blocks</dt><dd>4<");

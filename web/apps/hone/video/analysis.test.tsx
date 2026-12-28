@@ -43,7 +43,7 @@ const ask = (items: object[], games: object[]) =>
 
 it("names the chosen level beside one game", () => {
   expect(ask([item("Puffins at Otters")], [game()])).toContain(
-    `Puffins at Otters · ${features.deep.name}`,
+    `Puffins at Otters, ${features.deep.name}`,
   );
 });
 

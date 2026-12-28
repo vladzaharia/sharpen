@@ -591,7 +591,7 @@ describe("D17 membership", () => {
         "pa",
       );
       expect(section.lines.join("\n")).toContain(
-        "Blue Team · No Discord team role",
+        "Blue Team, No Discord team role",
       );
       expect(section.buttons).toEqual([
         expect.objectContaining({

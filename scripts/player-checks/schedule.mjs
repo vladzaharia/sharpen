@@ -659,12 +659,12 @@ async function publicIce(browser, origin, output) {
         name: "Novice",
         group: "Skaters in Division 6 or lower",
         lockerRooms: "5 & 7",
-        spots: "1 skater spot left · Goalies full",
+        spots: "1 skater spot left, Goalies full",
         goingAs: ["skater"],
       }),
       slot("Rink 1", 8100, {
         kind: "stick-puck",
-        gear: "Full gear · Bring your own pucks",
+        gear: "Full gear, Bring your own pucks",
         goingAs: [],
       }),
       slot("Rink A", 9300, {
@@ -673,7 +673,7 @@ async function publicIce(browser, origin, output) {
         rinkName: "Sno-King Snoqualmie",
         goingAs: ["goalie"],
         defaultAs: "goalie",
-        spots: "Skaters full · 1 goalie spot left",
+        spots: "Skaters full, 1 goalie spot left",
       }),
       slot("Rink 3", 10800, {
         spots: "Full",
@@ -710,7 +710,7 @@ async function publicIce(browser, origin, output) {
       .filter({ has: page.getByText(rooms, { exact: true }) })
       .getByText("Posted by the rink", { exact: true })
       .waitFor();
-  const rinkLink = (body, place) => button(body, `${place} · Rink guide`);
+  const rinkLink = (body, place) => button(body, `${place}, Rink guide`);
   // The floor plan and the way there are in the rink guide, a step away.
   const pinned = async (link, id) => {
     await link.click();
@@ -826,7 +826,7 @@ async function publicIce(browser, origin, output) {
   await closeGuide();
 
   body = await open(/^Stick and Puck 2:15/);
-  await exact(body, "Full gear · Bring your own pucks");
+  await exact(body, "Full gear, Bring your own pucks");
   more = await details(page);
   await more.getByText(/Check the screens/).waitFor();
   await shutDetails();
@@ -990,7 +990,7 @@ async function gameOverview(browser, origin, output) {
       canReport: false,
     });
     await page.clock.fastForward(21_000);
-    await form.getByText("Posted by the rink · Locker room 11").waitFor();
+    await form.getByText("Posted by the rink, Locker room 11").waitFor();
     assert.ok(await button(form, "Update room").isDisabled());
     await page.keyboard.press("Escape");
     await guide.locator(standing("l11")).waitFor();

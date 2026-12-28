@@ -321,7 +321,7 @@ function Sheet({
           <button
             type="button"
             aria-pressed={cut === shown}
-            aria-label={`Show ${observationTime(cut.c.at)} · ${topics[cut.key].name}`}
+            aria-label={`Show ${observationTime(cut.c.at)}, ${topics[cut.key].name}`}
             onClick={() => pick(cut)}
           >
             {pictures[cut.id] && <img src={pictures[cut.id]} alt="" />}
@@ -391,7 +391,7 @@ function Drills({
               setup.net && goaliePace(setup.i),
             ]
               .filter(Boolean)
-              .join(" · ")}
+              .join(", ")}
             open={
               <button type="button" onClick={() => go(setup.i, setup.detail)} />
             }
@@ -701,7 +701,7 @@ export function Video(
   const watchGame = replay && (() => go("replays", replay.id));
   const replayName =
     replay &&
-    `Watch the game · ${when(current.at)} · ${replay.opponent}${score && ` · ${score}`}`;
+    `Watch the game, ${when(current.at)}, ${replay.opponent}${score && `, ${score}`}`;
   const name = `${replay?.opponent ?? current.title}, ${when(current.at)}`;
   return (
     <>
@@ -795,9 +795,7 @@ export function Video(
                       }
                       name={topic}
                       meta={
-                        cut.c.angle === "goalie"
-                          ? `${told} · Goalie view`
-                          : told
+                        cut.c.angle === "goalie" ? `${told}, Goalie view` : told
                       }
                       action={
                         <span className="hone-clips__ok">
@@ -807,7 +805,7 @@ export function Video(
                       open={
                         <button
                           type="button"
-                          aria-label={`Watch ${observationTime(cut.c.at)} · ${topic} · ${told}`}
+                          aria-label={`Watch ${observationTime(cut.c.at)}, ${topic}, ${told}`}
                           onClick={(e) => pick(cut, e.currentTarget)}
                         />
                       }

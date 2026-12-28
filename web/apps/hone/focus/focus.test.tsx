@@ -196,12 +196,12 @@ describe("Film focus", () => {
     const mine = render(input);
     expect(mine).toContain("My focus");
     expect(mine).toContain("Clear focus");
-    expect(mine).toContain("Baseline · Rays");
-    expect(mine).toContain("Follow-up · Orcas");
+    expect(mine).toContain("Baseline, Rays");
+    expect(mine).toContain("Follow-up, Orcas");
     expect(mine).toContain("1 OnIce session");
     expect(mine).toContain("3 TrainAway workouts");
     const shared = render(input, false, "team");
-    expect(shared).toContain("Baseline · Orcas");
+    expect(shared).toContain("Baseline, Orcas");
     expect(shared).toContain("No comparable follow-up yet.");
     expect(shared).not.toMatch(
       /Private practice|1 OnIce session|3 TrainAway workouts|Clear focus|Set my focus/,
@@ -233,8 +233,8 @@ describe("Film focus", () => {
       topic.observed,
       `1 of 4 ${unitOf("touch", 4)}`,
       `3 of 4 ${unitOf("touch", 4)}`,
-      "Watch 0:37 · Improve",
-      "Compare 0:00 · Repeat",
+      "Watch 0:37, Improve",
+      "Compare 0:00, Repeat",
       "Sun Jan 6",
       "Watch 0:37",
       "Compare 0:00",
@@ -348,9 +348,9 @@ describe("Film focus", () => {
       ]);
       const displayed = render(input, true, "team").split("<details")[0] ?? "";
       expect(displayed).toContain("0 of 4");
-      expect(displayed).toContain("Follow-up · Blades");
+      expect(displayed).toContain("Follow-up, Blades");
       expect(displayed).toContain("Sun Jan 20");
-      expect(displayed).toContain("Latest clip · Orcas");
+      expect(displayed).toContain("Latest clip, Orcas");
       expect(displayed).toContain("Sun Jan 13");
       expect(displayed).toContain("Watch 1:11");
       const pinned = { ...saved, baseline: newest, latest: undefined };
@@ -371,10 +371,10 @@ describe("Film focus", () => {
     const drill = required(previewDrill(ice.i, ice));
     const move = required(exercise(required(exerciseIds[away])));
     expect(html).toContain("During reported shift 4");
-    expect(html).toContain("Highlight · Goalie");
+    expect(html).toContain("Highlight, Goalie");
     expect(html).toContain("Watch 0:00");
     expect(html).toContain(`Start ${drill.title}`);
-    expect(html).toContain(`TrainAway · ${move.title}`);
+    expect(html).toContain(`TrainAway, ${move.title}`);
     expect(html).not.toMatch(/Reviewed |unclear|Follow-up|Private practice/);
     expect(render(data(), true)).not.toContain("reported shift");
   });
@@ -400,7 +400,7 @@ describe("Film focus", () => {
     expect(confirmed(pending, view.change)).toBeUndefined();
     const html = render(input, true, highlight.id);
     expect(html).toContain("Start ");
-    expect(html).not.toMatch(/TrainAway|Practice solo|Workout ·/);
+    expect(html).not.toMatch(/TrainAway|Practice solo|Workout,/);
     expect(html).not.toMatch(/Team focus|Set game focus|Clear focus|Scrimmage/);
     for (const staff of [true, false]) {
       expect(focusView(input, staff, "team").selected).toBeUndefined();
@@ -432,8 +432,8 @@ describe("Film focus", () => {
 
   it("keeps a previous opponent recap readable when it is no longer a current card, without writes", () => {
     const input = data({ cards: [], recap: { card: team, focus } });
-    expect(render(input, true, "recap")).toContain("Follow-up · Orcas");
-    expect(render(input)).toContain("Baseline · Rays");
+    expect(render(input, true, "recap")).toContain("Follow-up, Orcas");
+    expect(render(input)).toContain("Baseline, Rays");
     expect(render(input)).not.toMatch(
       /Clear focus|Set my focus|Browse examples/,
     );

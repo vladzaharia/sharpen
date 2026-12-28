@@ -156,7 +156,7 @@ function review(
     append(
       "**Manual review only**" +
         (total > limit
-          ? ` · ${counted(total - limit, "more result")} in the lineup`
+          ? `, ${counted(total - limit, "more result")} in the lineup`
           : ""),
     );
   function show(unit: UnitReview, swap: DraftInsights["alternative"]) {
@@ -172,17 +172,17 @@ function review(
       : slots;
     const phase = swap ? "After swap" : "Current";
     const title = slotTitle(first);
-    const group = `${phase} · ${title} · `;
+    const group = `${phase}, ${title}, `;
     append(
       group + escapeMarkdown(groupLabel(before, names)),
       group + groupLabel(before),
     );
     append(
-      `${textEmoji("stats")} ${outcomes[key]} · ${count(unit)} ${unitOf(key, unit.seen)} · ${sample(unit)}`,
+      `${textEmoji("stats")} ${outcomes[key]}, ${count(unit)} ${unitOf(key, unit.seen)}, ${sample(unit)}`,
     );
     const context =
       total > 1
-        ? ` · ${phase} · ${title} · ${topics[key].name}`.toLowerCase()
+        ? `, ${phase}, ${title}, ${topics[key].name}`.toLowerCase()
         : "";
     if (example)
       add(`Watch example${context}`, key, example.game, example.clip);
@@ -196,7 +196,7 @@ function review(
     const { matched, attempts, reviewedOnly } = matchup;
     const exits = counted(attempts, "exit");
     append(
-      `**${reviewedOnly ? "Scouting only" : "Used in ranking"}** · ${pressure[matchup.pressure]}${matched === undefined ? " · " : ` on ${matched} of `}${exits} · ${sample(matchup)}`,
+      `**${reviewedOnly ? "Scouting only" : "Used in ranking"}**: ${pressure[matchup.pressure]}${matched === undefined ? ", " : ` on ${matched} of `}${exits}, ${sample(matchup)}`,
     );
     const shown = new Set<string>();
     for (const e of matchup.examples ?? []) {
@@ -249,7 +249,7 @@ export function lineup(c: Training) {
   const names = enhanced ? rosterNames(c, draft) : undefined;
   const heading = "Why these lines";
   const lines = [
-    `${textEmoji("game")} ${escapeMarkdown(next.title)} · ${c.when(next.startsAt)}`,
+    `${textEmoji("game")} ${escapeMarkdown(next.title)}, ${c.when(next.startsAt)}`,
     draftSummary(draft),
   ];
   const notes = [

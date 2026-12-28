@@ -65,7 +65,7 @@ export function SkatingAdvice({
                   disabled={p.move === skating.move}
                   onClick={() => surface.skating?.choose(p.move)}
                 >
-                  {p.cue.title} · {counted(p.matches.length, "shift")}
+                  {p.cue.title}, {counted(p.matches.length, "shift")}
                 </MenuItem>
               ))}
             </Menu>
@@ -120,7 +120,7 @@ export function CompareShifts({
                 <Button
                   key={e.route.shift}
                   disabled={surface.busy}
-                  aria-label={`Watch ${clubDay(e.session.startsAt)} · Shift ${e.route.shift} · ${replayClock(e.route.at)}`}
+                  aria-label={`Watch ${clubDay(e.session.startsAt)}, Shift ${e.route.shift}, ${replayClock(e.route.at)}`}
                   onClick={() => surface.visit?.(skatingVisit(e))}
                 >
                   {replayClock(e.route.at)}
@@ -161,7 +161,7 @@ export function ReviewShifts({
                 <strong>Shift {i + 1}</strong>
                 <span className="hr-meta">
                   {replayClock(at)}
-                  {length && ` · ${filmClock(length)} long`}
+                  {length && `, ${filmClock(length)} long`}
                 </span>
               </div>
               <Button
@@ -189,7 +189,7 @@ export function ReviewShifts({
                       disabled={surface.busy}
                       onClick={() => surface.visit?.(skatingVisit(e))}
                     >
-                      {replayClock(e.route.at)} ·{" "}
+                      {replayClock(e.route.at)},{" "}
                       {skatingCues[e.route.move].label}
                     </Button>
                   ))}

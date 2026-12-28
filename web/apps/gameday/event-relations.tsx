@@ -130,7 +130,7 @@ export function AttachEvent({
                         action={
                           <Button
                             disabled={pending}
-                            aria-label={`${event.game ? "Move" : "Link"} ${event.title} · ${dayLabel(event.startsAt, Date.now() / 1000, game.timeZone)} · ${event.place}`}
+                            aria-label={`${event.game ? "Move" : "Link"} ${event.title}, ${dayLabel(event.startsAt, Date.now() / 1000, game.timeZone)}, ${event.place}`}
                             onClick={() =>
                               event.game ? setMoving(event) : void link(event)
                             }

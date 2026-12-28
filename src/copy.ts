@@ -71,7 +71,7 @@ export const PASSES = "passes";
 export const PASSES_PER_BLADE = "Passes per blade";
 export const HOLLOW_CHANGE_PASSES = 10;
 
-export const HOLLOW_CHANGE_ORDER = "takes longer · sharpened last";
+export const HOLLOW_CHANGE_ORDER = "takes longer, sharpened last";
 export const HOLLOW_CHANGE_NEEDS = `Hollow change needs ${HOLLOW_CHANGE_PASSES} ${PASSES} per blade.`;
 
 /** A count with its noun, singular for one: "1 pair", "3 pairs". */
@@ -88,7 +88,7 @@ export const cycles = (count: number) => counted(count, "cycle", CYCLES);
 export const cyclesLeft = (count: number) => `${cycles(count)} left`;
 export const RING_EMPTY = "Ring empty";
 export const passesPerBlade = (count: number) => `${passes(count)} per blade`;
-export const HOLLOW_CHANGE_DETAIL = `${passesPerBlade(HOLLOW_CHANGE_PASSES)} · ${HOLLOW_CHANGE_ORDER}`;
+export const HOLLOW_CHANGE_DETAIL = `${passesPerBlade(HOLLOW_CHANGE_PASSES)}, ${HOLLOW_CHANGE_ORDER}`;
 
 export const pairs = (count: number) => counted(count, "pair");
 /** A skater's figures as a screen reader says them: "1 goal", "11 assists", "20 points". */
@@ -545,7 +545,7 @@ export const JOINED = "Records joined.";
 export const joinOption = (name: string, account: boolean, games: number) =>
   [name, account && "Discord account", games > 0 && counted(games, "game")]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 export const joinReplaced = (keep: string, replaced: number) =>
   `${counted(replaced, "record")} for a game both have: ${keep}’s stays, except a served suspension game or an accepted sub request.`;
 export const playerRemoved = (name: string) => `${name} removed`;
@@ -820,10 +820,10 @@ export function iceRestriction(program: string, group: string) {
 export function iceVariant(name?: string | null, group?: string | null) {
   return [name, iceRestriction(name ?? "", group ?? "")]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 }
 /** A group of one kind of session, as a choice is named. */
-export const groupLabel = (kind: string, words: string) => `${kind} · ${words}`;
+export const groupLabel = (kind: string, words: string) => `${kind}, ${words}`;
 /** ISO weekdays the post can go out on. */
 export const WEEKDAY_NAMES: Record<number, string> = {
   1: "Monday",
@@ -1037,7 +1037,7 @@ export const isOnIt = (who: string) => `${who} is on it`;
 /** The state where the game sheet and a person's attendance disagree, in Discord and Game Day. */
 export const SHEET_DIFFERS = "Game sheet differs";
 export const sheetDiffersTitle = (name?: string) =>
-  name ? `${SHEET_DIFFERS} · ${name}` : SHEET_DIFFERS;
+  name ? `${SHEET_DIFFERS}, ${name}` : SHEET_DIFFERS;
 /** A held suspension change on the dashboard: the answer that ends a suspension, and the choices a row asks for. */
 export const LIFT_SUSPENSION = "Lift";
 export const HELD_CHOICE = "Choose";
@@ -1301,7 +1301,7 @@ export const NOTE_TIMING_CHOICES: typeof TIMING_CHOICES = [
 ];
 /** The line on a game that clashes with another the player is In for: "Same day · Blue Team vs Hawks 7:30 PM". */
 export const sameDayWords = (name: string, time: string) =>
-  `Same day · ${name} ${time}`;
+  `Same day, ${name} ${time}`;
 /** The question before leaving the lineup of the other game in a clash: "Drop out of Owls vs Pucks?". */
 export const dropOutOfWords = (name: string) => `Drop out of ${name}?`;
 /** The label of leaving early, as the note form words it. */
@@ -1392,13 +1392,13 @@ export function issueWords(
   name: string,
 ): string | null {
   if (issue.kind === "suspended")
-    return `${name} is suspended · ${
+    return `${name} is suspended, ${
       issue.of == null
         ? "until the league decides"
         : `game ${issue.game ?? 1} of ${issue.of}`
     }`;
   if (issue.kind === "below-start")
-    return `${counted(issue.count ?? 0, "player")} eligible and In · ${issue.minimum ?? 0} to start`;
+    return `${counted(issue.count ?? 0, "player")} eligible and In, ${issue.minimum ?? 0} to start`;
   return null;
 }
 /** The tag a lineup row carries for an issue (Game Day); issues that only inform carry none. */
@@ -1413,7 +1413,7 @@ export function issueTag(issue: {
         text:
           issue.of == null
             ? "Suspended"
-            : `Suspended · ${issue.game ?? 1} of ${issue.of}`,
+            : `Suspended, ${issue.game ?? 1} of ${issue.of}`,
         tone: "warning",
       };
     case "suspended-elsewhere":
@@ -1448,7 +1448,7 @@ export const approvedLine = (
     scope === "season" ? APPROVAL_SEASON.toLowerCase() : null,
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 /** What a forfeit leads to, by the rulebook's effect; an effect with no label here prints no line. */
 const FORFEIT_EFFECT: Record<string, string> = {
   forfeit: "forfeits the game",
@@ -1497,7 +1497,7 @@ export const belowMinimumNote = (
   count: number,
   minimum: number,
   source: string | null,
-) => [`In ${count} · need ${minimum}`, source].filter(Boolean).join(" · ");
+) => [`In ${count}, need ${minimum}`, source].filter(Boolean).join(", ");
 export const OPEN_LINEUP = "Open lineup";
 /** Roll call: marking a suspended player here, and the start count. */
 export const rollSuspendedTitle = (names: string[]) =>
@@ -1685,7 +1685,7 @@ export const ALERT_NOT_SAVED = "Not saved";
 export const LEAGUE_DECIDING = "Deciding";
 /** The line under a league change: its value and ours. */
 export const leagueChangeNote = (league: string | null, ours: string | null) =>
-  league && ours ? `League ${league} · Ours ${ours}` : null;
+  league && ours ? `League ${league}. Ours ${ours}` : null;
 /** The title of a league change, by what differs. */
 export const leagueChangeTitle = (what: string) =>
   `League ${what.toLowerCase()} differs`;

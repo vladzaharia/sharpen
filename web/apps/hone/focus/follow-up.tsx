@@ -62,12 +62,12 @@ function Sample({
     const text =
       target.kind === "report"
         ? "Open report"
-        : `${other ? "Compare" : "Watch"} ${replayClock(target.at)}${outcome && outcome !== "Review" ? ` · ${outcome}` : ""}`;
+        : `${other ? "Compare" : "Watch"} ${replayClock(target.at)}${outcome && outcome !== "Review" ? `, ${outcome}` : ""}`;
     return (
       <button
         type="button"
         disabled={busy}
-        aria-label={`${text} · ${when}`}
+        aria-label={`${text}, ${when}`}
         onClick={() => jump(target)}
       >
         {target.kind !== "report" && <Play size={16} aria-hidden />}
@@ -79,7 +79,7 @@ function Sample({
     <div className="hf-sample">
       <div className="hf-line">
         <strong>
-          {[label, s.title].filter(Boolean).join(" · ")}
+          {[label, s.title].filter(Boolean).join(", ")}
           <small>{when}</small>
         </strong>
         {s.count && (
@@ -193,7 +193,7 @@ export function Practice({
       name: "Session",
       sign: TrafficCone,
       fact: `${session.setup.minutes} min`,
-      label: `Session · ${session.setup.minutes} min · ${session.title}`,
+      label: `Session, ${session.setup.minutes} min, ${session.title}`,
       go: () => go("sessions", sessionCode(lesson)),
     });
   if (start && solo)
@@ -201,7 +201,7 @@ export function Practice({
       name: "Practice solo",
       sign: UserRound,
       fact: solo.title,
-      label: `Practice solo · ${solo.title}`,
+      label: `Practice solo, ${solo.title}`,
       go: () => go(start.i, start.detail),
     });
   if (move)
@@ -209,7 +209,7 @@ export function Practice({
       name: "TrainAway",
       sign: Activity,
       fact: move.title,
-      label: `TrainAway · ${move.title}`,
+      label: `TrainAway, ${move.title}`,
       go: () => go("away", move.id),
     });
   if (workout?.minutes)
@@ -217,7 +217,7 @@ export function Practice({
       name: "Workout",
       sign: Dumbbell,
       fact: `${workout.minutes} min`,
-      label: `Workout · ${workout.minutes} min · ${workout.title}`,
+      label: `Workout, ${workout.minutes} min, ${workout.title}`,
       go: () => go("away", workout.key),
     });
   const done: Also[] = [];
@@ -253,7 +253,7 @@ export function Practice({
                   ice.net && goaliePace(ice.i),
                 ]
                   .filter(Boolean)
-                  .join(" · ")}
+                  .join(", ")}
               </p>
             </div>
             <DrillPreview className="hone-frame__drill-map" x={drill} />

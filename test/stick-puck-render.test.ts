@@ -171,7 +171,7 @@ describe("one arena's post", () => {
       sessions: week.sessions.filter((s) => s.ref.endsWith("-0-0")),
     };
     expect(said(mondayOnly)).toContain("Large Ice");
-    expect(arenaOptions(mondayOnly, 0)[0]?.label).toContain(" · Large Ice");
+    expect(arenaOptions(mondayOnly, 0)[0]?.label).toContain(", Large Ice");
   });
 
   it("says which rink can't be read and offers only its site", () => {
@@ -543,10 +543,10 @@ describe("drop-in lines", () => {
         ...(goalies && { goalies: { left: goalies[0], capacity: goalies[1] } }),
       });
     expect(row([12, 20], [1, 2])).toBe(
-      "12 skater spots left · 1 goalie spot left",
+      "12 skater spots left, 1 goalie spot left",
     );
-    expect(row([0, 20], [1, 2])).toBe("Skaters full · 1 goalie spot left");
-    expect(row([12, 20], [0, 2])).toBe("12 skater spots left · Goalies full");
+    expect(row([0, 20], [1, 2])).toBe("Skaters full, 1 goalie spot left");
+    expect(row([12, 20], [0, 2])).toBe("12 skater spots left, Goalies full");
     expect(row([0, 20], [0, 2])).toBe("Full");
     expect(row([12, 20], undefined)).toBe("12 skater spots left");
     expect(row([1, 20], undefined)).toBe("1 skater spot left");

@@ -197,11 +197,10 @@ export function skipModal(
             .setMaxValues(games.length)
             .addOptions(
               games.map((game) => ({
-                label:
-                  `${game.team_name} ${versus(game)} · ${when(game)}`.slice(
-                    0,
-                    100,
-                  ),
+                label: `${game.team_name} ${versus(game)}, ${when(game)}`.slice(
+                  0,
+                  100,
+                ),
                 value: game.id,
                 default: skipped.has(game.id),
                 emoji: game.logo_emoji_id

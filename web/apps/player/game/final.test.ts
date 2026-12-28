@@ -83,7 +83,7 @@ describe("a final", () => {
       true,
     );
     if (!facts) throw new Error("no facts");
-    expect(datedWords(facts)).toMatch(/^Unofficial, OT · /);
+    expect(datedWords(facts)).toMatch(/^Unofficial, OT, /);
     expect(sharedWords("Beat Wolves 2–0", facts)).toBe(
       "Beat Wolves 2–0. Unofficial, OT",
     );

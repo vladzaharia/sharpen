@@ -74,7 +74,7 @@ describe("locker room names", () => {
 
   it("puts each emoji beside its words, and nothing when unknown", () => {
     expect(placeLine({ rink: "Kraken Iceplex", locker_room: "LR5" })).toBe(
-      `${textEmoji("rink")} Kraken Iceplex · ${textEmoji("locker")} Locker room 5`,
+      `${textEmoji("rink")} Kraken Iceplex, ${textEmoji("locker")} Locker room 5`,
     );
     expect(placeLine({ rink: "Kraken Iceplex", locker_room: "" })).toBe(
       `${textEmoji("rink")} Kraken Iceplex`,

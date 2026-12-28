@@ -38,7 +38,7 @@ export function shortRink(
   if (!guide) return fullRink(rink, surface);
   const at =
     guide.sheets.length > 1 ? gameSheet(guide, rink, surface) : undefined;
-  const sheet = at && guide.sheets[at - 1]?.split(" · ")[0];
+  const sheet = at && guide.sheets[at - 1]?.split(", ")[0];
   return [SHORT[guide.id], sheet].filter(Boolean).join(", ");
 }
 

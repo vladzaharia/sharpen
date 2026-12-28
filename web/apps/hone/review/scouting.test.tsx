@@ -298,11 +298,11 @@ describe("Scouting and team adjustments", () => {
     };
     expect(shownOf(read)?.moment.decision).toBe(164);
     expect(view()).toContain("Watch it");
-    expect(view()).toContain("Game film · 2:44");
+    expect(view()).toContain("Game film, 2:44");
     // A clip without a short replay still opens in the film room.
     a.clips = b.clips = [{ ...clip, replay: undefined }];
     expect(view()).not.toContain("Watch it");
-    expect(view()).toContain("Game film · 2:44");
+    expect(view()).toContain("Game film, 2:44");
     a.clips = [];
     b.clips = [];
     expect(retained(side.findings)).toBe(0);

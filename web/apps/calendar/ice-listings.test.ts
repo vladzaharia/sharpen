@@ -136,7 +136,7 @@ const session: IceSession = {
   kind: "drop-in",
   key: "a",
   kindName: "Drop-in",
-  title: "Drop-in · Arena",
+  title: "Drop-in, Arena",
   rinkId: "a",
   rinkName: "Arena",
   monday,
@@ -173,10 +173,8 @@ it("keeps the club, overnight rink and travelling member clocks distinct", () =>
 });
 
 it("names each kind and keeps personal role and club intentions separate from capacity", () => {
-  expect(iceCount(session)).toBe("1 skater · 1 goalie");
-  expect(iceCount({ ...session, goingGoalies: 0 })).toBe(
-    "1 skater · 0 goalies",
-  );
+  expect(iceCount(session)).toBe("1 skater, 1 goalie");
+  expect(iceCount({ ...session, goingGoalies: 0 })).toBe("1 skater, 0 goalies");
   expect(iceCount({ ...session, kind: "stick-puck", goingCount: 1 })).toBe(
     "1 player",
   );

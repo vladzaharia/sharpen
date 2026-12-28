@@ -409,7 +409,7 @@ export function reportPage(
   const line = (id: "subject" | "context", label: string) =>
     `<div class="me-field"><label for="${id}">${label}</label><input id="${id}" name="${id}" type="text" maxlength="${LINE}"${written ? ` value="${escapeHtml(written[id])}"` : ""}${bad(id)} required>${said(id)}</div>`;
   const history = past.length
-    ? `<section class="me-group"><h2>My recent reports</h2><ul class="me-rows">${past.map((item) => `<li class="me-row me-row--past"><div><b>${item.kind}</b><small><time datetime="${item.date}">${item.day}</time> · Report <bdi>${escapeHtml(item.id)}</bdi></small></div><em>${item.reviewed ? "Reviewed" : "Awaiting review"}</em></li>`).join("")}</ul></section>`
+    ? `<section class="me-group"><h2>My recent reports</h2><ul class="me-rows">${past.map((item) => `<li class="me-row me-row--past"><div><b>${item.kind}</b><small><time datetime="${item.date}">${item.day}</time>, Report <bdi>${escapeHtml(item.id)}</bdi></small></div><em>${item.reviewed ? "Reviewed" : "Awaiting review"}</em></li>`).join("")}</ul></section>`
     : "";
   return own(
     origin,

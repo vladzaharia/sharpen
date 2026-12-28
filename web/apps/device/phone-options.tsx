@@ -131,7 +131,7 @@ export function PhoneOptions({
                   open={
                     <button
                       type="button"
-                      aria-label={`Add widget · ${label}`}
+                      aria-label={`Add widget, ${label}`}
                       disabled={blocked}
                       onClick={() => void run(value, {})}
                     />

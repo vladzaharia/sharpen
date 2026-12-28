@@ -135,7 +135,7 @@ function CurrentReport({
             <span className="hone-footer-context">
               {[date.title, when(date.at, Date.now() / 1000, zone)]
                 .filter(Boolean)
-                .join(" · ")}
+                .join(", ")}
             </span>
           </span>
           <ArrowUpRight size={18} aria-hidden />
@@ -144,12 +144,12 @@ function CurrentReport({
         <span className="hone-footer-stats">
           {finding && (
             <span>
-              {topics[finding.key].name} · <strong>{count(finding)}</strong>{" "}
+              {topics[finding.key].name}, <strong>{count(finding)}</strong>{" "}
               {unitOf(finding.key, finding.seen)}
             </span>
           )}
           {sample && <span>{sample}</span>}
-          {recap && <span>Video estimate · {iceTime(recap)}</span>}
+          {recap && <span>Video estimate, {iceTime(recap)}</span>}
         </span>
       </HoneLink>
     </div>

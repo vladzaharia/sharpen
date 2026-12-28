@@ -276,7 +276,7 @@ describe("Open ice film", () => {
     ["Sno-King Snoqualmie", "Rink B", "snoqualmie", 2],
     ["Everett Community Ice Rink", "Main Rink", "angel", 1],
   ] as const)(
-    "links %s · %s to the selected ice and preserves the recording label",
+    "links %s, %s to the selected ice and preserves the recording label",
     (venue, surface, id, sheet) => {
       const html = markup({ ...replay, venue, surface });
       expect(html).toContain("Rink guide");
@@ -714,14 +714,14 @@ it("shows a shared sample and limits the teaching link to my own replay example"
   expect(anonymous).toContain("Session review");
   expect(anonymous).toContain("5 of 8");
   expect(anonymous).not.toContain("You 1 of");
-  expect(anonymous).not.toContain("Watch 0:00 · Wall receptions");
+  expect(anonymous).not.toContain("Watch 0:00, Wall receptions");
   const html = markup({
     ...sample,
     prints: [{ ...red, mine: "manual" }, blue],
   });
   expect(html).toContain("Session 5 of 8");
   expect(html).toContain("You 1 of 2");
-  expect(html).toContain("Watch 0:00 · Wall receptions");
+  expect(html).toContain("Watch 0:00, Wall receptions");
   expect(html).toContain("Shots on target");
-  expect(html).not.toContain("· Shots on target");
+  expect(html).not.toContain(", Shots on target");
 });

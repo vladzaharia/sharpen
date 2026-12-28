@@ -135,14 +135,14 @@ try {
           dropInChannelId: "",
           groups: ["stick-puck:female"],
           groupChoices: [
-            ["stick-puck:youth-family", "Stick and Puck · Youth and family"],
-            ["stick-puck:female", "Stick and Puck · Female only"],
-            ["drop-in:45-plus", "Drop-in · 45 and over"],
-            ["drop-in:invite-only", "Drop-in · Invite only"],
-            ["drop-in:skills", "Drop-in · Skills classes"],
-            ["drop-in:female", "Drop-in · Female only"],
-            ["drop-in:youth", "Drop-in · Youth"],
-            ["drop-in:named:mh's chill", "Drop-in · MH's Chill"],
+            ["stick-puck:youth-family", "Stick and Puck, Youth and family"],
+            ["stick-puck:female", "Stick and Puck, Female only"],
+            ["drop-in:45-plus", "Drop-in, 45 and over"],
+            ["drop-in:invite-only", "Drop-in, Invite only"],
+            ["drop-in:skills", "Drop-in, Skills classes"],
+            ["drop-in:female", "Drop-in, Female only"],
+            ["drop-in:youth", "Drop-in, Youth"],
+            ["drop-in:named:mh's chill", "Drop-in, MH's Chill"],
           ].map(([value, label]) => ({ value, label })),
           follow: SEATTLE_RINKS.map(([value]) => value),
           followChoices: SEATTLE_RINKS.map(([value, label]) => ({
@@ -153,7 +153,7 @@ try {
           postHour: 18,
           receives: [
             `Stick and Puck posts Thursday at 6 PM in <#${CHANNELS[1].id}>`,
-            "Drop-in · No channel",
+            "Drop-in, No channel",
           ],
           postTimeLabel: "Post time (Pacific time)",
         },
@@ -770,7 +770,7 @@ try {
         await shot("empty");
         await add.click();
         const dialog = task(page, "Add team");
-        await pick(dialog, "Team", "Ice Owls · North · Winter");
+        await pick(dialog, "Team", "Ice Owls, North, Winter");
         assert.equal(new URL(page.url()).searchParams.get("guild"), guild);
         await shot("add");
         await page.keyboard.press("Escape");
@@ -1168,7 +1168,7 @@ try {
       await layout("calendar-link-saved");
       await written(async () => {
         await zone.click();
-        await page.getByRole("option", { name: /^New York ·/ }).click();
+        await page.getByRole("option", { name: /^New York,/ }).click();
       });
       assert.deepEqual(withoutId(writes.at(-1).link), {
         teamId: "t2",
@@ -1349,7 +1349,7 @@ try {
       assert.equal(await save.count(), 0);
       await pick(ice, "Post time (Pacific time)", "8:00 PM");
       await ice.getByRole("radio", { name: /^Fri/ }).check();
-      await ice.getByLabel("Drop-in · Youth", { exact: true }).check();
+      await ice.getByLabel("Drop-in, Youth", { exact: true }).check();
       saved = await written(() => save.click());
       assert.equal(saved.section, "ice-times");
       assert.deepEqual(saved.values, {
@@ -1444,8 +1444,8 @@ try {
         .locator('[data-tour="office-ice-destinations"] a')
         .filter({ hasText: "Drop-in channel" })
         .waitFor();
-      await ice.getByLabel("Drop-in · Female only", { exact: true }).check();
-      await ice.getByLabel("Drop-in · MH's Chill", { exact: true }).check();
+      await ice.getByLabel("Drop-in, Female only", { exact: true }).check();
+      await ice.getByLabel("Drop-in, MH's Chill", { exact: true }).check();
       await shot("filled");
       let saved = await written(() => save.click());
       assert.equal(saved.section, "ice-times");
@@ -1459,13 +1459,13 @@ try {
       await ice.waitFor();
       assert.equal(
         await ice
-          .getByLabel("Drop-in · Female only", { exact: true })
+          .getByLabel("Drop-in, Female only", { exact: true })
           .isChecked(),
         true,
       );
       assert.equal(
         await ice
-          .getByLabel("Stick and Puck · Female only", { exact: true })
+          .getByLabel("Stick and Puck, Female only", { exact: true })
           .isChecked(),
         true,
       );
@@ -1486,7 +1486,7 @@ try {
       // A changed, unsaved area hides old options and sends none.
       await pick(ice, "Area", "None");
       assert.equal(
-        await ice.getByLabel("Drop-in · Female only", { exact: true }).count(),
+        await ice.getByLabel("Drop-in, Female only", { exact: true }).count(),
         0,
       );
       await save.click();
@@ -2083,7 +2083,7 @@ try {
       assert.equal(new URL(page.url()).searchParams.get("guild"), guild);
       await page.locator('[data-tour="office-ice-schedule"]').waitFor();
       await page.locator('[data-tour="office-ice-destinations"]').waitFor();
-      await page.getByLabel("Drop-in · Youth", { exact: true }).check();
+      await page.getByLabel("Drop-in, Youth", { exact: true }).check();
       await page.goBack();
       const discard = page.getByRole("dialog", { name: "Discard changes?" });
       await discard.waitFor();
@@ -2095,7 +2095,7 @@ try {
       await page.goForward();
       await header.waitFor();
       assert.equal(
-        await page.getByLabel("Drop-in · Youth", { exact: true }).isChecked(),
+        await page.getByLabel("Drop-in, Youth", { exact: true }).isChecked(),
         false,
       );
       assert.equal(writes.length, 0);

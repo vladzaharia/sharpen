@@ -12,8 +12,8 @@ const question = (past) => ({
   what: past ? "Time" : "Rink",
   title: past ? "Game time differs" : "Game rink differs",
   note: past
-    ? "League says Mon 8:00 pm · Ours Mon 9:00 pm · That time has passed"
-    : "Rink schedule says North · Ours Rink 2",
+    ? "League says Mon 8:00 pm. Ours Mon 9:00 pm, That time has passed"
+    : "Rink schedule says North. Ours Rink 2",
   league: "North",
   ours: "Rink 2",
   seenAt: 500,

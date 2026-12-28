@@ -32,12 +32,7 @@ import { check, keyOf, type Training } from "./discord-controls";
 import { panel, some } from "./discord-library";
 import { entry, field, menu, modal, picked } from "./discord-workout-forms";
 
-const venues = [
-  "Skater · Home",
-  "Skater · Gym",
-  "Goalie · Home",
-  "Goalie · Gym",
-];
+const venues = ["Skater, Home", "Skater, Gym", "Goalie, Home", "Goalie, Gym"];
 const minutes = timeOptions.map((n) => `${n} min`);
 const equipment = ["Any", ...trainingOptions().equipment];
 const gear = equipment.map(equipmentLabel);

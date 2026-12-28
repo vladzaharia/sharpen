@@ -310,7 +310,7 @@ function OtherGames({ heading }: { heading: Heading }) {
       <RowList label="Other games" cells={{ lead: true, last: true }}>
         {others.map((game) => {
           // A session is named with its rink: the rink is the line under it.
-          const [name = "", ...place] = game.opponent.split(" · ");
+          const [name = "", ...place] = game.opponent.split(", ");
           return (
             <ListRow
               key={game.id}
@@ -321,7 +321,7 @@ function OtherGames({ heading }: { heading: Heading }) {
                 </RowLead>
               }
               name={name}
-              meta={place.join(" · ")}
+              meta={place.join(", ")}
               open={
                 <button
                   type="button"

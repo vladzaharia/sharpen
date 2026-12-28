@@ -398,7 +398,7 @@ describe("Session history", () => {
     const people = html.match(/<ul class="hone-plan__people">[\s\S]*?<\/ul>/g);
     expect(people).toHaveLength(2);
     expect(people?.[0]).toMatch(/>G<[\s\S]*<b>[^<]*Wu<\/b>/);
-    expect(html).toContain("14 min of drills · 4 min for warm-up");
+    expect(html).toContain("14 min of drills, 4 min for warm-up");
     expect(html.match(/Stop sharing/g)).toHaveLength(1);
     expect(html.match(/Copy to plan/g)).toHaveLength(2);
   });

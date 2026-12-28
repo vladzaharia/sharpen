@@ -734,7 +734,7 @@ describe("measured follow on the mounted surface", () => {
       expect(announce).toHaveBeenLastCalledWith(
         jersey === null
           ? "Following mark"
-          : `Following #${jersey} · Color unclear`,
+          : `Following #${jersey}, Color unclear`,
       );
       expect(ctx.fillText.mock.calls.map(([label]) => label)).toEqual(
         jersey === null ? [] : [`#${jersey}`],
@@ -773,22 +773,22 @@ describe("measured follow on the mounted surface", () => {
     surface.frame(video, 1, first);
     ctx.ellipse.mockClear();
     tap();
-    expect(announce).toHaveBeenLastCalledWith("Following #85 · Color unclear");
+    expect(announce).toHaveBeenLastCalledWith("Following #85, Color unclear");
     // Only the followed player is ringed; this is where the camera puts the
     // other one.
     const [x, y] = [971.34, 448.24];
     surface.down(pointer("pointerdown", x / 2, 1, y / 2));
     surface.up(pointer("pointerup", x / 2, 1, y / 2));
-    expect(announce).toHaveBeenLastCalledWith("Following #0 · Color unclear");
+    expect(announce).toHaveBeenLastCalledWith("Following #0, Color unclear");
     surface.frame(video, 1.2, linked(second));
     surface.frame(video, 1.4, linked({ ...second, jersey: null }));
     surface.frame(video, 1.6, linked({ ...second, quality: 1 }));
     surface.frame(video, 1.8, linked(second));
     expect(announce.mock.calls).toEqual([
-      ["Following #85 · Color unclear"],
-      ["Following #0 · Color unclear"],
+      ["Following #85, Color unclear"],
+      ["Following #0, Color unclear"],
       ["Following mark"],
-      ["Following #0 · Color unclear"],
+      ["Following #0, Color unclear"],
     ]);
     expect(onFollowChange.mock.calls).toEqual([[true]]);
     surface.dispose();
@@ -846,7 +846,7 @@ describe("measured follow on the mounted surface", () => {
               : [[true], [false]],
         );
         expect(announce).toHaveBeenLastCalledWith(
-          resume ? "Following #85 · Color unclear" : "Stopped following",
+          resume ? "Following #85, Color unclear" : "Stopped following",
         );
         surface.frame(next, 20.3, linked({ jersey: 85 }));
         expect(onFollowChange.mock.lastCall?.[0]).toBe(resume);
@@ -904,7 +904,7 @@ describe("measured follow on the mounted surface", () => {
     surface.frame(next, 20.1, linked(), false, true);
     expect(ctx.ellipse).not.toHaveBeenCalled();
     expect(onFollowChange.mock.calls).toEqual([[true], [false]]);
-    expect(announce).not.toHaveBeenCalledWith("Following #85 · Color unclear");
+    expect(announce).not.toHaveBeenCalledWith("Following #85, Color unclear");
     surface.dispose();
   });
 
@@ -1044,7 +1044,7 @@ describe("measured follow on the mounted surface", () => {
       [linked({ id: 99, x: 2090, jersey: 22 })],
     );
     expect(onFollowChange.mock.calls).toEqual([[true], [false], [true]]);
-    expect(announce).toHaveBeenLastCalledWith("Following #85 · Color unclear");
+    expect(announce).toHaveBeenLastCalledWith("Following #85, Color unclear");
     expect(ctx.ellipse).toHaveBeenCalledTimes(2);
     expect(ctx.fillText.mock.calls.map(([label]) => label)).toEqual(["#85"]);
     surface.dispose();
@@ -1197,7 +1197,7 @@ describe("jersey selection on a paused picture", () => {
         spot[0],
       );
       expect(announce).toHaveBeenLastCalledWith(
-        jersey === null ? "Following mark" : "Following #0 · Color unclear",
+        jersey === null ? "Following mark" : "Following #0, Color unclear",
       );
       show(linked({ side: 4, jersey: 0 }), 1);
       expect(announce).toHaveBeenLastCalledWith("Stopped following");
@@ -1218,7 +1218,7 @@ describe("jersey selection on a paused picture", () => {
       undefined,
       spot[0],
     );
-    expect(announce).toHaveBeenLastCalledWith("Following #0 · Color unclear");
+    expect(announce).toHaveBeenLastCalledWith("Following #0, Color unclear");
     show(linked({ side: 4, jersey: 0 }), 1.2);
     expect(announce).toHaveBeenLastCalledWith("Stopped following");
     surface.dispose();
@@ -1319,7 +1319,7 @@ describe("jersey selection on a paused picture", () => {
       expect(panel.onViewChange).toHaveBeenCalledExactlyOnceWith("auto");
       expect(panel.onFollowChange).toHaveBeenCalledExactlyOnceWith(true);
       expect(panel.announce).toHaveBeenLastCalledWith(
-        "Following #0 · Color unclear",
+        "Following #0, Color unclear",
       );
       expect(ctx.fillText.mock.calls.map(([text]) => text)).toEqual(["#0"]);
       expect(video.paused).toBe(true);

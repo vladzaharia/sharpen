@@ -376,7 +376,7 @@ describe("roster and forfeit alerts", () => {
       const [only, ...rest] = alerts(sql, "roster-size");
       expect(rest).toEqual([]);
       expect(only?.title).toBe("Roster over the limit");
-      expect(only?.lines[0]).toContain("25 skaters · limit 24");
+      expect(only?.lines[0]).toContain("25 skaters, limit 24");
       sql.exec("DELETE FROM league_roster WHERE player_ref IN ('r0', 'r1')");
       playoffAlerts(core(storage), NOW + 120);
       expect(alerts(sql, "roster-size")).toHaveLength(1);

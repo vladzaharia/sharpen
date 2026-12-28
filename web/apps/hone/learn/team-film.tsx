@@ -94,12 +94,12 @@ export function Example({
       </div>
       <Panel className="hl-session">
         <h3>
-          {date !== undefined && <>{clubDay(date)} · </>}
+          {date !== undefined && <>{clubDay(date)}, </>}
           {card.title}
         </h3>
         {card.scene && <p>{card.scene.read}</p>}
         <p>
-          {card.scene && <strong>Next time · </strong>}
+          {card.scene && <strong>Next time: </strong>}
           {card.lesson.cue}
         </p>
         {card.scene?.limit && (

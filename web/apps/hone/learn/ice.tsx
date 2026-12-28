@@ -48,7 +48,7 @@ export function SkillLinks({
               name={x.title}
               meta={[`${x.minutes} min`, x.players, s.net && goaliePace(s.i)]
                 .filter(Boolean)
-                .join(" · ")}
+                .join(", ")}
               open={<button type="button" onClick={() => go(s.i, s.detail)} />}
             />
           );
@@ -56,7 +56,7 @@ export function SkillLinks({
       </RowList>
       {away && (
         <Button onClick={() => go("away", away.id)}>
-          TrainAway · {away.title}
+          TrainAway, {away.title}
           <ArrowRight size={16} aria-hidden />
         </Button>
       )}
