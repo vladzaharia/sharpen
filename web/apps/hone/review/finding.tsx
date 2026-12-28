@@ -315,7 +315,7 @@ function Gone({ surface, subject }: { surface: Surface; subject: Subject }) {
     <Quiet
       head={headOf(subject)}
       surface={surface}
-      lines={["Observation", "unavailable"]}
+      lines={["Play", "unavailable"]}
       act={{
         label: own ? REVIEWS : TEAM.title,
         sign: own ? FilmSign : Users,

@@ -41,7 +41,7 @@ export function JerseyDispute({
     <ConfirmDialog
       title="Wrong jersey?"
       tone="danger"
-      confirm="Hide observations"
+      confirm="Hide plays"
       onConfirm={confirm}
       busy={saving}
       disabled={!request}
@@ -55,8 +55,8 @@ export function JerseyDispute({
       </p>
       <p>
         {pending.id.startsWith("scrimmage-")
-          ? "This unlinks your jersey and removes your personal observations and coaching for this scrimmage."
-          : "This removes your film observations and coaching for this game. Official stats stay unchanged."}
+          ? "This unlinks your jersey and removes your plays and coaching for this scrimmage."
+          : "This removes your plays and coaching for this game. Official stats stay unchanged."}
       </p>
     </ConfirmDialog>
   );
