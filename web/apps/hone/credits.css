@@ -705,7 +705,7 @@
   /* A phone on its side: the sheet's head is level there, and so is what stands under it. */
   @container layer-screen (height < 22rem) {
     .hone-credits[data-beside]:where(.shell-side--sheet *) {
-      --cut: 0deg;
+      --cut: 0;
       --tan: 0;
     }
   }

@@ -324,12 +324,7 @@ export function Session(props: Details) {
           <h2>{kind}</h2>
         </div>
       ) : (
-        <Band
-          paint={plusPaint}
-          sign={<PlusMark />}
-          name={kind}
-          heading="h2"
-        />
+        <Band paint={plusPaint} sign={<PlusMark />} name={kind} heading="h2" />
       )}
       {!asks && <Picture event={event} state={state} />}
       <div className="hone-ice__body">
