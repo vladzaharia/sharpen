@@ -8,7 +8,7 @@ from __future__ import annotations
 import hashlib
 import shutil
 import sys
-from collections.abc import Collection
+from collections.abc import Collection, Iterable
 from dataclasses import replace
 from math import ceil
 from pathlib import Path
@@ -62,10 +62,11 @@ def rink_of(
     plane: the film passes the fixed ice plane. made: the maps found in this job so far.
     stop: when a new sheet is given up, so that the record keeps time for itself.
     """
-    # Only a 2:1 picture has map points, and they lie on the canvas.
-    if source.panorama is None or not source.panorama.projected:
+    if source.panorama is None:
         return None
-    wide, high = CANVAS
+    # The map is measured in the film's own proportions and carried onto the canvas.
+    wide, high = CANVAS[0], _high(source)
+    plane = plane and high == CANVAS[1]
     frames = []
     for at in moments(source.duration_ms, _PICTURES):
         left = until - monotonic()
@@ -87,15 +88,18 @@ def rink_of(
             continue
         if len(raw) == wide * high * 3:
             frames.append(np.frombuffer(raw, np.uint8).reshape(high, wide, 3))
-    rink = None
+    rink, why = None, "paint" if frames else "pictures"
     try:
         picture = clear_picture(frames)
-        rink = find(picture)
+        rink = find(picture, _shaped(maps(), high))
         if rink is None and not plane:
             frames.clear()
-            own = [m for m in made if m.sheet_id.startswith(_FOUND)]
+            own = _shaped((m for m in made if m.sheet_id.startswith(_FOUND)), high)
             rink = find(picture, own) if own else None
-            rink = rink or _new_rink(picture, until if stop is None else stop, made)
+            if rink is None:
+                rink = _new_rink(picture, until if stop is None else stop, made)
+        if rink is not None:
+            rink = rink.onto(CANVAS[1])
     except Exception:  # noqa: BLE001, S110 - a film without a rink still gets its review
         pass
     # The fixed ice plane passes only for the camera r1 was surveyed
@@ -103,8 +107,31 @@ def rink_of(
     if rink is None and plane:
         rink = own_rink()
     if rink is None:
-        print("record_no_rink", file=sys.stderr)
+        print(f"record_no_rink {why}", file=sys.stderr)
     return rink
+
+
+def _high(source: Source) -> int:
+    """The height of a whole rink's picture at the canvas width, in its own proportions."""
+    assert source.panorama is not None
+    wide, high = source.panorama.native
+    return 2 * round(high * CANVAS[0] / wide / 2)
+
+
+def _shaped(known: Iterable[Rink], high: int) -> list[Rink]:
+    """The maps of a picture of this height at the canvas width, carried back to it."""
+    return [m.onto(high) for m in known if round(m.picture[1] / m.camera.tall) == high]
+
+
+def usual(job: Record, inputs: list[Record], i: int) -> bool:
+    """Whether this film is 2:1, the only shape our own rink's map can stand in for."""
+    try:
+        source = probe(
+            i, inputs[i], panorama=True, ordered=i >= len(job["feeds"]), timeout=20
+        )
+    except Exception:  # noqa: BLE001 - a film that cannot be read gets no stand-in
+        return False
+    return source.panorama is not None and _high(source) == CANVAS[1]
 
 
 def own_rink() -> Rink | None:
@@ -122,6 +149,7 @@ def _new_rink(picture: Image, stop: float, made: Collection[Rink]) -> Rink | Non
     rink, _ = discover(picture, "new", check)
     if rink is None:
         return None
+    rink = rink.onto(CANVAS[1])
     # The same camera in another part of the film keeps its first map.
     for other in made:
         if alike(rink, other):

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+from math import radians
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
 
@@ -118,6 +120,51 @@ class RecordOnlyTests(unittest.TestCase):
         ):
             result = processor.execute(Path(folder), dict(ORDER))
         self.assertEqual(planes, [frozenset({0})], result)
+
+    def test_a_film_of_any_shape_has_its_maps_for_the_record(self) -> None:
+        half_round = SimpleNamespace(camera=SimpleNamespace(pixel=radians(180) / 3840))
+        # A 4:1 film has a lens only with a map of its own that says so.
+        for size, map_, lens in (
+            ("564:216", None, False),
+            ("580:192", None, False),
+            ("768:192", None, False),
+            ("768:192", half_round, True),
+        ):
+            with self.subTest(size=size, lens=lens):
+                told = self.shaped(size, {0: map_} if map_ else {})
+                view = [180, 45] if lens else None
+                self.assertEqual(told, {"lens": lens, "view": view, "maps": True})
+
+    def shaped(self, size: str, rinks: Record) -> Record:
+        """The whole job over a drawn film, delivery and all: what the record is made of."""
+        told: Record = {}
+
+        def acquire(job: Any, raw: Path, *_: Any) -> list[Record]:
+            raw.mkdir(parents=True, exist_ok=True)
+            _movie(raw / "game.mp4", size=size, count=10)
+            return [{"path": str(raw / "game.mp4"), "offset": 0, "angle": "rink"}]
+
+        def scan(*_: Any, **__: Any) -> Record:
+            seen = [{"start": 0, "end": 1}]
+            report = {"complete": False, "mode": "clips", "seconds": 1, "intervals": seen}
+            return {"clips": [], "coverage": report | {"sampledFrames": 5}}
+
+        def make(*args: Any, **_: Any) -> Record:
+            replay, sources, dest = args[4:7]
+            maps = all((dest / f"{part}.json").is_file() for part in range(len(sources)))
+            told.update(lens="lens" in replay, view=replay.get("view"), maps=maps)
+            return {"record": {"parts": {}}, "numbers": []}
+
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.object(processor, "acquire", acquire),
+            patch.object(processor.vision, "process", scan),
+            patch.object(processor.game_record, "find_rinks", return_value=rinks),
+            patch.object(processor.game_record, "record", make),
+        ):
+            result = processor.execute(Path(folder), dict(ORDER))
+        self.assertEqual(result["state"], "complete", (size, result))
+        return told
 
 
 if __name__ == "__main__":

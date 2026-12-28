@@ -5,6 +5,7 @@ import type { ReplaySpot } from "../../../../src/team/coaching/replay-format";
 import { printKey } from "../../../../src/team/coaching/replay-print";
 import { useSignal } from "../../../offline/signal";
 import type { Chase } from "./chase";
+import { lensOf } from "./picture";
 import { type FilmTrails, ReplaySurface } from "./surface";
 import type { Desk } from "./use-desk";
 import type { Kits } from "./world/load";
@@ -99,7 +100,7 @@ export function Stage({
           ref={image}
           covered={covered}
           inset={desk.inset}
-          lens={index.lens}
+          lens={lensOf(index)}
           pano={fixed || view === "pano"}
           overlay={desk.overlay}
           opening={desk.opening}

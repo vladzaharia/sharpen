@@ -3,6 +3,10 @@
 // goes into both, and into the made-up record both are tested on.
 import { BODIES, bodyFits, bodyMoments, maxBodyMoments } from "./body";
 
+export const READ_PARTS = ["places", "puck", "answers", "skeletons"] as const;
+export type ReadPart = (typeof READ_PARTS)[number];
+/** The numbers of a film's reading, a part each. An old record carries none: 0. */
+export type Versions = Record<ReadPart, number>;
 export type Side = "a" | "b" | null;
 /** other: a coach on the ice. */
 export type Kind = "skater" | "goalie" | "official" | "other" | "unknown";
@@ -51,9 +55,11 @@ export type Head = {
   prior?: Parts;
   /** Only with a puck part: the share of play in which it is there, and whether it is drawn unasked. */
   puck?: { there: number; steady: boolean };
+  /** The numbers it was made with. None: an old record. */
+  versions?: Versions;
 };
 /** The head as a reader gets it: nothing of how a part was made. */
-export type SentHead = Omit<Head, "parts" | "prior"> & {
+export type SentHead = Omit<Head, "parts" | "prior" | "versions"> & {
   parts: { places: { files: number } } & Partial<
     Record<PartName, { files: number }>
   >;
@@ -474,6 +480,10 @@ const figure = (v: unknown, parts: unknown) =>
   row(parts) &&
   Object.hasOwn(parts, "puck");
 
+const versions = (v: unknown) =>
+  fields(v, ...READ_PARTS) &&
+  Object.values(v).every((n) => int(n, 0, 1_000_000));
+
 function validBase(v: unknown): v is Row & { seconds: number } {
   return (
     row(v) &&
@@ -483,6 +493,7 @@ function validBase(v: unknown): v is Row & { seconds: number } {
       ...(Object.hasOwn(v, "prior") ? ["prior"] : []),
       ...(Object.hasOwn(v, "kits") ? ["kits"] : []),
       ...(Object.hasOwn(v, "puck") ? ["puck"] : []),
+      ...(Object.hasOwn(v, "versions") ? ["versions"] : []),
     ) &&
     v.v === 1 &&
     v.rate === RATE &&
@@ -493,7 +504,8 @@ function validBase(v: unknown): v is Row & { seconds: number } {
     fields(v.sides, "a", "b") &&
     [v.sides.a, v.sides.b].every((c) => c === null || int(c, 1, 16)) &&
     (!Object.hasOwn(v, "kits") || kits(v.kits, v.sides)) &&
-    (!Object.hasOwn(v, "puck") || figure(v.puck, v.parts))
+    (!Object.hasOwn(v, "puck") || figure(v.puck, v.parts)) &&
+    (!Object.hasOwn(v, "versions") || versions(v.versions))
   );
 }
 
@@ -521,7 +533,7 @@ export const isSent = (
   !PARTS[name].drawing;
 
 export function sentHead(head: Head): SentHead {
-  const { parts, prior: _, ...rest } = head;
+  const { parts, prior: _, versions: __, ...rest } = head;
   const known = Object.entries(parts).filter(([name]) => isSent(name));
   return {
     ...rest,
@@ -532,7 +544,13 @@ export function sentHead(head: Head): SentHead {
 }
 
 export function validSentHead(v: unknown): v is SentHead {
-  if (!validBase(v) || Object.hasOwn(v, "prior") || !row(v.parts)) return false;
+  if (
+    !validBase(v) ||
+    Object.hasOwn(v, "prior") ||
+    Object.hasOwn(v, "versions") ||
+    !row(v.parts)
+  )
+    return false;
   const { seconds } = v;
   return (
     Object.hasOwn(v.parts, "places") &&

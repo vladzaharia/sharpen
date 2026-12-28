@@ -22,7 +22,8 @@ MARKER = "MARKER_rink7_sweater_42"
 
 # Every line the log may hold. A new word goes here and nowhere else.
 LINES = (
-    r"record_no_rink",
+    r"record_no_rink (flat|pictures|paint)",
+    r"replay_no_lens span",
     r"record_no_clock",
     r"record_no_tally",
     r"record_no_puck",
@@ -56,11 +57,13 @@ WRITES = Counter(
         ("processor/bodies.py", 'print(f"{said} seconds={seconds}", file=sys.stderr, flush=True)'): 1,
         ("processor/closeups.py", 'print("advice_failed", file=sys.stderr)'): 1,
         ("processor/closeups.py", 'print("advice_no_pictures", file=sys.stderr)'): 1,
-        ("processor/game_record.py", 'print("record_no_rink", file=sys.stderr)'): 1,
+        ("processor/replay_delivery.py", 'print("record_no_rink flat", file=sys.stderr)'): 1,
+        ("processor/game_record.py", 'print(f"record_no_rink {why}", file=sys.stderr)'): 1,
         ("processor/game_record.py", "print(word, file=sys.stderr)"): 1,
         ("processor/job.py", 'print("puck_finders_failed", file=sys.stderr)'): 1,
         ("processor/job.py", 'print("record_failed", file=sys.stderr)'): 1,
         ("processor/job.py", 'print("record_no_puck", file=sys.stderr)'): 1,
+        ("processor/job.py", 'print("replay_no_lens span", file=sys.stderr)'): 1,
         ("processor/media.py", 'print(f"livebarn_refused_{error.step}", file=sys.stderr)'): 1,
         ("processor/replay.py", 'print("replay_decoded", file=sys.stderr)'): 1,
         ("processor/saving.py", 'print(f"livebarn_refused_{error.step}", file=sys.stderr)'): 1,

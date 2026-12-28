@@ -57,6 +57,14 @@ describe("the form of a record", () => {
     else await expect(read).rejects.toThrow("Not a game record");
   });
 
+  it("keeps the numbers of a reading from the page", () => {
+    expect(head.versions).toEqual({
+      ...{ places: 1, puck: 1 },
+      ...{ answers: 1, skeletons: 1 },
+    });
+    expect(sentHead(head)).not.toHaveProperty("versions");
+  });
+
   it("looks at the size before the content", async () => {
     for (const name of ["places", "plays"] as const)
       await expect(

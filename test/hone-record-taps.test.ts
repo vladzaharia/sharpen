@@ -87,13 +87,13 @@ function job(
   sql: SqlStorage,
   id: string,
   game: string,
-  { kind = "game", level = "own", state = "complete" } = {},
+  { kind = "game", level = "own", state = "complete", mapped = true } = {},
 ) {
   sql.exec(
     `INSERT INTO hone_jobs(id,team_id,game_id,fixture,level,kind,owner,state,created,updated,starts_at,ends_at,
       home_ref,away_ref,home_name,away_name,our_side,request,quote,active,coverage)
       VALUES (?1,'t',?2,?1,?3,?4,?5,?6,?7,?7,?7,?7+3600,'t',json_array('name','wolves'),'Ours','Wolves','home','{}','{}',
-        ?6='complete',CASE ?6 WHEN 'complete' THEN '{"complete":false,"replay":{"parts":1,"mapped":true}}' END)`,
+        ?6='complete',CASE ?6 WHEN 'complete' THEN '{"complete":false,"replay":{"parts":1,"mapped":${mapped}}}' END)`,
     ...[id, game, level, kind, userId, state, start],
   );
 }
@@ -124,7 +124,7 @@ function game(sql: SqlStorage, id: string, kind = "game") {
   );
 }
 /** A reviewed game with the drawn film's record. */
-async function seed(kind = "game") {
+async function seed(kind = "game", mapped = true) {
   const drawn = await opened();
   await db((sql) => {
     seedTeam(sql, "t");
@@ -132,7 +132,7 @@ async function seed(kind = "game") {
       "INSERT INTO team_hone(team_id,enabled,plus_enabled,plus_granted) VALUES ('t',1,1,1)",
     );
     game(sql, "first", kind);
-    job(sql, "first", "first", { kind });
+    job(sql, "first", "first", { kind, mapped });
     assign(sql, "first");
     colors(sql, "first", 1, 6);
     expect(writeNumbers(sql, "t", "game-first", read, drawn)).toBe(true);
@@ -192,8 +192,8 @@ function _hidden(sql: SqlStorage, drawn: Drawn, id = "game-first") {
 }
 
 const film = () => (env as Env).HONE_FILM;
-async function filmed() {
-  const drawn = await seed();
+async function filmed(mapped = true) {
+  const drawn = await seed("game", mapped);
   const prefix = await db((sql) => granted(sql, null, true).prefix);
   await film().put(headKey(prefix), JSON.stringify(head));
   for (const name of ["paths", "shifts", "clock"] as const) {
@@ -231,8 +231,8 @@ const own = async (who: string, drawn: Drawn) => [
 const unread = read.filter((r) => r[0] > 2);
 /** A sure reading of a number on the whole of shift 2. */
 const on2 = (number: number): NumberRow => [2, number, 1, 10, 94, 20, 300];
-async function asked() {
-  const drawn = await filmed();
+async function asked(mapped = true) {
+  const drawn = await filmed(mapped);
   await db((sql) => writeNumbers(sql, "t", "game-first", unread, drawn));
   return drawn;
 }
@@ -307,6 +307,12 @@ describe("Is this you?", () => {
       expect(sql.exec("SELECT 1 FROM hone_taps").toArray()).toEqual([]);
     });
     expect(await read_("t-b")).toBeUndefined();
+  });
+
+  it("asks nothing of a film without a lens, where no skater could be marked", async () => {
+    await asked(false);
+    expect(await read_("t-a")).toBeUndefined();
+    expect(await press("t-a", "2.0", "me")).toBeUndefined();
   });
 
   it("keeps an answer through a new reading only where the shift is the same", async () => {

@@ -216,7 +216,7 @@ class ScreenClockTests(TestCase):
             patch("processor.job.monotonic", return_value=ORIGIN),
             patch("processor.job.wait", side_effect=awaited),
             patch("processor.job.acquire", return_value=[]),
-            patch("processor.job.cameras", return_value=(set(), {0})),
+            patch("processor.job.cameras", return_value=({0}, {0})),
             patch.object(OwnArchive, "prepare", prepare),
             patch("vision.process", side_effect=scan),
         ):

@@ -9,6 +9,7 @@ from time import monotonic
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import cv2
 import numpy as np
 import record_made_up
 from test_processor import request
@@ -194,36 +195,57 @@ class Cutting(unittest.TestCase):
         self.assertEqual(stand_in(places, {}, [answer | {"facts": {}}]).moments(), [])
 
     def test_nobody_is_asked_about_a_skater_outside_the_cut(self) -> None:
-        def run(behind: float) -> int:
-            places = {t: {1: (80.0 - behind, 40.0)} for t in range(80, 120)}
-            puck = {t: (80.0, 40.0, 90) for t in range(80, 120)}
-            record = stand_in(places, puck, [])
-            record.moments = lambda: [moment(1, 90, 1)]
-            sent = []
+        self.assertGreater(len(cut(10)[1]), 0)
+        self.assertEqual(cut(45)[1], [])
 
-            def ask(question, step, _):
-                sent.append(step)
-                return says("yes") if step == "answer" else Paid()
+    def test_close_ups_of_a_2_to_1_film(self) -> None:
+        self.assertEqual(cut(10)[1], [(720, 1280)] * 6 + [(640, 1280)])
 
-            replay = {"parts": [{"start": 0, "seconds": 60}]}
-            space = SimpleNamespace(
-                camera_of=lambda *_: None, film=lambda _, at: at[:, :2] * (50, 20)
-            )
-            blank = np.zeros((2160, 4320, 3), np.uint8)
-            with (
-                patch.object(closeups, "space", space),
-                patch.object(closeups, "maps", list),
-                patch.object(closeups, "Moments", lambda *_: record),
-                patch.object(closeups.Film, "still", lambda *_: blank),
-            ):
-                closeups.advise(
-                    {"maxClips": 1, "openaiMicros": 69_000}, {"record": {"made": 1}}, Path(),
-                    replay, [0], {0}, [], ask, Passes(), None, Spent(),
-                )  # fmt: skip
-            return len(sent)
+    def test_close_ups_of_a_4_to_1_film_keep_its_shape(self) -> None:
+        self.assertEqual(cut(10, tall=2)[1], [(720, 1280)] * 6 + [(320, 1280)])
 
-        self.assertGreater(run(10), 0)
-        self.assertEqual(run(45), 0)
+    def test_nothing_is_said_of_a_flat_film_without_a_lens(self) -> None:
+        self.assertEqual(cut(10, lensed=False), ([], []))
+
+
+def cut(behind: float, tall: int = 1, lensed: bool = True) -> tuple[list, list]:
+    """The advice on a question and a change, and the sizes of the pictures asked with."""
+    places = {t: {1: (80.0 - behind, 40.0)} for t in range(80, 120)}
+    puck = {t: (80.0, 40.0, 90) for t in range(80, 120)}
+    record = stand_in(places, puck, [])
+    record.moments = lambda: [moment(1, 90, 1), moment(1, 90, 1, "change")]
+    sizes: list = []
+
+    def pictures(film: closeups.Film, moment: Moment) -> list[bytes]:
+        made = original(film, moment)
+        sizes.extend(cv2.imdecode(np.frombuffer(x, np.uint8), 1).shape[:2] for x in made)
+        return made
+
+    def ask(question, step, _):
+        return says("yes") if step == "answer" else Paid()
+
+    original = closeups.Film.pictures
+    space = SimpleNamespace(
+        camera_of=lambda *_: SimpleNamespace(tall=tall),
+        film=lambda camera, at: at[:, :2] * (50, 20 * camera.tall),
+    )
+
+    def still(film: closeups.Film, _: float) -> np.ndarray:
+        return np.zeros((film.size[1], film.size[0], 3), np.uint8)
+
+    replay = {"parts": [{"start": 0, "seconds": 60} | ({} if lensed else {"plain": True})]}
+    with (
+        patch.object(closeups, "space", space),
+        patch.object(closeups, "maps", list),
+        patch.object(closeups, "Moments", lambda *_: record),
+        patch.object(closeups.Film, "still", still),
+        patch.object(closeups.Film, "pictures", pictures),
+    ):
+        told = closeups.advise(
+            {"maxClips": 1, "openaiMicros": 69_000}, {"record": {"made": 1}}, Path(),
+            replay, [0], {0} if lensed else set(), [], ask, Passes(), None, Spent(),
+        )  # fmt: skip
+    return told, sizes
 
 
 class Planning(unittest.TestCase):

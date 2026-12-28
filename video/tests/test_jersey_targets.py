@@ -18,6 +18,7 @@ from processor.contract import JobError
 from processor.report import CLIP_FIELDS, publish
 from reviewer.contract import Record, Scope
 from test_reviewer import CHECK_MICROS, PAIR_LIMIT, PAIR_MICROS
+from vision.shape import FULL
 
 TIMES = [0.2, 0.4, 0.6]
 
@@ -154,6 +155,7 @@ class JerseyTargets(unittest.TestCase):
     def test_job_uses_the_already_published_archive_when_available(self) -> None:
         with patch("processor.job.OwnArchive") as archive:
             archive.return_value.index = self.replay
+            archive.return_value.view = FULL
             archive.return_value.sources = [0, 1]
             self.assertEqual(self.run_job(), self.read)
             self.assertTrue(self.last_clip.get("sourceOnly"))

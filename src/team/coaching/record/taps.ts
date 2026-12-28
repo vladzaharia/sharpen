@@ -8,6 +8,7 @@ import { type Clock, type Head, type PathRow, RATE, type Shift } from "./form";
 import {
   answersOf,
   figuresOf,
+  granted,
   namesGrant,
   ownSweaters,
   type RecordGrant,
@@ -80,6 +81,8 @@ async function files(
 function asked(sql: SqlStorage, access: Access, id: string) {
   const who = access();
   if (who.admin || who.review || who.readOnly || !who.personId) return;
+  // The film of a question marks the skater, which only a film with a lens can.
+  if (granted(sql, who, id)?.expected?.mapped === false) return;
   const grant = fitting(() => recordGrant(sql, who, id));
   // Who is left out has no answers to count by.
   return grant?.taps && { who, grant };

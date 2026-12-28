@@ -43,7 +43,10 @@ class Film:
         rinks: list[Rink],
     ) -> None:
         self.record, self.folder = record, folder
-        self.camera = space.camera_of(head, [*maps(), *rinks])
+        # The film's own map before a listed one of the same sheet.
+        self.camera = space.camera_of(head, [*rinks, *(m.onto(CANVAS[1]) for m in maps())])
+        # The canvas in the film's own proportions.
+        self.size = CANVAS[0], 2 * round(CANVAS[1] / self.camera.tall / 2)
         self.parts = [
             (i, part)
             for i, (part, source) in enumerate(zip(replay["parts"], sources, strict=True))
@@ -51,8 +54,8 @@ class Film:
         ]
 
     def still(self, at: float) -> Image:
-        """The whole canvas at a second of the replay."""
-        wide, high = CANVAS
+        """The whole picture at a second of the replay."""
+        wide, high = self.size
         i, seek = next(
             (i, at - p["start"]) for i, p in self.parts if 0 <= at - p["start"] < p["seconds"]
         )
@@ -69,9 +72,9 @@ class Film:
         return np.frombuffer(raw, np.uint8).reshape(high, wide, 3).copy()
 
     def pixel(self, x: float, y: float, z: float = 0.0) -> tuple[float, float]:
-        """Feet of the rink to pixels of the canvas."""
+        """Feet of the rink to pixels of the film."""
         u = space.film(self.camera, np.array([[x, y, z]], float)).reshape(-1)
-        return float(u[0]), float(u[1])
+        return float(u[0]), float(u[1]) / self.camera.tall
 
     def window(self, moment: Moment) -> tuple[int, int, int, int]:
         """One cut for all pictures of a moment, 16:9, at the film's own size when it can:
@@ -83,18 +86,20 @@ class Film:
                     points += [self.pixel(place[0], place[1]), self.pixel(place[0], place[1], 6)]
         found = np.array(points, float)
         (x0, y0), (x1, y1) = found.min(0), found.max(0)
-        wide = min(_MOST, max(_LEAST, x1 - x0 + 260, (y1 - y0 + 260) * 16 / 9))
+        most = min(_MOST, self.size[1] * 16 / 9)
+        wide = min(most, max(_LEAST, x1 - x0 + 260, (y1 - y0 + 260) * 16 / 9))
         high = wide * 9 / 16
         x = min(max(0, (x0 + x1) / 2 - wide / 2), CANVAS[0] - wide)
-        y = min(max(0, (y0 + y1) / 2 - high / 2), CANVAS[1] - high)
+        y = min(max(0, (y0 + y1) / 2 - high / 2), self.size[1] - high)
         return round(x), round(y), round(wide), round(high)
+
+    def holds(self, t: int) -> bool:
+        """Whether a moment of the record is in film whose map is confirmed."""
+        return any(0 <= t / 10 - p["start"] < p["seconds"] for _, p in self.parts)
 
     def shows(self, moment: Moment) -> bool:
         """Whether every picture is in the replay, with all of the skater inside the cut."""
-        if not all(
-            any(0 <= t / 10 - p["start"] < p["seconds"] for _, p in self.parts)
-            for t in moment.times
-        ):
+        if not all(self.holds(t) for t in moment.times):
             return False
         x, y, wide, high = self.window(moment)
         for t in moment.times:
@@ -145,7 +150,8 @@ class Film:
             self.mark(cut, moment, t, (x, y), scale)
             out.append(_jpeg(cut))
             if i == moment.key:
-                rink = cv2.resize(frame, (_WIDE, _WIDE // 2), interpolation=cv2.INTER_AREA)
+                size = _WIDE, round(_WIDE * self.size[1] / self.size[0])
+                rink = cv2.resize(frame, size, interpolation=cv2.INTER_AREA)
                 self.mark(rink, moment, t, (0, 0), _WIDE / CANVAS[0])
                 whole = _jpeg(rink)
         return [*out, whole]
@@ -178,8 +184,9 @@ def advise(
         return []
     try:
         record = Moments(head, folder / "record", made.get("numbers", []))
-        moments = record.moments()
         film = Film(head, record, folder, replay, sources, pano, rinks)
+        # A film without a confirmed map has no such part: nothing is said of it.
+        moments = [m for m in record.moments() if film.holds(m.at)]
         chosen = choose(
             [m for m in moments if m.kind != "change" and film.shows(m)], job["maxClips"]
         )

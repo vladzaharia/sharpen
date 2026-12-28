@@ -5067,10 +5067,10 @@ describe("Hone+ replay transfer", () => {
     );
     // Its files without what was counted and the answers, for our color is not known here, and the head.
     const files = sent.length - 1;
-    async function reviewed() {
+    async function reviewed(mapped = true) {
       const h = await setup();
       await launch(h);
-      offerReplay(h, manifest(true, 1), complete(0));
+      offerReplay(h, manifest(mapped, 1), complete(0));
       h.host.status = {
         ...(h.host.status as object),
         record: head,
@@ -5214,6 +5214,32 @@ describe("Hone+ replay transfer", () => {
       await done(h);
       expect(await recordKeys(h)).toHaveLength(files);
     });
+
+    // Its places are on the rink, so it needs no lens, and it has no maps to strip.
+    it.each(["complete", "failed"])(
+      "is kept for a film without a lens: %s review",
+      async (state) => {
+        const h = await reviewed(false);
+        if (state === "failed")
+          h.host.status = {
+            ...failedReview(),
+            replay: manifest(false, 1),
+            record: head,
+            numbers: rows,
+          };
+        await h.step();
+        expect((await h.job())?.state).toBe(state);
+        expect(await replayOf(h)).toEqual({
+          parts: 1,
+          mapped: false,
+          record: true,
+        });
+        expect(await recordKeys(h)).toHaveLength(files);
+        expect(await kept()).toEqual([[1, 18]]);
+        await done(h);
+        expect(await recordKeys(h)).toHaveLength(files);
+      },
+    );
 
     it.each<[string, (h: Harness) => unknown, number]>([
       [
