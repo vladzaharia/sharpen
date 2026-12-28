@@ -64,6 +64,10 @@
   .hone-finding__ink > * {
     position: relative;
   }
+  /* The ink of this paint, kept for what stands on it below the film. */
+  .hone-finding__ink {
+    --ink-of-paint: var(--ink);
+  }
   .hone-finding__ink > .hone-finding__cut ~ * {
     --ink: var(--film-ink);
     color: var(--film-ink);
@@ -89,6 +93,9 @@
   }
   .hone-finding .hone-answer__steps {
     block-size: max(48px, 3rem);
+  }
+  .hone-finding .hone-answer__steps > button[aria-current] {
+    color: var(--ink-of-paint);
   }
   .hone-finding__strip:empty {
     display: none;
