@@ -3755,7 +3755,9 @@ export class Workshop extends DurableObject<Env> {
         rate(sql, who, honeView(sql, who), write.subject, write),
       );
       if ("rating" in saved) return { result: saved };
-      return "bad" in saved ? { error: saved.bad, denied } : { denied: true };
+      return "bad" in saved
+        ? { error: saved.bad, wait: saved.wait, denied }
+        : { denied: true };
     } catch (error) {
       if (error instanceof InputError) return { error: error.message, denied };
       throw error;

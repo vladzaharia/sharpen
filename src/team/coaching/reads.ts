@@ -326,7 +326,7 @@ export function staffReads(report: HoneData["evidence"], game?: string) {
   const ours = teamReads(group);
   const goalie = report?.group && teamReads(group, "goalie")[0];
   if (goalie) ours.splice(1, 0, goalie);
-  return ours;
+  return ours.sort(lastly(report?.last));
 }
 
 export function benchReads(
@@ -584,7 +584,7 @@ export function briefing(
   );
   const counter = against[0];
   const team = staff
-    ? staffReads(evidence).sort(lastly(data.rate?.last.topics))
+    ? staffReads(evidence)
     : self?.role === "skater"
       ? teamReads(groupFindings(evidence))
       : self?.goalie && evidence?.group

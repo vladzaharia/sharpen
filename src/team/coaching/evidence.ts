@@ -984,6 +984,8 @@ export type Evidence = {
   scouts: ScoutProfile[];
   matchups: Matchup[];
   players: { id: string; findings: Finding[] }[];
+  /** Topics this viewer's ratings put last. */
+  last?: Metric[];
 };
 // A saved focus can outlive a ten-game picker or the three suggestions
 // for an opponent. Keep this resolver local to the request. It reuses the

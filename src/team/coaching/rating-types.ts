@@ -43,6 +43,7 @@ export type Subject =
       kind: "review";
       game: string | "all";
       who: "me" | "team";
+      role: "skater" | "goalie";
       topic: Metric | "film";
     };
 
@@ -59,7 +60,38 @@ export const playKey = (clip: string, side: "us" | "them", metric: Metric) =>
 export const habitKey = (opponent: string, metric: Metric | "all") =>
   `habit:${opponent}.${metric}`;
 export const stepKey = (step: string, drill: string) => `step:${step}.${drill}`;
-export const lineupKey = (game: string, from: string, to: string) =>
-  `lineup:${game}.${from}.${to}`;
-export const reviewKey = (game: string, who: "me" | "team", topic: string) =>
-  `review:${game}.${who}.${topic}`;
+
+/** A short mark of what was shown (FNV-1a). Other words have another key, so an old message never rates today's. */
+function mark(shown: unknown) {
+  let hash = 0x811c9dc5;
+  for (const byte of new TextEncoder().encode(JSON.stringify(shown)))
+    hash = Math.imul(hash ^ byte, 0x01000193);
+  return (hash >>> 0).toString(36);
+}
+/** The suggested swap of a lineup, as this revision of it shows it. None without a swap. */
+export const lineupKey = (
+  game: string,
+  draft: {
+    revision: number;
+    alternative?: { from: string; to: string } | null;
+    comparison?: { gains: string[]; costs: string[] };
+  },
+) => {
+  const { revision, alternative: swap, comparison } = draft;
+  if (!swap) return;
+  const { gains = [], costs = [] } = comparison ?? {};
+  return `lineup:${game}.${swap.from}.${swap.to}.${mark([revision, gains, costs])}`;
+};
+/** The written review of one position, in the words `advice` has. */
+export const reviewKey = (
+  game: string,
+  who: "me" | "team",
+  advice: {
+    topic?: Metric;
+    goalie: boolean;
+    notes: { heading: string; text: string }[];
+  },
+) =>
+  `review:${game}.${who}.${advice.goalie ? "goalie" : "skater"}.${advice.topic ?? "film"}.${mark(
+    advice.notes.map((n) => [n.heading, n.text]),
+  )}`;

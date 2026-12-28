@@ -2,11 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { drillsFor, stepsFor } from "../src/team/coaching/next-step";
 import type { PracticeState } from "../src/team/coaching/practice-api";
 import { decisionExample } from "../src/team/coaching/practice-reads";
-import {
-  habitKey,
-  reviewKey,
-  stepKey,
-} from "../src/team/coaching/rating-types";
+import { habitKey, stepKey } from "../src/team/coaching/rating-types";
 import { benchReads, briefing } from "../src/team/coaching/reads";
 import { overallReview } from "../src/team/coaching/review-coach";
 import { stepCard } from "../src/team/coaching/step-card";
@@ -25,6 +21,7 @@ import {
   press,
   type Seen,
   seed,
+  written,
 } from "./hone-ratings-fixture";
 import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
@@ -216,6 +213,17 @@ describe("an own play that was not", () => {
       );
     }));
 
+  it("gives a Captain's staff lists what they put last", () =>
+    run((sql) => {
+      expect(honeView(sql, captain).evidence).not.toHaveProperty("last");
+      const [key = ""] = plays(sql, captain);
+      press(sql, captain, key, not("notUseful"));
+      const { evidence, rate } = honeView(sql, captain);
+      expect(rate?.last.topics).toEqual([key.split(".").at(-1)]);
+      expect(evidence?.last).toEqual(rate?.last.topics);
+      expect(honeView(sql, mate).evidence).not.toHaveProperty("last");
+    }));
+
   it("counts again as the film says once it was read again", () =>
     run((sql) => {
       const [first = ""] = plays(sql);
@@ -316,7 +324,7 @@ describe("a topic", () => {
         data,
         staff: false,
       }).advice?.topic;
-      const key = reviewKey("all", "me", lead ?? "");
+      const { key } = written(data);
       press(sql, player, key, not("notUseful"));
       expect(honeView(sql, player).rate?.last.topics).toEqual([lead]);
       expect(
