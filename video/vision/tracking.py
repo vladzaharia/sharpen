@@ -247,8 +247,7 @@ def scan(
     top = panorama.Top()
     w, h = source.width, source.height
     pace = source.pace
-    # A post is told by the looks before it, so such a film is measured in its order.
-    helpers = crew.size() if replay is not None and posts is None else 1
+    helpers = crew.size() if replay is not None else 1
 
     def looks(room: Room | None) -> Iterator[tuple[int, Image]]:
         film = stack.enter_context(closing(decode(source, room) if room else decode(source)))
@@ -257,7 +256,14 @@ def scan(
     with (
         ExitStack() as stack,
         crew.Crew(
-            looks, (w, h), colors, helpers, detector, reading, pace.up if pace else None
+            looks,
+            (w, h),
+            colors,
+            helpers,
+            detector,
+            reading,
+            pace.up if pace else None,
+            posts is not None,
         ) as measured,
         Ahead(iter(measured), detector) as frames,
     ):
@@ -287,16 +293,26 @@ def scan(
             if due:
                 read_at = source.observed_at(pts)
             if replay is not None:
+                crowd = None
                 if told is not None:
-                    players, candidates, marks = told.players, told.candidates, told.marks
-                    seen = told.seen
+                    players = candidates = told.players
+                    crowd, seen = told.crowds[0], told.seen
+                    marks = crowd.marks
+                    if posts:
+                        # A post is told by the looks before it, so only here. Whoever
+                        # is left counts as measured only if a helper saw just them.
+                        candidates, left = contacts.without_posts(
+                            posts, native, players, crowd.offered, ms
+                        )
+                        crowd = next((one for one in told.crowds if one.offered == left), None)
+                        marks = crowd.marks if crowd else contacts._union(left)
                 else:
                     players, candidates, marks = contacts.collect(
                         detector, native, image, colors, posts, ms, top, seen
                     )
                 replay.beyond = seen.clipped
                 raw = replay.add(
-                    native, gray, marks, candidates, source.observed_at(pts), cut, told
+                    native, gray, marks, candidates, source.observed_at(pts), cut, crowd
                 )
                 if direct:
                     single = [p for p in candidates if not p.shared]

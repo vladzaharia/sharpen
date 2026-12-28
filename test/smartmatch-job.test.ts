@@ -1059,7 +1059,7 @@ describe("the evidence and the walk", () => {
       const counted = {
         sql: {
           exec: (query: string, ...values: SqlStorageValue[]) => {
-            if (query.includes("FROM lineup_excluded")) recomputed++;
+            if (query.includes("content_hash FROM lineup_model")) recomputed++;
             return sql.exec(query, ...values);
           },
         },

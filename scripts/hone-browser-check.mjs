@@ -23,7 +23,7 @@ import {
 } from "./hone-browser-fixture.mjs";
 import { checkDesk } from "./hone-desk-check.mjs";
 import { checkFigures, checkNumbers } from "./hone-figures-check.mjs";
-import { checkGoalie } from "./hone-goalie-check.mjs";
+import { checkGoalie, checkHeld } from "./hone-goalie-check.mjs";
 import { checkIce } from "./hone-ice-check.mjs";
 import { checkLearning, checkTeaching } from "./hone-learning-check.mjs";
 import {
@@ -303,6 +303,7 @@ async function enter(t, options, traffic) {
       "Overview",
       "Reviews",
       "Coaching",
+      ...(staff ? ["Scouting"] : []),
       "Open ice",
       ...(staff
         ? ["OnIce Training", "Goalie training", "Team credits"]
@@ -362,7 +363,7 @@ async function enter(t, options, traffic) {
     // One step stands open, and the drills under it.
     const step = hub.locator('[data-job="step"]');
     await step.getByRole("button", { name: /\d min$/ }).waitFor();
-    await step.getByRole("button", { name: "Pick a step" }).waitFor();
+    await step.getByRole("button", { name: "Skill plan" }).waitFor();
     assert.deepEqual(jobs, ["step", "drill"]);
     assert.equal(await button(page, "Reviews").count(), 0);
     assert.equal(await button(page, "Manage film").count(), 0);
@@ -508,7 +509,7 @@ async function enter(t, options, traffic) {
     const action = lead
       .locator(".hone-home__duo .button")
       .or(lead.getByRole("button", { name: "Play", exact: true }))
-      .or(lead.locator(".hone-step__go .button").first())
+      .or(lead.locator(".hone-step__go .button--primary"))
       .last();
     const box = await action.boundingBox();
     const bar = await page.locator(".shell-bar").boundingBox();
@@ -2701,6 +2702,12 @@ async function runChecks() {
         { tier: "plus", starter: true, goalie: true, scenario: "quiet-ice" },
         checkGoalie(capture),
       );
+      for (const staff of [false, true])
+        await check(
+          size,
+          { tier: "plus", starter: true, staff, goalie: true },
+          checkHeld(capture),
+        );
       if (size[0] === "tablet")
         await check(
           size,

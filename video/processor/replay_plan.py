@@ -251,6 +251,11 @@ def _clocks(inputs: list[Record], job: Record) -> list[Clock]:
     return [_clock(src, Fraction(str(inputs[src.index]["offset"])) * US) for src in sources]
 
 
+def check_times(inputs: list[Record], job: Record) -> None:
+    """Refuses a film whose picture times the plan would refuse, from its timing tables alone."""
+    _clocks(inputs, job)
+
+
 def _windows(job: Record, clips: list[Record], seconds: float) -> list[Span]:
     level, kind = job.get("level"), job.get("kind")
     stop = math.floor(Fraction(str(seconds)) * US)

@@ -6,6 +6,7 @@ import type { WorkoutChange, WorkoutLog } from "../../training/away/workout";
 import type { Position } from "../../training/platform";
 import type { WatchChange } from "../../training/watch";
 import type { RankRoles } from "../ranks";
+import type { Place } from "./steps";
 
 /** Drill keys index the stable catalog. Never use an index as a player-facing number. */
 export type IceSetup = {
@@ -59,6 +60,8 @@ export type PracticeState = {
   position?: Position;
   usual?: Position;
   goals?: Partial<Record<Position, string>>;
+  /** Steps the player marked done, and when in Unix seconds. */
+  steps?: Partial<Record<string, number>>;
   strength?: StrengthState;
   /** Past completions their owner can view or remove in Stride. Excluded
    * from workout progress, recommendations and health exports. */
@@ -74,7 +77,18 @@ export type PracticeState = {
 };
 export type PracticeChange =
   | { op: "position"; position: Position }
-  | { op: "goal"; position: Position; skill: string }
+  /** The focus. `place` is where a skater stands in the lineup, forwards' if
+   * left out: it decides what is ahead and what comes before. */
+  | { op: "goal"; position: Position; skill: string; place?: Place }
+  | {
+      op: "step";
+      position: Position;
+      skill: string;
+      done: boolean;
+      place?: Place;
+    }
+  /** Marks everything before the step as done and makes it the focus. */
+  | { op: "start"; position: Position; skill: string; place?: Place }
   | StrengthChange
   | WorkoutChange
   | WatchChange

@@ -52,6 +52,7 @@ import type { BodyJob } from "./record/bodies";
 import { BodyWork } from "./record/body-work";
 import type { NumberRow } from "./record/carry";
 import { type Head, jobHead } from "./record/form";
+import { keepRink, keptRink } from "./record/rinks";
 import {
   clearRecord,
   lateWait,
@@ -146,6 +147,7 @@ type Complete = Debits & {
   evidence?: unknown;
   record?: unknown;
   numbers?: unknown;
+  rink?: unknown;
 };
 type Status =
   /** With `fetch` it knows that field of `/run`, and `film`. */
@@ -158,6 +160,7 @@ type Status =
       saved?: boolean;
       passOver?: boolean;
       sheets?: boolean;
+      rink?: boolean;
     }
   | {
       state: "running";
@@ -178,6 +181,7 @@ type Status =
       replay?: ReplayManifest;
       record?: unknown;
       numbers?: unknown;
+      rink?: unknown;
       /** False: it ended before the job's film was ready to be watched. */
       committed?: boolean;
     });
@@ -799,7 +803,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
   private async finish(run: Run, receipt: Update) {
     // No question leaves once its cost can no longer be told.
     this.stopping.abort();
-    this.leases.end("done");
+    this.leases.end("done", receipt.action === "complete");
     if (
       receipt.action === "failed" &&
       receipt.uncertain &&
@@ -1027,10 +1031,16 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
   private async publish(
     run: Run,
     review: Update,
-    result: { record?: unknown; numbers?: unknown },
+    result: { record?: unknown; numbers?: unknown; rink?: unknown },
   ) {
-    this.open();
     const { replay, job } = run;
+    const recording = job?.request.recording;
+    await keepRink(
+      this.env.HONE_FILM,
+      recording && (iceRink(recording) ?? recording),
+      result.rink,
+    );
+    this.open();
     // A reading without plays has no replay to wait for, and keeps no number.
     const only = job?.request.recordOnly && review.action === "complete";
     if (only || (job?.level === "own" && replay?.published)) {
@@ -1759,6 +1769,8 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
         // An older film program refuses a job with a field it does not know.
         result.sheets ? this.dressed : undefined,
       );
+      const rink =
+        result.rink && (await keptRink(this.env.HONE_FILM, body.recording));
       // Another place may read what the container still has to download.
       const stands =
         !run.away &&
@@ -1780,6 +1792,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
           ...body,
           ...(stands && { fetch: true }),
           ...(passOver && { passOver }),
+          ...(rink && { rink }),
         }),
       });
       if (accepted.status !== 202) return this.fail(run, unconfirmed);

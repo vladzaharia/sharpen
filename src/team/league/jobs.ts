@@ -130,6 +130,8 @@ const RETRY_BASE = 5 * MINUTE;
 const RETRY_CAP = 6 * HOUR;
 /** A request the feed has not answered in this long is asked for again; the feed keeps one per page, so this never adds a fetch. */
 const RE_REQUEST = HOUR;
+/** The same for a past game's sheet, which is read in the quiet. */
+const BACKFILL_WAIT = DAY;
 const PRUNE_AFTER = 30 * DAY;
 /** A division read is tried this often in all: once, and once more a day later. */
 const DIVISION_ATTEMPTS = 2;
@@ -398,9 +400,10 @@ function fail(
     row.id,
   );
   log(core, row, failed ? "failed" : "retry", { error, attempts }, now);
-  // A picture or a probe that cannot be fetched never pages the team.
+  // A picture, a probe or a past game's sheet that cannot be fetched never pages the team.
   if (
     failed &&
+    row.kind !== "sheet-backfill" &&
     row.kind !== "logo" &&
     row.kind !== "preview" &&
     row.kind !== "season-probe"
@@ -1046,12 +1049,14 @@ export function leagueWake(core: Core, nowMs = Date.now()): number[] {
     )
     .one();
   if (due !== null) times.push(due * 1000);
-  const { waiting } = sql
-    .exec<{ waiting: number | null }>(
-      "SELECT MIN(updated_at) AS waiting FROM league_jobs WHERE state = 'waiting'",
+  const { overdue } = sql
+    .exec<{ overdue: number | null }>(
+      "SELECT MIN(updated_at + CASE kind WHEN 'sheet-backfill' THEN ? ELSE ? END) AS overdue FROM league_jobs WHERE state = 'waiting'",
+      BACKFILL_WAIT,
+      RE_REQUEST,
     )
     .one();
-  if (waiting !== null) times.push((waiting + RE_REQUEST) * 1000);
+  if (overdue !== null) times.push(overdue * 1000);
   if (linked) {
     times.push(leagueDay(nowMs).endsAt);
     times.push(...nextRounds(core, nowMs));
@@ -1140,6 +1145,10 @@ async function dispatch(
         cls: row.cls as 0 | 1 | 2 | 3 | 4 | 5,
         ...(payload.syncNow ? { bypassTtl: true } : {}),
         notBefore: notBefore(row),
+        // A past game's sheet is read in the quiet, unless a person asked for it now.
+        ...(row.kind === "sheet-backfill" && !payload.syncNow
+          ? { background: true }
+          : {}),
       },
       scope,
     );
@@ -1307,7 +1316,9 @@ export async function runLeagueJobs(core: Core, nowMs = Date.now()) {
     ? []
     : sql
         .exec<JobRow>(
-          "SELECT * FROM league_jobs WHERE state = 'waiting' AND updated_at <= ? ORDER BY updated_at LIMIT ?",
+          // A background read goes one every few minutes, so its answer may be a day away.
+          "SELECT * FROM league_jobs WHERE state = 'waiting' AND updated_at <= CASE kind WHEN 'sheet-backfill' THEN ? ELSE ? END ORDER BY updated_at LIMIT ?",
+          now - BACKFILL_WAIT,
           now - RE_REQUEST,
           DISPATCH_BATCH,
         )

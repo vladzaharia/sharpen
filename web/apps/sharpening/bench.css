@@ -1235,6 +1235,13 @@
     .grind-bench__finished > .grind-bench__spent {
       grid-area: 2 / 2 / span 2;
     }
+    /* A side open: two columns of ways would break "Walk-in". */
+    @container shell-main (width <= 32rem) {
+      .grind-bench__finished > .grind-bench__ways {
+        grid-template-columns: minmax(0, 1fr);
+        margin-block-start: 24px;
+      }
+    }
     .grind-bench__finished:has(> .grind-bench__fault) > .grind-bench__spent {
       grid-row: 3 / span 2;
     }

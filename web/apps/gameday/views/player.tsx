@@ -48,7 +48,7 @@ export default function Player({
   // A list still being read may yet name them.
   if (!today.data || !read.data || (!player && read.isFetching))
     return alone(<Pending />);
-  if (!player) return alone(<Empty>Player not found.</Empty>);
+  if (!player) return alone(<Empty>Player not found</Empty>);
   return (
     <SeasonLinksProvider value={rallySeasonLinks}>
       <PlayerCard

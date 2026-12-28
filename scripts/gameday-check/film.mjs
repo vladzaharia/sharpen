@@ -386,7 +386,7 @@ export async function run(h, size) {
   failing = true;
   await button("Save reports").click();
   // The terms were accepted by the save above.
-  await dialog.getByRole("alert").waitFor();
+  await dialog.getByRole("alert").getByText("Sharpen is down").waitFor();
   await shot(t, "film-save-failed");
   await t.context.setOffline(true);
   await button("Save reports").and(p.locator(":disabled")).waitFor();

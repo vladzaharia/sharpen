@@ -133,31 +133,44 @@
       min-inline-size: 0;
       max-inline-size: 15rem;
     }
-    /* A narrow page climbs less: the film stays clear of the club's name. */
-    .hone-prep-mine .hone-prep__habit {
-      margin-block-start: max(-44px, 55px - 100cqi * var(--tan));
+    @container hone-prep (min-width: 46rem) {
+      /* A narrow page climbs less: the film stays clear of the club's name. */
+      .hone-prep-mine .hone-prep__habit {
+        margin-block-start: max(-44px, 55px - 100cqi * var(--tan));
+      }
+      /* The ice fills the corner under the words, cut as the film beside it. */
+      .hone-prep-mine
+        .hone-prep__habit:has(> .hone-prep-mine__unit)
+        > .hone-prep__words {
+        grid-row: 1;
+        padding-block-end: 64px;
+      }
+      .hone-prep-mine .hone-prep__habit > .hone-prep-mine__unit {
+        --slope: calc(100cqi * var(--tan));
+        grid-area: 2 / 2;
+        align-self: stretch;
+        margin-block: -48px calc(-60px - var(--rise));
+        margin-inline: 0 calc(var(--pad-r) * -1);
+        padding-block: 36px calc(60px + var(--rise));
+        padding-inline-start: 26px;
+        clip-path: polygon(
+          calc(100% * var(--tan)) 42px,
+          100% 0,
+          100% 100%,
+          0 100%
+        );
+      }
     }
-    /* The ice fills the corner under the words, cut as the film beside it. */
-    .hone-prep-mine
-      .hone-prep__habit:has(> .hone-prep-mine__unit)
-      > .hone-prep__words {
-      grid-row: 1;
-      padding-block-end: 64px;
+    /* The cut of an open side runs through the ice: three stand clear of it. */
+    .hone-prep-mine__mates:is(
+      .shell-shell:is([data-wing="beside"], [data-wing="over"]) *
+    ) {
+      margin-inline-end: calc(100dvh * var(--tan));
     }
-    .hone-prep-mine .hone-prep__habit > .hone-prep-mine__unit {
-      --slope: calc(100cqi * var(--tan));
-      grid-area: 2 / 2;
-      align-self: stretch;
-      margin-block: -48px calc(-60px - var(--rise));
-      margin-inline: 0 calc(var(--pad-r) * -1);
-      padding-block: 36px calc(60px + var(--rise));
-      padding-inline-start: 26px;
-      clip-path: polygon(
-        calc(100% * var(--tan)) 42px,
-        100% 0,
-        100% 100%,
-        0 100%
-      );
+    .hone-prep-mine__mates:is(
+      .shell-shell:is([data-wing="beside"], [data-wing="over"]) *
+    )::before {
+      inset-inline-end: calc(-100dvh * var(--tan));
     }
   }
   .hone-prep-mine__where {

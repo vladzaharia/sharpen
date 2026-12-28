@@ -1,6 +1,7 @@
 import { Layers, Route, TrendingUp } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ConfirmDialog, clearToasts, toast } from "../../../../packages/ui/src";
+import { refusalWords } from "../../../../packages/ui/src/states";
 import { DRILLS, GOALIE_TRAINING, TRAINING_TITLES } from "../../../../src/copy";
 import type {
   Learning,
@@ -302,8 +303,8 @@ function Workspace(props: Props) {
       )
         stage(undefined);
       return ok;
-    } catch {
-      toast("Couldn’t save changes.", "error");
+    } catch (error) {
+      toast(refusalWords(error), "error");
       return false;
     } finally {
       save(false);

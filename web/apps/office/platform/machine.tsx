@@ -51,12 +51,16 @@ const FAILED: Record<
   film: "Film could not be deleted",
   away: "No word for 12 hours",
   lease: "A game ended early. If the machine didn’t restart, make a new key",
+  short: "Film jobs keep ending early",
+  port: "Another program was in the way",
 };
 /** How a game ended, where it did not simply finish. A failed safety check stands in the list below. */
 const ENDED: Record<string, string> = {
   busy: "gave way",
   program: "the program failed",
   stopped: "stopped",
+  stuck: "ended early again",
+  silent: "cut off",
 };
 
 const since = (at: number) => inside(lately(at));
@@ -73,6 +77,11 @@ function now({ reading, word, last, tooOld }: MachineNow) {
   if (why === "walls") return { line: "Taking no games: safety check failed" };
   if (why === "unclean" || last.report?.left)
     return { line: "Taking no games: film not deleted", failed: true };
+  if (why === "port")
+    return {
+      line: "Taking no games: another program is in the way",
+      failed: true,
+    };
   if (tooOld) return { line: "Taking no games" };
   if (BUSY[why]) return { line: BUSY[why] };
   return { line: last.state === "free" ? "Free" : "Busy" };

@@ -15,13 +15,12 @@ export function plusBlock(
   head: Playhead,
   shown: Shown,
   show: (next: Shown) => void,
-  pick: () => void,
 ): ReactElement<BlockProps> | undefined {
   const block =
     id === "clips"
       ? film && clipsBlock(props, film, head, shown, show)
       : id === "step"
-        ? stepBlock(props, pick)
+        ? stepBlock(props)
         : id === "prep"
           ? prepBlock(props)
           : id === "scrimmages"

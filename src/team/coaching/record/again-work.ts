@@ -30,6 +30,7 @@ import {
 } from "./again-switch";
 import type { NumberRow } from "./carry";
 import { type Head, jobHead } from "./form";
+import { keepRink, keptRink } from "./rinks";
 import { within } from "./store";
 
 const second = 1000;
@@ -84,6 +85,8 @@ type Status = {
   asks?: unknown;
   again?: unknown;
   sheets?: unknown;
+  /** That the program takes a kept map; at the end the one it drew. */
+  rink?: unknown;
   error?: unknown;
   record?: unknown;
   numbers?: unknown;
@@ -114,17 +117,19 @@ const faultOf = (error: unknown): AgainEnd =>
 /** Why a lease ended. These say something of the film; the others only of the machine. A film may take its machine down:
  * silence is the word only once the program had begun, and three such nights are enough. A pause is never the film's. */
 const itsFault = new Set(["program", "again", "time", "silent"]);
-const leaseEnd = (lease?: Lease): AgainEnd =>
-  !lease?.paused &&
-  itsFault.has(lease?.ended?.why ?? (lease?.program ? "silent" : "start"))
-    ? "failed"
-    : "stopped";
+const leaseEnd = (lease?: Lease): AgainEnd => {
+  if (lease?.paused) return "stopped";
+  if (lease?.ended?.why === "busy" && lease.program) return "busy";
+  const why = lease?.ended?.why ?? (lease?.program ? "silent" : "start");
+  return itsFault.has(why) ? "failed" : "stopped";
+};
 
 /** The order of a record alone: nothing to download, to cut, to ask or to pay. */
 export function orderAgain(
   job: AgainJob,
   saved: Piece[],
   sheets?: TeamSheet[] | null,
+  rink?: string,
 ) {
   return {
     level: "own",
@@ -146,6 +151,7 @@ export function orderAgain(
     saved,
     again: { make: job.made, scouting: false },
     ...(sheets && { sheets }),
+    ...(rink && { rink }),
   };
 }
 
@@ -405,7 +411,7 @@ export class AgainWork {
   private async hand(
     work: Work,
     fetch: ReturnType<AgainWork["asks"]>,
-    { protocol, asks, again, sheets }: Status,
+    { protocol, asks, again, sheets, rink }: Status,
   ) {
     if (protocol !== filmProtocol || asks !== asksVersion || again !== true)
       return this.end(work, "failed");
@@ -443,10 +449,12 @@ export class AgainWork {
         ? await this.tell(work, { action: "sheets" })
         : { sheets: null };
     if (!("sheets" in answer)) return this.refused(work, answer);
+    const kept =
+      rink === true ? await keptRink(env.HONE_FILM, job.rink) : undefined;
     const reply = await fetch("/run", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(orderAgain(job, pieces, answer.sheets)),
+      body: JSON.stringify(orderAgain(job, pieces, answer.sheets, kept)),
       signal: this.limit(callWait),
     });
     if (reply.status === 202) {
@@ -487,8 +495,8 @@ export class AgainWork {
   }
 
   /** The program's answer is kept here: it is asked for once, its files as often as needed. */
-  private took(work: Work, { record, numbers, maps }: Status) {
-    const { kv } = this.on().ctx.storage;
+  private async took(work: Work, { record, numbers, maps, rink }: Status) {
+    const { ctx, env } = this.on();
     const head = jobHead(record);
     if (
       !head ||
@@ -498,7 +506,8 @@ export class AgainWork {
       !maps.every((n) => Number.isInteger(n) && n >= 0 && n < replayPartLimit)
     )
       return this.end(work, "failed");
-    kv.put<Took>("again-took", { head, maps, rows: numbers });
+    ctx.storage.kv.put<Took>("again-took", { head, maps, rows: numbers });
+    await keepRink(env.HONE_FILM, work.job.rink, rink);
     return this.next({ ...work, stage: "take", step: firstStep });
   }
   private answer(): Took {
@@ -602,7 +611,8 @@ export class AgainWork {
   /** The machine first, then its place, then the row: whatever is cut off here is said again. */
   private async clear(work: Work) {
     const { ctx, leases } = this.on();
-    leases.end(work.end === "done" ? "done" : "stopped");
+    const done = work.end === "done";
+    leases.end(done ? "done" : "stopped", done);
     await leases.settle();
     await within(
       Promise.resolve(this.coordinator().leaveNight(ctx.id.toString())),

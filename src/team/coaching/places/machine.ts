@@ -10,6 +10,10 @@ import { oldestCourier, type Report, type StopWord } from "./report";
 const hour = 60 * 60_000;
 export const awayAfter = 12 * hour;
 const failuresKept = 10;
+/** How long the program's port is taken before the operators hear of it. */
+const portHeld = 15 * 60_000;
+/** A courier not heard for this long was not seen to have the port taken meanwhile. */
+const courierSilent = 5 * 60_000;
 /** How long the old key opens once the new one is used. */
 const changing = hour;
 /** Between the tries of a message that did not go out, the last one from then on. */
@@ -21,6 +25,8 @@ const messages = {
   film: "Film could not be deleted. No games until it is.",
   away: "No word about film for 12 hours. Games go elsewhere.",
   lease: "A film job ended early: a restart, or a copied key.",
+  short: "Film jobs keep ending early. Check the machine.",
+  port: "Film cannot start: another program has its port.",
 };
 export type Trouble = keyof typeof messages;
 type Owed = { what: Trouble; since: number; tries: number; next: number };
@@ -113,6 +119,7 @@ export class MachineNotes {
   }
   async note(state: string, report: Report | undefined, origin: string) {
     const at = Date.now();
+    const before = this.#storage.kv.get<Last>("machine");
     this.#storage.kv.put<Last>("machine", { at, state, origin, report });
     if (report?.why === "walls" || report?.last?.ended === "walls") {
       const job = JSON.stringify(report.last);
@@ -121,6 +128,26 @@ export class MachineNotes {
         this.#owe("walls");
       }
     } else if (report) this.taken();
+    // Told once, until a job ends well again.
+    if (report?.last?.ended === "app") this.#storage.kv.delete("stuck");
+    else if (
+      report?.last?.ended === "stuck" &&
+      !this.#storage.kv.get("stuck")
+    ) {
+      this.#storage.kv.put("stuck", true);
+      this.#owe("short");
+    }
+    if (report?.why === "port") {
+      const held = this.#storage.kv.get<{ since: number; told?: true }>(
+        "port",
+      ) ?? { since: at };
+      if (!before || at - before.at >= courierSilent) held.since = at;
+      if (!held.told && at - held.since >= portHeld) {
+        held.told = true;
+        this.#owe("port");
+      }
+      this.#storage.kv.put("port", held);
+    } else if (report) this.#storage.kv.delete("port");
     if (report?.left) this.#owe("film");
     await this.#schedule();
   }

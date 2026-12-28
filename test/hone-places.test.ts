@@ -357,6 +357,8 @@ describe("the messages both sides agreed on", () => {
       expect(
         (await ask(handed, "POST", "end", { why: "stopped" })).status,
       ).toBe(204);
+    if (handed && given === "delivered")
+      await runner.inside((leases) => leases.end("done", true));
     if (given === "out of order") {
       expectLogs("film_door_failed");
       Object.assign(HoneRunner.prototype, {
