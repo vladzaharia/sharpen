@@ -148,7 +148,7 @@ export function History({ desk }: { desk: Desk }) {
       ask(undefined);
       refresh();
     } catch (e) {
-      fail(failure(e, "Couldn’t save your answer. Try again."));
+      fail(failure(e));
       // Somebody else may have answered: the row and the question follow.
       refresh();
     } finally {
