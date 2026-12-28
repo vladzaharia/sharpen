@@ -624,7 +624,7 @@ export const PLACES: Record<string, Place> = {
     kind: "film",
     theirs: "person_id sender_person",
     words: "words",
-    plain: "team_id clip_id id game_id habit refused created_at",
+    plain: "team_id clip_id id game_id habit drawing refused created_at",
   },
   hone_jobs: {
     kind: "film",

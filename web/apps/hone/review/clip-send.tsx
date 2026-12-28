@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, Flag, Send } from "lucide-react";
-import { useRef, useState } from "react";
+import { Check, Flag, Send, WifiOff } from "lucide-react";
+import { type ReactNode, useRef, useState } from "react";
 import {
   Actions,
   Button,
@@ -11,6 +11,7 @@ import {
 } from "../../../../packages/ui/src";
 import { REPORT_LABEL } from "../../../../src/copy";
 import { REPORT_ABUSE } from "../../../../src/core/app-head";
+import type { Drawing } from "../../../../src/team/coaching/clip-drawing";
 import type { ClipCue } from "../../../../src/team/coaching/clip-sends";
 import {
   type ClipMarker,
@@ -28,6 +29,7 @@ import { momentStills, plusPaint } from "../film";
 import { Still } from "../replay/clips-list";
 import css from "./clip-send.css?url";
 import { counter, observationTime, type Subject, type Surface } from "./model";
+import type { Sendable } from "./sendable";
 
 const WORDS = 300;
 
@@ -209,12 +211,187 @@ function Sheet({
   );
 }
 
+const listed = new Intl.ListFormat("en-US", { type: "conjunction" });
+
+/** One moment with its drawing, to whoever of those on it the sender chooses.
+ * The still is the caller's: only the page with the film can paint on it. */
+export function SendDrawing({
+  surface,
+  players,
+  drawing,
+  children,
+  onClose,
+  onSent,
+}: {
+  surface: Surface;
+  players: Sendable[];
+  drawing: Drawing;
+  children: ReactNode;
+  onClose: () => void;
+  onSent: () => void;
+}) {
+  const [first] = players;
+  const key = clipKey(
+    surface.data.practice.self?.id,
+    "drawing",
+    `${first?.game}.${drawing.at}`,
+  );
+  const [words, write] = useState(() => keptClipWords(key) ?? "");
+  const [chosen, choose] = useState<string[]>([]);
+  const [done, finish] = useState<string[]>([]);
+  const [failed, fail] = useState<{ words: string; error?: Error }>();
+  const [busy, setBusy] = useState(false);
+  const locked = useRef(false);
+  // One request for one player's message: a second try of it is not a second send.
+  const requests = useRef(new Map<string, string>());
+  const online = useSignal().on;
+  const went = (p: Sendable) => p.sent || done.includes(p.player);
+  const to = players.filter((p) => chosen.includes(p.player) && !went(p));
+  const off = busy || !online || !to.length || !!surface.busy;
+
+  async function send() {
+    if (locked.current || off) return;
+    locked.current = true;
+    setBusy(true);
+    fail(undefined);
+    const sent = [...done];
+    let missed = false;
+    for (const { player, habit, game, clip } of to) {
+      const request = requests.current.get(player) ?? crypto.randomUUID();
+      requests.current.set(player, request);
+      const ok = await surface.tell?.(
+        {
+          action: "clip-send",
+          player,
+          habit,
+          game,
+          clip,
+          words,
+          drawing,
+        },
+        request,
+        {
+          failed: (said, trouble, error) =>
+            fail({
+              words: trouble && trouble !== "signal" ? "Couldn’t send" : said,
+              error,
+            }),
+        },
+      );
+      if (ok) {
+        sent.push(player);
+        finish([...sent]);
+      } else missed = true;
+    }
+    locked.current = false;
+    setBusy(false);
+    if (missed) return;
+    keepClipWords(key);
+    const [only] = players.filter((p) => sent.includes(p.player));
+    toast(
+      sent.length === 1 && only
+        ? `Sent to ${only.name}`
+        : `Sent to ${sent.length} players`,
+      "success",
+    );
+    onSent();
+  }
+
+  return (
+    <Task
+      title="Send clip"
+      paint={plusPaint}
+      onClose={onClose}
+      busy={busy}
+      unsaved={false}
+      footer={
+        <>
+          {!online ? (
+            <p className="hone-clip-send__sees" role="status">
+              <WifiOff size={18} aria-hidden /> No signal
+            </p>
+          ) : failed ? (
+            <Refusal error={failed.error}>{failed.words}</Refusal>
+          ) : (
+            !!to.length && (
+              <p className="hone-clip-send__sees">
+                {listed.format(to.map((p) => p.name))}{" "}
+                {to.length === 1 ? "sees" : "see"} it
+              </p>
+            )
+          )}
+          <Button
+            variant="primary"
+            size="big"
+            wide
+            aria-busy={busy}
+            disabled={off}
+            onClick={() => void send()}
+          >
+            <Send size={20} aria-hidden />
+            Send
+          </Button>
+        </>
+      }
+    >
+      <div className="hone-clip-send__sheet">
+        <Styles href={css} />
+        <span className="hone-clip-send__still layer-fill">
+          {children}
+          <small>{observationTime(drawing.at)}</small>
+        </span>
+        <fieldset className="hone-clip-send__players" disabled={busy}>
+          <legend>Players</legend>
+          {players.map((p) => (
+            <label key={p.player}>
+              <input
+                type="checkbox"
+                disabled={went(p)}
+                checked={went(p) || chosen.includes(p.player)}
+                onChange={(event) => {
+                  const on = event.currentTarget.checked;
+                  fail(undefined);
+                  choose((all) =>
+                    on
+                      ? [...all, p.player]
+                      : all.filter((one) => one !== p.player),
+                  );
+                }}
+              />
+              {p.number && <b aria-hidden="true">{p.number}</b>}
+              <span>{p.name}</span>
+              {went(p) && <span className="sr-only">, sent</span>}
+              <Check size={18} strokeWidth={3} aria-hidden />
+            </label>
+          ))}
+        </fieldset>
+        <TextArea
+          label="Message"
+          rows={3}
+          grow
+          disabled={busy}
+          maxLength={WORDS}
+          value={words}
+          onChange={(event) => {
+            const next = event.currentTarget.value;
+            write(next);
+            requests.current.clear();
+            keepClipWords(key, next || undefined);
+          }}
+        />
+      </div>
+    </Task>
+  );
+}
+
 type CuesProps = {
   surface: Surface;
   findings: Finding[];
   /** Only this game's, on the page of one game. */
   game?: string;
   watch: (cue: ClipCue) => void;
+  /** The still with the drawing on it, where the game's record is loaded. */
+  drawn?: (cue: ClipCue, clip: ClipMarker) => ReactNode;
 };
 
 /** What was sent to this player, above the clips of their own review. */
@@ -222,7 +399,7 @@ export function Cues(props: CuesProps) {
   return props.surface.data.cues?.length ? <Sent {...props} /> : null;
 }
 
-function Sent({ surface, findings, game, watch }: CuesProps) {
+function Sent({ surface, findings, game, watch, drawn }: CuesProps) {
   const [blocked, block] = useState<string[]>([]);
   const client = useQueryClient();
   const { guild = "", data } = surface;
@@ -241,34 +418,15 @@ function Sent({ surface, findings, game, watch }: CuesProps) {
           .find((f) => f.key === cue.habit)
           ?.games.find((g) => g.id === cue.game)
           ?.clips.find((c) => c.id === cue.clip);
+        // A film read again may no longer hold the moment in this clip.
+        const gone =
+          !!cue.drawing &&
+          !!clip?.replay &&
+          (cue.drawing.at < clip.replay.start ||
+            cue.drawing.at > clip.replay.end);
+        const painted = cue.drawing && clip && !gone && drawn?.(cue, clip);
         return (
           <li key={cue.clip}>
-            <header>
-              <h2>From {cue.from}</h2>
-              <Actions>
-                <BlockButton
-                  more
-                  guild={guild}
-                  name={cue.from}
-                  target={{ source: "player", person: cue.person, team }}
-                  also={
-                    <MenuLink href={appHref(REPORT_ABUSE)}>
-                      <Flag aria-hidden />
-                      {REPORT_LABEL}
-                    </MenuLink>
-                  }
-                  onBlocked={() => {
-                    block((all) => [...all, cue.person]);
-                    void reread();
-                  }}
-                  onUndone={() => {
-                    block((all) => all.filter((p) => p !== cue.person));
-                    void reread();
-                  }}
-                />
-              </Actions>
-            </header>
-            <p>{cue.words}</p>
             {clip && (
               <button
                 type="button"
@@ -276,9 +434,52 @@ function Sent({ surface, findings, game, watch }: CuesProps) {
                 aria-label={`Watch ${observationTime(clip.at)}`}
                 onClick={() => watch(cue)}
               >
-                <ClipStill clip={clip} />
+                {painted ? (
+                  <>
+                    {painted}
+                    <small>{observationTime(cue.drawing?.at ?? clip.at)}</small>
+                  </>
+                ) : (
+                  <ClipStill clip={clip} />
+                )}
               </button>
             )}
+            <div>
+              <header>
+                <h2>From {cue.from}</h2>
+                <Actions>
+                  <BlockButton
+                    more
+                    guild={guild}
+                    name={cue.from}
+                    target={{ source: "player", person: cue.person, team }}
+                    also={
+                      <MenuLink href={appHref(REPORT_ABUSE)}>
+                        <Flag aria-hidden />
+                        {REPORT_LABEL}
+                      </MenuLink>
+                    }
+                    onBlocked={() => {
+                      block((all) => [...all, cue.person]);
+                      void reread();
+                    }}
+                    onUndone={() => {
+                      block((all) => all.filter((p) => p !== cue.person));
+                      void reread();
+                    }}
+                  />
+                </Actions>
+              </header>
+              {cue.words && <p>{cue.words}</p>}
+              {gone ? (
+                <p className="hone-cues__drawing">
+                  Drawing no longer available
+                </p>
+              ) : (
+                cue.drawing &&
+                !painted && <p className="hone-cues__drawing">With a drawing</p>
+              )}
+            </div>
           </li>
         );
       })}
