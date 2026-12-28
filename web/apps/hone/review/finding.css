@@ -499,7 +499,7 @@
       position: relative;
       z-index: 1;
       margin-block-start: calc(-100cqi * var(--tan) - 20px);
-      padding-block-start: calc(100cqi * var(--tan) + 4px);
+      padding-block-start: calc(100cqi * var(--tan) + 18px);
       clip-path: polygon(
         0 calc(100cqi * var(--tan)),
         100% 0,
