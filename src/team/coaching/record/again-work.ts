@@ -126,8 +126,9 @@ export function orderAgain(
   sheets?: TeamSheet[] | null,
 ) {
   return {
-    level: "medium",
-    kind: "game",
+    level: "own",
+    kind: job.kind,
+    ...(job.openIce && { openIce: true }),
     startsAt: job.startsAt,
     endsAt: job.startsAt + Math.ceil(job.seconds),
     footageMinutes: Math.ceil(job.seconds / 60),
@@ -135,6 +136,7 @@ export function orderAgain(
     upgrade: false,
     numbers: [],
     expectedSide: job.side,
+    ...(job.colors && { jerseyColors: job.colors }),
     maxClips: 0,
     openaiMicros: 0,
     feeds: [],

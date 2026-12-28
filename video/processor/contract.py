@@ -166,8 +166,13 @@ def validate(job: Record) -> Scope:
     recording = job.get("recording")
     if scope.open_ice:
         require(
-            job.get("archiveFirst") is True
-            and ("screenWindows" in job or "advice" in job)
+            (
+                "again" in job
+                or (
+                    job.get("archiveFirst") is True
+                    and ("screenWindows" in job or "advice" in job)
+                )
+            )
             and job.get("feeds") == []
             and isinstance(recording, dict)
             and recording.get("view") == "pano"
@@ -210,10 +215,11 @@ def validate(job: Record) -> Scope:
         screening = ((count + 3) // 4) * per_batch
     record_only = "recordOnly" in job
     if record_only:
-        # Another team's game, for its record: no clip, no reader, and nothing for OpenAI.
+        # Another team's game, or the team's own film read again, for its record: no clip, no
+        # reader, and nothing for OpenAI.
         require(
             job["recordOnly"] is True
-            and scope.level == "medium"
+            and (scope.level == "medium" or ("again" in job and own_replay(job)))
             and not job["upgrade"]
             and "screenWindows" not in job
             and limit == 0

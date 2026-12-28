@@ -733,7 +733,7 @@ describe("a night with one film", () => {
       expect.objectContaining({
         ...{ recordOnly: true, openaiMicros: 0, downloads: 0, maxClips: 0 },
         again: { make: h.job.made, scouting: false },
-        saved: orders.game.saved,
+        saved: orders.game.night.saved,
       }),
     ]);
     expect(h.mini.pieces).toEqual({
@@ -771,7 +771,10 @@ describe("a night with one film", () => {
     ["scrimmage", "scrimmage"],
     ["playoff", "playoff"],
     ["league", "game"],
+    ["stick-puck", "stick-puck"],
+    ["drop-in", "drop-in"],
   ] as const)(
+    // video/tests/test_again.py reads the same pairs, and compares what the search makes of them.
     "orders the film of a %s in the words that the film program takes",
     async (order, kind) => {
       const h = await night();
@@ -788,10 +791,9 @@ describe("a night with one film", () => {
       while (!h.mini.ran.length) await h.step();
       const [ran] = h.mini.ran;
       expect(ran?.again).toEqual({ make: h.job.made, scouting: false });
-      expect({
-        ...ran,
-        again: { make: "0123456789ab", scouting: false },
-      }).toEqual(orders[order]);
+      const again = { make: "0123456789ab", scouting: false };
+      const both = { first: job.first, night: { ...ran, again } };
+      expect(JSON.parse(JSON.stringify(both))).toEqual(orders[order]);
     },
   );
 
