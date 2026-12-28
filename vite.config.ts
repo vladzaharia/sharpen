@@ -16,7 +16,8 @@ export default defineConfig(({ command }) => ({
   plugins: [
     // Before the Worker's own middleware, which would answer the worker files.
     idleWorkers(),
-    cloudflare(),
+    // Workers AI has no local form: no remote session, sign-in or cost in development and checks.
+    cloudflare({ remoteBindings: false }),
     uiStyles(writeAppStyles),
     sheets(),
     offlineWorkers(),

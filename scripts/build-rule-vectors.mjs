@@ -38,7 +38,8 @@ try {
 } catch {}
 const bytes = (hash) => Buffer.from(kept[hash] ?? "", "base64").length;
 const missing = [...entries].filter(
-  ([hash, texts]) => bytes(hash) !== texts.length * VECTOR_SIZE,
+  ([hash, texts]) =>
+    bytes(hash) !== texts.length * VECTOR_SIZE * Int16Array.BYTES_PER_ELEMENT,
 );
 const gone = Object.keys(kept).filter((hash) => !entries.has(hash));
 

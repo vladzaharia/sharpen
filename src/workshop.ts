@@ -61,6 +61,7 @@ import {
   REQUEST_OUT_OF_DATE,
   RESERVATION_CHANGED,
   RINK_UNAVAILABLE,
+  RULES_SEARCH_FAILED,
   SCHEDULE_REFUSED,
   SERVER_PAUSED,
   SERVER_PAUSED_OPEN,
@@ -2803,12 +2804,11 @@ export class Workshop extends DurableObject<Env> {
     if (
       !found.length &&
       !this.review &&
-      this.env.AI &&
       entries.length &&
       asksByWords(words) &&
       takeSearch(this.ctx.storage.kv, actor.id)
-    )
-      found = await findByMeaning({
+    ) {
+      const meant = await findByMeaning({
         ai: this.env.AI,
         assets: this.env.ASSETS,
         sql,
@@ -2816,6 +2816,9 @@ export class Workshop extends DurableObject<Env> {
         words,
         among,
       });
+      if (!meant) return { failed: RULES_SEARCH_FAILED };
+      found = meant;
+    }
     return { keys: found.map(ruleKey) };
   }
   /** The one gate for every `/api/team/*` read: why teams cannot be reached right now, or null while the module is on and healthy. */
@@ -13435,12 +13438,26 @@ export class Workshop extends DurableObject<Env> {
     );
     pruneWebReceipts(this.ctx.storage, Date.now());
     const drawings = { left: DRAWINGS_PER_PASS };
-    for (const reply of this.ctx.storage.sql
+    const due = this.ctx.storage.sql
       .exec<PendingReply>(
         "SELECT * FROM replies WHERE token IS NOT NULL AND next_attempt <= ? LIMIT 20",
         Date.now(),
       )
-      .toArray()) {
+      .toArray();
+    // Searches waiting together run together, so all of them take no longer than one.
+    const searches = new Map(
+      (this.discordHold() > Date.now() ? [] : due).flatMap((reply) => {
+        const asked = JSON.parse(reply.response).ruleSearch;
+        const core: Core = { storage: this.ctx.storage, env: this.env };
+        return asked
+          ? [[reply.id, ruleSearchAnswer(core, asked)] as const]
+          : [];
+      }),
+    );
+    // Searches are taken last, so that no other reply waits for one. A failed one is heard then.
+    void Promise.allSettled(searches.values());
+    due.sort((a, b) => Number(searches.has(a.id)) - Number(searches.has(b.id)));
+    for (const reply of due) {
       if (this.discordHold() > Date.now()) break;
       try {
         let message = JSON.parse(reply.response);
@@ -13458,7 +13475,7 @@ export class Workshop extends DurableObject<Env> {
         const path = `/webhooks/${reply.application_id}/${reply.token}/messages/@original`;
         const core: Core = { storage: this.ctx.storage, env: this.env };
         if (message.ruleSearch) {
-          message = await ruleSearchAnswer(core, message.ruleSearch);
+          message = await searches.get(reply.id);
           this.ctx.storage.sql.exec(
             "UPDATE replies SET response=? WHERE id=?",
             JSON.stringify(message),

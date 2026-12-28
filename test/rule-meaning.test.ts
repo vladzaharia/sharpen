@@ -4,23 +4,25 @@ import {
   runInDurableObject,
 } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { ruleKey } from "../src/mobile/model";
 import { teamModule } from "../src/team/module";
-import khl from "../src/team/rules/books/khl/2026-09-15-r2.json" with {
-  type: "json",
-};
-import usah from "../src/team/rules/books/usah/2025-29-r2.json" with {
-  type: "json",
-};
 import stock from "../src/team/rules/books/vectors.json" with { type: "json" };
 import {
   findByMeaning,
+  modelKey,
   PICK_MODEL,
+  PICK_WORDING,
   pickedOf,
-  pickWording,
+  pickInput,
   rankByMeaning,
   takeSearch,
 } from "../src/team/rules/meaning";
-import { ruleHash, VECTOR_MODEL } from "../src/team/rules/meaning-text";
+import {
+  ruleHash,
+  ruleTexts,
+  VECTOR_MODEL,
+} from "../src/team/rules/meaning-text";
+import { boundSets, listRules, seedRules } from "../src/team/rules/store";
 import used from "./fixtures/rule-search.json" with { type: "json" };
 import { admin, guildId, interaction, workshop } from "./helpers";
 import { outbound } from "./setup";
@@ -32,8 +34,8 @@ beforeAll(() => {
 });
 afterAll(() => restore());
 
-const bytes = (base64: string) =>
-  new Int8Array(Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)).buffer);
+const words = (base64: string) =>
+  new Int16Array(Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)).buffer);
 const rule = (key: string, title: string, body: string) => ({
   key,
   topic: "conduct" as const,
@@ -42,10 +44,10 @@ const rule = (key: string, title: string, body: string) => ({
   group: "league" as const,
   provider: "khl",
 });
-/** Words no stock book holds, so their vectors are the team's own. */
 const assets = {
   fetch: async () => Response.json(stock),
 };
+/** Words no stock book holds, so their vectors are the team's own. */
 const own = [
   rule("zamboni", "Zamboni", "Stay off. The machine goes first."),
   rule("coolers", "Coolers", "No glass."),
@@ -75,41 +77,64 @@ function fake(reply?: string, hang: "vector" | "pick" | "" = "") {
     },
   };
 }
-const inSql = <T>(work: (sql: SqlStorage) => Promise<T>) =>
-  runInDurableObject(workshop(), (_, state) => work(state.storage.sql));
+const inSql = <T>(
+  work: (sql: SqlStorage, storage: DurableObjectStorage) => Promise<T> | T,
+) =>
+  runInDurableObject(workshop(), (_, state) =>
+    work(state.storage.sql, state.storage),
+  );
 const table = (sql: SqlStorage) =>
   sql.exec(
     "CREATE TABLE IF NOT EXISTS rule_vectors (hash TEXT PRIMARY KEY, vector BLOB NOT NULL)",
   );
 const kept = (sql: SqlStorage) =>
   sql.exec("SELECT hash FROM rule_vectors").toArray().length;
+/** Own rules are computed apart from the search: waits for this many. */
+const stored = (sql: SqlStorage, count: number) =>
+  vi.waitFor(() => expect(kept(sql)).toBe(count));
+const stockRules = () =>
+  inSql((sql, storage) => {
+    seedRules(storage);
+    return listRules(sql, boundSets(sql), "reference");
+  });
 
 describe("search by meaning", () => {
-  it("ranks the first 20 as the tested program did", async () => {
-    const view = (book: typeof khl | typeof usah, group: "league" | "usah") =>
-      book.entries.map((e) => ({
-        key: e.key,
-        topic: e.topic as "conduct",
-        title: e.title,
-        body: e.summary,
-        group,
-        provider: group === "league" ? "khl" : undefined,
-      }));
-    const entries = [...view(khl, "league"), ...view(usah, "usah")];
-    const vectors = await Promise.all(
-      entries.map(async (e) =>
-        bytes((stock as Record<string, string>)[await ruleHash(e)] as string),
-      ),
-    );
+  it("asks the model the examined prompt, to the letter, for all 100 questions", async () => {
+    const { league, usah } = await inSql((sql, storage) => {
+      seedRules(storage);
+      const sets = boundSets(sql);
+      return {
+        league: listRules(sql, sets, "reference"),
+        usah: listRules(sql, { ...sets, league: null }, "reference"),
+      };
+    });
+    const vectorsOf = (entries: typeof league) =>
+      Promise.all(
+        entries.map(async (e) =>
+          words((stock as Record<string, string>)[await ruleHash(e)] as string),
+        ),
+      );
+    const books = {
+      league: [league, await vectorsOf(league)] as const,
+      usah: [usah, await vectorsOf(usah)] as const,
+    };
+    const unequal: string[] = [];
     for (const one of used) {
-      const first = rankByMeaning(entries, one.q, vectors, [
-        ...bytes(one.vector),
-      ])
-        .slice(0, 20)
-        .map((e) => `${e.group === "usah" ? "usah" : "khl"}:${e.key}`);
-      expect(first, one.q).toEqual(one.first);
+      const [entries, vectors] = books[one.usah ? "usah" : "league"];
+      const listed = rankByMeaning(entries, one.q, vectors, [
+        ...words(one.vector),
+      ]).slice(0, 20);
+      const sent = new TextEncoder().encode(
+        JSON.stringify(pickInput(one.q.trim().slice(0, 100), listed)),
+      );
+      const digest = await crypto.subtle.digest("SHA-256", sent);
+      const hex = [...new Uint8Array(digest, 0, 8)]
+        .map((byte) => byte.toString(16).padStart(2, "0"))
+        .join("");
+      if (hex !== one.prompt) unequal.push(one.q);
     }
-    expect(used).toHaveLength(30);
+    expect(used).toHaveLength(100);
+    expect(unequal).toEqual([]);
   });
 
   it("takes only listed keys, at most three", () => {
@@ -128,18 +153,22 @@ describe("search by meaning", () => {
 
   it("sends only the words and the rules' text", async () => {
     const ai = fake("khl:coolers");
-    const found = await inSql((sql) => {
+    const found = await inSql(async (sql) => {
       table(sql);
-      return findByMeaning({
-        ai,
-        assets,
-        sql,
-        entries: own,
-        words: `beer box ${"x".repeat(200)}`,
-      });
+      const ask = () =>
+        findByMeaning({
+          assets,
+          ai,
+          sql,
+          entries: own,
+          words: `beer box ${"x".repeat(200)}`,
+        });
+      await ask();
+      await stored(sql, 2);
+      return ask();
     });
     const question = `beer box ${"x".repeat(91)}`;
-    expect(found.map((e) => e.key)).toEqual(["coolers"]);
+    expect(found?.map((e) => e.key)).toEqual(["coolers"]);
     expect(ai.calls[0]).toEqual({
       model: VECTOR_MODEL,
       input: { text: [question] },
@@ -150,17 +179,18 @@ describe("search by meaning", () => {
         "Zamboni. Stay off.",
         "Zamboni. The machine goes first.",
         "Coolers. No glass.",
+        "Coolers. No glass.",
       ],
     });
+    const pick = ai.calls.at(-1);
     const listed = JSON.parse(
-      (ai.calls[2]!.input as { messages: { content: string }[] }).messages[1]!
-        .content,
+      (pick!.input as { messages: { content: string }[] }).messages[1]!.content,
     ) as { entries: { key: string }[] };
-    expect(ai.calls[2]).toEqual({
+    expect(pick).toEqual({
       model: PICK_MODEL,
       input: {
         messages: [
-          { role: "system", content: pickWording("khl") },
+          { role: "system", content: PICK_WORDING },
           {
             role: "user",
             content: JSON.stringify({
@@ -182,29 +212,30 @@ describe("search by meaning", () => {
     });
   });
 
-  it("answers with the ranking when the pick is late, nothing when the vector is or the service is gone", async () => {
+  it("answers with the ranking when the pick is late, and fails when the vector is or the service is gone", async () => {
     // The budget is a timer: the suite's fake clock would never ring it.
     vi.useRealTimers();
+    const entries = await stockRules();
     const ask = (ai: ReturnType<typeof fake> | undefined) =>
       inSql((sql) =>
         findByMeaning({
-          ai,
           assets,
+          ai,
           sql,
-          entries: own,
+          entries,
           words: "beer",
-          budget: 200,
+          budget: 500,
         }),
       );
-    expect(await ask(fake("none", "pick"))).toHaveLength(2);
-    expect(await ask(fake("none", "vector"))).toEqual([]);
-    expect(await ask(undefined)).toEqual([]);
+    expect(await ask(fake("none", "pick"))).toHaveLength(3);
+    expect(await ask(fake("none", "vector"))).toBeUndefined();
+    expect(await ask(undefined)).toBeUndefined();
     expect(
       await ask({
         calls: [],
         run: () => Promise.reject(new Error("no service")),
       }),
-    ).toEqual([]);
+    ).toBeUndefined();
   });
 
   it("keeps a team's vectors, redoes an edited rule and drops a removed one", async () => {
@@ -212,15 +243,23 @@ describe("search by meaning", () => {
       table(sql);
       const ai = fake();
       const ask = (entries: typeof own) =>
-        findByMeaning({ ai, assets, sql, entries, words: "beer" });
+        findByMeaning({
+          assets,
+          ai,
+          sql,
+          entries,
+          words: "beer",
+        });
       const embedded = () =>
         ai.calls.filter(
           (c) =>
             c.model === VECTOR_MODEL &&
             (c.input.text as string[])[0] !== "beer",
         ).length;
+      // Side by side, they compute each rule once.
       await Promise.all([ask(own), ask(own)]);
-      expect(kept(sql)).toBe(2);
+      await stored(sql, 2);
+      expect(embedded()).toBe(1);
       const before = embedded();
       await ask(own);
       expect(embedded()).toBe(before);
@@ -228,8 +267,8 @@ describe("search by meaning", () => {
         own[0] as (typeof own)[number],
         rule("coolers", "Coolers", "Cans."),
       ]);
+      await stored(sql, 2);
       expect(embedded()).toBe(before + 1);
-      expect(kept(sql)).toBe(2);
       await ask([own[0] as (typeof own)[number]]);
       expect(kept(sql)).toBe(1);
     });
@@ -249,6 +288,112 @@ describe("search by meaning", () => {
       expect(takeSearch(kv, `p${n}`, now + 3_600_001)).toBe(true);
     expect(takeSearch(kv, "b", now + 3_600_001)).toBe(false);
     expect(takeSearch(kv, "b", now + 90_000_001)).toBe(true);
+    // Who asked is not kept past the hour, by a refusal's write either.
+    expect(takeSearch(kv, "c", now + 93_600_002)).toBe(true);
+    expect(JSON.stringify(stored.get("rule-searches"))).not.toContain('"b"');
+  });
+
+  it("throws away the question's late vector, and still keeps the rules' own", async () => {
+    vi.useRealTimers();
+    await inSql(async (sql) => {
+      table(sql);
+      sql.exec("DELETE FROM rule_vectors");
+      const late: (() => void)[] = [];
+      const signals: AbortSignal[] = [];
+      const found = await findByMeaning({
+        assets,
+        ai: {
+          run(_, input, options) {
+            signals.push(options!.signal);
+            return new Promise((done) =>
+              late.push(() =>
+                done({
+                  data: (input.text as string[]).map(() => vector()),
+                }),
+              ),
+            );
+          },
+        },
+        sql,
+        entries: own,
+        words: "beer",
+        budget: 50,
+      });
+      expect(found).toBeUndefined();
+      expect(signals.map((s) => s.aborted)).toEqual([true, false]);
+      for (const send of late) send();
+      await stored(sql, 2);
+    });
+  });
+
+  it("answers from the other rules at once while an own rule's vectors never come", async () => {
+    const stock = await stockRules();
+    const zamboni = own[0] as (typeof own)[number];
+    await inSql(async (sql) => {
+      table(sql);
+      sql.exec("DELETE FROM rule_vectors");
+      const indexed: AbortSignal[] = [];
+      const ask = () =>
+        findByMeaning({
+          assets,
+          ai: {
+            run(model, input, options) {
+              if (model !== VECTOR_MODEL)
+                return Promise.resolve({ response: "none" });
+              if ((input.text as string[])[0] === "beer")
+                return Promise.resolve({ data: [vector()] });
+              indexed.push(options!.signal);
+              return new Promise(() => {});
+            },
+          },
+          sql,
+          entries: [...stock, zamboni],
+          words: "beer",
+        });
+      // No clock moves: a search that waited for them would never return.
+      expect(await ask()).toEqual([]);
+      expect(await ask()).toEqual([]);
+      expect(indexed).toHaveLength(1);
+      // Their own clock ends the run, and a later search tries again.
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(indexed[0]?.aborted).toBe(true);
+      await ask();
+      expect(indexed).toHaveLength(2);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(kept(sql)).toBe(0);
+    });
+  });
+
+  it("sends at most 50 texts of a rule, and computes at most 100 rules a run", async () => {
+    const long = rule("long", "Long", "Yes. ".repeat(120).trim());
+    expect(ruleTexts(long)).toHaveLength(50);
+    await inSql(async (sql) => {
+      table(sql);
+      const ai = fake();
+      const many = [
+        long,
+        ...Array.from({ length: 149 }, (_, n) =>
+          rule(`r${n}`, `Rule ${n}`, "No."),
+        ),
+      ];
+      const ask = () =>
+        findByMeaning({
+          assets,
+          ai,
+          sql,
+          entries: many,
+          words: "beer",
+        });
+      sql.exec("DELETE FROM rule_vectors");
+      await ask();
+      await stored(sql, 100);
+      const sizes = ai.calls
+        .filter((c) => c.model === VECTOR_MODEL)
+        .map((c) => (c.input.text as string[]).length);
+      expect(Math.max(...sizes)).toBe(50);
+      await ask();
+      await stored(sql, 150);
+    });
   });
 });
 
@@ -347,5 +492,110 @@ describe("/rules by meaning", () => {
     expect(spy.mock.calls.flat().join()).not.toContain("zzzzqx");
     const typed = await workshop().askRules(admin, "appeals");
     expect("keys" in typed && typed.keys?.length).toBeTruthy();
+  });
+
+  const reference = () =>
+    inSql((sql, storage) => {
+      seedRules(storage);
+      return listRules(sql, boundSets(sql), "reference");
+    });
+  /** Picks the listed entry at this place, and keeps what was listed. */
+  const picks = (at: number) => {
+    const listed: string[] = [];
+    return {
+      calls: [],
+      listed,
+      async run(model: string, input: Record<string, unknown>) {
+        if (model === VECTOR_MODEL) return { data: [vector()] };
+        const { entries } = JSON.parse(
+          (input as { messages: { content: string }[] }).messages[1]!.content,
+        ) as { entries: { key: string }[] };
+        listed.push(...entries.map((e) => e.key));
+        return { response: entries[at]?.key };
+      },
+    };
+  };
+
+  it("gives the web what the model picked, from the topic asked for", async () => {
+    await setup();
+    const ai = picks(1);
+    await give(ai);
+    const entries = await reference();
+    const topic = entries[0]!.topic;
+    const answered = await workshop().askRules(admin, "zzzzqx", topic);
+    const second = entries.find((e) => modelKey(e) === ai.listed[1])!;
+    expect(answered).toEqual({ keys: [ruleKey(second)] });
+    expect(ai.listed.length).toBeGreaterThan(1);
+    expect(
+      ai.listed.map((key) => entries.find((e) => modelKey(e) === key)?.topic),
+    ).toEqual(ai.listed.map(() => topic));
+  });
+
+  it("says a failed search failed, on the web and in Discord", async () => {
+    await setup();
+    await give(undefined as unknown as AiFake);
+    expect(await workshop().askRules(admin, "zzzzqx")).toEqual({
+      failed: "Couldn’t search the rules",
+    });
+    await workshop().handle(command("qqzzxj"));
+    const card = await delivered();
+    expect(card).toContain("Couldn’t do that");
+    expect(card).not.toContain("No rules found");
+  });
+
+  it("asks nothing for a review server", async () => {
+    await setup();
+    const ai = fake();
+    await give(ai);
+    await runInDurableObject(workshop(), (instance) => {
+      Object.defineProperty(instance, "review", {
+        configurable: true,
+        get: () => true,
+      });
+    });
+    expect(await workshop().askRules(admin, "zzzzqx")).toEqual({ keys: [] });
+    expect(ai.calls).toEqual([]);
+    await runInDurableObject(workshop(), (instance) => {
+      delete (instance as unknown as { review?: boolean }).review;
+    });
+  });
+
+  it("stops deferring at a person's 20th search in an hour", async () => {
+    await setup();
+    await give(fake());
+    for (let n = 0; n < 20; n++)
+      expect(await workshop().handle(command(`zzzzqx ${n}`))).toMatchObject({
+        type: 5,
+      });
+    expect(await workshop().handle(command("zzzzqx again"))).toMatchObject({
+      type: 4,
+    });
+  });
+
+  it("searches for those waiting together at the same time", async () => {
+    // Were they one after the other, the first would run out its time.
+    vi.useRealTimers();
+    await setup();
+    const waiting: (() => void)[] = [];
+    await give({
+      calls: [],
+      run(model) {
+        if (model !== VECTOR_MODEL)
+          return Promise.resolve({ response: "none" });
+        return new Promise((done) => {
+          waiting.push(() => done({ data: [vector()] }));
+          if (waiting.length === 2) for (const send of waiting) send();
+        });
+      },
+    });
+    await workshop().handle(command("zzzzqx"));
+    await workshop().handle(command("qqzzxj"));
+    const spy = vi.spyOn(console, "log");
+    await delivered();
+    const ways = spy.mock.calls
+      .map(([line]) => String(line))
+      .filter((line) => line.includes("rule_search"))
+      .map((line) => JSON.parse(line).way);
+    expect(ways).toEqual(["pick", "pick"]);
   });
 });

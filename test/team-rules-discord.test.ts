@@ -47,6 +47,14 @@ const setup = async () => {
     on: true,
   });
 };
+/** A person past the hour's searches gets the words' own answer. */
+const spent = () =>
+  runInDurableObject(workshop(), (_, state) =>
+    state.storage.kv.put(
+      "rule-searches",
+      Array(20).fill({ at: Date.now(), by: userId }),
+    ),
+  );
 type Card = { components: { components: unknown[] }[]; flags: number };
 const flat = (value: unknown): Record<string, unknown>[] => {
   const found: Record<string, unknown>[] = [];
@@ -243,6 +251,7 @@ describe("/rules", () => {
 
   it("says no rule has the word, with another try", async () => {
     await setup();
+    await spent();
     const reply = (await workshop().handle(search("zzzzqx"))) as unknown as {
       type: number;
       data: Card;
@@ -272,6 +281,7 @@ describe("/rules", () => {
 
   it("offers the rules closest to a word of a search nothing answers", async () => {
     await setup();
+    await spent();
     const reply = await workshop().handle(search("zzzzqx penalties"));
     expect(text(reply)).toContain("Two are close");
     const near = menu(reply, "Read one of them");
