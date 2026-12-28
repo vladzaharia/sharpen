@@ -280,7 +280,7 @@ export async function checkTeamEditors({
     await close(deletion);
     await deleteTeam.and(page.locator(":focus")).waitFor();
     await deleteTeam.click();
-    refusal = "Finish or cancel this team's games first.";
+    refusal = "Finish or cancel this team’s games first.";
     await button(deletion, "Delete team").click();
     // A team that is held says why, offers no delete, and leads to its games.
     const blocked = dialog("Harbor Owls cannot be deleted yet");
@@ -290,7 +290,7 @@ export async function checkTeamEditors({
     await close(blocked);
     assert.equal(await draft.inputValue(), first.name);
     await deleteTeam.click();
-    refusal = "Finish or cancel this team's games first.";
+    refusal = "Finish or cancel this team’s games first.";
     await button(deletion, "Delete team").click();
     await button(blocked, "View games").click();
     await page.waitForURL(

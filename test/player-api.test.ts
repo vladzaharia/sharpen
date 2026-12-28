@@ -1546,10 +1546,10 @@ describe("Player app fields", () => {
       runningLate: true,
     });
     for (const [slot, word] of [
-      ["SC1", "You're out of the lineup"],
-      ["S1", "You're a spare, not on a line yet"],
+      ["SC1", "You’re out of the lineup"],
+      ["S1", "You’re a spare, not on a line yet"],
       ["UN1", "Your spot is not set yet"],
-      ["L1W1", "You're on Line 1, wing"],
+      ["L1W1", "You’re on Line 1, wing"],
     ] as const) {
       await publish(slot);
       expect((await game())?.spot).toBe(word);
@@ -1625,7 +1625,7 @@ describe("Player app fields", () => {
       ]),
     );
     const numbered = (await read("game", NOW, undefined, { id })) as PlayerGame;
-    expect(numbered.game.spot).toBe("You're on Line 2");
+    expect(numbered.game.spot).toBe("You’re on Line 2");
     expect(numbered.hero.lineup?.mates).toEqual([
       expect.objectContaining({ personId: "mate", position: null }),
     ]);

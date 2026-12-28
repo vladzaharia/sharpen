@@ -44,7 +44,7 @@ export default [
       bench.at("2026-12-10T18:00");
       await movedGame(bench);
       await bench.alarm();
-      return saying(bench, "can't make") as Out;
+      return saying(bench, "can’t make") as Out;
     }),
   },
 ] satisfies Scene[];

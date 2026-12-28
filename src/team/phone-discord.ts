@@ -59,7 +59,7 @@ export function dmPhoneSubmit(context: TeamContext) {
       return privateMessage(
         refused(
           unread
-            ? "That number wasn't saved"
+            ? "That number wasn’t saved"
             : error.message.replace(/\.$/, ""),
           [phoneChangeRow(guildOf(context), PHONE_RETRY)],
           unread ? "Write it like 206 555 0123" : undefined,

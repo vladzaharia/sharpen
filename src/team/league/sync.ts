@@ -1650,7 +1650,7 @@ function takeLeagueField(
       date,
       time,
     );
-    if (!at) throw new InputError("That time can't be used.");
+    if (!at) throw new InputError("That time can’t be used.");
     Object.assign(set, {
       starts_at: at.at,
       ends_at: at.at + (game.ends_at - game.starts_at),
@@ -1979,7 +1979,7 @@ export function decideReview(
   if (!row) throw new InputError("Change not found.");
   // Suspension rows are decided with the suspension (`susp-review`, design 18.6).
   if (row.kind === "suspension")
-    throw new InputError("That change can't be decided here.");
+    throw new InputError("That change can’t be decided here.");
   allowDecision(who, row, row.team_id);
   if (row.decision) throw new InputError(CHANGE_DECIDED);
   const detail = JSON.parse(row.detail) as Detail;
@@ -2058,7 +2058,7 @@ export function decideReview(
         manual.archived_at !== null ||
         !["scheduled", "postponed"].includes(manual.status)
       )
-        throw new InputError("That game can't be merged any more.", "target");
+        throw new InputError("That game can’t be merged any more.", "target");
       merge(sql, leagueGame, manual, now);
     } else if (row.kind === "roster_removed") {
       sql.exec(
@@ -2072,7 +2072,7 @@ export function decideReview(
       );
     } else if (row.kind === "sheet") {
       // The league's sheet replaces the upload's statistics and goals.
-      if (!core) throw new InputError("That change can't be decided here.");
+      if (!core) throw new InputError("That change can’t be decided here.");
       takeLeagueSheet(
         core,
         row.game_id,
@@ -2082,11 +2082,11 @@ export function decideReview(
     } else if (row.kind === "penalties") {
       // The league's penalties replace the upload's.
       if (!row.game_id)
-        throw new InputError("That change can't be decided here.");
+        throw new InputError("That change can’t be decided here.");
       // Held at adoption: the league's rows are already stored, with no sheet to apply.
       if (!detail.sheet) takeStoredPenalties(sql, row.game_id, now);
       else if (!core)
-        throw new InputError("That change can't be decided here.");
+        throw new InputError("That change can’t be decided here.");
       else
         takeLeaguePenalties(
           core,
@@ -2097,7 +2097,7 @@ export function decideReview(
         );
     } else if (row.kind === "dressed") {
       takeDressed(sql, row.game_id, row.team_id, target, now);
-    } else throw new InputError("That change can't be decided here.");
+    } else throw new InputError("That change can’t be decided here.");
   }
   // One value was taken for the field, so the other source's question about it is over.
   if (

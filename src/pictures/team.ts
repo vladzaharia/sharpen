@@ -165,7 +165,7 @@ export function mvpPicture(
   const his = worn(core, teamId, personId);
   return {
     face: "sweater",
-    alt: `${his.who}'s sweater`,
+    alt: `${his.who}’s sweater`,
     data: { us, ...his },
   };
 }
@@ -182,7 +182,7 @@ export function letterPicture(
   const who = people(core.storage.sql).get(personId)?.name ?? "";
   return {
     face: "sweater",
-    alt: `${who}'s sweater with ${letter === "A" ? "an A" : "a C"}`,
+    alt: `${who}’s sweater with ${letter === "A" ? "an A" : "a C"}`,
     data: { us, letter },
   };
 }

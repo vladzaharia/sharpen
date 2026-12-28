@@ -18,7 +18,7 @@ export const MOBILE_TEST_GROUP = "KHL LTP";
 export const REPORT_LABEL = "Report a person or content";
 /** A player's ask for access to a team, as the Captain DM and the Captains alert read. */
 export const accessAskTitle = (name: string) =>
-  `${name} needs the team's role in Discord`;
+  `${name} needs the team’s role in Discord`;
 export const ACCESS_ERRORS = {
   setup: "Only managers and server admins can set up this server.",
   settings: "Only sharpeners, managers and server admins can open settings.",
@@ -427,9 +427,9 @@ export const MODULE_ON_EFFECT = {
 /** The Captains thread could not be made: a badge on the Teams page. */
 export const NO_THREAD = "No thread";
 /** A Captain or Alternate the Captains thread could not add: a badge on the Teams page, followed by their names. */
-export const CANT_ADD = "Can't add";
+export const CANT_ADD = "Can’t add";
 /** The last post in a Captains thread that moved. */
-export const CA_MOVED = "Captains' messages are in";
+export const CA_MOVED = "Captains’ messages are in";
 export const BLOCKED_PEOPLE = "Blocked people";
 export const PRIVACY = "Privacy";
 export const HONE_PRIVACY = "Hone+ privacy";
@@ -472,7 +472,7 @@ export const ordinal = (n: number) => {
 /** What a yes means: in, or a place on the waitlist. Every message, toast and strip asks this. */
 export const yesWords = (
   place: number | null | undefined,
-  yes = "You're in",
+  yes = "You’re in",
 ) => (place ? `${ordinal(place)} on the waitlist` : yes);
 /** The same yes on a line of a game, where there is room for two words. */
 export const waitlistLine = (place: number) => `Waitlist, ${ordinal(place)}`;
@@ -547,7 +547,7 @@ export const joinOption = (name: string, account: boolean, games: number) =>
     .filter(Boolean)
     .join(" · ");
 export const joinReplaced = (keep: string, replaced: number) =>
-  `${counted(replaced, "record")} for a game both have: ${keep}'s stays, except a served suspension game or an accepted sub request.`;
+  `${counted(replaced, "record")} for a game both have: ${keep}’s stays, except a served suspension game or an accepted sub request.`;
 export const playerRemoved = (name: string) => `${name} removed`;
 /** A goal whose scorer was not said. */
 export const NOBODY_NAMED = "Nobody named";
@@ -843,7 +843,7 @@ export const GOALIES_FULL = "Goalies full";
 
 /** Why league games cannot be read today. */
 export const LEAGUE_UNREADABLE =
-  "Can't read league games today. Try again tomorrow";
+  "Can’t read league games today. Try again tomorrow";
 
 /** A team with no league cannot be linked to a league team. */
 export const NO_LEAGUE_TO_LINK = "Choose a league first.";
@@ -880,7 +880,7 @@ export const CAL_LINK_REFUSED = {
 } as const;
 /** The alert for a team whose calendar link cannot be read and has to change. */
 export const CAL_UNREADABLE =
-  "Can't read this team's calendar. An administrator can replace the link.";
+  "Can’t read this team’s calendar. An administrator can replace the link.";
 /** Why a calendar link was not read, and what its administrator does about it. */
 export const CAL_LINK_FAILED = {
   robots: "That site does not allow reading its calendar. Replace the link.",
@@ -1049,7 +1049,7 @@ export const heldChoiceTitle = (
     ? `Which player is ${name}?`
     : field === "origin"
       ? `Which team did ${name} play for?`
-      : `Which suspension is ${name}'s?`;
+      : `Which suspension is ${name}’s?`;
 /** What a league change is about, by its kind (a Captain or Alternate decides these two). */
 export const LEAGUE_CHANGE_WHAT = {
   result: "Result",
@@ -1263,12 +1263,11 @@ export const LEADERS_SHOWN = 5;
 /** The launcher: where a person picks an app. */
 export const MY_APPS = "My apps";
 export const NO_SHOW = "No-show";
-export const TIME_CHANGED = "Time changed";
 /** The yes after a game's time moved, on Next and the game. */
 export const CONFIRM_IN = "Confirm I’m in";
 export const RUNNING_LATE = "Running late";
 /** The same on a button of a ticket, where three or four share one line of a phone. */
-export const IM_LATE = "I'm late";
+export const IM_LATE = "I’m late";
 export const ON_TIME = "On time";
 export const RUNNING_LATE_GAME_DAY = "Running late opens on game day";
 /** The choices for how late, in the order shown; 30 means "30 or more". */
@@ -1537,8 +1536,8 @@ export const LINEUP_METHODS = [
 export const LINEUP_METHOD_HELD_SAVING =
   "Your last change is still being saved.";
 export const LINEUP_METHOD_HELD_CLOSED =
-  "The method can't change for this game.";
-export const LINEUP_METHOD_FAILED = "Couldn't change the lineup method";
+  "The method can’t change for this game.";
+export const LINEUP_METHOD_FAILED = "Couldn’t change the lineup method";
 /** Subs and Find sub in Game Day. */
 export const SUBS = "Subs";
 export const FIND_SUB = "Find sub";
@@ -1579,11 +1578,11 @@ export const SUB_ANSWER = {
   no: "No",
   "no-reply": NO_REPLY,
 } as const;
-export const SUB_LIST_FAILED = "Couldn't save the sub list";
-export const SUB_ASK_FAILED = "Couldn't ask";
+export const SUB_LIST_FAILED = "Couldn’t save the sub list";
+export const SUB_ASK_FAILED = "Couldn’t ask";
 /** A noted yes that no message can pass on. */
 export const subNotTold = (name: string) =>
-  `${name} is in, but couldn't be messaged. Tell them yourself`;
+  `${name} is in, but couldn’t be messaged. Tell them yourself`;
 /** An answer that changed nothing: how the sub stands instead. */
 export const subReplyStood = (
   stands: "subbing" | "taken" | "passed" | "closed",
@@ -1667,7 +1666,7 @@ export const dutyTurnsOf = (turns: number, last?: string | 0 | null) =>
   `${turns ? counted(turns, "turn") : "No turns"}${last ? `, last ${last}` : ""}`;
 export const dutyFewest = (who: string) => `${who} has had the fewest turns`;
 export const DUTY_SAVING = "Saving…";
-export const DUTY_FAILED = "Couldn't save the duty";
+export const DUTY_FAILED = "Couldn’t save the duty";
 export const DUTY_NO_ONE_IN = "No one is in yet";
 export const ANSWERED = "Answered";
 export const NO_SHOWS = "No-shows";
@@ -1907,7 +1906,7 @@ export const SIGN_OUT_EVERYWHERE = "Sign out everywhere";
 export const signOutEverywhereTitle = (name: string) =>
   `Sign ${name} out everywhere?`;
 export const SIGN_OUT_EVERYWHERE_BODY =
-  "They'll need to sign in again on every device.";
+  "They’ll need to sign in again on every device.";
 export const signedOutEverywhere = (name: string) =>
   `${name} is signed out everywhere.`;
 export const ACCOUNTS_HEADING = "Accounts";
@@ -2256,7 +2255,7 @@ export const captainWords = {
         : `All ${max} goalie spots are taken`,
   haveNets: (names: string, count: number, day: string) =>
     `${names} ${count === 1 ? "has the net" : "have the nets"} on ${day}`,
-  takeTitle: (who: string, when: string) => `${who}'s answer for ${when}`,
+  takeTitle: (who: string, when: string) => `${who}’s answer for ${when}`,
   takeAnswer: "Answer",
   late: "Late",
   takeAbout: (who: string) => `${who} gets a line that you did this`,
@@ -2286,7 +2285,7 @@ export const captainWords = {
   issue: (who: string, kind?: string) =>
     kind === "suspended"
       ? `${who} is suspended`
-      : `${who} is not on the league's roster`,
+      : `${who} is not on the league’s roster`,
   ask: (who: string, kind?: string) =>
     `${captainWords.issue(who, kind)}. In anyway?`,
   forfeit: "Counts as a forfeit if the league checks",
@@ -2402,7 +2401,7 @@ export const SCORE_WORDS = {
   change: "Change the score",
   seatOnly: CA_ONLY,
   league: (score: string) =>
-    `The league's score is in: ${score}. Nothing was saved`,
+    `The league’s score is in: ${score}. Nothing was saved`,
   entered: (who: string, score: string) =>
     `${who} entered ${score} while you typed. Nothing was saved`,
   kept: (score: string) => `Your ${score} is kept`,
@@ -2476,7 +2475,7 @@ const suspFor = (games: number | null) =>
 export const suspYouAre = (games: number | null) =>
   `you are suspended ${suspFor(games)}`;
 export const suspIs = (who: string, games: number | null, day?: string) =>
-  `${who} is suspended ${suspFor(games)}${day ? ` and on ${day}'s lines` : ""}`;
+  `${who} is suspended ${suspFor(games)}${day ? ` and on ${day}’s lines` : ""}`;
 export const suspLeaguePosted = (day: string) => `The league posted it ${day}`;
 export const suspCaptainAdded = (day: string) => `A Captain added it ${day}`;
 export const SUSP_YOU_SIT = "You sit out";
@@ -2498,7 +2497,7 @@ export const suspMayMiss = (who: string, day: string | undefined) =>
   `${who} may miss ${day ?? "a game"}. Has the league decided?`;
 export const SUSP_NOTHING_POSTED = "The league has not posted anything";
 export const suspAppealDue = (who: string, day: string) =>
-  `${who}'s appeal is due ${day}. Has it gone out?`;
+  `${who}’s appeal is due ${day}. Has it gone out?`;
 export const suspPlayed = (who: string, day: string) =>
   `${who} played on ${day} while suspended`;
 export const SUSP_MAY_LOSE = "The league may count it as a loss";
@@ -2548,7 +2547,7 @@ export const leagueWas = (theirs: string, ours: string, past: boolean) =>
 export const keepOursOn = (day: string) => `Keep ${day}`;
 export const takeAll = (count: number) =>
   count === 1 ? "Take it" : `Take all ${count}`;
-export const LEAGUE_ANSWERED = "The league's changes";
+export const LEAGUE_ANSWERED = "The league’s changes";
 
 /** A forum channel, where it is picked. */
 export const FORUM_KIND = "Forum";

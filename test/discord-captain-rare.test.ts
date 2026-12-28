@@ -55,7 +55,7 @@ describe("the rare cases of a game's answers", () => {
     try {
       await hold(bench, "Hollander");
       expect(bench.out.at(-1)?.form?.title).toMatch(
-        /^Jonesy's answer for Wed 9:00\sPM$/,
+        /^Jonesy’s answer for Wed 9:00\sPM$/,
       );
       expect(said(bench)).toContain("can't make it wed, sorry");
       await bench.submit({ a: "late" }, "Hollander");

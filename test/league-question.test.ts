@@ -75,7 +75,7 @@ describe("The league moves games", () => {
   it("asks the Captain about subs once a move leaves some out", async () => {
     const [scene] = moved;
     const built = await scene?.build();
-    expect(JSON.stringify(built)).toContain("can't make");
+    expect(JSON.stringify(built)).toContain("can’t make");
     expect(JSON.stringify(built)).toContain("Ask all 3");
   });
 });

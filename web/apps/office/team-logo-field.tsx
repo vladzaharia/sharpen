@@ -92,7 +92,7 @@ export function TeamLogoField({
               ) : (
                 state && (
                   <StatusBadge status={state}>
-                    {state === "failed" ? "Couldn't fetch" : undefined}
+                    {state === "failed" ? "Couldn’t fetch" : undefined}
                   </StatusBadge>
                 )
               )}

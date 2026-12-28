@@ -948,7 +948,7 @@ export function uploadSheet(
   if (!game || game.team_id !== teamId) throw new InputError("Game not found.");
   if (game.home === null && side) game.home = side === "home" ? 1 : 0;
   if (sourceOf(core.storage.sql, game) === "league")
-    throw new InputError("The league's sheet is already in.", "file");
+    throw new InputError("The league’s sheet is already in.", "file");
   if (
     core.storage.sql
       .exec("SELECT 1 FROM games WHERE id = ? AND starts_at > ?", gameId, now)
@@ -1043,7 +1043,7 @@ function heldByOtherSide(sql: Sql, game: SheetGame, sheet: LeagueSheetRecord) {
   );
   return [...sheet.players, ...sheet.goalies]
     .filter((line) => held.has(line.playerRef))
-    .map((line) => `${line.name}: already on the other team's sheet`);
+    .map((line) => `${line.name}: already on the other team’s sheet`);
 }
 
 /** The side of the team in a game, for parsing an uploaded sheet. */
@@ -1072,7 +1072,7 @@ export function takeLeagueSheet(
   if (!game) throw new InputError("Game not found.");
   // A source with no sheet applies nothing, so the row stays open rather than marked decided.
   if (!leagueSource(game.provider)?.sheet)
-    throw new InputError("That change can't be decided here.");
+    throw new InputError("That change can’t be decided here.");
   applySheet(
     core,
     game,

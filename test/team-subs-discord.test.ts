@@ -288,8 +288,8 @@ describe("Find sub", () => {
     expect(dmMessage?.ready).toBe("send");
     const shown = dmMessage?.message ?? "";
     expect(shown).toMatch(/Blue Team: skate \w{3} \d{1,2}:\d{2} [AP]M\?/);
-    expect(shown).toContain("I'm in");
-    expect(shown).toContain("Can't");
+    expect(shown).toContain("I’m in");
+    expect(shown).toContain("Can’t");
     expect(shown).toContain(`tm:dm:${guildId}:${askId}:sub-accept`);
     expect(shown).toContain(`tm:dm:${guildId}:${askId}:sub-decline`);
     expectRich(JSON.parse(shown));
@@ -302,12 +302,12 @@ describe("Find sub", () => {
     const before = await dmFor(first);
     expect(before?.ready).toBe("send");
     expect(text(await dm("sub-block", askId, second))).not.toContain(
-      "Blocked. They can't ask you any more",
+      "Blocked. They can’t ask you any more",
     );
     const request = nextId();
     const result = await dm("sub-block", askId, first, request);
     expect(result).toMatchObject({ type: 7 });
-    expect(text(result)).toContain("Blocked. They can't ask you any more");
+    expect(text(result)).toContain("Blocked. They can’t ask you any more");
     expect(text(result)).not.toContain(userId);
     expect(await dm("sub-block", askId, first, request)).toEqual(result);
     const id = text(result).match(/:([a-f0-9-]+):sub-unblock/)?.[1] ?? "";
@@ -483,7 +483,7 @@ describe("the sub-ask DM", () => {
       version: before.version + 1,
     });
     expect(text(await dm("sub-decline", ask, SUBS[0].discord))).toContain(
-      "knows you can't play",
+      "knows you can’t play",
     );
     expect(await mine()).toMatchObject({ status: "out", reconfirm: 0 });
   });
@@ -500,10 +500,10 @@ describe("the sub-ask DM", () => {
   it("declined then tapped I'm in stays passed", async () => {
     const askId = await started();
     expect(text(await dm("sub-decline", askId, SUBS[0].discord))).toContain(
-      "knows you can't play",
+      "knows you can’t play",
     );
     const again = await dm("sub-accept", askId, SUBS[0].discord);
-    expect(text(again)).toContain("knows you can't play");
+    expect(text(again)).toContain("knows you can’t play");
     expect(await seats()).toEqual([]);
   });
 
@@ -660,13 +660,13 @@ it("lets a sub answer for themselves after a Captain answered for them", async (
   await noted(askId, "accept");
   expect(await asks()).toMatchObject([{ state: "filled" }]);
   expect(text(await dm("sub-decline", askId, SUBS[0].discord))).toContain(
-    "knows you can't play",
+    "knows you can’t play",
   );
   expect(await seats()).toEqual([]);
   expect(await asks()).toMatchObject([{ state: "asking" }]);
   // Their no is theirs now, and stands.
   expect(text(await dm("sub-accept", askId, SUBS[0].discord))).toContain(
-    "knows you can't play",
+    "knows you can’t play",
   );
   expect(await seats()).toEqual([]);
 });
@@ -692,7 +692,7 @@ it.each([
     await inServer((sql) => sql.exec("UPDATE sub_asks SET state = ?", state));
     const late = text(await dm("sub-accept", askId, SUBS[0].discord));
     expect(late).toContain(word);
-    expect(late).not.toContain("knows you can't play");
+    expect(late).not.toContain("knows you can’t play");
     expect(await seats()).toEqual([]);
   },
 );

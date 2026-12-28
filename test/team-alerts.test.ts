@@ -732,7 +732,7 @@ describe("claim", () => {
       const first = await answer(handler, action, { interactionId: action });
       expect(first).toContain(words);
       expect(first).toContain(manage);
-      expect(first).toContain('"label":"Who\'s in"');
+      expect(first).toContain('"label":"Who’s in"');
       expect(await answer(handler, action, { interactionId: action })).toBe(
         first,
       );
@@ -847,7 +847,7 @@ describe("the Captains thread", () => {
       ).allowed_mentions?.users.sort(),
     ).toEqual([kim, raj]);
     expect(text(alertSend?.body)).toContain(`<@${kim}>`);
-    expect(text(alertSend?.body)).toContain("Who's in");
+    expect(text(alertSend?.body)).toContain("Who’s in");
   });
 
   it("links every post the loop publishes into its own server", async () => {

@@ -351,7 +351,7 @@ const parts = {
     const write = await writes(page);
     await page.goto(at("/games/g-next"));
     const game = pane(page, "Fog Hawks");
-    const sent = game.getByRole("link", { name: "Open in Discord Who's in" });
+    const sent = game.getByRole("link", { name: "Open in Discord Who’s in" });
     assert.equal(
       await sent.getAttribute("href"),
       `https://discord.com/channels/${guildId}/100000000000000600/100000000000000700`,

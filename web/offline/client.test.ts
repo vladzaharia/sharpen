@@ -838,7 +838,7 @@ describe("the way out", () => {
     expect(phone.queue.filter(({ who }) => who === KIM)).toHaveLength(3);
     expect(phone.queue).toHaveLength(3);
     // The phone app would take the changes with the site's data.
-    expect(phone.removed).toEqual(["files", "device, but for the site's data"]);
+    expect(phone.removed).toEqual(["files", "device, but for the site’s data"]);
     app.close();
   });
 

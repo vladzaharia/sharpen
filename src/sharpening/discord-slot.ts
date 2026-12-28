@@ -204,7 +204,7 @@ export function slotForm(
         hollow,
         F.select("current_hollow", "Hollow on your skates now", [
           { label: "The same", value: "same", on: true },
-          { label: "I don't know", value: "change" },
+          { label: "I don’t know", value: "change" },
           ...HOLLOW_CATALOG.map((one) => ({
             label: hollowSize(one.id),
             value: one.id,
@@ -282,7 +282,7 @@ export const overTail = (
   dm: boolean,
 ): Parts =>
   tail(
-    `${capital(sessionDay(config.startsAt, nowSeconds(), zone))}'s sharpening is ${why}`,
+    `${capital(sessionDay(config.startsAt, nowSeconds(), zone))}’s sharpening is ${why}`,
     why === "full" ? "You have no slot" : undefined,
     [others(config, dm)],
   );

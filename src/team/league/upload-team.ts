@@ -253,7 +253,7 @@ function uploadGames(
     const startsAt = instantOf(zone, record.localDate, record.localTime);
     if (startsAt === null) {
       out.warnings.push(
-        `${label(record.localDate, record.localTime, opponent)}: That time doesn't exist or happens twice. Add it by hand.`,
+        `${label(record.localDate, record.localTime, opponent)}: That time doesn’t exist or happens twice. Add it by hand.`,
       );
       totals.skipped++;
       continue;

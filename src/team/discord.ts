@@ -509,7 +509,7 @@ export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
       view({
         body: [
           text(
-            `### ${plus ? HONE_PLUS : "Training"} opens in your team's server`,
+            `### ${plus ? HONE_PLUS : "Training"} opens in your team’s server`,
           ),
           row([
             press("training", webUrl("/apps/player", guildOf(context)), {
