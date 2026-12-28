@@ -227,7 +227,7 @@ export function SharePane({
       />
       {!!facts.scorers.length && (
         <Switch
-          label="Teammates' names"
+          label="Teammates’ names"
           checked={names}
           onCheckedChange={setNames}
         />

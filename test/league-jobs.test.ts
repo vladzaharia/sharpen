@@ -994,7 +994,7 @@ describe("upload", () => {
             NOW,
           ),
         ),
-      ).toBe("That file isn't a roster.");
+      ).toBe("That file isn’t a roster.");
       expect(
         fails(() =>
           uploadFile(
@@ -1004,7 +1004,7 @@ describe("upload", () => {
             NOW,
           ),
         ),
-      ).toBe("That file isn't a schedule.");
+      ).toBe("That file isn’t a schedule.");
       // An upload wakes planning; the league's export then replaces it.
       expect(leagueWake(ctx.core, NOW)).toContain(NOW);
     });
@@ -1612,7 +1612,7 @@ describe("league alerts", () => {
         .one();
       const text = JSON.stringify(leagueAlert.render(ctx.core, refused));
       expect(text).toContain("No new games from the league since Tue Jan 1");
-      expect(text).toContain("It's tried again by itself");
+      expect(text).toContain("It’s tried again by itself");
       expect(text).toContain("Open league");
       expect(text).not.toContain("Open dashboard");
       expect(text).toContain('"label":"Open in Rally"');
@@ -1690,7 +1690,7 @@ describe("league alerts", () => {
         disallowed: ["roster"] as FeedStatus["disallowed"],
       };
       expect(notices("full", stopped)).toEqual([
-        "Can't read league games today. Try again tomorrow",
+        "Can’t read league games today. Try again tomorrow",
       ]);
       expect(notices(undefined, ctx.feed.status)).toEqual([
         "League updates are off",

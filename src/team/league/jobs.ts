@@ -1719,15 +1719,15 @@ export function uploadFile(
   if (!fits || batch.sheet)
     throw new InputError(
       kind === "schedule"
-        ? "That file isn't a schedule."
-        : "That file isn't a roster.",
+        ? "That file isn’t a schedule."
+        : "That file isn’t a roster.",
       "file",
     );
   // No league link at all: the rows are kept as the team's own (design 3.5).
   if (!link) {
     if (linked)
       throw new InputError(
-        "Check this team's league link first. It needs attention.",
+        "Check this team’s league link first. It needs attention.",
       );
     const out = uploadForTeam(
       core,
@@ -1838,7 +1838,7 @@ function uploadGameSheet(
     },
   );
   if (!batch.sheet)
-    throw new InputError("That file isn't a game sheet.", "file");
+    throw new InputError("That file isn’t a game sheet.", "file");
   const { applied: _applied, ...result } = uploadSheet(
     core,
     String(payload.gameId),

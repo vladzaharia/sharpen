@@ -101,7 +101,7 @@ export async function checkProfileEditors({
   // Below a wide screen the person stands over the list, and each step stands where the person stood.
   const panel = (name) => page.getByRole("dialog", { name, exact: true });
   const identity = panel(target.person.name);
-  const contact = panel(`${target.person.name}'s phone`);
+  const contact = panel(`${target.person.name}’s phone`);
   const input = contact.getByLabel("Phone", { exact: true });
   const work = button(identity, "Sharpen");
   const edit = button(identity, "Edit profile");

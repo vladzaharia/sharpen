@@ -85,6 +85,9 @@ import {
 } from "./times";
 import type { SessionKind } from "./types";
 
+/** A kind's name that a narrow screen does not break, for a question that names it. */
+const unbroken = (kind: SessionKind) =>
+  kindName(kind).replaceAll(" ", "\u00a0");
 /** Discord's most options in one select. */
 const MOST = 25;
 const PICKER =
@@ -193,15 +196,15 @@ function saved(
     const more = club(one).length - 1;
     // The longest that stands as a first line.
     const say = [
-      `You're ${what}${who && `, with ${who}`}`,
+      `You’re ${what}${who && `, with ${who}`}`,
       `${upper(what)}, with ${who}`,
-      `You're ${what}, with ${plural(more, "other")}`,
+      `You’re ${what}, with ${plural(more, "other")}`,
     ].find((line) => line.replace(/<@\d+>/g, "@member").length <= 60);
     return own(
       side,
       sentence({
         mark: "answer_in",
-        say: say ?? `You're ${what}`,
+        say: say ?? `You’re ${what}`,
         note: [
           placeOf(week, one),
           stays,
@@ -218,7 +221,7 @@ function saved(
       }),
     );
   }
-  const days = `You're going ${daysOf(times, week.today)}`;
+  const days = `You’re going ${daysOf(times, week.today)}`;
   return own(
     side,
     sentence({
@@ -226,7 +229,7 @@ function saved(
       say:
         days.length <= 60
           ? days
-          : `You're going ${plural(times.length, "time")} this week`,
+          : `You’re going ${plural(times.length, "time")} this week`,
       note: [
         ...times.map((time) => {
           const who = others(time, user, skating);
@@ -248,7 +251,7 @@ const notGoing = (side: Side, week: ArenaWeek, off: IceTime[]) =>
     side,
     sentence({
       mark: "answer_out",
-      say: `You're not going ${daysOf(off, week.today)}`,
+      say: `You’re not going ${daysOf(off, week.today)}`,
       note: "A spot you booked is still yours at the arena",
       buttons: row(another(week), site(week)),
     }),
@@ -267,7 +270,7 @@ function unchanged(
       note: [
         mine.length
           ? `You go ${list(mine.map((time) => whenAt(time, week.today)))}`
-          : "You're not going this week",
+          : "You’re not going this week",
         stays,
       ]
         .filter(Boolean)
@@ -321,8 +324,8 @@ const didNotGo = (side: Side, week: ArenaWeek, off: IceTime[]) =>
       mark: "answer_out",
       say:
         off.length === 1
-          ? `You didn't go ${wentAt(off[0] as IceTime, week.today)}`
-          : `You didn't go ${plural(off.length, "time")}`,
+          ? `You didn’t go ${wentAt(off[0] as IceTime, week.today)}`
+          : `You didn’t go ${plural(off.length, "time")}`,
       buttons: row(anotherPast(week)),
     }),
   );
@@ -339,7 +342,7 @@ const full = (week: ArenaWeek, time: IceTime) =>
 /** "I'm going" for a time that has begun: what one can say of it now. */
 const late = (week: ArenaWeek, time: IceTime, goalie: boolean) =>
   refusal({
-    say: `${upper(whenOf(time, week.today))}'s ice started at ${time.clock}. You were not added`,
+    say: `${upper(whenOf(time, week.today))}’s ice started at ${time.clock}. You were not added`,
     buttons: row(
       ...(wentTimes(week, [time]).length
         ? [
@@ -492,7 +495,7 @@ function picker(
           ),
         ]
       : past(WENT, "-went", (time) => goes(time, user));
-  const which = `Which ${kindName(kind)}?`;
+  const which = `Which ${unbroken(kind)}?`;
   // Sunday evening is over on Monday: its list stays open for its seven days.
   const before = addDays(monday, -7);
   const last = goingGate(core, before, rink.id, kind, now);
@@ -509,7 +512,7 @@ function picker(
     return own(
       side,
       ticket({
-        say: `Which ${kindName(kind)} did you go to?`,
+        say: `Which ${unbroken(kind)} did you go to?`,
         note: seen(side, week),
         above: [
           ...went,
@@ -574,7 +577,7 @@ function picker(
       ticket({
         say: timesOf(week).some(({ started }) => !started)
           ? `${kindName(kind)} is full this week`
-          : `Which ${kindName(kind)} did you go to?`,
+          : `Which ${unbroken(kind)} did you go to?`,
         note: seen(side, week),
         above: [...went, { type: 1, components: [...earlier, site(week)] }],
       }),

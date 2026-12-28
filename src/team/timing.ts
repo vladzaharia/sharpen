@@ -53,7 +53,7 @@ export function localInstant(
       overflow: "reject",
     });
   } catch {
-    throw new InputError("That date doesn't exist.", "date");
+    throw new InputError("That date doesn’t exist.", "date");
   }
   try {
     return seconds(local.toZonedDateTime(zone, { disambiguation: "reject" }));
@@ -63,7 +63,7 @@ export function localInstant(
     const day = dateLabel(local, today());
     const skipped = skippedHour(local, zone);
     if (skipped)
-      throw new SkippedHour(`That time doesn't exist on ${day}.`, skipped);
+      throw new SkippedHour(`That time doesn’t exist on ${day}.`, skipped);
     const [a, b] = [abbreviation(first), abbreviation(second)];
     if (pick === "earlier" || pick === a) return seconds(first);
     if (pick === "later" || pick === b) return seconds(second);

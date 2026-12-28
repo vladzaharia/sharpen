@@ -161,7 +161,7 @@ export function saySweater(
   if (row && now >= row.starts_at)
     throw new InputError("The game has started.");
   if (!row || !isIn(sql, game, person))
-    throw new InputError("You aren't In for this game.");
+    throw new InputError("You aren’t In for this game.");
   let number: number | null = null;
   let color: number | null = null;
   if (said.answer === "worn") {
@@ -169,7 +169,7 @@ export function saySweater(
     if (!Number.isInteger(number) || number < 0 || number > 99)
       throw new InputError("Pick a number from 0 to 99.");
     if (!teamShirts(sql, row.team_id, row.jersey).includes(color))
-      throw new InputError("Pick one of your team's colors.");
+      throw new InputError("Pick one of your team’s colors.");
   }
   if (leftOut(sql, person)) return;
   sql.exec(

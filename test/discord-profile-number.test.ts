@@ -64,7 +64,7 @@ describe("a jersey number chosen in Discord", () => {
         sql.exec("UPDATE people SET number = '' WHERE id = 'Moreau'"),
       );
       const reply = await register(b, "00");
-      expect(reply).toContain("Number 00 is Germaine's");
+      expect(reply).toContain("Number 00 is Germaine’s");
       expect(reply).not.toContain("You still wear");
       expect(await numberOf(b)).toBe("");
       expect(await pick(b, "1")).toContain("Number 1 is yours");
@@ -142,7 +142,7 @@ describe("a number the league decides", () => {
       await register(b, "00"); // Germaine's: the list of free numbers
       await rostered(b, "Moreau", "18");
       const answer = await pick(b, "1");
-      expect(answer).toContain("The league's number stands: 18");
+      expect(answer).toContain("The league’s number stands: 18");
       expect(answer).not.toContain("Number 1 is yours");
       expect(await numberOf(b)).toBe("18");
     }));
@@ -164,7 +164,7 @@ describe("a teammate's league number", () => {
     run(async (b) => {
       await rostered(b, "Germaine", "30");
       const answer = await register(b, "30");
-      expect(answer).toContain("Number 30 is Germaine's");
+      expect(answer).toContain("Number 30 is Germaine’s");
       expect(answer).not.toContain('"value":"30"');
       expect(await numberOf(b)).toBe("18");
     }));

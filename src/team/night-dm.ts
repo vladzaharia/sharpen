@@ -161,7 +161,7 @@ function practicePlan(core: Core, game: DmGame, personId: string) {
     0,
   );
   return {
-    title: `${name(nameOf(core.storage.sql, row.owner_person).split(" ")[0] ?? "")}'s plan`,
+    title: `${name(nameOf(core.storage.sql, row.owner_person).split(" ")[0] ?? "")}’s plan`,
     minutes,
   };
 }

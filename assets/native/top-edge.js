@@ -1,6 +1,6 @@
 // Added by the iOS and Android apps to every page, whose web view reaches the top of the screen.
-// It tells the app whether the paint under the clock is light or dark, and keeps scrolled text out
-// from under it. It does nothing where the top inset is 0.
+// It tells the app whether the paint under the clock is light or dark, keeps scrolled text out
+// from under it, and lays one dark strip where light and dark columns stand side by side. It does nothing where the top inset is 0.
 (() => {
   if (window.top !== window) return;
   const start = () => {
@@ -45,7 +45,7 @@
     const card = (node) => {
       const column =
         node.closest(
-          "dialog, [role=dialog], .shell-shell__places, .shell-shell__main, .shell-shell__side",
+          "dialog, [role=dialog], .shell-bar, .shell-shell__places, .shell-shell__main, .shell-shell__side",
         ) ?? document.body;
       return (
         node.getBoundingClientRect().width <
@@ -86,21 +86,26 @@
         color: `rgb(${red}, ${green}, ${blue})`,
       };
     };
-    // Columns side by side have their own grounds, so the strip takes each one's colour.
+    const light = ([red, green, blue]) =>
+      0.299 * red + 0.587 * green + 0.114 * blue > 140;
+    // Columns side by side have their own grounds, so each is read by itself.
     const grounds = (y) => {
       const stops = [];
       let from = 0;
       for (let count = 0; from < innerWidth && count < 6; count++) {
-        const { nodes, color } = ground(Math.min(from + 24, innerWidth - 1), y);
+        const { nodes, rgb, color } = ground(
+          Math.min(from + 24, innerWidth - 1),
+          y,
+        );
         // A dialog's backdrop runs past the dialog's own box.
         const ends = nodes
           .filter((node) => !node.matches(":modal"))
           .map((node) => node.getBoundingClientRect().right);
         const to = Math.max(Math.min(innerWidth, ...ends), from + 48);
-        stops.push(`${color} ${from}px ${to}px`);
+        stops.push({ rgb, color, from, to });
         from = to;
       }
-      return `linear-gradient(to right, ${stops.join(", ")})`;
+      return stops;
     };
     // A film taken out of the page takes its full screen with it.
     const full = () =>
@@ -126,11 +131,21 @@
           under = true;
         else scrolled.delete(node);
       }
-      strip.style.display = under ? "block" : "none";
-      if (under) strip.style.background = grounds(inset + 1);
-      const [red, green, blue] = ground(24, under ? inset + 1 : inset / 2).rgb;
-      const tone =
-        0.299 * red + 0.587 * green + 0.114 * blue > 140 ? "light" : "dark";
+      const stops = grounds(under ? inset + 1 : inset / 2);
+      // The bar has one colour of signs. Where its grounds differ in tone, no colour reads on
+      // all of them, so the whole strip takes the menu's black and the signs are light.
+      const first = light(stops[0].rgb);
+      // A phone held upright has one column, whatever small thing stands in its corner.
+      const mixed =
+        innerWidth >= 600 && stops.some((stop) => light(stop.rgb) !== first);
+      strip.style.display = under || mixed ? "block" : "none";
+      if (mixed)
+        strip.style.background = stops.find((stop) => !light(stop.rgb)).color;
+      else if (under)
+        strip.style.background = `linear-gradient(to right, ${stops
+          .map((stop) => `${stop.color} ${stop.from}px ${stop.to}px`)
+          .join(", ")})`;
+      const tone = first && !mixed ? "light" : "dark";
       if (tone === told) return;
       const app =
         window.sharpenTop ?? window.webkit?.messageHandlers?.sharpenTop;

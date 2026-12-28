@@ -5,7 +5,6 @@ import { SweaterHead } from "../shell/account/sweater-head";
 import {
   Crest,
   deadlineMinutes,
-  GameHero,
   gameDay,
   gameMatchup,
   gameTime,
@@ -88,18 +87,17 @@ describe("game clock", () => {
         unofficial: true,
       },
     });
-    const htmlScore = html(<GameHero {...game} {...matchup} />);
-    expect(htmlScore).toContain('aria-label="City B vs City A"');
-    expect(htmlScore).toContain('aria-label="2 to 3"');
-    expect(htmlScore).toContain('<span class="sr-only">Won in overtime</span>');
-    expect(htmlScore).toContain("Unofficial");
-    expect(htmlScore).toContain("Away");
-    expect(htmlScore).not.toContain("Dark jersey");
+    expect(matchup).toMatchObject({
+      left: game.right,
+      right: game.left,
+      side: "away",
+      state: "final",
+      score: { left: 2, right: 3, decidedIn: "OT", unofficial: true },
+    });
     expect(
       gameTime({ ...game, state: "forfeit", score: { left: 0, right: 1 } })
         .detail,
     ).toBe("Lost, forfeit");
-    expect(html(<GameHero {...game} state="forfeit" />)).toContain("Forfeit");
     expect(
       gameTime({ ...game, state: "final", score: { left: 0, right: 0 } })
         .detail,
@@ -120,66 +118,14 @@ describe("game clock", () => {
         home: null,
         result: { goalsFor: 2, goalsAgainst: 0, decidedIn },
       });
-      const out = html(
-        <GameHero {...game} {...matchup} jersey="dark" lockerRoom="4" />,
-      );
-      expect(out).toContain('aria-label="City A vs City B"');
-      expect(out).toContain('aria-label="2 to 0"');
-      expect(out).toContain(">Won</span>");
-      expect(out).not.toMatch(
-        /Home|Away|Dark jersey|Locker room|REG|constructor|unknown/,
-      );
+      expect(matchup).toMatchObject({
+        left: game.left,
+        right: game.right,
+        side: undefined,
+        state: "final",
+        score: { left: 2, right: 0 },
+      });
     }
-  });
-  it("shows both teams and only the supplied game facts", () => {
-    const out = html(
-      <GameHero {...game} rink="Rink 2" lockerRoom="lr 3" jersey="dark" />,
-    );
-    expect(out).toContain('aria-label="City A vs City B"');
-    expect(out).toContain('aria-label="9:30 PM"');
-    expect(out).toContain("In 38 min");
-    expect(out).toContain("Sat Dec 12 · PT");
-    expect(out).not.toMatch(/data-lit=|sport-dial/);
-    expect(out.match(/facts-row__item/g)).toHaveLength(3);
-    expect(out).toContain("Locker room 3");
-    expect(out).toContain("Dark jersey");
-    const missing = html(
-      <GameHero
-        {...game}
-        right={{ name: " " }}
-        startsAt={null}
-        rink=" "
-        lockerRoom=" "
-        jersey="unknown"
-      />,
-    );
-    expect(missing).not.toMatch(/sport-dial|facts-row|nr-seg/);
-    expect(missing).toContain("Time to be set");
-    expect(missing).toContain("Opponent");
-  });
-  it("never implies a start or result for a cancelled or postponed game", () => {
-    for (const state of ["cancelled", "postponed"] as const) {
-      const out = html(
-        <GameHero {...game} state={state} score={{ left: 3, right: 1 }} />,
-      );
-      expect(out).toContain(state === "cancelled" ? "Cancelled" : "Postponed");
-      expect(out).toContain("<s>");
-      expect(out).not.toMatch(/sport-dial|In 38 min|3 to 1|Final/);
-    }
-  });
-  it("shows a final in team order, including shutouts and unreported scores", () => {
-    const score = html(
-      <GameHero {...game} state="final" score={{ left: 0, right: 10 }} />,
-    );
-    expect(score).toContain('aria-label="0 to 10"');
-    expect(score).toContain("9:30\u00a0PM PT");
-    expect(score).not.toMatch(/sport-dial|aria-label="9:30 PM"/);
-    const noScore = html(
-      <GameHero {...game} state="final" score={{ left: null, right: 0 }} />,
-    );
-    expect(noScore).toContain("Final");
-    expect(noScore).toContain("No score reported");
-    expect(noScore).not.toMatch(/sport-dial|nr-seg/);
   });
 });
 

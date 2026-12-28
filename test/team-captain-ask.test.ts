@@ -288,7 +288,7 @@ describe("the asker's message", () => {
     expect(button((await told(id)).said, "cap-next")).not.toBe("");
     await one("g1", ["s2"]);
     const old = await told(id);
-    expect(old.said).toContain("s1 can't");
+    expect(old.said).toContain("s1 can’t");
     expect(old.said).not.toContain("custom_id");
     expect(old.at).toEqual({ channelId: "cc", messageId: "cm" });
   });
@@ -300,7 +300,7 @@ describe("the asker's message", () => {
     await told(id);
     await press("sub-decline", id, SUBS.s1);
     const next = await told(id);
-    expect(next.said).toContain("s1 can't");
+    expect(next.said).toContain("s1 can’t");
     expect(next.said).toContain("s2 is free");
     const ask = button(next.said, "cap-next");
     const said = await Promise.all([

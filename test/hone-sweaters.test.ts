@@ -152,14 +152,14 @@ it("refuses with a sentence", () =>
         "Pick a number from 0 to 99.",
       );
     expect(() => saySweater(sql, "night", "t-a", worn(1, 4), now)).toThrow(
-      "Pick one of your team's colors.",
+      "Pick one of your team’s colors.",
     );
     expect(() => saySweater(sql, "night", "t-c", worn(1), now)).toThrow(
-      "You aren't In for this game.",
+      "You aren’t In for this game.",
     );
     sql.exec("UPDATE games SET kind='game'");
     expect(() => saySweater(sql, "night", "t-a", worn(1), now)).toThrow(
-      "You aren't In for this game.",
+      "You aren’t In for this game.",
     );
     expect(sql.exec("SELECT * FROM hone_sweaters").toArray()).toEqual([]);
   }));

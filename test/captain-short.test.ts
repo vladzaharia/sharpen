@@ -24,7 +24,7 @@ describe("near a forfeit", () => {
     expect(said()).toContain("The rule");
     await made.press("Ask all 3", "Dolo");
     await made.alarm();
-    await made.press("I'm in", "Braden");
+    await made.press("I’m in", "Braden");
     const asks = await made.inServer((_, sql) =>
       sql.exec("SELECT state FROM sub_asks").toArray(),
     );

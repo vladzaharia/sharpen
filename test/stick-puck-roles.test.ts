@@ -273,7 +273,7 @@ describe("skater or goalie on a drop-in", () => {
     const before = await rev();
     const joined = (await roles()).map((r) => r.joined_at);
     const answer = await selectsOf(GOALIE, MAYA, [key]);
-    expect(answer.text).toContain("You're in goal");
+    expect(answer.text).toContain("You’re in goal");
     expect(await roles()).toEqual([
       { user_id: MAYA, role: "goalie", joined_at: joined[0] },
       { user_id: THEO, role: "skater", joined_at: joined[1] },

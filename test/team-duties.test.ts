@@ -530,7 +530,7 @@ describe("duties", () => {
             NOW,
           ),
         ),
-      ).toBe("Only this team's players can take its duties.");
+      ).toBe("Only this team’s players can take its duties.");
       expect(take("ann", "pucks")).toBe("That duty is not on for this team.");
       expect(take("ann", "beer", GAME)).toBe("This game has started.");
       expect(

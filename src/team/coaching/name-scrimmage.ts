@@ -168,7 +168,7 @@ export function nameScrimmage(
     )
       picks.set(personId, print);
   }
-  // A Captain's chart of the evening wins, with the color they confirmed.
+  // A Captain's chart of the evening goes before what a player said, with the color they confirmed.
   const chart = chartAssignments(sql, game);
   const colors = new Map(
     sql
@@ -190,7 +190,7 @@ export function nameScrimmage(
       day.local_date,
     )
     .toArray();
-  // Whoever said "That's not me" about this game is not named in it by a second read.
+  // Whoever said "That's not me" about this game is not named in it by a second read, nor by a chart.
   const denied = new Set(
     sql
       .exec<{ person_id: string }>(

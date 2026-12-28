@@ -28,7 +28,7 @@ type Reason = {
 
 /** "Sno-King Kirkland's times can't be read right now", where it fits a first line. */
 const unread = (rink: string) => {
-  const line = `${rink}'s times can't be read right now`;
+  const line = `${rink}’s times can’t be read right now`;
   return line.length <= 60 ? line : undefined;
 };
 
@@ -171,7 +171,7 @@ export const REASONS = {
   },
   ice_unread: {
     say: (f: { rink: string }) =>
-      unread(f.rink) ?? "The times can't be read right now",
+      unread(f.rink) ?? "The times can’t be read right now",
     // A name too long for the first line stands under it.
     note: (f: { rink: string }) =>
       `${unread(f.rink) ? "" : `${f.rink}. `}Nothing was saved`,

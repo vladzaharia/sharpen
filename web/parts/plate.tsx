@@ -78,7 +78,7 @@ export const states: States = {
   "Quiet team": () => row(owls, true),
   "On a team": () => row(owls),
   "On its dark companion": () => row({ ...owls, deep: true }),
-  "In a team's colors": () => (
+  "In a team’s colors": () => (
     <div className="actions">
       <Plate number="14" team={owls} />
       <Plate number="14" team={{ ...owls, deep: true }} />
@@ -86,7 +86,7 @@ export const states: States = {
       <Plate number="9" team={{ team: "#050505", second: "#111111" }} />
     </div>
   ),
-  "On today's pages": () => (
+  "On today’s pages": () => (
     <div className="actions">
       <JerseyDisc number="7" />
       <JerseyDisc number="7" variant="me" rollCall="late" />

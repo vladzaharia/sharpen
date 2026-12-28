@@ -8,7 +8,7 @@ export const states: States = {
       <Fault
         tone="error"
         sign={<CalendarX />}
-        name="Schedule didn't update"
+        name="Schedule didn’t update"
         since="Last good Wed 4:48 PM"
         action={<Button variant="primary">Try again</Button>}
       />

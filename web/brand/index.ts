@@ -27,11 +27,7 @@ export {
 } from "./crest";
 export * from "./data";
 export { type Fact, FactsRow } from "./facts-row";
-export {
-  GameHero,
-  type GameHeroProps,
-  gameMatchup,
-} from "./game-hero";
+export { gameMatchup } from "./matchup-sides";
 export * from "./motion";
 export {
   LineDiagram,

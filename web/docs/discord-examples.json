@@ -8,7 +8,7 @@
     "rows": [
       [
         {
-          "label": "Who's in",
+          "label": "Who’s in",
           "style": 2
         }
       ]
@@ -31,7 +31,7 @@
           "style": 2
         },
         {
-          "label": "Who's in",
+          "label": "Who’s in",
           "style": 2
         }
       ]
@@ -54,7 +54,7 @@
           "style": 2
         },
         {
-          "label": "Who's in",
+          "label": "Who’s in",
           "style": 2
         }
       ]
@@ -70,7 +70,7 @@
     "rows": [
       [
         {
-          "label": "Who's in",
+          "label": "Who’s in",
           "style": 2
         }
       ]
@@ -108,7 +108,7 @@
     "rows": [
       [
         {
-          "label": "Who's in",
+          "label": "Who’s in",
           "style": 2
         }
       ]
@@ -123,7 +123,7 @@
     "rows": [
       [
         {
-          "label": "Who's in",
+          "label": "Who’s in",
           "style": 2
         }
       ]
@@ -157,7 +157,7 @@
   "access": {
     "sent": "Thu Dec 17, 6:30 PM",
     "lines": [
-      "### Jonesy needs the team's role in Discord",
+      "### Jonesy needs the team’s role in Discord",
       "{{e:team}} On the Ice Owls roster",
       "{{e:number_74}} Jonesy",
       "{{e:pos_w}} Wing"
@@ -180,7 +180,7 @@
     "rows": [
       [
         {
-          "label": "Who's in",
+          "label": "Who’s in",
           "style": 2
         },
         {
@@ -262,7 +262,7 @@
     "sent": "Thu Dec 17, 6:30 PM",
     "lines": [
       "### {{e:warning}} Could not post vs Northshore",
-      "The Who's in card could not be posted in the team channel"
+      "The Who’s in card could not be posted in the team channel"
     ],
     "rows": [
       [
@@ -288,7 +288,7 @@
     "rows": [
       [
         {
-          "label": "I'm on it",
+          "label": "I’m on it",
           "style": 2
         }
       ],
@@ -310,7 +310,7 @@
     "rows": [
       [
         {
-          "label": "I'm on it",
+          "label": "I’m on it",
           "style": 2
         }
       ],
@@ -419,7 +419,7 @@
   },
   "thread": {
     "sent": "Thu Dec 17, 6:30 PM",
-    "lines": ["**Ice Owls: Captains' messages are in #captains now**"],
+    "lines": ["**Ice Owls: Captains’ messages are in #captains now**"],
     "rows": [
       [
         {
@@ -482,11 +482,11 @@
     "rows": [
       [
         {
-          "label": "I'm late",
+          "label": "I’m late",
           "style": 2
         },
         {
-          "label": "Can't make it",
+          "label": "Can’t make it",
           "style": 2
         },
         {
@@ -520,7 +520,7 @@
       ],
       [
         {
-          "label": "Who's in",
+          "label": "Who’s in",
           "style": 0
         }
       ],
@@ -610,11 +610,11 @@
     "rows": [
       [
         {
-          "label": "{{e:answer_in}} I'm in",
+          "label": "{{e:answer_in}} I’m in",
           "style": 3
         },
         {
-          "label": "Can't",
+          "label": "Can’t",
           "style": 2
         }
       ]
@@ -629,11 +629,11 @@
     "rows": [
       [
         {
-          "label": "{{e:answer_in}} I'm in",
+          "label": "{{e:answer_in}} I’m in",
           "style": 3
         },
         {
-          "label": "Can't",
+          "label": "Can’t",
           "style": 2
         }
       ]
@@ -698,12 +698,12 @@
       "### Ice Owls: a spot opened. You are in Thu 9:30 PM",
       "Ice Owls vs Northshore",
       "{{e:jersey_dark}} Dark jersey, Iceplex, Rink 2",
-      "{{e:line_1}} You're on Line 1 · {{e:pos_w}} Wing"
+      "{{e:line_1}} You’re on Line 1 · {{e:pos_w}} Wing"
     ],
     "rows": [
       [
         {
-          "label": "Can't make it",
+          "label": "Can’t make it",
           "style": 2
         },
         {
@@ -719,7 +719,7 @@
     "rows": [
       [
         {
-          "label": "Can't do pucks",
+          "label": "Can’t do pucks",
           "style": 2
         }
       ]
@@ -729,12 +729,12 @@
     "sent": "Thu Dec 17, 6:30 PM",
     "lines": [
       "### Ice Owls: the lines changed for today, 9:30 PM",
-      "{{e:line_1}} You're now on Line 1 · {{e:pos_w}} Wing"
+      "{{e:line_1}} You’re now on Line 1 · {{e:pos_w}} Wing"
     ],
     "rows": [
       [
         {
-          "label": "{{e:answer_out}} Can't make it",
+          "label": "{{e:answer_out}} Can’t make it",
           "style": 2
         }
       ],
@@ -1073,7 +1073,7 @@
   "appealDue": {
     "sent": "Wed Dec 16, 12:00 PM",
     "lines": [
-      "### Mendoza's appeal is due Fri Dec 18. Has it gone out?",
+      "### Mendoza’s appeal is due Fri Dec 18. Has it gone out?",
       "Ice Owls"
     ],
     "rows": [
@@ -1236,7 +1236,7 @@
   "cancelledSession": {
     "sent": "Wed Dec 16, 9:30 PM",
     "lines": [
-      "### Tomorrow's sharpening is cancelled",
+      "### Tomorrow’s sharpening is cancelled",
       "@Braden and @Dunlop had slots"
     ],
     "rows": [
@@ -1334,7 +1334,7 @@
     "rows": [
       [
         {
-          "label": "I'm going",
+          "label": "I’m going",
           "style": 3
         }
       ]
@@ -1354,7 +1354,7 @@
     "rows": [
       [
         {
-          "label": "I'm going",
+          "label": "I’m going",
           "style": 3
         }
       ]

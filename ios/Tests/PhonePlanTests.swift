@@ -189,7 +189,7 @@ final class PhonePlanTests: XCTestCase {
         plan.place = "Pineglass Arena, Rink 2"
         plan.room = "3"
         plan.jersey = "dark"
-        plan.spot = "You're on Line 1 · Center"
+        plan.spot = "You’re on Line 1 · Center"
         plan.duties = ["Pucks"]
         plan.start = now + 225 * 60_000
         plan.end = plan.start + 3_600_000
@@ -230,7 +230,7 @@ final class PhonePlanTests: XCTestCase {
         #if STRIDE
             XCTAssertTrue(words.contains("Duty: Pucks"))
             XCTAssertTrue(labels.contains { $0.accessibilityLabel == "Duty, Pucks" })
-            XCTAssertTrue(words.contains("You're on Line 1 · Center"))
+            XCTAssertTrue(words.contains("You’re on Line 1 · Center"))
             schedule.plans[0].duties = ["Pucks", " ", "Snacks"]
             let changed = try details().arrangedSubviews.compactMap { ($0 as? UILabel)?.text }
             XCTAssertTrue(changed.contains("Duties: Pucks, Snacks"))

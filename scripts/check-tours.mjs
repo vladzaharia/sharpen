@@ -30,9 +30,9 @@ const { NEWS } = await import("../src/core/news.ts");
 
 const root = resolve(process.argv[2] ?? join(import.meta.dirname, "../web"));
 const ATTRIBUTE = /"data-tour":\s*((?:[^,}"]|"[^"]*")*)/g;
-// The `tour="..."` prop of a ListRow, DateField, GameHero, CalendarHead, Block or MainButton draws the same attribute.
+// The `tour="..."` prop of a ListRow, DateField, CalendarHead, Block or MainButton draws the same attribute.
 const PROP =
-  /\b(?:ListRow|DateField|GameHero|CalendarHead|Block|MainButton),\s*\{(?:(?!\b(?:ListRow|DateField|GameHero|CalendarHead|Block|MainButton),)[\s\S]){0,800}?(?<=[{,\s])tour:\s*((?:[^,}"]|"[^"]*")*)/g;
+  /\b(?:ListRow|DateField|CalendarHead|Block|MainButton),\s*\{(?:(?!\b(?:ListRow|DateField|CalendarHead|Block|MainButton),)[\s\S]){0,800}?(?<=[{,\s])tour:\s*((?:[^,}"]|"[^"]*")*)/g;
 
 /** The `data-tour` values a file's JSX sets, literal or chosen by a condition. */
 function anchorsIn(source, loader = "tsx") {
@@ -96,14 +96,13 @@ plant.set(
     `// <li data-tour="planted-anchor">\nconst text = 'data-tour="planted-anchor"';\nexport const A = () => <p>data-tour="planted-anchor"</p>;`,
   ),
 );
-// The prop form is no wider: a `tour:` key on anything but a ListRow, DateField, GameHero, CalendarHead or Block is no anchor.
+// The prop form is no wider: a `tour:` key on anything but a ListRow, DateField, CalendarHead or Block is no anchor.
 const stray = anchorsIn(
   `export const A = { tour: "planted-prop" };\nexport const B = () => <Other tour="planted-prop" />;`,
 );
 const strayRow = anchorsIn(
   `export const C = () => <ListRow name="x" tour="planted-prop" />;`,
 );
-const hero = anchorsIn(`export const D = () => <GameHero tour="game-time" />;`);
 const dates = anchorsIn(
   `export const E = ({ inline }) => <DateField tour={inline ? "inline-date" : "new-date"} />;`,
 );
@@ -111,8 +110,7 @@ if (
   !dates.has("inline-date") ||
   !dates.has("new-date") ||
   stray.has("planted-prop") ||
-  !strayRow.has("planted-prop") ||
-  !hero.has("game-time")
+  !strayRow.has("planted-prop")
 ) {
   console.error("check-tours: the tour prop scan is too wide or too narrow");
   process.exit(1);

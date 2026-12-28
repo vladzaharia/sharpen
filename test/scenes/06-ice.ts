@@ -6,7 +6,7 @@ import type { Scene } from "./scene";
 const scenes: Scene[] = [
   {
     page: "06",
-    title: "I'm going, without a team",
+    title: "I’m going, without a team",
     ...stored(
       club(
         "2026-12-13T18:00",

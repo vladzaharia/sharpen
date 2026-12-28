@@ -266,7 +266,7 @@ function silentMessage(core: Core, team: string, teamId: string, post: Post) {
         [
           "sync_failed",
           `From ${weekdayOf(gameDateTime(since, zone))}`,
-          "standings and next week's times",
+          "standings and next week’s times",
         ],
         ["answer_in", "Not touched", "answers, lines and subs"],
       ],
@@ -340,7 +340,7 @@ function stoppedMessage(core: Core, post: Post): Message {
   return sentence({
     mark: "sync_failed",
     say: `No new games from the league since ${dayLabel(Number(at), Math.floor(Date.now() / 1000), quietTimes(core)?.timeZone)}`,
-    note: "It's tried again by itself",
+    note: "It’s tried again by itself",
     // One post for the whole server: the links name no team.
     more: rowsOfFour([{ type: 1, components: [dashboard(core), gameDay()] }]),
   });

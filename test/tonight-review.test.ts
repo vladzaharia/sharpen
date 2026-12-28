@@ -166,7 +166,7 @@ describe.skipIf(brokenMode)(
   },
 );
 
-describe.skipIf(brokenMode)("I'm here", () => {
+describe.skipIf(brokenMode)("I’m here", () => {
   const offered = async (bench: Bench, sql: string) => {
     await bench.at("2026-12-17T21:35");
     await bench.press("tm:game:northshore:out", "Germaine");

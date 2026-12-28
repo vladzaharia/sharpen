@@ -160,7 +160,7 @@ function closed(at: Press) {
     );
   if (now >= game.starts_at) return refuse("The game has started.");
   if (answerAndPlace(sql, game.id, personId)?.status !== "in")
-    return refuse("You aren't In for this game.");
+    return refuse("You aren’t In for this game.");
   return redraw(at);
 }
 

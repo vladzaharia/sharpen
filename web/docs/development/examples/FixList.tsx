@@ -8,7 +8,7 @@ export default function FixList() {
     <ul>
       <Fault
         tone="error"
-        name="Schedule didn't update"
+        name="Schedule didn’t update"
         since="Last good Wed 4:48 PM"
         resolved={fixed && "Up to date"}
         action={<Button onClick={() => setFixed(true)}>Try again</Button>}

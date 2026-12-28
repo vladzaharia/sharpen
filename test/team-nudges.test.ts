@@ -1074,7 +1074,7 @@ describe("DM answer buttons", () => {
     for (const subject of [g, `mr:${g}`]) {
       const reply = text(await workshop().handleDm(press("in", subject)));
       expect(reply, subject).toContain("1st on the waitlist");
-      expect(reply, subject).not.toContain("You're in");
+      expect(reply, subject).not.toContain("You’re in");
     }
     for (const message of [
       movedMessage(dmGame, "1", true, {
@@ -1093,7 +1093,7 @@ describe("DM answer buttons", () => {
       ),
     ]) {
       expect(text(message)).toContain("1st on the waitlist");
-      expect(text(message)).not.toContain("You're in");
+      expect(text(message)).not.toContain("You’re in");
     }
   });
 
@@ -1147,7 +1147,7 @@ describe("DM answer buttons", () => {
     member([]);
     const stranger = press("in", g, "100000000000000099");
     expect(text(await workshop().handleDm(stranger))).not.toContain(
-      "You're in",
+      "You’re in",
     );
     expect(
       await inServer((_, sql) =>
@@ -1369,7 +1369,7 @@ describe("DM answer buttons", () => {
     );
     for (const kept of ["dressed by", "10 minutes late"])
       expect(late).toContain(kept);
-    expect(late).not.toContain("You haven't answered");
+    expect(late).not.toContain("You haven’t answered");
     expect(late).toContain(`tm:dm:${guildId}:gd:${g}:out`);
     const out = text(await workshop().handleDm(press(`out`, `gd:${g}`)));
     expect(out).toContain("you are out");
@@ -2730,7 +2730,7 @@ describe("his night at practice", () => {
       sql.exec("INSERT INTO hone_skaters VALUES ('s1',?)", pa.id);
     });
     const said = await read();
-    expect(said).toContain("Kim's plan");
+    expect(said).toContain("Kim’s plan");
     expect(said).toMatch(/\d+ minutes/);
     // The plan opens from More, so the evening's answers stay on one line.
     expect(said).not.toContain("section=shared");

@@ -667,7 +667,7 @@ function sayClosed(context: TeamContext, message: ReturnType<typeof view>) {
       `${textEmoji("dm_blocked")} **Your direct messages are closed to Sharpen**`,
     ),
     text(
-      `${who} cannot reach you when a game moves. Open the server's name, Privacy Settings, and allow direct messages`,
+      `${who} cannot reach you when a game moves. Open the server’s name, Privacy Settings, and allow direct messages`,
     ),
     row([press("again", idOf(context, "testdm"))]),
     line,
@@ -945,7 +945,7 @@ const keepSpots: TeamHandler = (context) => {
         mine.answers.get(game.id)?.status === "in",
     ) ?? [];
   return respond(context, {
-    done: kept.length ? `You're still in on ${nightNames(kept)}` : undefined,
+    done: kept.length ? `You’re still in on ${nightNames(kept)}` : undefined,
   });
 };
 

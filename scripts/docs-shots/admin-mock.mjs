@@ -558,7 +558,7 @@ export const gameDetail = (id) => {
     posts: [
       {
         key: "whos-in",
-        label: "Who's in",
+        label: "Who’s in",
         at: at - 5 * 86400,
         state: "posted",
         channelId: "100000000000000601",

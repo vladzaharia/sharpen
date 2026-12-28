@@ -277,7 +277,7 @@ export function askSpots(
     sentence({
       say: "Give up your spot?",
       note: [
-        inLines.length && `You're in the lineup for ${nightNames(inLines)}`,
+        inLines.length && `You’re in the lineup for ${nightNames(inLines)}`,
         waited.length && `Others are waiting for ${nightNames(waited)}`,
       ]
         .filter(Boolean)
@@ -355,7 +355,7 @@ function moreFor(context: TeamContext, game: CardGame, seat: Standing) {
       gameButton(
         game.id,
         `cant-do-it:${duty}.${dutyVersion(sql, game.id, duty)}`,
-        `Can't do ${DUTY_NAMES[duty].toLowerCase()}`,
+        `Can’t do ${DUTY_NAMES[duty].toLowerCase()}`,
       ),
     ),
     ...(rank === "captain" || rank === "alternate"
@@ -376,7 +376,7 @@ function moreFor(context: TeamContext, game: CardGame, seat: Standing) {
     ? [
         row([
           press("here", `tm:game:${game.id}:here`, {
-            label: `Tell ${first} I'm here`,
+            label: `Tell ${first} I’m here`,
           }),
         ]),
       ]
@@ -667,7 +667,7 @@ function started(context: TeamContext, game: CardGame, personId: string) {
         ? [
             row([
               press("here", gameAction(context, game.id, "here"), {
-                label: `Tell ${first} I'm here`,
+                label: `Tell ${first} I’m here`,
               }),
             ]),
           ]

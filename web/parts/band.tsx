@@ -8,7 +8,7 @@ export const states: States = {
       <Poster as="h2" lines={["7–3–1"]} />
     </Band>
   ),
-  "A team's paint": () => (
+  "A team’s paint": () => (
     <Band
       paint={{ team: "#12355f", second: "#7fd6f7" }}
       name="Northshore"

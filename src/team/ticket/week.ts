@@ -1,5 +1,14 @@
 /** The ticket from the day it is posted until the night begins, and a practice's for good. It only draws what it is given. */
-import { answers, type Fact, name, text, ticket } from "../../discord/parts";
+import { placeWords } from "../../core/rink-words";
+import {
+  answers,
+  cut,
+  type Fact,
+  name,
+  text,
+  ticket,
+} from "../../discord/parts";
+import { escapeMarkdown } from "../../discord-layout";
 import type { PictureSpec } from "../../pictures/spec";
 import type { Message } from "../../protocol";
 import { type CardGame, versus } from "../card";
@@ -21,6 +30,10 @@ export const gameWords = (
   game: Pick<CardGame, "starts_at" | "time_zone" | "opponent" | "kind">,
 ) =>
   `${gameDay(game)} ${game.opponent ? `vs ${name(game.opponent)}` : versus(game)}`;
+
+/** "Iceplex, Rink 2", without markup; long enough to keep the number of the sheet. */
+export const placeSaid = (rink: string) =>
+  escapeMarkdown(cut(placeWords(rink), 40));
 
 /** The jersey and the rink, as far as they are known. */
 export const kitFact = (
@@ -99,7 +112,7 @@ export function weekTicket({
   const [weekday, ...clockOfDay] = gameDay(game).split(" ");
   const them = game.opponent ? `vs ${name(game.opponent)}` : versus(game);
   const movedSay = newRink
-    ? `Moved to ${name(rink)}: ${gameWords(game)}`
+    ? `Moved to ${placeSaid(rink)}: ${gameWords(game)}`
     : `Moved to ${clockOfDay.join(" ")}: ${weekday} ${them}`;
   return ticket({
     face,
@@ -108,13 +121,13 @@ export function weekTicket({
       : moved
         ? movedSay
         : practice
-          ? `Practice ${[gameDay(game), rink && name(rink)].filter(Boolean).join(", ")}. In or out?`
+          ? `Practice ${[gameDay(game), rink && placeSaid(rink)].filter(Boolean).join(", ")}. In or out?`
           : `${gameWords(game)}. In or out?`,
     note:
       [
         !!was && !newRink && `Was ${dayClock(was, game.time_zone)}`,
         newRink &&
-          `Was ${[was && dayClock(was, game.time_zone), name(rinkWas)].filter(Boolean).join(", ")}`,
+          `Was ${[was && dayClock(was, game.time_zone), placeSaid(rinkWas)].filter(Boolean).join(", ")}`,
         moved && "Who was in is still in",
         full && "Every spot is taken. In puts you on the waitlist",
       ]

@@ -129,7 +129,7 @@ function toMessage(
     if (row.ended === "back" && !row.message_id) return;
     return sentence({
       say: `${name(team.name)}: ${from} keeps the team`,
-      ...(row.ended === "no" && { note: `${from} knows you can't` }),
+      ...(row.ended === "no" && { note: `${from} knows you can’t` }),
       buttons: [
         [
           row.ended === "no" && row.ends_at > now
@@ -141,7 +141,7 @@ function toMessage(
   }
   if (row.ends_at <= now) return;
   const buttons = [
-    press("cant", at(core, row.id, "handover-cant"), { label: "Can't" }),
+    press("cant", at(core, row.id, "handover-cant"), { label: "Can’t" }),
     calendar(core),
   ] as const;
   const say = `${name(team.name)}: the team is yours ${span(row)}`;
@@ -186,7 +186,7 @@ function noMessage(
   if (!team || row.ended !== "no") return;
   const [next] = gamesIn(core, row.team_id, now, Number.MAX_SAFE_INTEGER);
   return alert({
-    say: `${name(team.name)}: ${nameIn(core, row.team_id, row.to_person)} can't take the team. It is still yours`,
+    say: `${name(team.name)}: ${nameIn(core, row.team_id, row.to_person)} can’t take the team. It is still yours`,
     facts: [next && `${titleOf(next)}, ${inCount(core, next.id)} in`],
     buttons: [
       [

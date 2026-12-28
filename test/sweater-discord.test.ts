@@ -78,7 +78,7 @@ describe("the question on a scrimmage ticket", () => {
     await sent();
     expect(words()).toContain(ASKED);
     expect(rows()).toEqual([
-      ["I'm late", "Can't make it"],
+      ["I’m late", "Can’t make it"],
       [`White ${NUMBER}`, "In goal", "Another", "Skip"],
     ]);
   });
@@ -107,7 +107,7 @@ describe("the question on a scrimmage ticket", () => {
     // Redrawn where it stood, the picture with it.
     expect(parts()[0]?.type).toBe(12);
     expect(Object.keys(ticket().files)).toEqual(["ticket.png"]);
-    expect(rows()).toEqual([["I'm late", "Can't make it", "Change sweater"]]);
+    expect(rows()).toEqual([["I’m late", "Can’t make it", "Change sweater"]]);
   });
 
   it("changes nothing when the same press is delivered twice", async () => {
@@ -153,7 +153,7 @@ describe("the question on a scrimmage ticket", () => {
     ]);
     expect(words()).not.toContain("Which sweater");
     expect(words()).toContain("Light jersey");
-    expect(rows()).toEqual([["I'm late", "Can't make it"]]);
+    expect(rows()).toEqual([["I’m late", "Can’t make it"]]);
   });
 
   it("brings the question back for Change, and Keep it changes nothing", async () => {
@@ -163,7 +163,7 @@ describe("the question on a scrimmage ticket", () => {
     expect(words()).toContain(ASKED);
     expect(words()).not.toContain("In goal tonight");
     expect(rows()).toEqual([
-      ["I'm late", "Can't make it"],
+      ["I’m late", "Can’t make it"],
       [`White ${NUMBER}`, "In goal", "Another", "Keep it"],
     ]);
     await press("sweater-keep");
@@ -261,7 +261,7 @@ describe("the question on a scrimmage ticket", () => {
     await sent();
     await press("sweater-other");
     await bench.submit({ number: "7", color: "5" });
-    expect(refusal()).toContain("**Pick one of your team's colors**");
+    expect(refusal()).toContain("**Pick one of your team’s colors**");
     expect(await stored()).toEqual([]);
   });
 
@@ -287,9 +287,9 @@ describe("the question on a scrimmage ticket", () => {
       sql.exec("UPDATE availability SET status='out'");
     });
     await bench.pressOn(old, `${ID}:sweater-goal`);
-    expect(refusal()).toContain("**You aren't In for this game**");
+    expect(refusal()).toContain("**You aren’t In for this game**");
     await bench.pressOn(old, `${ID}:sweater-keep`);
-    expect(refusal()).toContain("**You aren't In for this game**");
+    expect(refusal()).toContain("**You aren’t In for this game**");
     expect(await stored()).toEqual([]);
   });
 
@@ -314,7 +314,7 @@ describe("the question on a scrimmage ticket", () => {
     await press("sweater-goal");
     expect(words()).not.toContain("Which sweater");
     expect(words()).toContain("Light jersey");
-    expect(rows()).toEqual([["I'm late", "Can't make it"]]);
+    expect(rows()).toEqual([["I’m late", "Can’t make it"]]);
     expect(await stored()).toEqual([]);
   });
 
@@ -466,7 +466,7 @@ describe("the question on a scrimmage ticket", () => {
       ).toBe(true);
     };
 
-    it("keeps the picture through I'm late", async () => {
+    it("keeps the picture through I’m late", async () => {
       await sent();
       await press("late");
       await bench.submit({ minutes: "10" });
@@ -478,7 +478,7 @@ describe("the question on a scrimmage ticket", () => {
       expect(parts()[0]?.type).toBe(12);
     });
 
-    it("sends no picture without its file on Can't make it and In", async () => {
+    it("sends no picture without its file on Can’t make it and In", async () => {
       await sent();
       await press("out");
       whole();

@@ -1071,7 +1071,7 @@ export function PersonPane({
         <ConfirmDialog
           {...confirmProps}
           onClose={() => setClearing(undefined)}
-          title={`Clear ${name}'s rank?`}
+          title={`Clear ${name}’s rank?`}
           confirm="Clear letter"
           cancel="Cancel"
           tone="danger"

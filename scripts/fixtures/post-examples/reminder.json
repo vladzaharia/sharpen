@@ -24,11 +24,11 @@
         "type": "buttons",
         "buttons": [
           {
-            "label": "I'm late",
+            "label": "I’m late",
             "style": 2
           },
           {
-            "label": "Can't make it",
+            "label": "Can’t make it",
             "style": 2
           }
         ]

@@ -351,9 +351,7 @@ describe("Workshop draft evidence", () => {
         costs: [],
         caution: "Removing one game changes the comparison",
       });
-      expect(review && draftSummary(review)).toBe(
-        "2 lines · 2 pairs · 1 goalie",
-      );
+      expect(review && draftSummary(review)).toBe("2 lines, 2 pairs, 1 goalie");
       expect(review?.lines?.map((l) => l.scoring ?? 0)).toEqual([
         3, 3, 0, 0, 0,
       ]);
@@ -389,13 +387,13 @@ describe("Workshop draft evidence", () => {
         {
           title: "Line 2",
           facts: [
-            "2 to start · 3 to finish",
+            "2 to start, 3 to finish",
             "2 locked",
-            "3 in preferred positions",
+            "3 play where they prefer",
           ],
         },
-        { title: "Pair 1", facts: ["2 in preferred positions"] },
-        { title: "Pair 2", facts: ["2 in preferred positions"] },
+        { title: "Pair 1", facts: ["2 play where they prefer"] },
+        { title: "Pair 2", facts: ["2 play where they prefer"] },
         { title: "Goalie", facts: ["Starting goalie"] },
       ]);
       const as = (seat: boolean) =>

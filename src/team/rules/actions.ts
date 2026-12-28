@@ -92,7 +92,7 @@ export function applyRuleAction(
   if (!rulesReady(sql)) throw new InputError("Rules are unavailable.");
   if (action === "season-rules") {
     if (!access.manager)
-      throw new InputError("Only a manager can choose a season's rules.");
+      throw new InputError("Only a manager can choose a season’s rules.");
     freezeClosedTeamRules(sql, null, Math.floor(now / 1000));
     const result = seasonRules(sql, actorId, payload, now);
     recountChangedRules(sql, Math.floor(now / 1000));
@@ -170,7 +170,7 @@ export function applyRuleAction(
   if (action === "rule-value-set") {
     const set = openSet(sql, payload);
     if (set.authority !== "league")
-      throw new InputError("Values belong to a league's rules.");
+      throw new InputError("Values belong to a league’s rules.");
     const key = text(payload.key);
     const stored = validateValue(key, payload.value);
     const before = sql
