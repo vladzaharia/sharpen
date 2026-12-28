@@ -114,7 +114,7 @@ export async function chooseSpeed(page, speed) {
 
 export async function privateScreen(page, profile) {
   // The film room also contains an independent lesson with public references.
-  const root = page.locator(".hone-scrim, .hone-room, .hr-games").first();
+  const root = page.locator(".hone-scrim, .hone-room, .hone-clip").first();
   const copy = await root.evaluate((el) => {
     const words = [];
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -772,6 +772,8 @@ async function scoutReplay(page, traffic, capture) {
   await watch.waitFor();
   assert.equal(traffic.replays.length, start);
   await watch.click();
+  // The recording around a clip opens in full screen, from its frame.
+  await button(page.locator(".hone-clip"), "Full screen").click();
   await checkAutoplay(page, 160);
   await frame(page, "blue");
   assert.deepEqual(await bounds(page), [160, 170]);
@@ -781,58 +783,36 @@ async function scoutReplay(page, traffic, capture) {
     opening.every((r) => r.part === undefined || r.part === 8),
     "A selected clip must not preload surrounding footage",
   );
-  await freeze(page, "Freeze frames", "After 2:47", 167, "green");
-  await page.getByText("Is the middle open?", { exact: true }).waitFor();
   assert.equal(await button(page, "Next clip").count(), 0);
   assert.equal(await button(page, "Previous clip").count(), 0);
-  const panels = await page.locator(".hone-finding").evaluate((root) => {
-    const lesson = root
-      .querySelector(".hone-finding__teaching")
-      ?.getBoundingClientRect();
-    const history = root.querySelector(".hr-games")?.getBoundingClientRect();
-    const screen = root
-      .querySelector(".hone-room__view")
-      ?.getBoundingClientRect();
-    if (!lesson || !history || !screen) return;
-    return {
-      stacked: lesson.bottom <= history.top + 1,
-      lesson: lesson.width,
-      history: history.width,
-      replay: screen.width,
-      available: root.clientWidth,
-    };
-  });
-  assert.ok(panels);
-  if (panels.available < 850) assert.ok(panels.stacked, JSON.stringify(panels));
-  if (!panels.stacked)
-    assert.ok(panels.replay > panels.lesson, JSON.stringify(panels));
   await capture?.();
-  await button(page, "Watch in the game").click();
+  const framed = page.locator(".hone-clip__whole");
+  await button(page, "Exit full screen").click();
+  await framed.waitFor({ state: "detached" });
+  // The three frames stand under the clip itself.
+  const after = page
+    .getByRole("group", { name: "The moment" })
+    .getByRole("button", { name: "After 2:47", exact: true });
+  await after.click();
+  await after.and(page.locator('[aria-pressed="true"]')).waitFor();
   // The clip opens out to the whole recording, as the game line does.
+  await button(page.locator(".hone-clip"), "More").click();
+  await page.getByRole("menuitem", { name: "Watch in the game" }).click();
+  await line(page).waitFor();
   assert.deepEqual(await bounds(page), [0, 3600]);
-  await freeze(page, "Freeze frames", "Decision 2:44", 164, "blue");
-  // Away from the three frames, the row says which side of them the film is on.
-  const stands = () =>
-    page
-      .getByRole("group", { name: "Freeze frames" })
-      .locator('[aria-pressed="true"] b')
-      .allTextContents();
+  await pauseAfterProgress(page, 160);
   await goTo(page, 102);
-  assert.deepEqual(await stands(), ["Before"]);
   await frame(page, "blue");
   await goTo(page, 226);
-  assert.deepEqual(await stands(), ["After"]);
   await frame(page, "green");
-  await button(page, "Back to the clip").click();
-  await frame(page, "blue");
-  assert.deepEqual(await bounds(page), [160, 170]);
-  near(await seconds(page), 160);
   const reads = traffic.replays.slice(start);
   assert.ok(reads.every((r) => r.id === scoutClip.id));
   paired(reads, 102, 2);
   paired(reads, 226, 14);
   await playback(page, "Play").click();
-  await advancing(page, 160);
+  await advancing(page, 226);
+  await button(page, "Exit full screen").click();
+  await page.locator(".hone-clip__whole").waitFor({ state: "detached" });
   await page.getByRole("radio", { name: "What to do", exact: true }).click();
   // The drawn play takes the film's place, so the film must have stopped.
   await page

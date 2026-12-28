@@ -71,6 +71,16 @@
   .hone-ruler--bleed .hone-ruler__slider {
     --after: max(26px, var(--pad-r, 0px) + 6px);
   }
+  .hone-ruler__slider:has(+ .hone-ruler__end) {
+    --after: 22px;
+  }
+  .hone-ruler__end {
+    flex: none;
+    display: flex;
+  }
+  .hone-ruler--bleed .hone-ruler__end {
+    padding-inline-end: max(0px, var(--pad-r, 0px) - 10px);
+  }
   /* At rest the flag never stands in the 24 px that belong to the phone. */
   .hone-ruler__go + .hone-ruler__slider {
     /* Half the flag's 44 px: at the start it stays off the button. */

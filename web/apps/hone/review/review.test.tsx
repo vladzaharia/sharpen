@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { briefing, goalieCounters } from "../../../../src/team/coaching/reads";
@@ -34,6 +35,10 @@ vi.mock("../../../client", async (original) => ({
   ...(await original<object>()),
   get: vi.fn(async () => ({})),
 }));
+vi.mock("../../../offline/signal", async (original) => ({
+  ...(await original<typeof import("../../../offline/signal")>()),
+  useSignal: () => ({ on: true }),
+}));
 vi.mock("./review.css?url", () => ({ default: "/review.css" }));
 vi.mock("../learn/clips.css?url", () => ({ default: "/clips.css" }));
 vi.mock("../film/still", async (original) => ({
@@ -44,6 +49,10 @@ vi.mock("./frame.css?url", () => ({ default: "/frame.css" }));
 vi.mock("./finding.css?url", () => ({ default: "/finding.css" }));
 vi.mock("./bench.css?url", () => ({ default: "/bench.css" }));
 vi.mock("../film/reel.css?url", () => ({ default: "/reel.css" }));
+vi.mock("../film/clip.css?url", () => ({ default: "/clip.css" }));
+vi.mock("../replay/jersey-frames.css?url", () => ({
+  default: "/jersey-frames.css",
+}));
 vi.mock("../film/plus.css?url", () => ({ default: "/plus.css" }));
 vi.mock("../film/still.css?url", () => ({ default: "/still.css" }));
 vi.mock("../film/ruler.css?url", () => ({ default: "/ruler.css" }));
@@ -506,18 +515,20 @@ describe("coaching review", () => {
     };
     for (const key of ["onTime", "scout1"] as const) {
       const html = renderToStaticMarkup(
-        <Film
-          clip={clip}
-          surface={surface}
-          page={{
-            name: "film",
-            key,
-            subject:
-              key === "onTime"
-                ? { kind: "personal" }
-                : { kind: "scout", id: "a" },
-          }}
-        />,
+        <QueryClientProvider client={new QueryClient()}>
+          <Film
+            clip={clip}
+            surface={surface}
+            page={{
+              name: "film",
+              key,
+              subject:
+                key === "onTime"
+                  ? { kind: "personal" }
+                  : { kind: "scout", id: "a" },
+            }}
+          />
+        </QueryClientProvider>,
       );
       expect(html).toContain("What happened");
       expect(html).toContain("What to do");
@@ -534,8 +545,10 @@ describe("coaching review", () => {
       expect(html.indexOf("Teaching example")).toBeLessThan(
         html.indexOf("Recent games"),
       );
-      expect(html.match(/aria-expanded="false"/g)).toHaveLength(2);
-      expect(html).not.toMatch(/not-a-url|<video|<iframe/);
+      expect(html).not.toContain("aria-expanded");
+      expect(html).not.toMatch(
+        /(?:src|href|poster)="[^"]*not-a-url|<video[^>]* src=|<iframe/,
+      );
     }
     expect(clip).not.toHaveBeenCalled();
   });
@@ -558,30 +571,33 @@ describe("coaching review", () => {
     } as const;
     const markup = (game: string, watch: string) =>
       renderToStaticMarkup(
-        <Film
-          page={{ ...example, game, watch }}
-          surface={{
-            ...props(),
-            practice: vi.fn(),
-            data: dataForGame,
-            open: vi.fn(),
-            select: vi.fn(),
-            report: vi.fn(),
-          }}
-          clip={clip}
-        />,
+        <QueryClientProvider client={new QueryClient()}>
+          <Film
+            page={{ ...example, game, watch }}
+            surface={{
+              ...props(),
+              practice: vi.fn(),
+              data: dataForGame,
+              open: vi.fn(),
+              select: vi.fn(),
+              report: vi.fn(),
+            }}
+            clip={clip}
+          />
+        </QueryClientProvider>,
       );
     const html = markup("first", "target");
-    expect(html.match(/aria-expanded="true"/g)).toHaveLength(1);
-    expect(html).toContain("Clip 2 of 2");
+    // The clip that was named is in the frame, with its neighbor beside it.
+    expect(html).toContain('data-film="target"');
+    expect(html).toMatch(/<span>Clip <\/span>\d of 2/);
     expect(html).toContain("1:04");
     expect(html).toContain("1 of 3");
     for (const other of [
       markup("second", "target"),
       markup("first", "withdrawn"),
     ]) {
-      expect(other).not.toContain('aria-expanded="true"');
-      expect(other).not.toContain("Jump to clip");
+      expect(other).not.toContain('data-film="target"');
+      expect(other).toContain("Film no longer available");
     }
     expect(clip).not.toHaveBeenCalled();
   });

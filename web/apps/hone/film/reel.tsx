@@ -36,7 +36,8 @@ const frame = (bleed?: boolean, more = "") =>
 const troubles = {
   signal: "Film needs a signal",
   failed: "Film didn’t load",
-  gone: "Film unavailable",
+  gone: "Film no longer available",
+  format: "This clip can’t play on this device",
 } as const;
 
 /** The film from edge to edge, cut above and below. Its controls are under it:
