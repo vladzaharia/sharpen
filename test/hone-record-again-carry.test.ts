@@ -474,6 +474,74 @@ describe("what finds no certain place", () => {
     expect(marks({ a: 17, b: 1 })).toMatchObject({ fixes: [], why: ["crowd"] });
   });
 
+  it("is not back as the wrong number either when a side without a color's name gets one", () => {
+    const sides = { a: 17, b: 6 };
+    const [before, crowd] = [
+      made(three(), undefined, { sides }),
+      made([...three(), { id: 9, way: lane(21) }], undefined, { sides }),
+    ];
+    const read = [reads(1, 9, [100, 400], 17)];
+    const got = carryOver({
+      ...{ old: before, was: read, now: crowd, rows: read },
+      ...{ fixes: [fix()], taps: [] },
+    });
+    if ("refused" in got) throw new Error(got.refused);
+    expect(got.why).toEqual(["crowd"]);
+    // Somebody else stands nearer to where she stood.
+    const near = [
+      { id: 1, way: lane(22) },
+      { id: 9, way: lane(19) },
+    ];
+    const next = (a: number, color = a) =>
+      carryOver({
+        ...{ old: crowd, was: [], taps: [], fixes: got.waiting.fixes },
+        now: made(near, undefined, { sides: { a, b: 6 } }),
+        rows: [reads(1, 9, [100, 400], color)],
+      });
+    for (const color of [17, 5])
+      expect(next(color)).toMatchObject({
+        fixes: [{ path: 1, first: 100, number: null, of: -1 }],
+        why: ["crowd"],
+      });
+    // While her side goes by its code, a 9 in the other color is another player's.
+    expect(next(17, 6)).toMatchObject({ fixes: [], why: ["crowd"] });
+  });
+
+  it("does not keep a record that has no sides", () => {
+    const none = { sides: { a: null, b: null } };
+    const bare = made(
+      three().map((p) => ({ ...p, side: null })),
+      undefined,
+      none,
+    );
+    const said = {
+      fixes: [fix(), fix({ path: 2, number: 30 })],
+      taps: [tap()],
+    };
+    const got = carryOver({ old: bare, was, now: old, rows: was, ...said });
+    if ("refused" in got) throw new Error(got.refused);
+    expect(got.why).toEqual(["side", "side", "side"]);
+    expect(got.waiting.fixes.map((f) => f.number)).toEqual([22, 30]);
+    expect(got.waiting.taps).toMatchObject([{ person_id: "t-a" }]);
+    // No player has the number that was meant, nor the wrong one, and nobody has the answer.
+    expect(got.taps).toEqual([]);
+    const marks = [
+      { path: 1, number: null, of: -1 },
+      { path: 2, number: null, of: -2 },
+    ];
+    expect(got.fixes).toMatchObject(marks);
+    // Nor in any reading after it, and none is refused for them.
+    const { fixes, taps } = got.waiting;
+    expect(
+      carryOver({ old, was, now: old, rows: was, fixes, taps }),
+    ).toMatchObject({ fixes: marks, taps: [], why: got.why });
+    // With one side known it is as with two.
+    const half = made(three(), undefined, { sides: { a: null, b: 6 } });
+    expect(
+      carryOver({ old: half, was, now: old, rows: was, ...said }),
+    ).toMatchObject({ refused: "many" });
+  });
+
   it("lets no other number stand there either, and leaves everybody else theirs", () => {
     const marks = (now: Reading, rows: NumberRow[]) => {
       const got = carryOver({ ...all, now, rows, fixes: [fix()], taps: [] });
@@ -781,6 +849,27 @@ describe("the switch to a new reading", () => {
       wait(sql);
       forgetFilm(sql, "t-b", now);
       expect(waitingOf(sql, "t", film).fixes).toEqual([]);
+    });
+  });
+
+  it("goes ahead where the old record has no sides, with all that was said kept out of sight", async () => {
+    const bare = made(
+      three().map((p) => ({ ...p, side: null })),
+      undefined,
+      { sides: { a: null, b: null } },
+    );
+    await db((sql) => {
+      seed(sql);
+      expect(switchNumbers(sql, "t", film, bare, swapped, rows)).toEqual({
+        ok: true,
+        waiting: ["side", "side"],
+      });
+      expect(waitingOf(sql, "t", film)).toMatchObject({
+        fixes: [{ number: 22, by: "captain" }],
+        taps: [{ person_id: "t-a", answer: "me" }],
+      });
+      expect(worn(sql)).toEqual({ 1: 17, 2: -1 });
+      expect(tapsOfFilm(sql, "t", film)).toEqual([]);
     });
   });
 

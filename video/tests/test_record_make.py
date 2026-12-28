@@ -593,7 +593,9 @@ class FormTests(unittest.TestCase):
                 ]
                 (folder / f"{n}.json").write_text(json.dumps(ticks))
             of = {"map": "drawn.1", "rules": "1"}
-            head, _ = build(index, folder, _rink(), of, {}, {}, worn=worn, league=league)
+            with mock.patch.object(record_build, "clock", wraps=record_build.clock) as clock:
+                head, _ = build(index, folder, _rink(), of, {}, {}, worn=worn, league=league)
+            self.assertIs(clock.call_args.args[3], league)  # The longest period is a league's.
             read = {}
             for name in ("paths", "shifts"):
                 part = head["parts"][name]

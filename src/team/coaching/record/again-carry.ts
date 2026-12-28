@@ -438,8 +438,10 @@ function marksFor(fix: Told<Fix>, { now, rows }: Saying): Fix[] {
     const [path, number, color, , , first, last] = row;
     if (!said || number === UNKNOWN || number === (fix.number ?? UNKNOWN))
       return [];
-    // A neutral code may be the team whose color no side has any more.
-    const maybe = !validColor(color) && ![one, two].includes(said.color);
+    // Of the two, one goes by a neutral code: they may be one team, where no side has the first any more.
+    const maybe =
+      ![one, two].includes(said.color) &&
+      !(validColor(said.color) && validColor(color));
     const wrong =
       number === said.number &&
       (color === null || said.color === null || color === said.color || maybe);
@@ -573,7 +575,10 @@ export function carryOver(given: Given): CarriedOver | Refusing {
     );
     const why = [...fixes.why, ...taps.why];
     // What has waited does not hold a film back by itself, but it counts, or a quarter would be lost each time.
-    if (fixes.lost + taps.lost && why.length > 1 && why.length * 4 > count)
+    // In a record without sides nothing has a certain place, ever: that is no reason to keep it.
+    const { a, b } = old.head.sides;
+    const lost = a === null && b === null ? 0 : fixes.lost + taps.lost;
+    if (lost && why.length > 1 && why.length * 4 > count)
       return { refused: "many", why };
     const placed = new Map<string, Fix>();
     for (const fix of [
