@@ -21,7 +21,12 @@ import {
   RowList,
 } from "../../../../packages/ui/src";
 import { paintProps } from "../../../../packages/ui/src/paint";
-import { MANAGE_FILM, NEXT_STEP, REVIEWS } from "../../../../src/copy";
+import {
+  MANAGE_FILM,
+  NEXT_STEP,
+  REVIEWS,
+  SKILL_PLAN,
+} from "../../../../src/copy";
 import type { Opportunity } from "../../../../src/team/coaching/learning-types";
 import {
   exampleFor,
@@ -55,7 +60,7 @@ import { broken } from "../replay/answer";
 import { useWide } from "../replay/use-wide";
 import { type Head, Rink } from "../review/band";
 import { coachingSetup } from "../training-choice";
-import { COACHING, DrillPlay, Frame, SKILL_PLAN } from "./frame";
+import { COACHING, DrillPlay, Frame } from "./frame";
 import { PlanAction, StepDrills, StepHome, useStep } from "./step";
 import type { Props } from "./types";
 

@@ -291,6 +291,28 @@ describe("Isolated review club", () => {
     );
   });
 
+  it("shows nobody what the team's film used or which credits are left", async () => {
+    const { server, teamId } = await open();
+    await runInDurableObject(server, (_, { storage: { sql } }) =>
+      sql.exec(
+        `INSERT INTO team_hone(team_id,enabled,plus_enabled,plus_granted) VALUES(?,1,1,1)
+         ON CONFLICT(team_id) DO UPDATE SET enabled=1,plus_enabled=1,plus_granted=1`,
+        teamId,
+      ),
+    );
+    const seats = [
+      [{ ...kim, permissions: "8" }, "team"],
+      [kim, "gameday"],
+      [kim, "player"],
+    ] as const;
+    for (const [actor, surface] of seats) {
+      const { result } = await server.honePanel(actor, surface, teamId);
+      expect(result, surface).toMatchObject({ plus: true });
+      for (const kept of ["usage", "credits", "jobs"])
+        expect(result, surface).not.toHaveProperty(kept);
+    }
+  });
+
   it("ignores local preview's internal object name without admitting application data", async () => {
     await runInDurableObject(workshop(), (_, { storage }) => {
       storage.sql.exec(

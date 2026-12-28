@@ -12,7 +12,7 @@ import { staffProfile } from "./staff-fixture.mjs";
 
 /** Turning off new reviews still leaves recorded usage visible.
  * @param {string} teamId @param {boolean} processing
- * @returns {{usage:import("../src/team/coaching/video-api").VideoUsage,jobs:VideoOptions["jobs"]}}
+ * @returns {{usage:import("../src/team/coaching/video-api").VideoUsage,credits:import("../src/credits/catalog").TeamCredits,jobs:VideoOptions["jobs"]}}
  */
 function usage(teamId, processing) {
   return {
@@ -23,6 +23,21 @@ function usage(teamId, processing) {
       upload: processing,
       livebarn: processing,
       used: { footageMinutes: 120, downloads: 4, downloadMinutes: 120 },
+    },
+    credits: {
+      balance: {
+        plan: "regular",
+        month: "2030-01",
+        included: 300,
+        used: 38,
+        reserved: 0,
+        grantBalance: 0,
+        available: 262,
+      },
+      kinds: [
+        { feature: "game", used: 30, count: 2 },
+        { feature: "scrimmage", used: 8, count: 2 },
+      ],
     },
     jobs: [
       {
@@ -211,7 +226,7 @@ export async function checkOfficeHone({
   };
   const plusView = views.getByRole("radio", { name: "Hone+", exact: true });
   const budget = page.getByRole("heading", {
-    name: "Video usage",
+    name: "Team credits",
     exact: true,
   });
   const sources = page.locator(".office-team__page").filter({
@@ -220,7 +235,7 @@ export async function checkOfficeHone({
   const film = page.locator(".office-team__film");
   const ordinaryOnly = async () => {
     const premium =
-      /Hone\+|Video usage|Video strengths|Opponent matchups|Recent analysis|Game film updated|LiveBarn/i;
+      /Hone\+|Team credits|Video strengths|Opponent matchups|Recent analysis|Game film updated|LiveBarn/i;
     assert.equal(await toggle("Hone+").count(), 0);
     assert.equal(await plusView.count(), 0);
     assert.equal(await budget.count(), 0);
@@ -283,7 +298,7 @@ export async function checkOfficeHone({
     await ranking.waitFor();
     await ordinaryOnly();
 
-    // An explicit false grants the switch without exposing video usage.
+    // An explicit false grants the switch without exposing the team's credits.
     access.eligible = true;
     await page.reload();
     await view("Hone+");
@@ -364,10 +379,11 @@ export async function checkOfficeHone({
     processing = true;
     await refresh.click();
     await film.getByText("Uploads and LiveBarn").waitFor();
-    await film.getByText("January 2030, PT").waitFor();
+    await film.getByText("Resets Feb 1").waitFor();
+    await film.getByText("262 left").waitFor();
     assert.doesNotMatch(
       (await film.textContent()) ?? "",
-      /\$|USD|cost|budget|credit|OpenAI|Anthropic/i,
+      /\$|USD|cost|budget|OpenAI|Anthropic/i,
     );
     const rows = await film
       .locator("dt")
@@ -378,9 +394,9 @@ export async function checkOfficeHone({
         ]),
       );
     assert.deepEqual(rows, [
-      ["Video", "120 min"],
-      ["Recording", "120 min"],
-      ["Recording blocks", "4"],
+      ["Game analysis2 games", "30"],
+      ["Scrimmage", "8"],
+      ["Film", "120 min"],
       ["Comes from", "Uploads and LiveBarn"],
     ]);
     const recent = film.getByRole("list", { name: "Came in" });

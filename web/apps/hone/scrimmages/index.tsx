@@ -3,7 +3,12 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { Block, Button, Poster } from "../../../../packages/ui/src";
 import { paintProps } from "../../../../packages/ui/src/paint";
 import { media } from "../../../../packages/ui/src/tokens";
-import { MANAGE_FILM, REVIEWS, TRAINING_TITLES } from "../../../../src/copy";
+import {
+  MANAGE_FILM,
+  REVIEWS,
+  SCRIMMAGES,
+  TRAINING_TITLES,
+} from "../../../../src/copy";
 import {
   printKey,
   printLabel,
@@ -27,7 +32,6 @@ import { useMedia } from "../../../shell/standing";
 import { Styles } from "../../../shell/styles";
 import { clubDay } from "../club-zone";
 
-import { plusPaint } from "../film";
 import { PlusMark } from "../mark";
 import { useHonePages } from "../pages";
 import { broken } from "../replay/answer";
@@ -195,10 +199,7 @@ function Workspace({
     return (
       <div className="hone-frame" ref={root} tabIndex={-1}>
         {back}
-        <Band
-          head={{ id: "hone.scrimmages", title: "Scrimmages" }}
-          paint="plus"
-        >
+        <Band head={{ id: "hone.scrimmages", title: SCRIMMAGES }} paint="plus">
           <Rink />
           <Poster
             lines={broken(

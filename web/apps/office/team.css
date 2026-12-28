@@ -1,3 +1,5 @@
+@import "../hone/tank.css";
+
 @layer screens {
   .office-team__card {
     margin-block-end: 16px;
@@ -182,7 +184,7 @@
   .office-team__film {
     display: grid;
     gap: 24px;
-    margin-block-start: 8px;
+    margin-block-start: 24px;
   }
   .office-team__film header h3 {
     margin-inline-end: auto;
@@ -191,8 +193,40 @@
     color: var(--muted);
     font-size: var(--t-small);
   }
+  .office-team__credits {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin: 0 0 8px;
+    color: var(--muted);
+  }
+  .office-team__credits b {
+    color: var(--ink);
+    font: 800 2.5rem / 1 var(--heading);
+    font-variant-numeric: tabular-nums;
+  }
+  .office-team__credits > :last-child:not(b) {
+    align-self: center;
+  }
+  .office-team__film .hone-tank {
+    --off: var(--rule);
+    block-size: 14px;
+  }
   .office-team__used {
     margin: 0;
+  }
+  .office-team__film .hone-tank + .office-team__used {
+    margin-block-start: 8px;
+  }
+  .office-team__used + .office-team__used {
+    margin-block-start: 16px;
+    border-block-start: 2px solid var(--rule);
+  }
+  .office-team__used dt small {
+    display: block;
+    color: var(--muted);
+    font-size: var(--t-small);
+    font-weight: 400;
   }
   .office-team__used > div {
     display: flex;

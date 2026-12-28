@@ -257,7 +257,7 @@ function Player({
     return (
       <div className="hr-tight">
         <p role="status" className="hr-meta">
-          {list.length ? "Clip unavailable" : "No clips available"}
+          {list.length ? "Clip not found" : "No clips available"}
         </p>
         {list.length > 0 && (
           <Button onClick={() => select(list[0]?.id)}>

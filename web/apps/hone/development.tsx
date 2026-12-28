@@ -7,6 +7,7 @@ import {
   useState,
 } from "react";
 import { Action, Actions, Foot, IconButton } from "../../../packages/ui/src";
+import { SKILL_PLAN } from "../../../src/copy";
 import { trainingPosition } from "../../../src/team/coaching/practice-reads";
 import { exercise } from "../../../src/training/away/session";
 import { goaliePace } from "../../../src/training/summary";
@@ -18,7 +19,6 @@ import { MovingStage } from "./away/moving";
 import { plusPaint } from "./film";
 import { FilmStyles } from "./film/styles";
 import type { HomeProps } from "./hub";
-import { SKILL_PLAN } from "./learn/frame";
 import {
   StepActs,
   StepDrills,
