@@ -57,9 +57,14 @@ export type Head = {
   puck?: { there: number; steady: boolean };
   /** The numbers it was made with. None: an old record. */
   versions?: Versions;
+  /**
+   * Each network the store may change: the hash of the one that ran, "failed", or
+   * "nothing" where nothing asked it. None at all: an old record.
+   */
+  nets?: { numbers?: string; "puck-judge"?: string };
 };
 /** The head as a reader gets it: nothing of how a part was made. */
-export type SentHead = Omit<Head, "parts" | "prior" | "versions"> & {
+export type SentHead = Omit<Head, "parts" | "prior" | "versions" | "nets"> & {
   parts: { places: { files: number } } & Partial<
     Record<PartName, { files: number }>
   >;
@@ -528,6 +533,15 @@ const versions = (v: unknown) =>
   fields(v, ...READ_PARTS) &&
   Object.values(v).every((n) => int(n, 0, 1_000_000));
 
+const nets = (v: unknown) =>
+  row(v) &&
+  Object.entries(v).every(
+    ([part, sha]) =>
+      (part === "numbers" || part === "puck-judge") &&
+      typeof sha === "string" &&
+      /^([0-9a-f]{64}|failed|nothing)$/.test(sha),
+  );
+
 function validBase(v: unknown): v is Row & { seconds: number } {
   return (
     row(v) &&
@@ -538,6 +552,7 @@ function validBase(v: unknown): v is Row & { seconds: number } {
       ...(Object.hasOwn(v, "kits") ? ["kits"] : []),
       ...(Object.hasOwn(v, "puck") ? ["puck"] : []),
       ...(Object.hasOwn(v, "versions") ? ["versions"] : []),
+      ...(Object.hasOwn(v, "nets") ? ["nets"] : []),
     ) &&
     v.v === 1 &&
     v.rate === RATE &&
@@ -549,7 +564,8 @@ function validBase(v: unknown): v is Row & { seconds: number } {
     [v.sides.a, v.sides.b].every((c) => c === null || int(c, 1, maxSide)) &&
     (!Object.hasOwn(v, "kits") || kits(v.kits, v.sides)) &&
     (!Object.hasOwn(v, "puck") || figure(v.puck, v.parts)) &&
-    (!Object.hasOwn(v, "versions") || versions(v.versions))
+    (!Object.hasOwn(v, "versions") || versions(v.versions)) &&
+    (!Object.hasOwn(v, "nets") || nets(v.nets))
   );
 }
 
@@ -579,7 +595,7 @@ export const isSent = (
   !PARTS[name].drawing;
 
 export function sentHead(head: Head): SentHead {
-  const { parts, prior: _, versions: __, ...rest } = head;
+  const { parts, prior: _, versions: __, nets: ___, ...rest } = head;
   const known = Object.entries(parts).filter(([name]) => isSent(name));
   return {
     ...rest,
@@ -594,6 +610,7 @@ export function validSentHead(v: unknown): v is SentHead {
     !validBase(v) ||
     Object.hasOwn(v, "prior") ||
     Object.hasOwn(v, "versions") ||
+    Object.hasOwn(v, "nets") ||
     !row(v.parts)
   )
     return false;

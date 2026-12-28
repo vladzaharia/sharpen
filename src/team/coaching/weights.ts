@@ -15,7 +15,10 @@ export type Weight = {
   sha256: string;
   bytes: number;
   file: string;
-  chip?: Form;
+  /** The form of this network. `weights.json` calls it `chip`. */
+  form?: Form;
+  /** On a form as it is sent: the hash of its network. */
+  of?: string;
 };
 // The longest all the networks together may take to the container.
 const patience = 30_000;
@@ -32,7 +35,7 @@ export function liveWeights(
     const version = live && job === of ? versions[live] : undefined;
     if (!live || !version) return [];
     const { bytes, file, chip } = version;
-    return [{ part, sha256: live, bytes, file, ...(chip && { chip }) }];
+    return [{ part, sha256: live, bytes, file, ...(chip && { form: chip }) }];
   });
 }
 
@@ -49,7 +52,7 @@ export function handover(spare: number): Handover {
 async function send(
   bucket: R2Bucket,
   fetch: (path: string, init: Ask) => Promise<Response>,
-  { part, sha256, bytes, file }: Weight,
+  { part, sha256, bytes, file, of }: Weight,
   signal: AbortSignal,
 ): Promise<boolean> {
   const found = bucket.get(sha256);
@@ -73,6 +76,7 @@ async function send(
       "Content-Type": "application/octet-stream",
       "X-Hone-Part": part,
       "X-Hone-File": file,
+      ...(of && { "X-Hone-Of": of }),
     },
     body: stored(bucket, sha256, object, sha256),
     signal,
@@ -83,8 +87,8 @@ async function send(
 
 /** The networks' forms for the chip, each under its part. */
 const forms = (list: Weight[]): Weight[] =>
-  list.flatMap(({ part, chip }) =>
-    chip ? [{ part, ...chip, file: `${chip.sha256}.coreml` }] : [],
+  list.flatMap(({ part, sha256, form }) =>
+    form ? [{ part, ...form, file: `${form.sha256}.coreml`, of: sha256 }] : [],
   );
 const isForm = ({ file }: Weight) => file.endsWith(".coreml");
 // What `tried` keeps: a part's network and its form are sent once each.

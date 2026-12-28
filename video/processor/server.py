@@ -368,13 +368,13 @@ class Server(ThreadingHTTPServer):
         return self.given.path
 
     def put_weight(
-        self, digest: str, size: int, body: BufferedIOBase, name: str, file: str
-    ) -> int:
+        self, digest: str, size: int, body: BufferedIOBase, name: str, file: str, of: str
+    ) -> tuple[int, str | None]:
         # Never part of `staging`: a model still on its way must not refuse a paid job.
         with self.lock:
             if self._closing or self.worker:
-                return 409
-        return weights.take(self.root, body, size, digest, name, file)
+                return 409, None
+        return weights.take(self.root, body, size, digest, name, file, of)
 
     def start(self, job: Record) -> int:
         fetch, film = job.pop("fetch", None), job.pop("film", None)
@@ -519,8 +519,10 @@ class Handler(BaseHTTPRequestHandler):
         if weight := re.fullmatch(r"/weights/([0-9a-f]{64})", self.path):
             name = self.headers.get("X-Hone-Part", "")
             file = self.headers.get("X-Hone-File", "")
+            of = self.headers.get("X-Hone-Of", "")  # A form: the hash of its network.
             if size := self._length():
-                self._reply(self.server.put_weight(weight[1], size, self.rfile, name, file))
+                code, why = self.server.put_weight(weight[1], size, self.rfile, name, file, of)
+                self._reply(code, {"error": why} if why else None)
             return
         if record := re.fullmatch(r"/record/(paths|places)/(0|[1-9][0-9]{0,2})", self.path):
             part, n = record[1], int(record[2])

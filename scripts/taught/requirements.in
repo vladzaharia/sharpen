@@ -1,9 +1,0 @@
-# What taught.yml needs to make a form of the number reader for Apple's chip (form.py).
-# torch stays at 2.7.0: coremltools cannot trace a newer one of this network.
-coremltools==9.0
-numpy==2.5.5
-onnx==1.24.0
-onnx2torch==1.5.15
-onnxruntime==1.32.0
-onnxslim==0.1.101
-torch==2.7.0
