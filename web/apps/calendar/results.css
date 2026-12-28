@@ -142,6 +142,7 @@
   }
 
   .calendar-results__list {
+    container: results-list / inline-size;
     padding: 8px var(--pad-r) calc(var(--pad) * 2) var(--pad);
   }
   .calendar-results__row {
@@ -177,6 +178,16 @@
       100% calc(100% - 130% * var(--tan)),
       0 100%
     );
+  }
+
+  /* Beside a wide pane the list is narrower than on a phone: the sign gives its room to the name. */
+  @container results-list (max-width: 19rem) {
+    .calendar-results__tile {
+      inline-size: 48px;
+    }
+    .calendar-results__row .list-row__fact {
+      font-size: 1.25rem;
+    }
   }
 
   /* Other results are on their way: what was read last stays, faint. */
