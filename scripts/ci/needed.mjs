@@ -110,15 +110,13 @@ export function inputs(files, read) {
     lab: [
       ...how,
       ...files.filter((file) =>
-        /^(lab|video)\/|^(package(-lock)?|tsconfig)\.json$|^\.nvmrc$|^scripts\/ci\/film-package\.sh$/.test(
+        /^(lab|video)\/|^test\/fixtures\/thumb-rows\.ts$|^(package(-lock)?|tsconfig)\.json$|^\.nvmrc$|^scripts\/ci\/film-package\.sh$/.test(
           file,
         ),
       ),
     ],
     tests: [
       ...how,
-      // A test runs the film store's code to follow a rating into it.
-      ...files.filter((file) => file.startsWith("lab/src/")),
       ...reached(
         [...built, ...files.filter((file) => tests.test(file) && !aside(file))],
         files,

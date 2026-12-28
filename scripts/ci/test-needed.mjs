@@ -113,8 +113,7 @@ test("tests, build scripts and the film processor reach their readers", () => {
 });
 
 test("the film store starts its own job and no build of the app", () => {
-  // The app's tests run the store's code too.
-  assert.deepEqual(after("lab/src/lab.ts"), ["static", "lab", "tests"]);
+  assert.deepEqual(after("lab/src/lab.ts"), ["static", "lab"]);
   assert.deepEqual(after("video/lab/films/folder.py"), ["static", "lab"]);
   assert.ok(after("package-lock.json").includes("lab"));
 });

@@ -3,7 +3,15 @@ import {
   evictDurableObject,
   runInDurableObject,
 } from "cloudflare:test";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import type { Core } from "../src/core/module";
 import type { Env } from "../src/env";
 import { keepAway } from "../src/people/removed";
@@ -23,7 +31,14 @@ import { archivePrefix } from "../src/team/coaching/replays";
 import { runGameMerged } from "../src/team/league/game-merged";
 import { teamModule } from "../src/team/module";
 import madeUp from "./fixtures/record/made-up.json";
+import { FIXED, NOT_ME } from "./fixtures/thumb-rows";
 import { admin, guildId, userId, workshop } from "./helpers";
+import {
+  player,
+  plays,
+  press,
+  seed as seedPlays,
+} from "./hone-ratings-fixture";
 import { outbound } from "./setup";
 import { seedGame, seedTeam } from "./smartmatch-golden";
 import { useTeamModule } from "./team-stub";
@@ -33,7 +48,10 @@ beforeAll(() => {
   restore = useTeamModule(teamModule);
 });
 afterAll(() => restore());
-afterEach(() => expect(outbound).not.toHaveBeenCalled());
+afterEach(() => {
+  vi.useRealTimers();
+  expect(outbound).not.toHaveBeenCalled();
+});
 
 const now = Date.UTC(2030, 0, 15, 20) / 1000;
 const SECRET = "a comment nobody reads";
@@ -553,4 +571,85 @@ describe("What the server knows goes along", () => {
     await send(to);
     expect(to.puts).toEqual([1, 1, 1]);
   });
+});
+
+it("takes a thumb from the press to what the store is given, and takes it back", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: (player.now + 7200) * 1000 });
+  const to = store();
+  const start = player.now - 2 * 86_400 - 60;
+  to.env.HONE_SAVER = {
+    getByName: () => ({ filmOver: async () => ({ start }) }),
+  } as unknown as Env["HONE_SAVER"];
+  const dailyRun = () =>
+    runInDurableObject(workshop(), (_, { storage }) =>
+      ratingsDay(storage, to.env as Env, guildId, { halted: false }),
+    );
+  const nextDay = () => vi.setSystemTime(Date.now() + 25 * 3_600_000);
+  const sent = (more: typeof NOT_ME) => ({
+    ...more,
+    id: expect.any(String),
+    film: { ...more.film, start },
+  });
+
+  // Our sweater 85, t-a's, on the ice at second 10 of the film's job, where the drawn record has its path 1.
+  const prefix = archivePrefix(guildId, "t", "game", true);
+  const bucket = (bindings as Env).HONE_FILM;
+  await bucket.put(headKey(prefix), JSON.stringify(madeUp.head));
+  const { make, files } = madeUp.head.parts.paths;
+  await bucket.put(
+    recordKey(prefix, "paths", make, 0, files),
+    Uint8Array.from(atob(madeUp.files.paths["0"]), (c) => c.charCodeAt(0)),
+  );
+  const [first, moment, last] = [60, 100, 200];
+  await db((sql) => {
+    seedPlays(sql, [[10, "press2", false, 85]]);
+    sql.exec(
+      "UPDATE hone_jobs SET request=?",
+      JSON.stringify({
+        recording: { venue: "Kraken Community Iceplex", surface: "Rink 1" },
+      }),
+    );
+    sql.exec(`INSERT OR REPLACE INTO hone_studies(team_id,source,due,home_color,away_color)
+      VALUES('t','game-game',0,1,6)`);
+    sql.exec(
+      `INSERT INTO hone_path_films(team_id,film,job,parts) VALUES('t','game-game','game',?)`,
+      JSON.stringify([[1, 1, first, last]]),
+    );
+    sql.exec(
+      `INSERT INTO hone_paths(team_id,film,path,number,color,reads,sure,first,last)
+        VALUES('t','game-game',1,85,1,31,94,?,?)`,
+      first,
+      last,
+    );
+    const [key] = plays(sql, player);
+    expect(
+      press(sql, player, key!, { verdict: "down", reason: "notMe" }),
+    ).toMatchObject({ rating: { verdict: "down" } });
+  });
+  await dailyRun();
+  expect([...to.rows.values()]).toEqual([sent(NOT_ME)]);
+
+  await db(
+    (sql) =>
+      void sql.exec(
+        `INSERT INTO hone_number_fixes(team_id,film,path,first,moment,number,by,at)
+          VALUES('t','game-game',1,?,?,71,'captain',?)`,
+        first,
+        moment,
+        player.now,
+      ),
+  );
+  nextDay();
+  await dailyRun();
+  expect([...to.rows.values()]).toEqual([sent(FIXED)]);
+
+  await db((sql) => {
+    const [key] = plays(sql, player);
+    expect(press(sql, player, key!, { verdict: null })).toEqual({
+      rating: null,
+    });
+  });
+  nextDay();
+  await dailyRun();
+  expect(to.rows.size).toBe(0);
 });

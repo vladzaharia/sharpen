@@ -1420,7 +1420,6 @@ class OnlyTheOwnerTest(Films):
         "lab/cloudflare.config.ts",
         "lab/src/index.ts",
         "lab/src/lab.ts",
-        "lab/test/ratings.lab.ts",
         "lab/test/saving.lab.ts",
         "lab/test/store.lab.ts",
         "scripts/ci/test-needed.mjs",
