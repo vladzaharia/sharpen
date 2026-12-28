@@ -1,4 +1,5 @@
 import { parseColor } from "../../../packages/ui/src/color-value";
+import { contrast } from "../../../packages/ui/src/palette";
 import { storedJerseys } from "../../core/jerseys";
 import { shirtColors, validColor } from "./replay-print";
 
@@ -9,7 +10,7 @@ type Match = Print & { personId: string };
 // Apply the bins in vision/sweater.py to the configured primary, leaving
 // the gaps between shades unassigned. The processor measures the actual
 // sweater independently, including the distinction between the three blues.
-function shade(hex: string): (typeof shirtColors)[number] {
+export function shade(hex: string): (typeof shirtColors)[number] {
   const { hue: h, saturation, brightness } = parseColor(hex);
   const s = saturation / 100;
   const v = brightness / 100;
@@ -46,6 +47,34 @@ function shade(hex: string): (typeof shirtColors)[number] {
   return "";
 }
 
+/** Where film's colors lie around the hue circle, each up to this hue. */
+const hues = [
+  [18, "Red"],
+  [36, "Orange"],
+  [50, "Gold"],
+  [67, "Yellow"],
+  [93, "Lime"],
+  [159, "Green"],
+  [193, "Teal"],
+  [242, "Blue"],
+  [300, "Purple"],
+  [346, "Pink"],
+  [360, "Red"],
+] as const;
+
+/** The nearest of film's colors, also for a sweater in a gap between them, such as silver: its wearer must be able to name it. */
+function nearest(hex: string): (typeof shirtColors)[number] {
+  const named = shade(hex);
+  if (named) return named;
+  const { hue, saturation: s, brightness: v } = parseColor(hex);
+  if (s < 20 || v <= 15 || v * s < 720)
+    return v < 30 ? "Black" : v < 79 ? "Gray" : "White";
+  const name = hues.find(([to]) => hue <= to)?.[1] ?? "Red";
+  if (name === "Blue" && v < 53) return "Navy";
+  if ((name === "Red" || name === "Pink") && v < 56) return "Maroon";
+  return name;
+}
+
 function primaries(sql: Sql) {
   const clubs = new Map<string, Set<number>>();
   for (const { id, jerseys } of sql.exec<{ id: string; jerseys: string }>(
@@ -59,6 +88,49 @@ function primaries(sql: Sql) {
     if (codes.length) clubs.set(id, new Set(codes));
   }
   return clubs;
+}
+
+/**
+ * The team's two sweaters, tonight's first where the game says dark or light. `exact` is 0 where film has no such color,
+ * `near` is its nearest one.
+ */
+function shirtPairs(sql: Sql, teamId: string, jersey: string | null) {
+  const [row] = sql
+    .exec<{ jerseys: string | null }>(
+      "SELECT jerseys FROM teams WHERE id=?",
+      teamId,
+    )
+    .toArray();
+  const colors = storedJerseys(row?.jerseys)?.jerseyColors;
+  if (!colors) return [];
+  const pairs = [colors.home, colors.away].map(({ primary }) => ({
+    exact: shirtColors.indexOf(shade(primary)),
+    near: shirtColors.indexOf(nearest(primary)),
+    // Grows with how light the sweater is.
+    light: contrast(primary, "#000000"),
+  }));
+  if (jersey === "light") pairs.sort((a, b) => b.light - a.light);
+  if (jersey === "dark") pairs.sort((a, b) => a.light - b.light);
+  return pairs;
+}
+
+/**
+ * The team's two sweater colors as a player names them, tonight's first where the game says dark or light. Empty when the
+ * team has no colors.
+ */
+export function teamShirts(
+  sql: Sql,
+  teamId: string,
+  jersey: string | null,
+): number[] {
+  return [...new Set(shirtPairs(sql, teamId, jersey).map((p) => p.near))];
+}
+
+/** Tonight's color; undefined where the game says neither dark nor light, or film has no such color. */
+export function tonightShirt(sql: Sql, teamId: string, jersey: string | null) {
+  if (jersey !== "light" && jersey !== "dark") return;
+  const code = shirtPairs(sql, teamId, jersey)[0]?.exact;
+  return validColor(code) ? code : undefined;
 }
 
 // Keep every current number as a competing claim, even without a linked

@@ -12,6 +12,7 @@ import {
 import type { Env } from "../src/env";
 import { InputError } from "../src/errors";
 import type { KitChange, StudyKits } from "../src/team/coaching/learning-types";
+import { countedFor } from "../src/team/coaching/record/grant";
 import { scrimmageKey } from "../src/team/coaching/scrimmage-types";
 import { drainStudies } from "../src/team/coaching/study-index";
 import {
@@ -226,6 +227,39 @@ const stored = () =>
   }));
 
 describe("Recording-specific sweater choices", () => {
+  it("offers the same choice for a scrimmage against a team from outside alone", async () => {
+    await db((sql) => recording(sql, "s", "scrimmage"));
+    const offered = async () => (await choices()).map((r) => r.id);
+    expect(await offered()).toContain("game-s");
+    const row = await current("game-s");
+    expect(row).toMatchObject({ title: "Wolves", choices: [4, 9] });
+    await panel(change(row));
+    expect(await current("game-s")).toMatchObject({ home: 9, away: 4 });
+    // Blue against White is named too: staff say that both sides are ours.
+    const whom = () => db((sql) => countedFor(sql, "game-s"));
+    expect(await whom()).toBe(9);
+    await panel(change(await current("game-s"), 0, 0));
+    expect(await current("game-s")).toMatchObject({ both: true });
+    expect(await whom()).toBe("both");
+    await panel(change(await current("game-s"), null, null));
+    expect((await current("game-s")).both).toBeUndefined();
+    // A game is against another team whatever anybody says.
+    expect((await current()).mayBeBoth).toBeUndefined();
+    expect(await panel(change(await current(), 0, 0))).toHaveProperty("error");
+    // A team of the server's, or no team at all: both sides are ours, and nothing is asked.
+    await db((sql) => {
+      sql.exec("INSERT INTO teams(id,name) VALUES('w','Wolves')");
+      sql.exec("UPDATE games SET opponent_team_id='w' WHERE id='s'");
+    });
+    expect(await offered()).not.toContain("game-s");
+    await db((sql) =>
+      sql.exec(
+        "UPDATE games SET opponent_team_id=NULL,opponent='' WHERE id='s'",
+      ),
+    );
+    expect(await offered()).not.toContain("game-s");
+  });
+
   it("requires explicit confirmation for each side, even for matching jersey numbers on both teams", async () => {
     await db((sql) => recording(sql, "away", "playoff", false));
     expect(await choices()).toEqual([
@@ -403,6 +437,8 @@ describe("Assignment and recording changes", () => {
     const source = scrimmageKey(report.date);
     await db((sql) => {
       recording(sql, "session", "scrimmage");
+      // Our own: no team from outside is named.
+      sql.exec("UPDATE games SET opponent='' WHERE id='session'");
       sql.exec(
         "INSERT INTO hone_scrimmages(team_id,local_date,report) VALUES('t',?,?)",
         report.date,

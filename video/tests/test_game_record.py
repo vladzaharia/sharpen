@@ -12,6 +12,7 @@ import unittest
 from collections.abc import Callable
 from contextlib import redirect_stderr
 from dataclasses import replace
+from math import radians
 from pathlib import Path
 from threading import Event
 from threading import enumerate as enumerate_threads
@@ -26,6 +27,7 @@ from processor import job as job_module
 from processor.located import _places
 from processor.replay_delivery import OwnArchive
 from reviewer.contract import Record, ReviewError
+from rink_drawn import draw as draw_sheet
 from test_panorama import _movie
 from test_processor import FEED, Local, Offline, request
 from test_record_make import _draw, _skater, _times
@@ -34,6 +36,7 @@ from test_rinkmap import _camera, _clicks
 from test_rinkmap import _draw as _ice
 from test_screen_clock import screened
 from vision import Cutting
+from vision.joins import End
 from vision.media import VisionError, probe
 from vision.record import build as record_build
 from vision.record import form as record_form
@@ -42,9 +45,8 @@ from vision.record.build import _rink as _sheet_form
 from vision.record.form import check_head, check_parts, unpack
 from vision.record.make import solve
 from vision.record.sightings import Finder, Sightings
-from vision.rinkmap import METRIC, Rink, Sheet, survey
-from vision.rinks import find
-from vision.shape import CANVAS
+from vision.rinkmap import METRIC, Rink, Sheet, read, survey
+from vision.shape import CANVAS, Shape
 
 PANO = {**FEED, "panorama": True}
 SIZE = (2256, 864)
@@ -72,7 +74,7 @@ class RinkOfTests(Offline):
                 timeout=120,
             )  # fmt: skip
             source = probe(0, {**PANO, "path": str(path)}, panorama=True)
-            with patch("processor.game_record.find", lambda image: find(image, known)):
+            with patch("processor.game_record.maps", return_value=known):
                 rink = game_record.rink_of(source, monotonic() + 60)
                 assert rink is not None
                 self.assertEqual(rink.sheet_id, "drawn")
@@ -143,8 +145,108 @@ class RinkOfTests(Offline):
                     self.assertIsNone(game_record.rink_of(source, monotonic() + 60))
 
 
+class OtherPictureTests(Offline):
+    """A film that is not 2:1: mapped in its own proportions, told on the canvas."""
+
+    def _off(self, native: tuple[int, int]) -> float:
+        """How far the places of this film's drawn sheet are from the truth, in feet."""
+        drawn = draw_sheet(1101)
+        own = CANVAS[0], 2 * round(native[1] * CANVAS[0] / native[0] / 2)
+        x, y = (a.ravel() for a in np.meshgrid(np.arange(-80.0, 81, 20), np.arange(-20.0, 41, 10)))
+        u, v = drawn.pixels(x, y)
+        # A lower picture is the same camera's, cut to the rows around the ice.
+        top = max(0, min(CANVAS[1] - own[1], round((v.min() + v.max() - own[1]) / 2)))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "ice.mp4"
+            subprocess.run(
+                [
+                    "ffmpeg", "-nostdin", "-v", "error", "-f", "rawvideo", "-pix_fmt", "bgr24",
+                    "-video_size", f"{own[0]}x{own[1]}", "-framerate", "5", "-i", "pipe:0",
+                    "-vf", f"scale={native[0]}:{native[1]}", "-pix_fmt", "yuv420p",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-threads:v", "2", str(path),
+                ],
+                input=drawn.image[top : top + own[1]].tobytes() * 10,
+                check=True,
+                timeout=120,
+            )  # fmt: skip
+            source = probe(0, {**PANO, "path": str(path)}, panorama=True, ordered=True)
+            rink = game_record.rink_of(source, monotonic() + 90)
+        assert rink is not None
+        self.assertEqual(rink.picture, CANVAS)
+        self.assertEqual(rink.camera.tall, CANVAS[1] / own[1])
+        self.assertEqual(rink, read(rink.write()))
+        seen = (v >= top) & (v < top + own[1])
+        self.assertGreater(int(seen.sum()), len(seen) // 2)
+        a, b = rink.place(u[seen], (v[seen] - top) * CANVAS[1] / own[1])
+        # The drawing names its ends, and a found map may name them the other way round.
+        return min(
+            float(np.max(np.hypot(a - x[seen], b - y[seen]))),
+            float(np.max(np.hypot(a + x[seen], b - y[seen]))),
+        )
+
+    def test_its_places_are_as_near_as_a_2_to_1_films(self) -> None:
+        usual = self._off((3840, 1920))
+        for native in ((4096, 1024), (3840, 1536)):
+            with self.subTest(native=native):
+                off = self._off(native)
+                self.assertLess(off, max(usual, 0.3) + 0.2)
+
+    def test_a_shapes_span_is_the_films_own_maps_to_refuse(self) -> None:
+        # A lens only with a map of the film's own within 2 degrees of the span.
+        for across, kept in ((179.7, {0}), (182.1, set()), (177.9, set()), (None, set())):
+            pano, archive = {0}, SimpleNamespace(view=(180, 45), rinks={})
+            camera = SimpleNamespace(pixel=radians(across or 0) / 3840)
+            found = {} if across is None else {0: SimpleNamespace(camera=camera)}
+            with (
+                patch.object(game_record, "usual", return_value=False),
+                patch.object(game_record, "find_rinks", return_value=found),
+                redirect_stderr(io.StringIO()) as said,
+            ):
+                job_module._confirm_lens({}, [{"path": "x"}], archive, pano, None)
+            self.assertEqual(pano, kept, across)
+            self.assertEqual(said.getvalue(), "" if kept else "replay_no_lens span\n", across)
+
+    def test_a_known_map_holds_for_its_own_shape_and_is_told_on_the_canvas(self) -> None:
+        low = replace(_rink((3840, 1536)), sheet_id="low")
+        source = SimpleNamespace(
+            panorama=Shape((3840, 1536)), duration_ms=60_000, local=[], path="x", index=0
+        )
+        offered: list[str] = []
+
+        def told(_: object, among: list[Rink] | None = None) -> Rink:
+            offered.extend(m.sheet_id for m in among or [])
+            return low
+
+        with (
+            patch("processor.game_record._run", return_value=bytes(3840 * 1536 * 3)),
+            patch("processor.game_record.clear_picture", side_effect=lambda f: f[0]),
+            patch("processor.game_record.maps", return_value=[_rink(), low]),
+            patch("processor.game_record.find", side_effect=told),
+        ):
+            rink = game_record.rink_of(source, monotonic() + 60)
+        self.assertEqual(rink, low.onto(CANVAS[1]))
+        self.assertEqual(offered, ["low"])
+
+    def test_a_film_of_no_listed_shape_is_left_out_with_a_word(self) -> None:
+        with (
+            patch.object(replay_delivery, "probe", return_value=SimpleNamespace(panorama=None)),
+            redirect_stderr(io.StringIO()) as said,
+        ):
+            got = replay_delivery.cameras({"feeds": [PANO]}, [{"angle": "rink", "path": "x"}])
+        self.assertEqual(got, (set(), set()))
+        self.assertEqual(said.getvalue(), "record_no_rink flat\n")
+
+    def test_our_own_rink_stands_in_for_a_2_to_1_film_only(self) -> None:
+        job = {"feeds": []}
+        for native, usual in (((3840, 1920), True), ((4096, 1024), False)):
+            source = SimpleNamespace(panorama=Shape(native))
+            with patch("processor.game_record.probe", return_value=source):
+                self.assertIs(game_record.usual(job, [{}], 0), usual)
+
+
 class JobRecordTests(Offline):
     pano: bytes
+    narrow: bytes  # A shape the replay has no lens for.
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -153,6 +255,9 @@ class JobRecordTests(Offline):
             path = Path(directory) / "skater.mp4"
             _movie(path, size="640:320", count=40)
             cls.pano = path.read_bytes()
+            path = Path(directory) / "narrow.mp4"
+            _movie(path, size="564:216", count=40)
+            cls.narrow = path.read_bytes()
 
     def setUp(self) -> None:
         super().setUp()
@@ -196,6 +301,36 @@ class JobRecordTests(Offline):
                 with self.subTest(path=path):
                     self.assertEqual(api.call("GET", path), (404, b""))
             self.assertEqual(api.call("GET", "/record/places/0", auth="Bearer no")[0], 401)
+
+    def test_a_film_without_a_lens_has_its_players_and_numbers(self) -> None:
+        self.pano = self.narrow
+        search, direct = job_module.vision.process, OwnArchive.direct
+        directed: list[tuple] = []
+
+        def numbered(inputs: object, work: Path, options: object, **hooks: Any) -> Any:
+            hooks["ended"](0, [End(7, 1.0, "lost", (), (), ((1.0, 12, 0.9),))])
+            return search(inputs, work, options, **hooks)
+
+        def seen(archive: OwnArchive, pano: set[int], observations: list) -> None:
+            directed.append((set(pano), list(observations), dict(archive.heard)))
+            direct(archive, pano, observations)
+
+        with (
+            patch.object(job_module.vision, "process", numbered),
+            patch.object(OwnArchive, "direct", seen),
+            self.service() as api,
+        ):
+            result = self.reviewed(api)
+        self.assertEqual(result["state"], "complete", result)
+        self.assertNotIn("lens", result["replay"])
+        ((pano, observations, heard),) = directed
+        self.assertEqual(pano, set())
+        self.assertTrue(observations)
+        self.assertEqual(heard, {(0, 7): {1.0: (12, 0.9)}})
+
+    def test_a_film_without_a_lens_keeps_the_same_time_back(self) -> None:
+        self.pano = self.narrow
+        self.test_the_screening_keeps_the_time_of_the_record_back()
 
     def test_a_map_the_program_made_names_the_record(self) -> None:
         found = replace(_rink(), sheet_id="found-0123456789ab")
@@ -636,13 +771,11 @@ class CameraTests(Offline):
         self.probe.side_effect = RuntimeError
         self.assertEqual(self.rinks({0: _rink()}, frozenset({0})), {})
 
-    def test_only_a_picture_with_map_points_is_searched(self) -> None:
-        for panorama in (None, SimpleNamespace(projected=False)):
-            with patch("processor.game_record._run") as run:
-                self.assertIsNone(
-                    game_record.rink_of(SimpleNamespace(panorama=panorama), monotonic() + 60)
-                )
-                run.assert_not_called()
+    def test_only_a_whole_rink_is_searched(self) -> None:
+        with patch("processor.game_record._run") as run:
+            film = SimpleNamespace(panorama=None)
+            self.assertIsNone(game_record.rink_of(film, monotonic() + 60))
+        run.assert_not_called()
 
     def test_another_camera_gets_no_places(self) -> None:
         rink = _rink()
@@ -822,9 +955,9 @@ class LongGameTests(Offline):
                     self.assertEqual(made(full, left), (without, "record_no_puck\n"))
             parts, said = made(full)
             self.assertEqual(said, "")
-            self.assertEqual(
-                {k: v for k, v in parts.items() if k not in ("puck", "plays")}, without
-            )
+            # The answers come from the puck, so they are there only with it.
+            self.assertEqual(parts.keys() - without.keys(), {"puck", "plays", "answers"})
+            self.assertEqual({k: parts[k] for k in without}, without)
             file = folder / "record" / record_form.record_file("puck", parts["puck"]["make"], 0, 1)
             minute = json.loads(gzip.decompress(file.read_bytes()))
             self.assertIn("s", "".join(run["how"] for run in minute["runs"]))

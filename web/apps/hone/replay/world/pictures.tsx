@@ -3,6 +3,10 @@ import { flushSync } from "react-dom";
 import { toast } from "../../../../../packages/ui/src";
 import type { XY } from "../../../../../src/team/coaching/record/form";
 import type { GameRecord } from "../../../../../src/team/coaching/record/judge";
+import {
+  type ReplayView,
+  viewStretch,
+} from "../../../../../src/team/coaching/replay-format";
 import { chaseOf } from "../chase";
 import { replayClock } from "../clock";
 import type { Camera } from "../lens";
@@ -171,6 +175,7 @@ export function usePictures({
   toggle,
   wake,
   film,
+  span,
   asked: question,
   answers,
 }: {
@@ -197,6 +202,8 @@ export function usePictures({
   wake?(): void;
   /** Where the film's picture looks, if it looks anywhere. */
   film?(): Camera | null | undefined;
+  /** The film's span, where its index names one. */
+  span?: ReplayView;
   /** A shift the page asks about: the film alone, and only this path in it. */
   asked?: { shift: string; path: number };
   /** See `useRecord`. */
@@ -230,18 +237,19 @@ export function usePictures({
     (loading || rising || wanted === "space") && !away && !lesson && !question,
     unavailable,
     answers,
+    span,
   );
   const kits = useMemo(() => head && kitsOf(head), [head]);
   const puck = useMemo(
-    () => (record && head ? filmPuck(record, head) : undefined),
-    [record, head],
+    () => (record && head ? filmPuck(record, head, span) : undefined),
+    [record, head, span],
   );
   // The two lines on the ice, and which of them this device wants.
   const [word, setWord] = useState(readTrails);
   const steady = !!layers?.puck?.steady;
   const at = useMemo(
-    () => head && ((place: XY) => onFilm(head, place)),
-    [head],
+    () => head && ((place: XY) => onFilm(head, place, span)),
+    [head, span],
   );
   // A teammate's key ends with the shift, and the lines are read anew with the next.
   const theirs = who && !who.mine ? who.key : undefined;
@@ -260,7 +268,9 @@ export function usePictures({
   const chase = useMemo(
     () =>
       path !== undefined
-        ? layers && at && chaseOf(`path-${path}`, pathOf(layers, path), at)
+        ? layers &&
+          at &&
+          chaseOf(`path-${path}`, pathOf(layers, path), at, viewStretch(span))
         : who &&
           layers &&
           at &&
@@ -268,8 +278,9 @@ export function usePictures({
             who.mine ? "me" : `${who.number ?? who.key}`,
             lineOf(layers, theirs),
             at,
+            viewStretch(span),
           ),
-    [who, layers, at, theirs, path],
+    [who, layers, at, theirs, span, path],
   );
   const drawn = useMemo(() => {
     if (!layers || !at) return;

@@ -34,6 +34,8 @@ export function chaseOf(
   key: string,
   whose: Whose,
   film: (place: XY) => Mark | null,
+  /** How high a canvas pixel is beside how wide. */
+  stretch = 1,
 ): Chase {
   let kept: { tenth: number; two: (Target | undefined)[] } | undefined;
   const target = (place: XY | null): Target | undefined => {
@@ -46,9 +48,9 @@ export function chaseOf(
     ].map(([dx = 0, dy = 0]) => {
       const a = film([place[0] - dx, place[1] - dy]);
       const b = film([place[0] + dx, place[1] + dy]);
-      return a && b ? Math.hypot(b.x - a.x, b.y - a.y) / 6 : 0;
+      return a && b ? Math.hypot(b.x - a.x, (b.y - a.y) * stretch) / 6 : 0;
     });
-    const tall = Math.max(...feet) * TALL;
+    const tall = (Math.max(...feet) * TALL) / stretch;
     return tall ? { x: mark.x, y: mark.y, tall } : undefined;
   };
   return {
@@ -149,14 +151,17 @@ export function pressed<One>(
   spot: ReplaySpot,
   list: readonly One[],
   at: (one: One) => Target | undefined,
+  stretch = 1,
 ): One | undefined {
   let [found, least]: [One | undefined, number] = [
     undefined,
-    Math.max(40, spot[4] / 2),
+    Math.max(40, (spot[4] * stretch) / 2),
   ];
   for (const one of list) {
     const here = at(one);
-    const far = here ? Math.hypot(spot[1] - here.x, spot[2] - here.y) : least;
+    const far = here
+      ? Math.hypot(spot[1] - here.x, (spot[2] - here.y) * stretch)
+      : least;
     if (far < least) [found, least] = [one, far];
   }
   return found;
@@ -166,13 +171,14 @@ export function pressed<One>(
 export function nearest(
   spots: readonly ReplaySpot[],
   { x, y, tall }: Target,
+  stretch = 1,
 ): ReplaySpot | undefined {
   let [found, least]: [ReplaySpot | undefined, number] = [
     undefined,
-    Math.max(40, tall / 2),
+    Math.max(40, (tall * stretch) / 2),
   ];
   for (const spot of spots) {
-    const far = Math.hypot(spot[1] - x, spot[2] - y);
+    const far = Math.hypot(spot[1] - x, (spot[2] - y) * stretch);
     if (spot[7] && far < least) [found, least] = [spot, far];
   }
   return found;

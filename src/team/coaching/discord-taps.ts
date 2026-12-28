@@ -112,7 +112,7 @@ export function tapsPage(c: Training, s: Scrimmage, action: string) {
     const saving = verb !== "you";
     const arg = verb === "untap" ? `${s.date}.${written(shift)}` : c.arg;
     return page(
-      saving ? "Couldn't save" : "Couldn't load shifts",
+      saving ? "Couldn’t save" : "Couldn’t load shifts",
       [day],
       [row(c.button(action, "Try again", arg, 1), myShifts(c, s.date))],
     );

@@ -1,9 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import type {
-  Coverage,
-  VideoJob,
-} from "../../../../src/team/coaching/video-api";
+import type { VideoJob } from "../../../../src/team/coaching/video-api";
 import type { Desk } from "./api";
 import { History } from "./history";
 
@@ -20,21 +17,6 @@ vi.mock("@tanstack/react-router", async (original) => ({
   },
 }));
 
-const coverage: Coverage = {
-  complete: false,
-  mode: "full",
-  seconds: 83,
-  sampledFrames: 415,
-  intervals: [{ start: 0, end: 83 }],
-};
-const screening = {
-  windows: 11,
-  frames: 83,
-  reviewed: 3,
-  reviewedFrames: 15,
-  reviewedSeconds: 18.5,
-  audited: 1,
-};
 const job: VideoJob = {
   id: "job",
   gameId: "game",
@@ -43,9 +25,7 @@ const job: VideoJob = {
   level: "own",
   startsAt: 10,
   created: 100,
-  clips: 2,
-  seen: 3,
-  coverage,
+  coverage: null,
   error: null,
 };
 
@@ -82,11 +62,9 @@ describe("Rally analysis history", () => {
     expect(link).not.toHaveBeenCalled();
   });
   it("says the outcome and never how the film was read", () => {
-    const read = { ...coverage, offered: 12, screening };
     for (const html of [
-      history({ ...job, coverage: { ...coverage, mode: "clips" } }),
-      history({ ...job, coverage: read }),
-      history({ ...job, level: "deep", gameId: null, additionalReviews: 3 }),
+      history(job),
+      history({ ...job, level: "deep", gameId: null }),
     ]) {
       expect(html).toContain(">Reviewed<");
       expect(html).toContain('aria-label="More for Bears"');
@@ -94,30 +72,24 @@ describe("Rally analysis history", () => {
         /sampled|screened|clips?|observations?|frames|1:23|\$|USD/,
       );
     }
-    expect(history({ ...job, partial: true, coverage: read })).toContain(
-      ">Partly reviewed<",
-    );
+    expect(history({ ...job, partial: true })).toContain(">Partly reviewed<");
   });
 
   it("says when a job waits", () => {
-    expect(
-      history({ ...job, state: "running", waiting: true, coverage: null }),
-    ).toContain("Waiting");
+    expect(history({ ...job, state: "running", waiting: true })).toContain(
+      "Waiting",
+    );
   });
 
   it("says how far the film was seen when time ran out", () => {
-    // Another camera was seen whole: the text is about the one cut short.
-    const intervals = [{ start: 0, end: 600 }];
-    const html = history({
-      ...job,
-      coverage: { ...coverage, intervals, cut: 125 },
-    });
-    expect(html).toContain("Film seen up to 2:05");
-    expect(history({ ...job, coverage })).not.toContain("Film seen");
+    expect(history({ ...job, coverage: { cut: 125 } })).toContain(
+      "Film seen up to 2:05",
+    );
+    expect(history(job)).not.toContain("Film seen");
   });
 
   it("has nothing to withdraw before a result, and an empty history says so", () => {
-    const html = history({ ...job, state: "reserved", coverage: null });
+    const html = history({ ...job, state: "reserved" });
     expect(html).toContain("Starting");
     expect(html).not.toContain('aria-label="More for');
     expect(history(job)).toContain('aria-label="More for');

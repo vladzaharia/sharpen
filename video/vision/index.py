@@ -134,9 +134,9 @@ def _coverage_us(spans: list[tuple[int, int]], full: bool, count: int) -> Record
 
 def master_priority(source: Source, provider_start: int | None) -> tuple[int, bool]:
     """Verified Pano before flat, then provider before upload. Ties keep input order."""
-    # Only a 2:1 panorama has a movable replay. Any other whole rink still
+    # Only a panorama of a measured span has a movable replay. Any other whole rink still
     # shows more than one camera.
-    rank = 2 if source.panorama is None else int(not source.panorama.projected)
+    rank = 2 if source.panorama is None else int(source.panorama.span is None)
     return rank, provider_start is None or source.index < provider_start
 
 

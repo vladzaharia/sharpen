@@ -1,7 +1,7 @@
 /** Orders each finished game's film by itself: one game at a time, the oldest
  * first. `admitGame` decides and writes; this only picks and delivers. */
 import type { Core } from "../../core/module";
-import { admitGame, FILM_DELAY, FILM_RETRY } from "./admission";
+import { admitGame, FILM_RETRY } from "./admission";
 import { rinkFilmMinutes } from "./budget-pricing";
 import { nameFilms, sheetNews } from "./film-names";
 import {
@@ -30,8 +30,8 @@ const open = (sql: Sql, now: number, held?: Span) =>
   sql
     .exec<{ teamId: string; gameId: string; due: number; kept: number }>(
       `SELECT g.team_id teamId,g.id gameId,${keptUntil("g", held)} kept,
-       max(g.ends_at+?1,${recordedBy("g")},${askAgain("g")},
-         coalesce(CASE WHEN a.reason IS NOT NULL THEN a.at+?2 END,0)) due
+       max(${recordedBy("g")},${askAgain("g")},
+         coalesce(CASE WHEN a.reason IS NOT NULL THEN a.at+?1 END,0)) due
        FROM games g JOIN team_hone h ON h.team_id=g.team_id
        JOIN teams t ON t.id=g.team_id AND t.archived_at IS NULL
        LEFT JOIN hone_film_auto a ON a.team_id=g.team_id AND a.game_id=g.id
@@ -40,14 +40,13 @@ const open = (sql: Sql, now: number, held?: Span) =>
        AND NOT EXISTS(SELECT 1 FROM server_hone WHERE id=1 AND enabled=0)
        AND h.film_auto=1 AND g.archived_at IS NULL
        AND g.status IN ('scheduled','final') AND g.kind IN ('game','playoff','scrimmage')
-       AND g.ends_at>h.film_from AND ${keptUntil("g", held)}>=?3
-       AND NOT (coalesce(a.reason,'')='long' AND g.ends_at-g.starts_at>?4)
+       AND g.ends_at>h.film_from AND ${keptUntil("g", held)}>=?2
+       AND NOT (coalesce(a.reason,'')='long' AND g.ends_at-g.starts_at>?3)
        AND (a.job IS NULL OR (${unbought("j")} AND a.attempts<3))
        AND NOT EXISTS(SELECT 1 FROM hone_jobs o WHERE o.team_id=g.team_id AND o.game_id=g.id
          AND o.request->>'$.goalieCamera' IS NULL
          AND NOT (${unbought("o")} AND (o.state='cancelled' OR o.owner='auto')))
        ORDER BY g.ends_at,g.id`,
-      FILM_DELAY,
       FILM_RETRY,
       now,
       rinkFilmMinutes * 60,

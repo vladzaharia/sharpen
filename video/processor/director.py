@@ -1,4 +1,4 @@
-"""Reframe a verified 180° × 90° panorama using only retained, measured boxes."""
+"""Reframe a verified panorama using only retained, measured boxes."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ import numpy as np
 from numpy.typing import NDArray
 from vision.detection import PEOPLE
 from vision.record.build import Reads
+from vision.shape import FULL
 from vision.sweater import Trunk, Worn
 
 HZ = 5
@@ -139,7 +140,7 @@ def _timeline(
     index: dict[str, Any], observations: list[Observation]
 ) -> tuple[list[int], list[_Frame | None], list[int]]:
     """Keep actual exposure times. Only fill genuine gaps in the scan."""
-    _check(isinstance(index, dict) and index.keys() <= {"version", "seconds", "parts", "lens"})
+    _check(isinstance(index, dict) and index.keys() <= {"version", "seconds", "parts", "lens", "view"})
     _check(type(index.get("version")) is int and index["version"] == 1)
     _check(_number(index.get("seconds"), 0.001, 14400))
     parts = index.get("parts")
@@ -290,11 +291,13 @@ def _dot(a: Vec, b: Vec) -> float:
 
 
 class _Camera:
-    def __init__(self, lens: Vec):
+    def __init__(self, lens: Vec, view: tuple[int, int] = FULL):
         _check(isinstance(lens, (list, tuple)) and len(lens) == 3)
         _check(_number(lens[0], -90, 90) and _number(lens[1], -10, 75))
         _check(_number(lens[2], -180, 180))
         self.yaw, self.pitch, _ = lens
+        self.across, self.down_span = (math.radians(degrees) for degrees in view)
+        self.below = math.sin(math.radians(view[1] / 2 - 1))
         self.right, self.down, self.front = _basis(*lens)
         self.wide = 94
         while not self._fits(self.yaw, self.pitch, self.wide):
@@ -302,8 +305,8 @@ class _Camera:
 
     def angles(self, x: float, y: float) -> tuple[float, float]:
         # Match the player's integer pixel centers and top-left texture origin.
-        u = ((x + 0.5) / WIDTH - 0.5) * math.pi
-        v = ((y + 0.5) / HEIGHT - 0.5) * math.pi / 2
+        u = ((x + 0.5) / WIDTH - 0.5) * self.across
+        v = ((y + 0.5) / HEIGHT - 0.5) * self.down_span
         a, b, c = math.sin(u) * math.cos(v), math.sin(v), math.cos(u) * math.cos(v)
         rx, ry, rz = (
             a * self.right[i] + b * self.down[i] + c * self.front[i] for i in range(3)
@@ -328,7 +331,7 @@ class _Camera:
         for fixed, span, slope, limit in ((ry, a, dy, b), (dy, b, ry, a)):
             y, q = fy + fixed * span, 1 + span * span
             t = min(limit, q * slope / y) if y else limit
-            if y + t * slope > math.sin(math.radians(44)) * math.sqrt(q + t * t):
+            if y + t * slope > self.below * math.sqrt(q + t * t):
                 return False
         return True
 
@@ -511,6 +514,7 @@ def direct_replay(
     heard: Heard | None = None,
     reads: Reads | None = None,
     cloth: Cloth | None = None,
+    view: tuple[int, int] = FULL,
 ) -> Hints:
     """Attach local 5 Hz maps for verified 2:1 Pano parts only.
 
@@ -521,10 +525,11 @@ def direct_replay(
     _check(type(pano) is bool)
     if not pano:
         index.pop("lens", None)
+        index.pop("view", None)
         return {}
     offsets, frames, stamps = _timeline(index, observations)
     lens = index.get("lens", DEFAULT_LENS)
-    camera = _Camera(lens)
+    camera = _Camera(lens, view)
     # Smooth the actual observations at their usual cadence. Explicit cuts,
     # gaps, empty detections and source changes still break the shot.
     plan = np.empty((len(frames), 4), dtype=np.float64)
@@ -573,4 +578,7 @@ def direct_replay(
         _check(len(data) <= 512 * 1024)
         (dest / f"{part}.json").write_bytes(data)
     index["lens"] = list(lens)
+    index.pop("view", None)
+    if view != FULL:
+        index["view"] = list(view)
     return hints

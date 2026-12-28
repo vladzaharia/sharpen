@@ -419,7 +419,7 @@ export function linkScrimmage(
   body: Record<string, unknown>,
 ) {
   check(a.staff && !a.readOnly && !a.review && !a.admin);
-  const data = scrimmageHistory(sql, a);
+  let data = scrimmageHistory(sql, a);
   check(
     data?.roster && data.version && body.version === data.version,
     "Scrimmages changed. Open the jersey again.",
@@ -442,6 +442,22 @@ export function linkScrimmage(
       (typeof person === "string" && data.roster.some((p) => p.id === person)),
     "Choose a player on this team.",
   );
+  // A Captain's word always wins: what film linked by itself and says otherwise goes.
+  for (const date of dates)
+    sql.exec(
+      `DELETE FROM hone_numbers WHERE sheet=1 AND (number=?3 OR person_id=?4)
+        AND NOT (person_id IS ?4 AND number=?3 AND (?5 IS NULL OR color=?5))
+        AND job IN (SELECT j.id FROM hone_scrimmages s JOIN games g ON ${sameSession}
+          JOIN hone_jobs j ON ${scrimmageJob} WHERE s.team_id=?1 AND s.local_date=?2)`,
+      a.teamId,
+      date,
+      number,
+      person,
+      typeof body.sweater === "number" ? body.sweater : null,
+    );
+  // Read again: what gave way may have hidden a chart entry.
+  data = scrimmageHistory(sql, a);
+  check(data?.roster);
   if ("sweater" in body || "confirmed" in body) {
     const color = body.sweater;
     check(

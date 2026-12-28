@@ -31,10 +31,13 @@ type Selection = {
   home?: number;
   away?: number;
   clear?: boolean;
+  /** Both sides are ours. */
+  both?: boolean;
   confirmed: boolean;
 };
 
-function saved({ home, away }: StudyKits) {
+function saved({ home, away, both }: StudyKits) {
+  if (both) return "Both are ours";
   if (validColor(home) && validColor(away) && home !== away)
     return `Home ${shirtColors[home]?.toLowerCase()}, away ${shirtColors[away]?.toLowerCase()}`;
 }
@@ -49,7 +52,9 @@ function eligible(row: StudyKits) {
   )
     return [];
   const choices = [...new Set(row.choices.filter(validColor))];
-  return choices.length >= 2 || saved(row) ? [{ ...row, choices }] : [];
+  return choices.length >= 2 || saved(row) || row.mayBeBoth
+    ? [{ ...row, choices }]
+    : [];
 }
 
 export function colorReview(
@@ -59,12 +64,15 @@ export function colorReview(
 ) {
   const { id, version, choices } = opened;
   const stale = JSON.stringify(opened) !== JSON.stringify(current);
-  const { home, away, clear, confirmed } = selection;
+  const { home, away, clear, both, confirmed } = selection;
   let change: KitChange | undefined;
   if (!stale && id && version) {
     if (clear && saved(opened))
       change = { action: "study-colors", id, version, home: null, away: null };
-    else if (
+    else if (!clear && both) {
+      if (opened.mayBeBoth && !opened.both)
+        change = { action: "study-colors", id, version, home: 0, away: 0 };
+    } else if (
       !clear &&
       validColor(home) &&
       validColor(away) &&
@@ -75,7 +83,9 @@ export function colorReview(
     )
       change = { action: "study-colors", id, version, home, away };
   }
-  return { stale, valid: !!change, body: confirmed ? change : undefined };
+  // Nothing about lineups comes of saying both are ours, so it asks for no consent.
+  const agreed = confirmed || (!clear && !!both);
+  return { stale, valid: !!change, body: agreed ? change : undefined };
 }
 
 function gameLabel(row: StudyKits) {
@@ -121,7 +131,7 @@ export function ReplayColors({
           const pair = saved(row);
           const action = !pair
             ? "Set colors"
-            : row.choices.length < 2
+            : row.choices.length < 2 && !row.mayBeBoth
               ? "Clear colors"
               : "Edit colors";
           return (
@@ -133,7 +143,8 @@ export function ReplayColors({
               meta={
                 <>
                   <span>
-                    {when(row.startsAt)}, we’re {row.ourSide}
+                    {when(row.startsAt)}
+                    {!row.both && `, we’re ${row.ourSide}`}
                   </span>
                   {pair && <span>{pair}</span>}
                 </>
@@ -188,7 +199,8 @@ function ColorDialog({
 }: Editor & { opened: StudyKits; current: StudyKits; close: () => void }) {
   const [selection, choose] = useState<Selection>({
     confirmed: false,
-    clear: opened.choices.length < 2,
+    clear: opened.choices.length < 2 && !opened.mayBeBoth,
+    both: opened.both,
   });
   const [expired, expire] = useState(false);
   const [status, setStatus] = useState<"saving" | "retry" | "failed">();
@@ -258,7 +270,8 @@ function ColorDialog({
       ) : (
         <Form className="stack" onSubmit={(e) => e.preventDefault()}>
           <strong>
-            {gameLabel(opened)}, we’re {opened.ourSide}
+            {gameLabel(opened)}
+            {!(selection.both ?? opened.both) && `, we’re ${opened.ourSide}`}
           </strong>
           {pair && (
             <div className="spread">
@@ -274,7 +287,19 @@ function ColorDialog({
               )}
             </div>
           )}
+          {!clearing && opened.mayBeBoth && (
+            <Checkbox
+              label="Both are ours"
+              disabled={pending}
+              checked={!!selection.both}
+              onCheckedChange={(both) =>
+                choose({ ...selection, both, confirmed: false })
+              }
+            />
+          )}
           {!clearing &&
+            !selection.both &&
+            opened.choices.length >= 2 &&
             (["home", "away"] as const).map((side) => (
               <Field
                 key={side}
@@ -303,17 +328,21 @@ function ColorDialog({
                 />
               </Field>
             ))}
-          <Checkbox
-            ref={consent}
-            label={
-              clearing
-                ? "Stop using this replay’s shared ice for lineup suggestions"
-                : "Use time together across games for lineup suggestions"
-            }
-            disabled={pending || !review.valid}
-            checked={selection.confirmed}
-            onCheckedChange={(confirmed) => choose({ ...selection, confirmed })}
-          />
+          {(clearing || !selection.both) && (
+            <Checkbox
+              ref={consent}
+              label={
+                clearing
+                  ? "Stop using this replay’s shared ice for lineup suggestions"
+                  : "Use time together across games for lineup suggestions"
+              }
+              disabled={pending || !review.valid}
+              checked={selection.confirmed}
+              onCheckedChange={(confirmed) =>
+                choose({ ...selection, confirmed })
+              }
+            />
+          )}
           {status === "failed" && (
             <Notice tone="error">Couldn’t save colors. Try again.</Notice>
           )}

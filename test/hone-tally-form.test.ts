@@ -20,7 +20,7 @@ import list from "../src/team/coaching/record/stats.json";
 import {
   clearRecord,
   storedTally,
-  storeTally,
+  storeOurs,
   transferRecord,
 } from "../src/team/coaching/record/store";
 import copy from "../video/vision/record/stats.json";
@@ -58,7 +58,7 @@ function longer(file: Uint8Array, size: number) {
 let games = 0;
 /** What is kept of the made-up record, with other files of the parts given. */
 async function keep(
-  own: number | undefined,
+  own: number | "both" | undefined,
   other: Partial<Record<"tally" | "shifts" | "paths", unknown>> = {},
   head = made,
   before?: (prefix: string) => unknown,
@@ -87,14 +87,21 @@ async function keep(
     head,
     0,
     undefined,
-    (data) => {
-      waiting = data;
+    (part, data) => {
+      if (part === "tally") waiting = data;
     },
   );
   // As the runner does once the Workshop has said what we wear.
   const store = async () =>
     waiting &&
-    storeTally(bucket(), prefix, waiting, own, head.parts.tally as never);
+    storeOurs(
+      bucket(),
+      prefix,
+      "tally",
+      waiting,
+      own,
+      head.parts.tally as never,
+    );
   await before?.(prefix);
   await store();
   const keys = (await bucket().list({ prefix })).objects.map((o) => o.key);
@@ -365,6 +372,11 @@ describe("whose rows are kept", () => {
       ours,
       { ...made, sides: { a: ours, b: ours } } as Head,
     ],
+    [
+      "the team plays itself and both sides wear one color",
+      "both" as const,
+      { ...made, sides: { a: ours, b: ours } } as Head,
+    ],
   ])("keeps the record and nothing counted when %s", async (_, own, head) => {
     const kept = await keep(own, {}, head);
     expect(kept.answer).toBe("done");
@@ -372,6 +384,42 @@ describe("whose rows are kept", () => {
     expect(kept.named?.parts).not.toHaveProperty("tally");
     expect(kept.named?.parts).toHaveProperty("shifts");
     expect(await kept.tally()).toBeUndefined();
+  });
+
+  it("counts everybody who plays on either side where the team plays itself, and no team", async () => {
+    const [shifts, tally] = await Promise.all([
+      read<Shift[]>("shifts"),
+      read<Tally>("tally"),
+    ]);
+    const kept = (await (await keep("both")).tally()) as Tally;
+    const playing = shifts
+      .filter((s) => s.kind === "skater" || s.kind === "goalie")
+      .map((s) => s.id);
+    expect(shiftsIn(kept).sort()).toEqual(playing.sort());
+    expect(kept.rows).toEqual(
+      tally.rows.filter(([shift]) => playing.includes(shift)),
+    );
+  });
+
+  it("counts a shift whose side is not known only where the team plays itself", async () => {
+    const [shifts, paths] = await Promise.all([
+      read<Shift[]>("shifts"),
+      read<PathRow[]>("paths"),
+    ]);
+    const other = {
+      shifts: shifts.map((s) => (s.id === 1 ? { ...s, side: null } : s)),
+      paths: paths.map((p) => (p[0] === 1 ? p.with(3, null) : p)),
+    };
+    expect(shiftsIn(await (await keep("both", other)).tally())).toContain(1);
+    expect(shiftsIn(await (await keep(ours, other)).tally())).not.toContain(1);
+  });
+
+  it("reads one side's counts for no film the team plays itself in, and both sides' for no game", async () => {
+    const [one, both] = [await keep(ours), await keep("both")];
+    expect(await one.tally("both")).toBeUndefined();
+    expect(await both.tally(ours)).toBeUndefined();
+    expect(await both.tally(theirs)).toBeUndefined();
+    expect(await both.tally("both")).toBeDefined();
   });
 
   it("reads nothing once our side is corrected, or not known any more", async () => {
@@ -387,7 +435,14 @@ describe("whose rows are kept", () => {
 describe("a tally that is stored twice or cut off", () => {
   const waiting = () => bytes(madeUp.tally.file).buffer;
   const again = (prefix: string, own: number | undefined = ours) =>
-    storeTally(bucket(), prefix, waiting(), own, made.parts.tally as never);
+    storeOurs(
+      bucket(),
+      prefix,
+      "tally",
+      waiting(),
+      own,
+      made.parts.tally as never,
+    );
   const left = async (prefix: string) =>
     (await bucket().list({ prefix })).objects.map((o) => o.key).sort();
   /** The next puts go by `during` first, which may stand in for them. */
@@ -458,9 +513,10 @@ describe("a tally that is stored twice or cut off", () => {
     await expect(again(kept.prefix)).rejects.toThrow("Evicted");
     spy.mockRestore();
     // Our side is not known on the next pass.
-    await storeTally(
+    await storeOurs(
       bucket(),
       kept.prefix,
+      "tally",
       waiting(),
       undefined,
       made.parts.tally as never,

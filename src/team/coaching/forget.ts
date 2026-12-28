@@ -51,6 +51,7 @@ const OWN: [table: string, where: string][] = [
   ["review_told", `person_id ${THEIRS}`],
   ["hone_taps", `person_id ${THEIRS}`],
   ["hone_ratings", `person_id ${THEIRS}`],
+  ["hone_sweaters", `person_id ${THEIRS}`],
   ["hone_practice", `owner ${ACCOUNTS}`],
   ["hone_focus", `owner ${ACCOUNTS}`],
   ["hone_skates", `owner ${ACCOUNTS}`],
@@ -240,6 +241,8 @@ export function forgetFilm(sql: Sql, personId: string, now: number) {
         WHERE ${LINKED.hone_uploads}`,
       people,
     );
+  // Kept answers name sweaters, and are worked out again from who is left.
+  if (tables.has("hone_advice")) sql.exec("UPDATE hone_advice SET told=NULL");
   for (const [table, where] of OWN)
     if (tables.has(table))
       sql.exec(`DELETE FROM ${table} WHERE ${where}`, people);

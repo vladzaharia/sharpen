@@ -10,7 +10,8 @@ vi.mock("../../client", async (original) => ({
   ...(await original<typeof import("../../client")>()),
   post,
 }));
-vi.mock("./rate", () => ({
+vi.mock("./rate", async (original) => ({
+  ...(await original<typeof import("./rate")>()),
   Rate: (props: {
     subject: string;
     value?: { verdict: string };
@@ -22,7 +23,7 @@ vi.mock("./rate", () => ({
   ),
 }));
 
-const at = { guild: "g", team: "t", staff: false, csrf: "c" };
+const at = { guild: "g", team: "t", staff: false, csrf: () => "c" };
 const all = ["workshop", "g", "player", "hone", "t"];
 const one = [...all, "game", "x"];
 const up = { verdict: "up" } as const;
@@ -98,6 +99,40 @@ describe("A thumb’s write", () => {
     post.mockRejectedValueOnce(new ApiError("Gone", 404));
     await expect(sender.send(up)).rejects.toThrow("Gone");
     expect(read).toHaveBeenCalledOnce();
+  });
+});
+
+describe("A write in a session that is over", () => {
+  const start = () => {
+    const client = new QueryClient();
+    const read = vi.spyOn(client, "invalidateQueries");
+    let csrf = "c";
+    const sender = rateSender(client, { ...at, csrf: () => csrf }, "play:a");
+    post.mockReset();
+    post.mockRejectedValueOnce(new ApiError("Sign in first.", 401));
+    return { read, sender, renew: () => (csrf = "d") };
+  };
+
+  it("reads again on return, and goes with the new session's token", async () => {
+    const { read, sender, renew } = start();
+    await expect(sender.send(up)).rejects.toThrow("Sign in first.");
+    expect(read).not.toHaveBeenCalled();
+    dispatchEvent(new Event("focus"));
+    dispatchEvent(new Event("focus"));
+    expect(read).toHaveBeenCalledExactlyOnceWith({ queryKey: all });
+    renew();
+    post.mockResolvedValue({ rating: up });
+    await sender.send(up);
+    expect(post.mock.lastCall?.[2]).toBe("d");
+    sender.leave();
+  });
+
+  it("reads nothing on return once the answer is left", async () => {
+    const { read, sender } = start();
+    await expect(sender.send(up)).rejects.toThrow("Sign in first.");
+    sender.leave();
+    dispatchEvent(new Event("focus"));
+    expect(read).not.toHaveBeenCalled();
   });
 });
 

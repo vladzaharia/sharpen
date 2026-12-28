@@ -227,8 +227,10 @@ it.each(["own", "deep"] as const)(
   "reserves a full %s review above the previous dollar ceiling",
   (level) =>
     run(({ sql, submit, receipts }) => {
-      const clips = level === "own" ? 384 : 120;
-      const perGame = screening + clips * pair;
+      // The team's own game from the recording: questions, and no screening.
+      const clips = level === "own" ? 96 : 120;
+      const searched = level === "own" ? 0 : screening;
+      const perGame = searched + clips * pair;
       const request = level === "own" ? own() : { ...scout(1), level };
       receipts();
       const env = runtime();
@@ -239,11 +241,12 @@ it.each(["own", "deep"] as const)(
         {
           quote: {
             protocol: 3,
-            profile: "detailed",
             clips,
             summary: false,
-            screenWindows: 150,
-            openaiMicros: screening + clips * pair,
+            ...(level === "own"
+              ? { advice: true }
+              : { profile: "detailed", screenWindows: 150 }),
+            openaiMicros: searched + clips * pair,
             anthropicMicros: 0,
             totalMicros: perGame,
           },
@@ -258,7 +261,7 @@ it.each(["own", "deep"] as const)(
       const other = level === "own" ? scout(2) : own();
       expect(
         submit([other], undefined, captain, env).result.games[0]?.clips,
-      ).toBe(level === "own" ? 48 : 384);
+      ).toBe(level === "own" ? 48 : 96);
       receipts(request.id);
     }),
 );
@@ -315,7 +318,7 @@ it("previews one team game without a hold and dispatches once across Workshop re
     expect(result.games[0]).toMatchObject({
       duplicate: false,
       upgrade: false,
-      clips: 384,
+      clips: 96,
       credits: 15,
       downloads: 2,
       downloadMinutes: 60,
@@ -714,11 +717,11 @@ it("preserves a team preview across eviction when scouting uses separate credits
     now: Date.parse("2030-01-15T00:00:00-08:00") / 1000,
   };
   const other = { ...earlier, userId: nextId() };
-  const teamCost = screening + 384 * pair;
+  const teamCost = 96 * pair;
   const env = runtime();
   const confirmation = await run(({ submit, receipts, sql }) => {
     const preview = submit([team], undefined, earlier, env).result;
-    expect(preview.games[0]?.clips).toBe(384);
+    expect(preview.games[0]?.clips).toBe(96);
     const scouting = submit([opponent], undefined, other, env).result;
     expect(
       submit([opponent], scouting.confirmation, other, env).dispatch,
@@ -733,7 +736,7 @@ it("preserves a team preview across eviction when scouting uses separate credits
   await run(({ submit, receipts, sql }) => {
     const held = submit([team], confirmation, earlier, env);
     expect(held.dispatch).toMatchObject([
-      { quote: { clips: 384, totalMicros: teamCost } },
+      { quote: { clips: 96, totalMicros: teamCost } },
     ]);
     expect(
       sql

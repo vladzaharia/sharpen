@@ -53,6 +53,20 @@ def order(**other: Any) -> dict[str, Any]:
     return {"head": HEAD, "pieces": pieces, "closed": [CLOSED]} | other
 
 
+class Spans(unittest.TestCase):
+    def test_a_span_comes_with_a_lens_and_within_a_half_round(self) -> None:
+        lens = [0, 20, 0]
+        contract.bodies_order(order(lens=lens, view=[180, 45]))
+        for other in (
+            {"view": [180, 45]},
+            {"lens": lens, "view": [181, 45]},
+            {"lens": lens, "view": [180, 0]},
+            {"lens": lens, "view": [180]},
+        ):
+            with self.subTest(other=other), self.assertRaises(contract.JobError):
+                contract.bodies_order(order(**other))
+
+
 class Job(unittest.TestCase):
     film: bytes
 
