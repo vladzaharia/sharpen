@@ -16,6 +16,8 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from livebarn import Limits, LiveBarn, LiveBarnError, Quote, plan_blocks
+from livebarn.catalog import Location, select
+from livebarn.planning import milliseconds
 from livebarn.transport import API_BASE, API_HOST, Session, _chunks
 from watch_stub import BEARER, Verifier, signed_in
 
@@ -664,3 +666,92 @@ class LiveBarnTests(unittest.TestCase):
             self.assertNotIn("2026-11-01T01:", self.log[-1][1])
             self.assertIn("2026-11-01T00:", self.log[-1][1])
             self.assertIn("2026-11-01T02:", self.log[-1][1])
+
+
+def evening(*listed: tuple[str, float]) -> list[dict[str, object]]:
+    """Made-up recordings of June 30 and after, as (the start, the seconds)."""
+    return [
+        source(key, f"2026-{start}-07:00") | {"duration": round(seconds * 1000)}
+        for key, (start, seconds) in enumerate(listed, 1)
+    ]
+
+
+# A camera that runs 5.4 to 6.5 s early. A recording may run a moment over its half hour.
+EARLY = (
+    ("06-30T22:59:53.500", 1801.2),
+    ("06-30T23:29:54.600", 1800.0),
+    ("06-30T23:59:54.000", 1800.0),
+)
+ON_THE_HOUR = ("2026-06-30T23:00", "2026-07-01T00:00")
+
+
+class LastSecondsTests(unittest.TestCase):
+    """The half hours are whole, the cameras' clocks are not ours: no other is bought for seconds."""
+
+    def pick(self, listed: tuple[tuple[str, float], ...], start: str, end: str) -> tuple:
+        rows_ = evening(*listed)
+        return select(rows_, Location(1, 12, "America/Los_Angeles"), 5, plan_blocks(start, end))
+
+    def film(self, media: tuple) -> list[tuple[int, int]]:
+        """From when to when each half hour bought has the game's film."""
+        return [
+            (m.block.start_ms + m.block.trim_start_ms, m.block.start_ms + m.block.trim_end_ms)
+            for m in media
+        ]
+
+    def test_a_game_that_ends_on_the_half_hour_ends_with_its_own_recording(self) -> None:
+        for listed, short in ((EARLY, 5_400), (((EARLY[0][0], 1800.0), ("06-30T23:29:45", 1800.0), ("06-30T23:59:45", 1800.0)), 15_000)):  # fmt: skip
+            with self.subTest(short=short):
+                media = self.pick(listed, *ON_THE_HOUR)
+                self.assertEqual(len(media), len(plan_blocks(*ON_THE_HOUR)))
+                finish = milliseconds(ON_THE_HOUR[1])
+                self.assertEqual(self.film(media)[-1][1], finish - short)
+                last = media[-1].block
+                self.assertEqual(last.trim_end_ms, last.end_ms - last.start_ms)
+
+    def test_a_late_clock_costs_no_half_hour_before_the_game(self) -> None:
+        listed = (
+            ("06-30T22:30:05", 1800.0),
+            ("06-30T23:00:05", 1800.0),
+            ("06-30T23:30:05", 1800.0),
+        )
+        media = self.pick(listed, *ON_THE_HOUR)
+        self.assertEqual(len(media), 2)
+        self.assertEqual(media[0].block.trim_start_ms, 0)
+        self.assertEqual(self.film(media)[0][0], milliseconds(ON_THE_HOUR[0]) + 5_000)
+
+    def test_a_game_past_the_half_hour_still_needs_the_next_recording(self) -> None:
+        media = self.pick(EARLY, "2026-06-30T23:00", "2026-07-01T00:01")
+        self.assertEqual(len(media), 3)
+        self.assertEqual(media[-1].block.trim_end_ms, 66_000)
+        # What the plan has is bought also for a moment: here the half hour after midnight.
+        media = self.pick(EARLY, "2026-06-30T23:00", "2026-07-01T00:00:20")
+        self.assertEqual(len(media), 3)
+        with self.assertRaisesRegex(LiveBarnError, "not_ready"):
+            self.pick(EARLY[:2], "2026-06-30T23:00", "2026-07-01T00:00:20")
+
+    def test_games_back_to_back_buy_no_recording_twice(self) -> None:
+        listed = (*EARLY, ("07-01T00:29:54", 1800.0), ("07-01T00:59:54", 1800.0))
+        first = self.pick(listed, *ON_THE_HOUR)
+        second = self.pick(listed, "2026-07-01T00:00", "2026-07-01T01:00")
+        self.assertEqual((len(first), len(second)), (2, 2))
+        self.assertLess(first[-1].block.start_ms, second[0].block.start_ms)
+
+    def test_a_recording_that_is_not_listed_is_not_the_last_seconds(self) -> None:
+        # The next half hour need not be there.
+        self.assertEqual(len(self.pick(EARLY[:2], *ON_THE_HOUR)), 2)
+        for listed, code in (
+            (EARLY[:1], "not_ready"),
+            ((EARLY[0], EARLY[2]), "incomplete"),
+            ((EARLY[0], ("06-30T23:29:54.600", 1774.0)), "not_ready"),
+        ):
+            with self.subTest(listed=listed), self.assertRaisesRegex(LiveBarnError, code):
+                self.pick(listed, *ON_THE_HOUR)
+
+    def test_what_is_not_bought_is_not_judged(self) -> None:
+        rows_ = evening(*EARLY)
+        rows_[2]["privateSession"] = {"id": 55}
+        media = select(
+            rows_, Location(1, 12, "America/Los_Angeles"), 5, plan_blocks(*ON_THE_HOUR)
+        )
+        self.assertEqual(len(media), 2)

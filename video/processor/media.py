@@ -860,7 +860,11 @@ def _trim(
 
 
 def _validate_blocks(blocks: tuple[Block, ...], start: int, end: int) -> None:
-    cursor = start
+    # The film may begin or end a moment inside the game, where a recording does.
+    late = (
+        bool(blocks) and not blocks[0].trim_start_ms and 0 < blocks[0].start_ms - start <= OVERRUN
+    )
+    cursor = blocks[0].start_ms if late else start
     for block in blocks:
         # One file for each half hour LiveBarn charges.
         size = block.end_ms - block.start_ms
@@ -871,7 +875,12 @@ def _validate_blocks(blocks: tuple[Block, ...], start: int, end: int) -> None:
             "incomplete",
         )
         cursor = block.start_ms + block.trim_end_ms
-    require(cursor == end, "incomplete")
+    early = (
+        bool(blocks)
+        and blocks[-1].start_ms + blocks[-1].trim_end_ms == blocks[-1].end_ms
+        and 0 < end - cursor <= OVERRUN
+    )
+    require(cursor == end or early, "incomplete")
 
 
 def _encoded_ms(item: Recording, pano: bool) -> int:
