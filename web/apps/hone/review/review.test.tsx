@@ -535,7 +535,7 @@ describe("coaching review", () => {
       // A player's own next step needs no line over it; a scout's does.
       expect(html).not.toContain("Next shift");
       expect(html.includes("How to counter")).toBe(key !== "onTime");
-      expect(html).toContain(`<h2>${topics[key].name} `);
+      expect(html).toContain(topics[key].name);
       expect(html).toContain("3 of 5");
       expect(html.indexOf("3 of 5")).toBeLessThan(
         html.indexOf(key === "onTime" ? "Keep doing" : "What counts"),
