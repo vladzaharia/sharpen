@@ -171,7 +171,7 @@ class ShapeTests(unittest.TestCase):
         cinema = (2560, 1080), (1920, 800)
         for size in (*phones, *screens, *cinema, (1920, 962), (1920, 600)):
             self.assertIsNone(whole_rink(size, ordered=False), size)
-        for size in ((640, 480), (1080, 1920), (3840, 1000)):
+        for size in ((640, 480), (1080, 1920), (3840, 900)):
             self.assertIsNone(whole_rink(size, ordered=True), size)
         self.assertEqual(max(w * h for w, h in LISTED), MAX_ORDERED_PIXELS)
         for size in LISTED:
@@ -179,6 +179,8 @@ class ShapeTests(unittest.TestCase):
             self.assertLessEqual(w * h, MAX_PIXELS)
             self.assertEqual(Shape(size).size, (3840, 1920) if size == LARGEST else size)
         self.assertEqual([s for s in LISTED if Shape(s).projected], [LARGEST, CANVAS])
+        self.assertEqual(Shape((4096, 1024)).span, (180, 45))
+        self.assertIsNone(Shape((3840, 1536)).span)
         self.assertEqual([s for s in LISTED if Shape(s).measured], [CANVAS])
 
     def test_views_follow_the_picture(self) -> None:

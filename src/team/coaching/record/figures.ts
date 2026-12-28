@@ -17,12 +17,13 @@ import {
   type Tally,
 } from "./form";
 import {
+  countedFor,
   figuresOf,
   granted,
   grantStands,
   isGame,
+  isPractice,
   onRows,
-  ownColor,
   type RecordGrant,
   recordGrant,
   sidedRows,
@@ -98,6 +99,7 @@ type Film = {
   /** What the counts and shifts gave, held instead of them. */
   kept?: Kept;
   worn: ReturnType<typeof wearers>;
+  practice?: boolean;
   /** A season goes by the steps alone: a middle rest told to the second would be one teammate's exact time. */
   bySteps?: true;
 };
@@ -198,7 +200,7 @@ async function files(sql: Sql, bucket: R2Bucket, viewer: Viewer, id: string) {
   if (!prefix) return;
   const head = await recordHead(bucket, prefix);
   if (!head) return;
-  const own = ownColor(sql, id.slice(5));
+  const own = countedFor(sql, id);
   const [shifts, paths, tally, clock] = await Promise.all([
     recordPart(bucket, prefix, head, "shifts"),
     recordPart(bucket, prefix, head, "paths"),
@@ -280,9 +282,10 @@ function film(
       ours,
       mine,
       periods: clock?.periods,
+      practice: isPractice(sql, id),
       // Nor are the counts of a side that was corrected while they were read.
       tally:
-        tally?.list === list.version && ownColor(sql, id.slice(5)) === own
+        tally?.list === list.version && countedFor(sql, id) === own
           ? indexed(sameRule(tally))
           : undefined,
       worn: wearers(sql, viewer, id),
@@ -728,6 +731,7 @@ function answer(
       (stat.about === "team") !== (about === "team")
     )
       return [];
+    if (stat.id === "third" && games.some((game) => game.practice)) return [];
     if (stat.about === "pair") return pair(stat);
     const some = Array.from({ length: several(stat) }, (_, i) =>
       figure(stat, i, games, about),
@@ -822,6 +826,8 @@ async function oneFilm(
         return [[key, { number, person }] as const];
       }),
     );
+  // Where the team plays itself no side is its team.
+  if (about === "team" && !isGame(sql, id)) return { about, figures: [] };
   const his = game.mine.get(me);
   return answer(
     [game],

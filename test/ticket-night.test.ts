@@ -6,7 +6,10 @@ import {
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import type { Core } from "../src/core/module";
 import { recordVerified } from "../src/core/slots";
+import { GAME_SQL } from "../src/team/card";
+import type { DmGame } from "../src/team/dm-messages";
 import { teamModule } from "../src/team/module";
+import { nightMessage } from "../src/team/night-dm";
 import { planGamePosts } from "../src/team/posts";
 import { channelId, guildId, nextId, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
@@ -247,4 +250,61 @@ it("posts none for a game moved out of today, and one on its new day", async () 
   const third = posts()[2]?.id as string;
   shrunkTo(first, third);
   shrunkTo(second, third);
+});
+
+/** The ticket of one player who is In for the game, a scrimmage of a team whose film is read. */
+async function nightTicketOf(kind: string, after = 0) {
+  await posted();
+  return inServer((core, sql) => {
+    sql.exec(
+      "UPDATE games SET kind = ?, jersey = 'light', rink = 'Iceplex, Rink 2' WHERE id = 'g1'",
+      kind,
+    );
+    sql.exec(
+      "UPDATE teams SET jerseys = ? WHERE id = 't1'",
+      JSON.stringify({
+        jerseyColors: {
+          home: { primary: "#0d2744", secondary: "#ffffff" },
+          away: { primary: "#f1f6f8", secondary: "#12304f" },
+        },
+        loginJersey: "app",
+      }),
+    );
+    sql.exec(
+      "INSERT INTO team_hone (team_id, plus_enabled, plus_granted) VALUES ('t1', 1, 1)",
+    );
+    sql.exec(
+      "INSERT INTO people (id, name, number) VALUES ('p1', 'Moreau', '17')",
+    );
+    sql.exec(
+      "INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at) VALUES ('g1', 'p1', 'in', 'card', 'p1', 0, 0)",
+    );
+    const game = sql.exec<DmGame>(`${GAME_SQL} WHERE games.id = 'g1'`).one();
+    return JSON.stringify(
+      nightMessage(core, game, "p1", { now: game.starts_at + after })
+        .components,
+    );
+  });
+}
+const times = (text: string, word: string) => text.split(word).length - 1;
+
+it("asks which sweater under the ticket's row, with one jersey line", async () => {
+  const ticket = await nightTicketOf("scrimmage", -3600);
+  expect(ticket).toContain("Which sweater tonight?");
+  expect(ticket.indexOf("I'm late")).toBeLessThan(
+    ticket.indexOf("Which sweater"),
+  );
+  expect(ticket).toContain("White 17");
+  expect(times(ticket, "Light jersey")).toBe(1);
+});
+
+it("asks nothing about a sweater before a league game", async () => {
+  const ticket = await nightTicketOf("game", -3600);
+  expect(ticket).not.toContain("Which sweater");
+});
+
+it("asks nothing about a sweater after the start", async () => {
+  const ticket = await nightTicketOf("scrimmage");
+  expect(ticket).not.toContain("Which sweater");
+  expect(ticket).not.toContain("Change sweater");
 });

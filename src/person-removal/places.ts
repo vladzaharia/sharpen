@@ -662,6 +662,11 @@ export const PLACES: Record<string, Place> = {
     theirs: "person_id",
     plain: "team_id film path first answer at",
   },
+  hone_sweaters: {
+    kind: "film",
+    theirs: "person_id",
+    plain: "team_id game_id answer number color at",
+  },
   hone_ratings: {
     kind: "film",
     theirs: "person_id",
@@ -734,6 +739,12 @@ export const PLACES: Record<string, Place> = {
     },
     plain:
       "clip side metric observed confidence unit at before_at after_at jersey_first jersey_last jersey_points kind playoff role",
+  },
+  // Moments name a path and a shift. Whose they are is decided by the film's numbers, and kept as sweaters alone.
+  hone_advice: {
+    kind: "film",
+    stays: { told: "Sweaters; `forgetFilm` clears what was kept" },
+    plain: "job record moments",
   },
   hone_studies: {
     kind: "film",
@@ -1199,6 +1210,7 @@ export const KEYS: Record<string, "D" | "K"> = {
   "gdroom:": "D",
   "gdplace:": "D",
   "gdat:": "D",
+  "sweater-asking:": "D",
   "link-asked:": "D",
   "which-asked:": "D",
   "access-asked:": "D",

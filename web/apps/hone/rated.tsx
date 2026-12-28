@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
 } from "react";
 import {
   type RateData,
@@ -12,10 +13,14 @@ import {
   REASONS,
 } from "../../../src/team/coaching/rating-types";
 import { type HubData, honeQuery } from "./data";
-import { Rate } from "./rate";
+import { forgetDrafts, Rate, readerOf } from "./rate";
 import { type RateAt, rateSender } from "./rate-send";
 
-type Rates = RateAt & { mine: RateData["mine"] };
+type Rates = Omit<RateAt, "csrf"> & {
+  csrf: string;
+  mine: RateData["mine"];
+  reader: string | undefined;
+};
 
 const Context = createContext<Rates | undefined>(undefined);
 
@@ -27,7 +32,9 @@ export function RateProvider({
   staff,
   children,
 }: {
-  data: Pick<HubData, "csrf" | "rate"> | undefined;
+  data:
+    | (Pick<HubData, "csrf" | "rate"> & Partial<Pick<HubData, "practice">>)
+    | undefined;
   guild: string;
   team: string;
   staff: boolean;
@@ -35,12 +42,17 @@ export function RateProvider({
 }) {
   const csrf = data?.csrf;
   const mine = data?.rate?.mine;
+  const person = data?.practice?.self?.id;
+  const reader = readerOf(guild, team, person);
+  useEffect(() => {
+    if (data) forgetDrafts(guild, person);
+  }, [data, guild, person]);
   const rates = useMemo(
     () =>
       mine && csrf !== undefined
-        ? { guild, team, staff, csrf, mine }
+        ? { guild, team, staff, csrf, mine, reader }
         : undefined,
-    [guild, team, staff, csrf, mine],
+    [guild, team, staff, csrf, mine, reader],
   );
   return <Context.Provider value={rates}>{children}</Context.Provider>;
 }
@@ -102,10 +114,18 @@ export function Rated({
 
 function Thumbs({ rates, kind, subject, own }: Answer & { rates: Rates }) {
   const client = useQueryClient();
-  const { guild, team, staff, csrf } = rates;
+  const { guild, team, staff } = rates;
+  // A Try again after a new sign-in goes with what was read since.
+  const csrf = useRef(rates.csrf);
+  csrf.current = rates.csrf;
   const sender = useMemo(
-    () => rateSender(client, { guild, team, staff, csrf }, subject),
-    [client, guild, team, staff, csrf, subject],
+    () =>
+      rateSender(
+        client,
+        { guild, team, staff, csrf: () => csrf.current },
+        subject,
+      ),
+    [client, guild, team, staff, subject],
   );
   useEffect(() => {
     sender.open();
@@ -116,6 +136,8 @@ function Thumbs({ rates, kind, subject, own }: Answer & { rates: Rates }) {
       kind={kind}
       subject={subject}
       value={rates.mine[subject]}
+      read={rates.mine}
+      reader={rates.reader}
       send={sender.send}
       reasons={REASONS[kind].filter((reason) => own || reason !== "notMe")}
     />

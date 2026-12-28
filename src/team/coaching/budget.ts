@@ -52,6 +52,8 @@ export type BudgetRequest = JobKey & {
   /** Started eight-second windows on the game clock for a fresh screening. */
   screenWindows?: number;
   profile?: FilmProfile;
+  /** The team's own replay: moments from the record are asked about, no clips are read. */
+  advice?: true;
 };
 
 export type BudgetQuote = JobKey &
@@ -71,6 +73,8 @@ export type BudgetQuote = JobKey &
     passedOver?: { micros: number; heldMicros: number };
     /** Authorized timeline pass. Absent on legacy jobs, Quick and cache upgrades. */
     screenWindows?: number;
+    /** `clips` is then the questions held. */
+    advice?: true;
     summary: boolean;
     upgrade: boolean;
     duplicate: boolean;

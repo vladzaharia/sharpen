@@ -2,6 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import type { Migration } from "../core/migrations";
 import { initCredits } from "../credits/ledger";
 import { handoverSchema } from "./captain/handover-store";
+import { initAdvice } from "./coaching/advice";
 import { initBodyBudget, initBudget } from "./coaching/budget";
 import { initClipSends } from "./coaching/clip-sends";
 import { initFilmNames } from "./coaching/film-hints";
@@ -35,6 +36,7 @@ import {
   initSweaterColors,
 } from "./coaching/storage";
 import { initStudies, refreshScrimmageReviews } from "./coaching/study-store";
+import { initSweaterAsks } from "./coaching/sweater-asks";
 import { warningFacts } from "./discipline-record";
 import { hiddenRow } from "./league/hidden";
 import { LEAGUE_SOURCE_IDS } from "./league/sources";
@@ -2615,10 +2617,22 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     },
   },
   {
+    // Advice from the tracking: moments that name a path and a shift.
+    name: "team-0111-hone-advice",
+    run: initAdvice,
+  },
+  {
     // Thumbs up and down on what Hone+ says.
     name: "team-0113-hone-ratings",
     run(sql) {
       initRatings(sql);
+    },
+  },
+  {
+    // What a player says before a scrimmage about their sweater.
+    name: "team-0114-hone-sweaters",
+    run(sql) {
+      initSweaterAsks(sql);
     },
   },
 ];

@@ -36,6 +36,39 @@ const fixtures = `WITH fixtures AS MATERIALIZED (
     AND archived_at IS NULL
 )`;
 
+// A sheet's line is ours. A sheet somebody has yet to decide on says nothing.
+const ourLine = `((g.provider IS NULL AND s.league_team_ref=g.team_id) OR EXISTS (
+        SELECT 1 FROM team_league_links l WHERE l.team_id=g.team_id AND l.conflict IS NULL
+        AND l.provider=g.provider AND l.league_ref=g.league_ref AND l.league_team_ref=s.league_team_ref
+        AND (l.season_ref=g.season_ref OR (g.season_ref IS NULL AND l.confirmed_at=(
+          SELECT max(confirmed_at) FROM available_league_links WHERE team_id=g.team_id AND conflict IS NULL)))
+      ))`;
+const sheetStands = `NOT EXISTS (SELECT 1 FROM league_review v WHERE v.kind='sheet' AND v.subject=g.id AND v.decision IS NULL)`;
+
+/** The numbers both teams dressed by a game's official sheet, ours first. Numbers alone: nobody is named. */
+export function teamSheets(sql: Sql, teamId: string, game: string) {
+  const sheet = () => ({ skaters: [] as number[], goalies: [] as number[] });
+  const ours = sheet();
+  const theirs = sheet();
+  for (const line of sql.exec<{
+    ours: number;
+    number: string;
+    goalie: number;
+  }>(
+    `${fixtures}
+    SELECT ${ourLine} ours,s.sheet_number number,s.goalie
+    FROM fixtures g JOIN game_player_stats s ON ${sheetRowOf("s", "g")}
+    WHERE ${sheetStands}
+      AND (s.sheet_number GLOB '[0-9]' OR s.sheet_number GLOB '[0-9][0-9]')`,
+    teamId,
+    JSON.stringify([game]),
+  ))
+    (line.ours ? ours : theirs)[line.goalie ? "goalies" : "skaters"].push(
+      Number(line.number),
+    );
+  return [ours, theirs] as const;
+}
+
 type RecordRow = {
   game: string;
   person: string | null;
@@ -69,13 +102,8 @@ export function jerseyRecords(sql: Sql, teamId: string, games: string) {
       CASE WHEN s.person_id<>p.person_id THEN p.person_id END,1
     FROM fixtures g JOIN game_player_stats s ON ${sheetRowOf("s", "g")}
     LEFT JOIN player_league_links p ON p.provider=g.provider AND p.league_ref=g.league_ref AND p.player_ref=s.player_ref
-    WHERE NOT EXISTS (SELECT 1 FROM league_review v WHERE v.kind='sheet' AND v.subject=g.id AND v.decision IS NULL)
-      AND ((g.provider IS NULL AND s.league_team_ref=g.team_id) OR EXISTS (
-        SELECT 1 FROM team_league_links l WHERE l.team_id=g.team_id AND l.conflict IS NULL
-        AND l.provider=g.provider AND l.league_ref=g.league_ref AND l.league_team_ref=s.league_team_ref
-        AND (l.season_ref=g.season_ref OR (g.season_ref IS NULL AND l.confirmed_at=(
-          SELECT max(confirmed_at) FROM available_league_links WHERE team_id=g.team_id AND conflict IS NULL)))
-      ))`,
+    WHERE ${sheetStands}
+      AND ${ourLine}`,
     teamId,
     games,
   );

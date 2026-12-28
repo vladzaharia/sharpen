@@ -3,6 +3,10 @@
 // goes into both, and into the made-up record both are tested on.
 import { BODIES, bodyFits, bodyMoments, maxBodyMoments } from "./body";
 
+export const READ_PARTS = ["places", "puck", "answers", "skeletons"] as const;
+export type ReadPart = (typeof READ_PARTS)[number];
+/** The numbers of a film's reading, a part each. An old record carries none: 0. */
+export type Versions = Record<ReadPart, number>;
 export type Side = "a" | "b" | null;
 /** other: a coach on the ice. */
 export type Kind = "skater" | "goalie" | "official" | "other" | "unknown";
@@ -51,9 +55,11 @@ export type Head = {
   prior?: Parts;
   /** Only with a puck part: the share of play in which it is there, and whether it is drawn unasked. */
   puck?: { there: number; steady: boolean };
+  /** The numbers it was made with. None: an old record. */
+  versions?: Versions;
 };
 /** The head as a reader gets it: nothing of how a part was made. */
-export type SentHead = Omit<Head, "parts" | "prior"> & {
+export type SentHead = Omit<Head, "parts" | "prior" | "versions"> & {
   parts: { places: { files: number } } & Partial<
     Record<PartName, { files: number }>
   >;
@@ -209,6 +215,24 @@ export type PuckMinute = {
     path: number | null,
   ][];
 };
+const ANSWERS = ["onTime", "recovery", "change", "pass"] as const;
+const FACTS = ["feet", "took", "back"] as const;
+/**
+ * What the tracking says of one moment. says: 1 yes, 0 no, null not told. Weak: it
+ * hangs on a guess and is never an answer by itself.
+ */
+export type Answer = {
+  kind: (typeof ANSWERS)[number];
+  /** Moment of the game. */
+  at: number;
+  path: number;
+  shift: number | null;
+  says: 0 | 1 | null;
+  sure: number;
+  weak: boolean;
+  /** took is in tenths of a second. */
+  facts: Partial<Record<(typeof FACTS)[number], number>>;
+};
 /** Each has a line in PARTS. */
 export type PartName =
   | "places"
@@ -219,7 +243,8 @@ export type PartName =
   | "clock"
   | "plays"
   | "tally"
-  | "puck";
+  | "puck"
+  | "answers";
 /** A part's files by minute, one file at 0. Unknown on purpose: ask openRecord. */
 export type Loaded = Partial<Record<PartName, Record<number, unknown>>>;
 
@@ -237,6 +262,7 @@ const maxAtOnce = 40;
 const maxValues = 30_000;
 const maxPaths = 20_000;
 const maxPlays = 2_000;
+const maxAnswers = 5_000;
 const maxStops = 400;
 const maxPeriods = 8;
 const maxKeys = 200;
@@ -454,6 +480,10 @@ const figure = (v: unknown, parts: unknown) =>
   row(parts) &&
   Object.hasOwn(parts, "puck");
 
+const versions = (v: unknown) =>
+  fields(v, ...READ_PARTS) &&
+  Object.values(v).every((n) => int(n, 0, 1_000_000));
+
 function validBase(v: unknown): v is Row & { seconds: number } {
   return (
     row(v) &&
@@ -463,6 +493,7 @@ function validBase(v: unknown): v is Row & { seconds: number } {
       ...(Object.hasOwn(v, "prior") ? ["prior"] : []),
       ...(Object.hasOwn(v, "kits") ? ["kits"] : []),
       ...(Object.hasOwn(v, "puck") ? ["puck"] : []),
+      ...(Object.hasOwn(v, "versions") ? ["versions"] : []),
     ) &&
     v.v === 1 &&
     v.rate === RATE &&
@@ -473,7 +504,8 @@ function validBase(v: unknown): v is Row & { seconds: number } {
     fields(v.sides, "a", "b") &&
     [v.sides.a, v.sides.b].every((c) => c === null || int(c, 1, 16)) &&
     (!Object.hasOwn(v, "kits") || kits(v.kits, v.sides)) &&
-    (!Object.hasOwn(v, "puck") || figure(v.puck, v.parts))
+    (!Object.hasOwn(v, "puck") || figure(v.puck, v.parts)) &&
+    (!Object.hasOwn(v, "versions") || versions(v.versions))
   );
 }
 
@@ -488,17 +520,20 @@ export function validHead(v: unknown): v is Head {
 }
 
 /**
- * The tally is for the figures made here, and only a drawing opens bodies.
- * Neither is sent as it lies, and the page is not told of them: one that is
+ * The tally is for the figures made here, only a drawing opens bodies, and no
+ * page shows the answers yet. None is sent as it lies, and the page is not told of them: one that is
  * already open would lose the record over a part it does not know.
  */
 export const isSent = (
   name: unknown,
-): name is Exclude<PartName, "tally" | "body"> =>
-  isPart(name) && name !== "tally" && !PARTS[name].drawing;
+): name is Exclude<PartName, "tally" | "body" | "answers"> =>
+  isPart(name) &&
+  name !== "tally" &&
+  name !== "answers" &&
+  !PARTS[name].drawing;
 
 export function sentHead(head: Head): SentHead {
-  const { parts, prior: _, ...rest } = head;
+  const { parts, prior: _, versions: __, ...rest } = head;
   const known = Object.entries(parts).filter(([name]) => isSent(name));
   return {
     ...rest,
@@ -509,7 +544,13 @@ export function sentHead(head: Head): SentHead {
 }
 
 export function validSentHead(v: unknown): v is SentHead {
-  if (!validBase(v) || Object.hasOwn(v, "prior") || !row(v.parts)) return false;
+  if (
+    !validBase(v) ||
+    Object.hasOwn(v, "prior") ||
+    Object.hasOwn(v, "versions") ||
+    !row(v.parts)
+  )
+    return false;
   const { seconds } = v;
   return (
     Object.hasOwn(v.parts, "places") &&
@@ -818,6 +859,29 @@ function play(v: unknown, head: AnyHead) {
 const plays = (v: unknown, head: AnyHead) =>
   list(v, maxPlays) && v.every((one) => play(one, head));
 
+function answer(v: unknown, head: AnyHead) {
+  return (
+    fields(
+      v,
+      ...["kind", "at", "path", "shift", "says", "sure", "weak", "facts"],
+    ) &&
+    oneOf(v.kind, ANSWERS) &&
+    int(v.at, 0, moments(head)) &&
+    int(v.path, 1, maxId) &&
+    (v.shift === null || int(v.shift, 1, maxId)) &&
+    (v.says === null || int(v.says, 0, 1)) &&
+    int(v.sure, 0, 100) &&
+    v.weak === (v.kind === "pass") &&
+    row(v.facts) &&
+    Object.entries(v.facts).every(
+      ([k, n]) => oneOf(k, FACTS) && int(n, -10_000, 10_000),
+    )
+  );
+}
+
+const answers = (v: unknown, head: AnyHead) =>
+  list(v, maxAnswers) && v.every((one) => answer(one, head));
+
 /** Shift, period and key of a row, each together once: twice would count double. */
 const counted = (v: unknown[], keys: number) =>
   v.every((one) => {
@@ -999,6 +1063,11 @@ export const PARTS: Record<PartName, Part> = {
   plays: { minutes: false, good: plays },
   tally: { minutes: false, good: tally },
   puck: { minutes: true, good: puck, fits: puckFits },
+  answers: {
+    minutes: false,
+    good: answers,
+    needs: ["places", "paths", "shifts", "clock", "puck"],
+  },
 };
 
 export const isPart = (name: unknown): name is PartName =>

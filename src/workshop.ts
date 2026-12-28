@@ -8053,7 +8053,15 @@ export class Workshop extends DurableObject<Env> {
             `/channels/${target.channelId}/messages/${target.messageId}`,
             JSON.parse(notice.message),
           );
-          drop();
+          // Queued again while the edit was on its way: that one still has to go.
+          const again = sql
+            .exec(
+              "SELECT 1 FROM notices WHERE id = ? AND message != ?",
+              notice.id,
+              notice.message,
+            )
+            .toArray().length;
+          if (!again) drop();
           notice.module.noticeSent?.(
             { storage: this.ctx.storage },
             notice.id,

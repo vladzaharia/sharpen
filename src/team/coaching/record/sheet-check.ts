@@ -3,7 +3,7 @@ import { type Mark, marked } from "../forgotten";
 import { jerseyRecords } from "../game-jerseys";
 import { him, type NumberRow } from "./carry";
 import { RATE } from "./form";
-import { isGame, ownColor } from "./grant";
+import { colorDisputed, isGame, ownColor } from "./grant";
 
 type Sql = Pick<SqlStorage, "exec">;
 // A sheet with fewer numbers than this is not whole.
@@ -37,6 +37,8 @@ export function checkSheet(
       )
       .toArray();
     if (!found?.game) return;
+    if (colorDisputed(sql, job))
+      console.warn(JSON.stringify({ event: "film_color_differs" }));
     const color = ownColor(sql, job);
     const listed = (
       jerseyRecords(sql, team, JSON.stringify([found.game])).get(found.game) ??

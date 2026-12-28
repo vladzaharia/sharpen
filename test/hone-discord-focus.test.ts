@@ -844,7 +844,7 @@ describe("Discord game cues", () => {
     const why = bench.id("Why these lines");
     const rationale = await click(why, alternate);
     expect(rationale.text).toContain("Why these lines");
-    expect(rationale.id("Who's in")).toBe("tm:game:next:manage");
+    expect(rationale.id("Who’s in")).toBe("tm:game:next:manage");
     expect(rationale.text).not.toMatch(
       /t-[a-d]|0:45|OnIce session|TrainAway workout/,
     );

@@ -26,7 +26,7 @@ import { honeView } from "./view";
 
 const WORDS: Record<Reason, [code: string, label: string]> = {
   notMe: ["n", "Not me"],
-  didntHappen: ["h", "Didn't happen"],
+  didntHappen: ["h", "Didn’t happen"],
   notUseful: ["u", "Not useful"],
   wrongTeam: ["t", "Wrong team"],
   wrongPosition: ["p", "Wrong position"],

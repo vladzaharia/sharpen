@@ -226,27 +226,27 @@ describe("Thumbs under a play", () => {
     expect(page.text).toContain("What was off?");
     expect(page.text).toContain("### Your first touch got away from you");
     expect(page.buttons).toEqual([
-      ["Not me", "Didn't happen", "Not useful", "Comment"],
+      ["Not me", "Didn’t happen", "Not useful", "Comment"],
       ["Back"],
     ]);
   });
 
   it("marks a reason at its press and takes it back at the next", async () => {
     const asked = await click(await clip(), "Not helpful");
-    const given = await click(asked, "Didn't happen");
+    const given = await click(asked, "Didn’t happen");
     expect(Object.values(await stored())).toEqual([
       { verdict: "down", reason: "didntHappen" },
     ]);
-    expect(marked(given, "Didn't happen")).toBe(true);
+    expect(marked(given, "Didn’t happen")).toBe(true);
     expect(marked(given, "Not me")).toBe(false);
     // The same press again, from the message as it was before: nothing turns.
-    await click(asked, "Didn't happen");
+    await click(asked, "Didn’t happen");
     expect(Object.values(await stored())).toEqual([
       { verdict: "down", reason: "didntHappen" },
     ]);
-    const taken = await click(given, "Didn't happen");
+    const taken = await click(given, "Didn’t happen");
     expect(Object.values(await stored())).toEqual([{ verdict: "down" }]);
-    expect(marked(taken, "Didn't happen")).toBe(false);
+    expect(marked(taken, "Didn’t happen")).toBe(false);
   });
 
   it("shows the message's own buttons again, the thumb marked, and takes it back", async () => {
@@ -567,7 +567,7 @@ describe("Thumbs on the group's pages", () => {
     const page = await send(press(`${group}-scout`));
     const asked = await click(page, "Not helpful");
     expect(asked.buttons).toEqual([
-      ["Wrong team", "Didn't happen", "Not useful", "Comment"],
+      ["Wrong team", "Didn’t happen", "Not useful", "Comment"],
       ["Back"],
     ]);
     const back = await click(asked, "Back");

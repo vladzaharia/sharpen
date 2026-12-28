@@ -728,7 +728,7 @@ it("takes a Captain's change of a number on Rally alone, and tells a player noth
   expect((await post(body, "x".repeat(64))).status).toBe(403);
   const refused = await post({ ...body, number: 100 });
   expect(refused.status).toBe(400);
-  expect(await refused.text()).toContain("That number can't be changed here.");
+  expect(await refused.text()).toContain("That number can’t be changed here.");
   expect(JSON.parse(await text(post(body)))).toMatchObject({ ok: true });
   expect(JSON.parse(await text(listed()))).toMatchObject([
     { at: 10, path: 2, was: 10, number: 44 },

@@ -309,6 +309,6 @@ export function lineup(c: Training) {
     if (media.length) rows.push(row(...media));
     rows.push(...drillLinks(c, lineDrills(draft)));
   }
-  rows.push(row(button(`tm:game:${next.id}:manage`, "Who's in"), c.home));
+  rows.push(row(button(`tm:game:${next.id}:manage`, "Who’s in"), c.home));
   return c.page(heading, [...lines, ...notes], rows);
 }

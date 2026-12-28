@@ -57,6 +57,14 @@ describe("the form of a record", () => {
     else await expect(read).rejects.toThrow("Not a game record");
   });
 
+  it("keeps the numbers of a reading from the page", () => {
+    expect(head.versions).toEqual({
+      ...{ places: 1, puck: 1 },
+      ...{ answers: 1, skeletons: 1 },
+    });
+    expect(sentHead(head)).not.toHaveProperty("versions");
+  });
+
   it("looks at the size before the content", async () => {
     for (const name of ["places", "plays"] as const)
       await expect(
@@ -228,7 +236,8 @@ describe("what a record answers", () => {
   it("is what Python answers", async () => {
     const loaded = await parts();
     same(openRecord(head, loaded));
-    same(openRecord(sentHead(head), loaded));
+    const { answers: _, ...sent } = loaded; // Not sent to a page.
+    same(openRecord(sentHead(head), sent));
   });
 
   it("does not hang on what was filled in", async () => {
