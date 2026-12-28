@@ -16,7 +16,7 @@ import {
   Poster,
   RowList,
 } from "../../../../packages/ui/src";
-import { REVIEWS, START_SESSION } from "../../../../src/copy";
+import { REVIEWS, START_SESSION, watchClip } from "../../../../src/copy";
 import type { Activity } from "../../../../src/training/practice";
 import { goaliePace } from "../../../../src/training/summary";
 import { when } from "../data";
@@ -27,6 +27,7 @@ import type { HomeProps } from "../hub";
 import { validScene } from "../lesson/geometry";
 import { canSave, draftOf } from "../practice/session";
 import { broken } from "../replay/answer";
+import { replayClock } from "../replay/clock";
 import { readOptions } from "../runner-options";
 import { wakeWhistle } from "../runner-whistle";
 import { SaveAction } from "../save-action";
@@ -185,7 +186,7 @@ function Body({
             {moment.kind === "report"
               ? REVIEWS
               : moment.kind === "replay"
-                ? "Watch play"
+                ? watchClip(replayClock(moment.at))
                 : "Watch clip"}
           </Button>
         ) : (

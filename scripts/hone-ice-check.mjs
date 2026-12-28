@@ -507,7 +507,7 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
       await overall.waitFor({ state: "hidden" });
       assert.equal(await skater.getAttribute("aria-pressed"), "true");
       await period
-        .getByRole("button", { name: "Overall", exact: true })
+        .getByRole("button", { name: "All dates", exact: true })
         .click();
       await unfold(page, "Numbers");
       await overall.waitFor();

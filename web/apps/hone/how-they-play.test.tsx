@@ -74,7 +74,7 @@ describe("How they play", () => {
   });
 
   it.each([
-    ["No scouting report yet", undefined],
+    ["No scouting yet", undefined],
     ["Not enough film", [entry({ theirs: theirs.slice(0, 2) })]],
     ["No film of their games", [entry({ state: "no_film" })]],
     ["Couldn&#x27;t tell the teams apart", [entry({ state: "sides" })]],
@@ -138,7 +138,7 @@ describe("How they play", () => {
     const html = renderToStaticMarkup(
       <SavedReports desk={desk} choose={vi.fn()} />,
     );
-    expect(html).not.toContain("No scouting reports yet");
+    expect(html).not.toContain("No scouting yet");
     expect(html).toContain("Ice Hogs");
     expect(html).toContain("Open scouting report");
   });
@@ -155,6 +155,6 @@ describe("How they play", () => {
     } as unknown as Desk;
     expect(
       renderToStaticMarkup(<SavedReports desk={desk} choose={vi.fn()} />),
-    ).toContain("No scouting reports yet");
+    ).toContain("No scouting yet");
   });
 });

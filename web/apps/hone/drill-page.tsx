@@ -113,7 +113,7 @@ function Film({ choice, select, actions, editor, viewPlan, start }: Props) {
             }
           >
             <Play aria-hidden />
-            {editor.staff ? "Time drill" : "Start drill"}
+            Start drill
           </Button>
         </div>
         <Actions className="hone-drill-page__tools">
@@ -215,7 +215,7 @@ export function DrillPeek({
           }
         >
           <Play aria-hidden />
-          {editor.staff ? "Time drill" : "Start drill"}
+          Start drill
         </Button>
         <Button
           disabled={actions.busy || !!actions.full?.(i)}

@@ -26,6 +26,7 @@ import {
   NEXT_STEP,
   REVIEWS,
   SKILL_PLAN,
+  TRAINING_TITLES,
 } from "../../../../src/copy";
 import type { Opportunity } from "../../../../src/team/coaching/learning-types";
 import {
@@ -579,7 +580,7 @@ export function FirstDrill({
         disabled={busy}
         onClick={() => go(goalie ? "ice" : "onice")}
       >
-        {goalie ? "Open ice" : "OnIce sessions"}
+        {goalie ? "Open ice" : TRAINING_TITLES.onice}
       </Action>
       <Action
         sign={<ArrowRight />}

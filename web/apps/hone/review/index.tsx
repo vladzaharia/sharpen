@@ -100,7 +100,7 @@ function title(page: Page, staff: boolean) {
     case "scouting":
       return SCOUTING;
     case "opponent":
-      return "Scouting report";
+      return "Scouting";
     case "meeting":
       return "Game review";
     case "matchups":
@@ -352,14 +352,14 @@ function Workspace(props: ReviewProps & { allowed: boolean; scope: string }) {
         ...(teamDate
           ? [
               {
-                name: "Team reviews",
+                name: REVIEWS,
                 go: () => open({ name: "team", game: teamDate }),
               },
             ]
           : team && visit
             ? [
                 {
-                  name: team === "recordings" ? "Team film" : "Team reviews",
+                  name: team === "recordings" ? "Team film" : REVIEWS,
                   go: () =>
                     visit({ page: "findings", filters: { subject: team } }),
                 },

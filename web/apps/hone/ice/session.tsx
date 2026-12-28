@@ -36,7 +36,7 @@ import {
   UPLOAD_GOALIE_CLIP,
   YOUR_CREDITS,
 } from "../../../../src/copy";
-import { dayAndTime, length, shortDay } from "../../../../src/core/game-clock";
+import { dayAndTime, dayLabel, length } from "../../../../src/core/game-clock";
 import { gameSheet } from "../../../../src/core/rink-guides";
 import { features } from "../../../../src/credits/catalog";
 import { longSession } from "../../../../src/team/coaching/budget-pricing";
@@ -298,7 +298,7 @@ export function Session(props: Details) {
   const attended = went(event, now);
   const price = features[event.kind === "drop-in" ? "dropIn" : "stickPuck"];
 
-  const day = shortDay(event.startsAt);
+  const day = dayLabel(event.startsAt, Date.now() / 1000);
   const watch = event.replay && !already;
   const sweaters = shown && (
     <>

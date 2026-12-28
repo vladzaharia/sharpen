@@ -1,4 +1,4 @@
-import { counted } from "../../copy";
+import { ALL_DATES, counted } from "../../copy";
 import { escapeMarkdown } from "../../discord-layout";
 import { textEmoji } from "../../emojis";
 import type { MessageRows } from "../../protocol";
@@ -338,7 +338,7 @@ export function scouting(c: Training) {
   if (!side)
     return c.page(
       "Scouting",
-      [club ? "Report unavailable" : "No scouting reports yet"],
+      [club ? "Report unavailable" : "No scouting yet"],
       [row(c.home, c.plan)],
     );
   const selected = key
@@ -391,7 +391,7 @@ export function scouting(c: Training) {
       "scout",
       "Pick a game",
       [
-        { label: "All games", value: "all", default: !game },
+        { label: ALL_DATES, value: "all", default: !game },
         ...dates.map((g) => ({
           ...namedOption(`${when(g.at)}, vs ${g.title}`, sample(g), count(g)),
           value: keyOf(g.id),

@@ -198,7 +198,10 @@ export function honeQuery(
     refetchOnMount: "always" as const,
   });
 }
-export { monthDay as when } from "../../../src/core/game-clock";
+export { dayLabel as when } from "../../../src/core/game-clock";
+/** A game in a head: "Wed Dec 9, Northshore", with the score when there is one. */
+export const gameHead = (day: string, opponent: string, score?: string) =>
+  [day, opponent, score].filter(Boolean).join(", ");
 export function iceTime(review: Pick<Recap, "seconds" | "role">) {
   return `${clock(review.seconds)} ${review.role === "goalie" ? "in net" : "on ice"}`;
 }

@@ -2611,7 +2611,7 @@ describe("Player review positions in Discord", () => {
     );
     const before = await state();
     const newest = await click(hub.id("Reviews"));
-    const overall = await click(newest.id("Overall"));
+    const overall = await click(newest.id("All dates"));
     expect(overall.control("Pick a game").options).toHaveLength(2);
     const goalie = await click(overall.id("Goalie reviews"));
     expect(goalie.text).toContain("Net cue");
@@ -2667,7 +2667,7 @@ describe("Player review positions in Discord", () => {
     const recap = await click(old.id("Not my number"));
     expect((await click(recap.id("Keep it"))).text).toBe(old.text);
     expect((await click(shifts.id("Reviews"))).text).toBe(old.text);
-    expect((await click(old.id("Overall"))).text).toBe(skating.text);
+    expect((await click(old.id("All dates"))).text).toBe(skating.text);
     expect((await click(old.id("Goalie reviews"))).text).toContain("Net cue");
     expect((await click(chart.id("Remove it"))).text).toContain(
       "Removed from your reviews",

@@ -727,9 +727,11 @@ describe("Findings and coaching from team film", () => {
     const screen = html(p);
     expect(screen).toContain("Team or player");
     expect(screen).toContain('aria-label="Scrimmages"');
-    expect(screen.replace("<h1>Reviews</h1>", "")).not.toMatch(
-      /on ice|your shift|Reviews</,
-    );
+    expect(
+      screen
+        .replace("<h1>Reviews</h1>", "")
+        .replace("<span>Reviews</span>", ""),
+    ).not.toMatch(/on ice|your shift|Reviews</);
     p.page = "coaching";
     expect(html(p)).toContain("Look inside first.");
     expect(html(p)).not.toContain("your shift");

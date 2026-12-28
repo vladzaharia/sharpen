@@ -20,9 +20,11 @@ describe("the session for the next ice", () => {
   });
 
   it("names the day, and for a Captain only a practice", () => {
-    expect(iceLine(next, false)).toBe("For Sat 19");
+    expect(iceLine(next, false)).toBe("For Sat Dec 19, 2026");
     expect(iceLine(next, true)).toBeUndefined();
-    expect(iceLine({ ...next, kind: "practice" }, true)).toBe("For Sat 19");
+    expect(iceLine({ ...next, kind: "practice" }, true)).toBe(
+      "For Sat Dec 19, 2026",
+    );
     expect(iceLine(undefined, false)).toBeUndefined();
   });
 

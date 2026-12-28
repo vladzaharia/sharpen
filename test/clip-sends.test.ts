@@ -320,7 +320,7 @@ describe("delivery of a sent clip", () => {
     expect(buttons.map(([label]: string[]) => label).sort()).toEqual([
       "Block sender",
       "Report",
-      "Watch it",
+      "Watch clip",
     ]);
     const custom = buttons.find(
       ([label]: string[]) => label === "Block sender",

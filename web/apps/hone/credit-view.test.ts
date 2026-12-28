@@ -59,8 +59,8 @@ describe("Credits", () => {
   });
 
   it("names the day and the month across a year", () => {
-    expect(resetDay("2026-12")).toBe("Jan 1");
-    expect(resetDay("2027-01")).toBe("Feb 1");
+    expect(resetDay("2026-12")).toMatch(/^Fri Jan 1(, 2027)?$/);
+    expect(resetDay("2027-01")).toMatch(/^Mon Feb 1(, 2027)?$/);
     expect(monthName("2026-11", "2026-12")).toBe("November");
     expect(monthName("2026-12", "2027-01")).toBe("December 2026");
   });

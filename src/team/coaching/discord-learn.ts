@@ -1,4 +1,5 @@
 import {
+  ALL_DATES,
   counted,
   DONE_TODAY,
   EVERY_STEP_DONE,
@@ -497,7 +498,7 @@ function reports(c: Training, action: string) {
           ? "Footage"
           : `Recordings ${i + 1} to ${i + part.length}`,
         [
-          { label: "All dates", value: "all", default: !date },
+          { label: ALL_DATES, value: "all", default: !date },
           ...part.map((d) => ({
             label: `${d.title}, ${when(d.at)}`,
             value: keyOf(d.id),

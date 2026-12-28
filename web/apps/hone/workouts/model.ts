@@ -1,3 +1,4 @@
+import { dayLabel } from "../../../../src/core/game-clock";
 import {
   type Exercise,
   type ExerciseId,
@@ -32,7 +33,6 @@ import {
   peakRating,
   type Rating,
 } from "../../../../src/training/platform";
-import { DEFAULT_TIMEZONE } from "../../../../src/zones";
 import { plural } from "../../../team/format";
 import type { Tools } from "../away/tools";
 
@@ -122,13 +122,7 @@ export function setWords(line: Movement, unit: LoadUnit) {
 }
 export const gearOf = (x: Exercise) => equipmentLabel(x.equipment);
 
-const part = (at: number, options: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat("en-US", {
-    timeZone: DEFAULT_TIMEZONE,
-    ...options,
-  }).format(at * 1000);
-export const dateOf = (at: number) =>
-  part(at, { month: "short", day: "numeric" });
+export const dateOf = (at: number) => dayLabel(at, Date.now() / 1000);
 
 export type Logged = { item: WorkoutLog; sheet: Workout };
 export const logged = (log: readonly WorkoutLog[]) =>

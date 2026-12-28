@@ -12,7 +12,7 @@ import { useWorkspace } from "../../workspace";
 import type { Today } from "../gameday/ops";
 import { useRallyQueues } from "../gameday/queues";
 import { sampleScope } from "./card";
-import { iceTime, when } from "./data";
+import { gameHead, iceTime, when } from "./data";
 import { HoneLink, useCurrentFilmAccess } from "./entry";
 import { HoneMark } from "./mark";
 
@@ -133,9 +133,7 @@ function CurrentReport({
               Player coaching
             </span>
             <span className="hone-footer-context">
-              {[date.title, when(date.at, Date.now() / 1000, zone)]
-                .filter(Boolean)
-                .join(", ")}
+              {gameHead(when(date.at, Date.now() / 1000, zone), date.title)}
             </span>
           </span>
           <ArrowUpRight size={18} aria-hidden />

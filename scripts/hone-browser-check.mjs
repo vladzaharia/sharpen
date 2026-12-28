@@ -402,14 +402,16 @@ async function enter(t, options, traffic) {
     await drill
       .getByRole("button", {
         name:
-          options.archive && options.learning ? "Watch play" : "Start drill",
+          options.archive && options.learning
+            ? /^Watch \d+:\d\d$/
+            : "Start drill",
         exact: true,
       })
       .waitFor();
   else
     assert.equal(
       await drill
-        .getByRole("button", { name: /^(Watch play|Watch clip|Reviews)$/ })
+        .getByRole("button", { name: /^(Watch \d+:\d\d|Watch clip|Reviews)$/ })
         .count(),
       0,
       "No film is assigned to the drill of an archive",
@@ -1814,11 +1816,11 @@ async function checkHealth(platform, staff) {
     await drillRow(page, "Staggered entry").click();
     assert.equal(await button(page, "Send to Apple Watch").count(), 0);
     if (staff) {
-      await button(page, "Time drill").click();
+      await button(page, "Start drill").click();
       await context.clock.fastForward("03:00");
       await capture(t, `practice-${platform}-rally`);
       await button(page, "Done").click();
-      await button(page, "Time drill").waitFor();
+      await button(page, "Start drill").waitFor();
       assert.equal(await save.count(), 0);
       assert.deepEqual(await workouts(), []);
       assert.deepEqual(traffic.writes, []);
@@ -1973,7 +1975,7 @@ async function checkWatch(staff) {
         .getByRole("searchbox", { name: "Find a drill" })
         .fill("Staggered entry");
       await drillRow(page, "Staggered entry").click();
-      await button(page, "Time drill").waitFor();
+      await button(page, "Start drill").waitFor();
       assert.equal(await send.count(), 0);
       assert.deepEqual(await requests(), []);
       assert.deepEqual(traffic.writes, []);
@@ -2329,7 +2331,7 @@ async function skatingReview(t, traffic) {
   await heading(page, "Shifts");
   const teamNotes = page.getByRole("region", { name: "Team observations" });
   await positioning.getByText("2 examples").waitFor();
-  // The team's notes are read behind "Team reviews", not on a player's own.
+  // The team's notes are read behind "Reviews", not on a player's own.
   assert.equal(await teamNotes.count(), 0);
   await chooseExample.click();
   await page.getByRole("option", { name: /0:15, Inside support/ }).click();
@@ -2367,7 +2369,7 @@ async function skatingReview(t, traffic) {
   await heading(page, "Low outlet");
   await back.click();
   await watch.waitFor();
-  await button(page, "Team reviews").click();
+  await button(page, "Reviews").click();
   await heading(page, "Reviews");
   await page.getByText(asSaid("The defender closes on the wall.")).waitFor();
   await unfold(page, "Team observations");
@@ -2388,10 +2390,10 @@ async function skatingReview(t, traffic) {
   await back.click();
   await unfold(page, "Skating");
   await heading(page, "Shifts");
-  // A date is a tab of the one page, not a visit: "Overall" leads back to all.
+  // A date is a tab of the one page, not a visit: "All dates" leads back to all.
   await page
     .getByRole("group", { name: "Game", exact: true })
-    .getByRole("button", { name: "Overall", exact: true })
+    .getByRole("button", { name: "All dates", exact: true })
     .click();
   await unfold(page, "Skating");
   await heading(page, "Compare shifts");

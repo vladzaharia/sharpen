@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { WATCH_REPLAY } from "../../../../src/copy";
 import type { ReplayIndex } from "../../../../src/team/coaching/replay-format";
 import {
   type ReplayHighlight,
@@ -250,7 +251,7 @@ export function Viewer(props: ViewProps) {
             className="button"
             onClick={() => heading.game && heading.select?.(heading.game)}
           >
-            Watch the game
+            {WATCH_REPLAY}
           </button>
         )}
       </NoFilm>

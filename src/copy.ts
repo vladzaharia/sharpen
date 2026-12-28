@@ -134,7 +134,11 @@ export const YOUR_CREDITS = "Your credits";
 export const LOG = "Log";
 export const TRAINING_LOG = "Training log";
 export const WORKOUT_LOG = "Workout log";
+/** The first cell of every choice of a date or game. */
+export const ALL_DATES = "All dates";
 export const WATCH_REPLAY = "Watch replay";
+/** One clip, by where it starts: "Watch 0:14". */
+export const watchClip = (time: string) => `Watch ${time}`;
 export const START_SESSION = "Start session";
 export const TEAM_FINDINGS = "Team findings";
 /** The one word that keeps what was typed, in a pane and in the bar of a page. */

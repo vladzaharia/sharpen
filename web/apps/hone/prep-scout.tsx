@@ -15,6 +15,7 @@ import {
 } from "../../../packages/ui/src";
 import { paintProps } from "../../../packages/ui/src/paint";
 import { Slab } from "../../../packages/ui/src/slab";
+import { ALL_DATES } from "../../../src/copy";
 import { recordingDates } from "../../../src/team/coaching/practice-reads";
 import { habitKey } from "../../../src/team/coaching/rating-types";
 import {
@@ -55,7 +56,7 @@ export const Reports = ({ surface }: { surface: Surface }) => (
     size="big"
     onClick={() => surface.open({ name: "scouting" })}
   >
-    Scouting reports
+    Scouting
   </Button>
 );
 
@@ -67,7 +68,7 @@ export function Scouting({ surface }: { surface: Surface }) {
   );
   if (!id)
     return (
-      <Nothing lines={["No scouting", "reports yet"]}>
+      <Nothing lines={["No scouting", "yet"]}>
         {surface.visit && (
           <Button
             variant="primary"
@@ -136,7 +137,7 @@ export function Opponent({
     );
   if (!side)
     return (
-      <Nothing lines={["Scouting report", "unavailable"]}>
+      <Nothing lines={["Scouting", "unavailable"]}>
         <Reports surface={surface} />
       </Nothing>
     );
@@ -153,7 +154,7 @@ export function Opponent({
     return (
       <Nothing lines={["Game", "unavailable"]}>
         <Button variant="primary" size="big" onClick={() => change()}>
-          All games
+          {ALL_DATES}
         </Button>
       </Nothing>
     );
@@ -174,7 +175,7 @@ export function Opponent({
     return (
       <Nothing lines={["No observations", "in this game"]}>
         <Button variant="primary" size="big" onClick={() => change()}>
-          All games
+          {ALL_DATES}
         </Button>
       </Nothing>
     );
@@ -223,7 +224,7 @@ export function Opponent({
             games={dates}
             game={game}
             change={change}
-            all="All games"
+            all={ALL_DATES}
             zone={data.timeZone}
           />
         }
@@ -338,7 +339,7 @@ export function Games(props: React.ComponentProps<typeof GamePicker>) {
       label="Game"
       value={game ?? "all"}
       options={[
-        { value: "all", label: games.length === 2 ? "Both games" : all },
+        { value: "all", label: all },
         ...games.map((g) => ({
           value: g.id,
           label: dayLabel(g.at, Date.now() / 1000, props.zone),
@@ -599,7 +600,7 @@ export function Meeting({
       {side.id !== "team" && (
         <Strip
           paint="black"
-          name="Scouting report"
+          name="Scouting"
           fact={side.name}
           onPress={() =>
             open({

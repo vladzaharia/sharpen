@@ -1,4 +1,4 @@
-import { counted } from "../../copy";
+import { ALL_DATES, counted, REVIEWS, watchClip } from "../../copy";
 import { dayLabel } from "../../core/game-clock";
 import { row as buttonRow, pick, press, text, view } from "../../discord/parts";
 import { answerTo, idOf } from "../../discord/views/private";
@@ -296,11 +296,11 @@ function clipScreen(c: Training, given: ClipScreen) {
   // A clip with no film to replay opens the game's review.
   const link = (
     clip?.reel && clip.replay
-      ? c.open("Watch it", {
+      ? c.open(watchClip(filmClock(Math.floor(clip.replay.start))), {
           reel: clip.reel,
           replay: Math.floor(clip.replay.start),
         })
-      : c.open("Watch it", "review", date.id)
+      : c.open(REVIEWS, "review", date.id)
   ) as { url: string };
   const sheet = gameStats(leagueOnly(c.sql), date.id);
   const buttons = [
@@ -335,7 +335,7 @@ function clipScreen(c: Training, given: ClipScreen) {
       ),
     ),
     ...(given.overall
-      ? [{ label: "Overall", value: `reviews:${prefix}overall` }]
+      ? [{ label: ALL_DATES, value: `reviews:${prefix}overall` }]
       : []),
     ...(newer
       ? [{ label: "Newer games", value: `reviews:${prefix}${keyOf(newer.id)}` }]
@@ -744,7 +744,7 @@ function review(c: Training, action: string) {
     );
   rows.push(row(...nav, c.home, c.plan));
   const links = [];
-  if (overall) links.push(c.button("review", "Overall", `${prefix}overall`));
+  if (overall) links.push(c.button("review", ALL_DATES, `${prefix}overall`));
   if (jersey)
     links.push(
       c.button("scrim-compare", "My shifts", `mine.${jersey.scrimmage}`),

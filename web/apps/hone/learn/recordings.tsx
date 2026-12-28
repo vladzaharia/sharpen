@@ -23,7 +23,7 @@ import { previewDrill } from "../../../../src/training/practice";
 import { plural } from "../../../team/format";
 import { Figure } from "../away/figure";
 import { clubDates, clubDay } from "../club-zone";
-import { clock, iceTime } from "../data";
+import { clock, gameHead, iceTime } from "../data";
 import { DrillPreview } from "../lesson/preview";
 import { Observation, positionMoments, teamMoments } from "../observations";
 import { replayClock } from "../replay/clock";
@@ -208,7 +208,10 @@ export function Replays({
       <h2>Game replays</h2>
       <RowList label="Game replays" cells={{ last: true }}>
         {games.map((game) => {
-          const name = `${when(game.startsAt)}, ${game.kind === "scrimmage" ? "Scrimmage" : game.opponent}`;
+          const name = gameHead(
+            when(game.startsAt),
+            game.kind === "scrimmage" ? "Scrimmage" : game.opponent,
+          );
           return (
             <ListRow
               key={game.id}

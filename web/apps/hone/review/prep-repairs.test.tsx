@@ -259,8 +259,8 @@ describe("Game prep review", () => {
     surface.data.evidence.scouts.push({ ...side, id: "t", name: "Wolves" });
     const shown = (club?: string) =>
       words(render(<Meeting surface={surface} game="one" club={club} />));
-    expect(shown("t")).toContain("Scouting report Wolves");
-    expect(shown("s")).toContain("Scouting report Seals");
+    expect(shown("t")).toContain("Scouting Wolves");
+    expect(shown("s")).toContain("Scouting Seals");
   });
 });
 

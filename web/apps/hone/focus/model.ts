@@ -1,3 +1,4 @@
+import { REVIEWS } from "../../../../src/copy";
 import { canShareFocus } from "../../../../src/team/coaching/focus-cues";
 import type {
   Focus,
@@ -13,7 +14,7 @@ import { replayClock } from "../replay/clock";
 
 export const sources = {
   personal: "My findings",
-  team: "Team reviews",
+  team: REVIEWS,
   opponent: "Opponent",
   report: "My report",
   play: "Teaching play",

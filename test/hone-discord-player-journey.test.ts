@@ -385,7 +385,7 @@ describe("Private scrimmage jerseys in Discord", () => {
     expect(ask.text).toContain("#8, blue");
     // Home opens the newest game; the games together are one press past it.
     const newest = await click((await training()).id("Reviews"));
-    const reviews = await click(newest.id("Overall"));
+    const reviews = await click(newest.id("All dates"));
     expect(reviews.text).toContain("Next shift");
     expect(reviews.url("Full review").searchParams.has("game")).toBe(false);
     expect(reviews.has("Not my number")).toBe(false);
@@ -396,7 +396,7 @@ describe("Private scrimmage jerseys in Discord", () => {
       reviews.options("Pick a game")[1]?.value,
     );
     expect(review.text).not.toContain("Next shift");
-    expect((await click(review.id("Overall"))).text).toBe(reviews.text);
+    expect((await click(review.id("All dates"))).text).toBe(reviews.text);
     const confirm = await click(review.id(mismatch));
     await db((sql) => {
       sql.exec(
