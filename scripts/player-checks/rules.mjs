@@ -266,13 +266,49 @@ export async function asked(browser, origin, output, width, shot = "ask") {
     assert.equal(stood.x, main.x);
     assert.equal(stood.width, main.width);
   }
+  const label = () =>
+    ask.evaluate((button) => {
+      const text = document.createRange();
+      text.selectNodeContents(
+        [...button.childNodes].find((n) => n.nodeType === 3),
+      );
+      const { x, y, width } = text.getBoundingClientRect();
+      return { x, y, width };
+    });
+  const written = await label();
   await picture("empty");
+  for (const scale of ["", "200%"]) {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.evaluate((to) => {
+      document.documentElement.style.fontSize = to;
+    }, scale);
+    await picture(scale ? "large" : "narrow");
+    for (const button of [ask, clear])
+      assert.ok(
+        await button.evaluate((b) => {
+          const { left, right } = b.getBoundingClientRect();
+          return (
+            b.scrollWidth <= b.clientWidth && left >= 0 && right <= innerWidth
+          );
+        }),
+        `nothing cut at 320 ${scale}`,
+      );
+  }
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "";
+  });
+  await page.setViewportSize({ width, height: heights[width] ?? 800 });
+  await settle(page);
 
   // Enter asks. The button is busy under its own name and nothing moves.
   await search.press("Enter");
   await page.locator('button[aria-busy="true"]').waitFor();
   assert.equal(await ask.isDisabled(), true);
   assert.deepEqual(await clear.boundingBox(), stood);
+  // The sign stands in room kept for it: the label stays, clear of the sign.
+  assert.deepEqual(await label(), written);
+  const sign = await ask.locator(".in-flight").boundingBox();
+  assert.ok(sign.x >= main.x && sign.x + sign.width <= written.x);
   await heading("No rules found").waitFor();
   assert.equal(await found(page).count(), 0);
   await picture("busy");

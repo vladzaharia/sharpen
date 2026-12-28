@@ -468,17 +468,34 @@
   .parts-rulebook__nothing > .button {
     inline-size: 100%;
   }
-  /* Two ways on, in equal halves: what the first one does moves nothing. */
+  /* Side by side while both labels fit on a line, else one under the other. The
+     first takes what is over; the second keeps its own width. */
   .parts-rulebook__acts {
-    display: grid;
-    /* One under the other where the column cannot hold both labels on a line. */
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr));
+    display: flex;
+    flex-wrap: wrap;
     gap: 10px;
     inline-size: 100%;
   }
   .parts-rulebook__acts > .button {
-    padding-inline: 8px;
-    white-space: nowrap;
+    flex: 1 0 auto;
+    max-inline-size: 100%;
+    padding-inline: 12px;
+  }
+  .parts-rulebook__acts > .button:only-child {
+    flex-grow: 0;
+  }
+  .parts-rulebook__acts > .button:first-child:not(:only-child) {
+    position: relative;
+    flex-grow: 999;
+    /* The room of the sign of work is kept from the start, on both sides. */
+    padding-inline: 30px;
+  }
+  .parts-rulebook__acts > .button > .in-flight {
+    position: absolute;
+    inset-inline-start: 9px;
+    inset-block: 0;
+    block-size: 14px;
+    margin-block: auto;
   }
 
   /* ---------- from one view to the next ---------- */
