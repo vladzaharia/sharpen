@@ -605,7 +605,7 @@ describe("/rules by meaning", () => {
     expect(JSON.stringify(past)).toContain("enough questions for now");
     expect(JSON.stringify(past)).not.toContain("No rules found");
     expect(await workshop().askRules(admin, "zzzzqx")).toEqual({
-      limited: "That’s enough questions for now. Try again in an hour.",
+      limited: "That’s enough questions for now. Try again later.",
     });
   });
 
