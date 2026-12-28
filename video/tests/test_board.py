@@ -496,6 +496,22 @@ class PeriodTests(unittest.TestCase):
         reading, _ = _told(face, 1200)
         self.assertEqual({*reading.values["clock"][200:]}, {None})
 
+    def test_a_minute_read_too_high_is_never_known(self) -> None:
+        # With one lamp dark an 8 is a 9, seen at once or after a gap.
+        for gap in (0, 6, 14, 30):
+            with self.subTest(gap):
+
+                def face(t: float, gap: int = gap) -> Face:
+                    one = _long(t)
+                    wrong = int(one.clock) // 60 % 10 == 8
+                    return one._replace(clock=one.clock + 60 * wrong, lit=not 650 - gap <= t < 650)
+
+                reading, _ = _told(face, 1200)
+                self.assertEqual(reading.values["clock"][300], 580)
+                for t, v in zip(reading.times, reading.values["clock"], strict=True):
+                    if v is not None:
+                        self.assertLessEqual(abs(v - int(_long(t).clock)), 1, t)
+
     def test_one_reading_too_high_is_dropped(self) -> None:
         for more in (3, 30, 300):
             with self.subTest(more):
@@ -510,7 +526,7 @@ class PeriodTests(unittest.TestCase):
                 self.assertEqual(reading.values["clock"], clock)
 
     def test_a_break_counted_down_is_no_clock_put_back(self) -> None:
-        for more in (58, 60, 300):
+        for more in (40, 58, 60, 300):
             with self.subTest(more):
                 reading, _ = _told(
                     lambda t, more=more: (

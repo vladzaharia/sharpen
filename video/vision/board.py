@@ -43,7 +43,7 @@ AGREE = 0.85  # Between 0.92 for a board in sight and 0.69 for one half covered.
 FOLLOWED = 0.80  # Of the pictures with a lit clock. A board in its place has 0.85 to 0.95.
 _FULL = 18 * 60  # Every period of the league's games begins with this clock.
 _EXTRA = 5 * 60  # And overtime with this one.
-_BACK = 60  # Seconds by which a clock is put back at most.
+_BACK = 50  # Seconds. A clock put back by less: a wrong digit of the minutes is 60 off.
 _TENS = 600  # Seconds by which a clock is wrong whose first digit is dark.
 _STANDS = 180  # Seconds. A clock that stands longer is not run.
 _WHOLE = 60  # Seconds from a clock value to a picture that shows the whole clock.
@@ -669,7 +669,7 @@ def _trusted(
             good = leads(last, now)
             if v > last[1] + 1 and stays:
                 # Put back by hand, but not after it could have run out: then it counts a break.
-                good = v - last[1] < _BACK and t - last[0] < last[1]
+                good = v - last[1] + t - last[0] < _BACK and t - last[0] < last[1]
                 last = last if good else None
             elif good and len(ahead) == 2 and not stays:
                 # Read too high, where the next ones follow the one before it.
