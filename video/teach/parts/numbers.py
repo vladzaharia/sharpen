@@ -68,7 +68,7 @@ def reader(r, file, shift=0.): m = Reader(); m.load_state_dict(load_file(str(fil
 
 
 def says(r, net, ims):
-    with torch.inference_mode(): return net(torch.from_numpy(np.stack(ims).transpose(0, 3, 1, 2).copy()).to(device(r)).float()).cpu().numpy()
+    with torch.inference_mode(): return np.concatenate([net(torch.from_numpy(np.stack(ims[i:i + PIECE]).transpose(0, 3, 1, 2).copy()).to(device(r)).float()).cpu().numpy() for i in range(0, len(ims), PIECE)])
 
 
 def chances(r, folder, rows, only, net, name, short=False):
@@ -338,7 +338,7 @@ def sure_time(r, folder, dressed, name):
     def plain(source):
         inputs, shifts, rows, periods, play, _ = load(source); return {**inputs, **solved(source)}, shifts, rows, periods, play, 'kept'
     J.load, J.ProcessPoolExecutor, Pool.check = plain, Pool, staticmethod(r.check)
-    try: got = json.loads(json.dumps(J.judge(folder, str(r.code), dressed, 4), default=float))
+    try: got = json.loads(json.dumps(J.judge(folder, str(r.code), dressed, 3), default=float))
     finally: J.load = load
     half = f.with_suffix('.tmp'); half.write_text(json.dumps(got)); os.replace(half, f); return got
 

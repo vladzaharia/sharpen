@@ -16,7 +16,7 @@ STEPS, EVERY, N, RATE = 5250, 250, 200, 1e-3
 KEYS = ('X', 'Y', 'S0', 'Z', 'r', 'ok', 'br')
 TAUGHT, STOPS, COUNTED = range(1, 9), (9, 10), range(51, 63)  # The drawn games: to teach on, to choose the stop by, for the exam.
 WORTH, ALL = 2000, 12000                                      # Sure moments a game must bring, and all of them together.
-JOBS = 4
+JOBS = 2  # Games counted beside each other: each holds a whole game's search in memory.
 BARS = rules.bars('puck')
 WRONG = {'wrong_fast': 'tooFast', 'two_places': 'twoPlaces', 'wrong_outside': 'outside', 'wrong_hidden': 'hidden'}
 
@@ -264,6 +264,7 @@ def tell_drawn(job):
 def told(r, do, jobs, names):
     """Each answer once, kept as they come: a break-off goes on with the rest."""
     at = r.work / 'chance'; at.mkdir(exist_ok=True); files = [at / f'{n}.json' for n in names]; left = [k for k, f in enumerate(files) if not f.exists()]; Pool.check = staticmethod(r.check)
+    if left and torch.backends.mps.is_available(): torch.mps.empty_cache()
     for i in range(0, len(left), JOBS):
         some = left[i:i + JOBS]; r.step('Counting.', len(files) - len(left) + i, len(files))
         with Pool(JOBS) as pool:
@@ -325,12 +326,13 @@ def choose(r, games):
     """To each run one number is added to all its chances: the most seen in play while no wrong figure is higher than today's."""
     judges, nets = {'today': r.onnx}, {}; (r.work / 'chance').mkdir(exist_ok=True)
     for run in RUNS:
-        kept = r.work / 'chance' / f'stop-{run}.txt'
-        if not kept.exists(): kept.write_text(stop_at(r, games, run).name)
-        for b in np.arange(-1, 2.01, .25):
-            m = net(r.work / 'nets' / kept.read_text()); n = f'{run}{b:+.2f}'
+        kept = r.work / 'chance' / f'stop-{run}.json'
+        if not kept.exists(): kept.write_text(json.dumps({'file': stop_at(r, games, run).name}))
+        stop = json.loads(kept.read_text())['file']
+        for i, b in enumerate(np.arange(-1, 2.01, .25)):
+            m = net(r.work / 'nets' / stop); n = f'{run}-{i:02d}'
             with torch.no_grad(): m.o[-1].bias += float(b)
-            nets[n] = m, kept.read_text(), float(b); judges[n] = r.work / 'chance' / f'{n}.onnx'
+            nets[n] = m, stop, float(b); judges[n] = r.work / 'chance' / f'{n}.onnx'
             if not judges[n].exists(): export(m, judges[n])
             r.check()
     got = figures(r, games, judges); old = got['today']; fit = [n for n in nets if holds(got[n], old)]; top = max(fit or nets, key=lambda n: got[n]['seen_in_play']); gain = round(got[top]['seen_in_play'] - old['seen_in_play'], 2)
