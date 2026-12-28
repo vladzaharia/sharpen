@@ -28,10 +28,17 @@ type SendEnv = Pick<Env, "HONE_RATINGS" | "HONE_SAVER" | "HONE_FILM">;
  * deletes or changes a rating can forget the store.
  */
 export function initRatingsSent(sql: Sql) {
-  sql.exec(`ALTER TABLE hone_ratings ADD COLUMN sent_id TEXT;
-    ALTER TABLE hone_ratings ADD COLUMN sent_at INTEGER;
-    ALTER TABLE hone_ratings ADD COLUMN sent_known TEXT;
-    CREATE TABLE IF NOT EXISTS hone_ratings_gone (sent_id TEXT PRIMARY KEY, dropped INTEGER) STRICT;
+  // Steps also run on a server that has its tables and no list of them.
+  const there = sql
+    .exec(
+      "SELECT 1 FROM pragma_table_info('hone_ratings') WHERE name='sent_id'",
+    )
+    .toArray().length;
+  if (!there)
+    sql.exec(`ALTER TABLE hone_ratings ADD COLUMN sent_id TEXT;
+      ALTER TABLE hone_ratings ADD COLUMN sent_at INTEGER;
+      ALTER TABLE hone_ratings ADD COLUMN sent_known TEXT;`);
+  sql.exec(`CREATE TABLE IF NOT EXISTS hone_ratings_gone (sent_id TEXT PRIMARY KEY, dropped INTEGER) STRICT;
     CREATE TABLE IF NOT EXISTS hone_ratings_choice (
       kind TEXT NOT NULL CHECK (kind IN ('drill','topic')), item TEXT NOT NULL,
       dir INTEGER NOT NULL CHECK (dir IN (-1,0,1)), since INTEGER NOT NULL, rest INTEGER NOT NULL DEFAULT 0,
