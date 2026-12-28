@@ -26,6 +26,7 @@ import {
   wantedFilm,
 } from "./allowed";
 import { type Ask, MAX_BYTES as MAX_ANSWER, readDay } from "./calendar";
+import { keyHash } from "./doors";
 import type { Env } from "./index";
 import {
   type Idle,
@@ -1931,8 +1932,14 @@ export class HoneLab extends DurableObject<Env> {
       });
   }
 
-  /** What the app may know of it. */
+  /** What the app may know of it. It asks every day, so a missing key is told here, once a day. */
   learned(): Learned {
+    const today = new Date().toISOString().slice(0, 10);
+    const { kv } = this.ctx.storage;
+    if (!keyHash(this.env) && kv.get("keyless") !== today) {
+      kv.put("keyless", today);
+      tell("no_key", {});
+    }
     const [night] = this.sql
       .exec<NightRow>(`SELECT * FROM nights ORDER BY day DESC LIMIT 1`)
       .toArray();
@@ -1944,7 +1951,7 @@ export class HoneLab extends DurableObject<Env> {
         `SELECT max(read_at) AS read FROM readings`,
       )
       .one();
-    const since = this.ctx.storage.kv.get<number>("reading_since") ?? 0;
+    const since = kv.get<number>("reading_since") ?? 0;
     return {
       night: night
         ? {

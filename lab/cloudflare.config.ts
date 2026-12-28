@@ -30,8 +30,7 @@ export default defineConfig({
       HONE_WEIGHTS: bindings.r2({ name: "sharpen-hone-weights" }),
       // The film program of the release this goes out with. It hands work to no other.
       HONE_PACKAGE: bindings.text<string>(process.env.HONE_PACKAGE || ""),
-      // The SHA-256 of the key of the machine at home. Without it that machine's doors are shut.
-      LAB_MINI_KEY_HASH: bindings.secret(),
+      // The secret LAB_MINI_KEY_HASH is not named here: a deployment is refused while a secret it names is not set.
     },
     observability: {
       enabled: true,

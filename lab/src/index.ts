@@ -42,10 +42,11 @@ export interface Env {
   HONE_WEIGHTS: R2Bucket;
   /** The film program this store hands work to. Empty: none. */
   HONE_PACKAGE: string;
+  /** The SHA-256 of the key of the machine at home. Without it that machine's doors are shut. */
   LAB_MINI_KEY_HASH?: string;
 }
 
-/** The git hash of this folder, put in by the build: which of its versions is online. */
+/** Put in by the build (version.ts): which version is online. */
 declare const LAB_VERSION: string;
 
 /** What the app calls when it deletes a server. A binding to this can delete and nothing else: it reads no film. */

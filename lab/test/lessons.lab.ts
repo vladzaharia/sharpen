@@ -9,6 +9,7 @@ import { exports } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { asksVersion } from "../../src/team/coaching/asks";
 import { filmProtocol } from "../../src/team/coaching/budget-pricing";
+import config from "../cloudflare.config.ts?raw";
 import { doors } from "../src/doors";
 import type { Env, Learned } from "../src/index";
 import type { LessonsOrder } from "../src/orders";
@@ -558,6 +559,31 @@ describe("the night", () => {
         idle_why: "no_film",
       },
     ]);
+  });
+});
+
+describe("without a key for the machine at home", () => {
+  it("goes out all the same", () => {
+    // `cf deploy` refuses a secret that is named and was never set.
+    expect(config).not.toMatch(/LAB_MINI_KEY_HASH: bindings/);
+  });
+
+  it("says so in the log once a day, and still answers the app", async () => {
+    await runInDurableObject(lab(), (store) => {
+      const its = store as unknown as { env: typeof env };
+      its.env = { ...its.env, LAB_MINI_KEY_HASH: undefined };
+      expect(store.learned().stuck).toBeNull();
+      store.learned();
+      expect(told).toEqual([{ event: "no_key" }]);
+      vi.setSystemTime(NOW + 24 * HOUR);
+      store.learned();
+      expect(told).toHaveLength(2);
+    });
+  });
+
+  it("says nothing of it when there is one", async () => {
+    await learned();
+    expect(told).toEqual([]);
   });
 });
 

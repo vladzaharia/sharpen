@@ -32,10 +32,13 @@ async function opens(request: Request, kept: string) {
   );
 }
 
+/** The hash of the one key, or null: then there is no machine, so no lease either. */
+export const keyHash = ({ LAB_MINI_KEY_HASH: kept = "" }: Env) =>
+  /^[0-9a-f]{64}$/.test(kept) ? kept : null;
+
 export async function doors(request: Request, env: Env): Promise<Response> {
-  const kept = env.LAB_MINI_KEY_HASH ?? "";
-  // Without the one hash there is no machine, so no lease either.
-  if (!/^[0-9a-f]{64}$/.test(kept)) return nothing();
+  const kept = keyHash(env);
+  if (!kept) return nothing();
   const url = new URL(request.url);
   if (url.pathname === "/work" && !(await opens(request, kept)))
     return nothing();
