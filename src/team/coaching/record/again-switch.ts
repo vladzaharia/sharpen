@@ -531,7 +531,8 @@ export async function switchFilm(
   if (!revisionOf(sql, again)) return gone(sql, again);
   const both = await readBoth(storage, bucket, again);
   if ("refused" in both) return both;
-  return all(storage, () => {
+  let dropped = 0;
+  const done = all(storage, () => {
     // Another delivery came first.
     if (madeOf(sql, teamId, film) === made)
       return { ok: true as const, waiting: [] };
@@ -557,10 +558,11 @@ export async function switchFilm(
     const without = new Set(took.closed);
     if (has && !closed.every((path) => without.has(path)))
       throw stop("changed");
-    deleteClips(
-      sql,
-      moveAdvice(sql, teamId, jobOf(again), both.advice, both.now),
+    const clips = moveAdvice(
+      ...([sql, teamId, jobOf(again), both.advice, both.now] as const),
     );
+    deleteClips(sql, clips);
+    dropped = clips.length;
     sql.exec(
       "UPDATE hone_path_films SET made=? WHERE team_id=? AND film=?",
       made,
@@ -584,4 +586,8 @@ export async function switchFilm(
     removeAt(sql, again, both.stands, bodies?.stale ? 0 : now + kept);
     return { ok: true as const, waiting };
   });
+  // Moments of advice without a place, which are gone for good.
+  if ("ok" in done && dropped)
+    console.log(JSON.stringify({ event: "film_again_advice", dropped }));
+  return done;
 }

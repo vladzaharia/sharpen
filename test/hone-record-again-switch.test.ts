@@ -89,19 +89,24 @@ const db = <T>(fn: (sql: SqlStorage, ctx: DurableObjectState) => T) =>
 const prefix = `replays/${keyOf(guildId, "t")}/${film}/`;
 const day = 86_400_000;
 
-type Which = 1 | 2 | 3 | 4;
-/** Who is on which path. In the second reading Ann and Bea have each other's ids; in the fourth only Bea is left. */
+type Which = 1 | 2 | 3 | 4 | 5;
+/**
+ * Who is on which path. In the second reading Ann and Bea have each other's ids; in the fourth only Bea is left; in
+ * the fifth Ann is seen three tenths later.
+ */
 const ways: Record<Which, Path[]> = {
   1: three(),
   2: three([2, 1, 3]),
   3: three(),
   4: [{ id: 2, way: bea }],
+  5: three().map((one, n) => (n ? one : { ...one, first: 3 })),
 };
 const numbers = {
   1: [reads(1, 9), reads(2, 17)],
   2: [reads(2, 9), reads(1, 17)],
   3: [reads(1, 9), reads(2, 17)],
   4: [reads(2, 17)],
+  5: [reads(1, 9), reads(2, 17)],
 };
 /** What each reading shows once Ann is corrected to 22. */
 const worn = {
@@ -109,6 +114,7 @@ const worn = {
   2: { 1: 17, 2: 22 },
   3: { 1: 22, 2: 17 },
   4: { 2: 17 },
+  5: { 1: 22, 2: 17 },
 };
 /** A reading's makes begin with its digit. */
 function headOf(which: Which, body = true, counted = false): Head {
@@ -719,7 +725,7 @@ describe("a film that was read again", () => {
   });
 
   /** Ann's moment on path 1 and Bea's on path 2, both read as theirs. */
-  const advise = (sql: SqlStorage) => {
+  const advise = (sql: SqlStorage, first = 200) => {
     sql.exec(
       "UPDATE hone_studies SET home_color=1,away_color=6 WHERE source=?",
       film,
@@ -729,10 +735,10 @@ describe("a film that was read again", () => {
     const moment = (path: number, at: number): AdviceMoment => ({
       ...{ kind: "recovery", at, path, shift: path, says: 1, question: true },
       readers: [{ answer: "yes", confidence: 90 }],
-      ...{ published: true, clip: { from: at / 10 - 1, to: at / 10 + 1 } },
+      ...{ published: true, clip: { from: at / 10, to: at / 10 + 1 } },
     });
     saveAdvice(
-      ...([sql, "first", [moment(1, 200), moment(2, 300)]] as const),
+      ...([sql, "first", [moment(1, first), moment(2, 300)]] as const),
       ...([
         { sides: madeUp.sides, paths: paths[0], shifts: shifts[0] },
         3600,
@@ -747,7 +753,7 @@ describe("a film that was read again", () => {
 
   it("keeps advice with the people it was for", async () => {
     await store();
-    await db(advise);
+    await db((sql) => advise(sql));
     const theirs = [
       [20, "t-a", 22],
       [30, "t-b", 17],
@@ -760,7 +766,24 @@ describe("a film that was read again", () => {
     expect(await advised()).toEqual(theirs);
   });
 
+  it("keeps advice of somebody the new reading sees a little later", async () => {
+    await store(false);
+    await db((sql) => advise(sql, 0));
+    const theirs = [
+      [0, "t-a", 22],
+      [30, "t-b", 17],
+    ];
+    expect(await advised()).toEqual(theirs);
+    expect(await all(run(5, folder(5), false))).toEqual({
+      ok: true,
+      waiting: [],
+    });
+    // Its clip begins where it did.
+    expect(await advised()).toEqual(theirs);
+  });
+
   it("drops advice without exactly one place, with its clip, and switches all the same", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
     await store(false);
     await db((sql) => {
       advise(sql);
@@ -783,6 +806,14 @@ describe("a film that was read again", () => {
     }));
     expect(clips).toEqual([{ source: "advice-1" }]);
     expect(gone).toEqual([{ target: "first/advice-0" }]);
+    // Counted once, not again with every later reading.
+    expect(await all(run(3, folder(3), false))).toEqual({
+      ...{ ok: true, waiting: [] },
+    });
+    expect(await advised()).toEqual([[30, "t-b", 17]]);
+    const said = log.mock.calls.map(([line]) => JSON.parse(line as string));
+    log.mockRestore();
+    expect(said).toEqual([{ event: "film_again_advice", dropped: 1 }]);
   });
 
   it("begins again when somebody says the first thing of a film while it is switched", async () => {

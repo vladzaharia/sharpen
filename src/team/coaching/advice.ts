@@ -185,7 +185,7 @@ export const tellAdvice = (sql: Sql, job: string, old: Reading) =>
 /**
  * The same moments on the paths of a new reading, inside the caller's transaction. One without exactly one place there
  * is nobody's from now on, and its clip is in the answer, to be deleted. The others keep their number, by which their
- * clips are found.
+ * clips are found, and get the tenth at which the new reading sees their player; the clip keeps its own time.
  */
 export function moveAdvice(
   sql: Sql,
