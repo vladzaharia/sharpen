@@ -976,7 +976,7 @@ export function IceMap({
             bare()
           ) : (
             <>
-              {mode !== "line" && who()}
+              {(mode !== "line" || slots?.stage) && who()}
               {missed ? (
                 <Missed what="Positions" retry={missed} />
               ) : slots?.stage ? (
@@ -984,7 +984,7 @@ export function IceMap({
               ) : (
                 <Resting line={mode === "line"} />
               )}
-              {mode === "line" && who()}
+              {mode === "line" && !slots?.stage && who()}
             </>
           )}
           {shifts}
