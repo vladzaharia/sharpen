@@ -301,7 +301,7 @@ export function shell({
     ${onward ? `<noscript><meta http-equiv="refresh" content="0;url=${onward}"></noscript><script defer src="/entry/handoff.js"></script>` : ""}
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><script src="/text-size.js"></script>
     <meta name="color-scheme" content="${scheme ?? "dark"}">
-    <meta name="theme-color" content="${ground}"><title>${title} · Sharpen</title>
+    <meta name="theme-color" content="#000000"><title>${title} · Sharpen</title>
     ${tabs}
     <link rel="preload" href="/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
