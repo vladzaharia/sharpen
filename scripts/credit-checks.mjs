@@ -108,7 +108,7 @@ export async function checkUsage(
       .textContent(),
     player ? "19" : "84",
   );
-  await balance.getByText("Resets Jan 1").waitFor();
+  await balance.getByText("Resets Fri Jan 1").waitFor();
   const quiet = async (place) =>
     assert.doesNotMatch(
       await place.textContent(),

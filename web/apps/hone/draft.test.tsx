@@ -310,8 +310,8 @@ describe("staff lineup evidence", () => {
     expect(html).toContain("Pressure from Kestrels");
     expect(html).toContain("Two forecheckers on 10 of 12 exits");
     expect(html).toContain("3 games");
-    expect(html).toContain("Two forecheckers, Jan 6, 1:19");
-    expect(html).toContain("One forechecker, Jan 13, 0:48");
+    expect(html).toContain("Two forecheckers, Sun Jan 6, 1:19");
+    expect(html).toContain("One forechecker, Sun Jan 13, 0:48");
     expect(html).not.toMatch(
       /opponent-id|rating|Taylor|Falcons|press2|scout4|L1S1/i,
     );
