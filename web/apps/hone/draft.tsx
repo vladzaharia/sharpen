@@ -34,7 +34,7 @@ type Props = {
   game: Game;
   onSwap: (a: string, b: string, version: number) => void;
   /** The sheet was opened and shows a swap. */
-  onOffer: (version: number) => void;
+  onOffer: (version: number, revision: number) => void;
   disabled: boolean;
 };
 
@@ -101,7 +101,7 @@ function CurrentDraft({
         aria-haspopup="dialog"
         onClick={() => {
           show(true);
-          if (offered) onOffer(draft.evidenceVersion as number);
+          if (offered) onOffer(draft.evidenceVersion as number, draft.revision);
         }}
       >
         <span>Why these lines</span>

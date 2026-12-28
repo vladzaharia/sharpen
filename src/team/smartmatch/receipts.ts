@@ -246,7 +246,9 @@ export function noteOffered(
   const teamId = teamOf(sql, gameId);
   if (!teamId) return;
   const body = swapText(sql, teamId, gameId, swap, now, false);
-  if (!body || latest(sql, gameId, ["offered"])?.body === body) return;
+  const last = latest(sql, gameId, ["offered", "taken", "passed"]);
+  // Seen again after it was taken or passed over, it is a new offer.
+  if (!body || (last?.kind === "offered" && last.body === body)) return;
   add(sql, teamId, gameId, "offered", body, now);
 }
 

@@ -346,7 +346,10 @@ describe("Workshop draft evidence", () => {
         const advice = insights(sql);
         expect(advice?.alternative).toEqual({ from: "L1C", to: "L2C" });
         expect(rows()).toEqual([]);
-        const open = (evidenceVersion: number | undefined) =>
+        const open = (
+          evidenceVersion: number | undefined,
+          expectedRevision = advice?.revision,
+        ) =>
           applyLineupOp(
             {
               discordId: "captain",
@@ -356,9 +359,17 @@ describe("Workshop draft evidence", () => {
               core: { storage: state.storage } as Core,
             },
             now,
-            { action: "roster-advice-seen", gameId: "next", evidenceVersion },
+            {
+              action: "roster-advice-seen",
+              gameId: "next",
+              evidenceVersion,
+              expectedRevision,
+            },
           );
         expect(() => open(1)).toThrow("Draft advice changed");
+        // A sheet drawn from an earlier lineup: refused without an error, nothing written.
+        expect(open(advice?.evidenceVersion, 6)).toHaveProperty("conflict");
+        expect(rows()).toEqual([]);
         open(advice?.evidenceVersion);
         open(advice?.evidenceVersion);
         expect(rows()).toMatchObject([{ kind: "offered" }]);

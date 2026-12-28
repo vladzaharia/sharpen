@@ -155,7 +155,7 @@ export function LineupSetup({
               onSwap={(from, to, evidenceVersion) =>
                 void send({ ...moveOp(game, from, to), evidenceVersion })
               }
-              onOffer={(evidenceVersion) =>
+              onOffer={(evidenceVersion, expectedRevision) =>
                 // Sent apart from the queue: nothing on the screen waits for it or says it failed.
                 void post(
                   "/api/gameday/action",
@@ -163,6 +163,7 @@ export function LineupSetup({
                     action: "roster-advice-seen",
                     gameId: game.id,
                     evidenceVersion,
+                    expectedRevision,
                     opId: crypto.randomUUID(),
                   },
                   AbortSignal.timeout(20_000),

@@ -299,6 +299,33 @@ describe("lineup receipts", () => {
       ]);
     }));
 
+  it("passes over a swap seen again after it was taken and undone", () =>
+    inServer((_, sql) => {
+      draft(sql);
+      noteOffered(sql, "g", swap, SEC);
+      exchange(sql);
+      noteTaken(sql, "g", swap, SEC);
+      for (const [slot, who] of [
+        ["L1C", null],
+        ["L2C", "b"],
+        ["L1C", "a"],
+      ])
+        sql.exec(
+          "UPDATE roster_slots SET person_id = ? WHERE slot = ?",
+          who,
+          slot,
+        );
+      noteOffered(sql, "g", swap, SEC);
+      publish(sql);
+      expect(rows(sql).map((r) => r.kind)).toEqual([
+        "offered",
+        "taken",
+        "offered",
+        "published",
+        "passed",
+      ]);
+    }));
+
   it("writes an offer again after another one, and follows a merged game", () =>
     inServer((_, sql) => {
       draft(sql);

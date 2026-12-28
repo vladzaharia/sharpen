@@ -97,7 +97,7 @@ type Sql = Pick<SqlStorage, "exec">;
  *   availability-for        {personId, status: in | maybe | out, expectedVersion | null}   answer for a player (the Answer for button)
  *   lineup-method           {teamId, method?, lineupEnabled?, matchPositions?}   change the team's lineup choices
  *   roster-move             {from, to (a slot, `spare` or `scratch`), expectedRevision}      stage a move in the lineup
- *   roster-advice-seen      {evidenceVersion}   a Captain or Alternate opened the sheet that offers a swap
+ *   roster-advice-seen      {evidenceVersion, expectedRevision}   a Captain or Alternate opened the sheet that offers a swap
  *   roster-rebuild          {expectedRevision | null}   regenerate the open places; null builds the first draft
  *   roster-publish          {expectedRevision, put?: {personId, to}}   Publish Lineup (a draft); `put` fills one open place first, in the same transaction
  *   roster-update           {expectedRevision, put?}    Update Lineup (a published lineup)

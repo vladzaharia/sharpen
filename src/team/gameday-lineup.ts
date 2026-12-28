@@ -189,6 +189,9 @@ function adviceSeenOp(
 ): OpResult {
   const sql = caller.core.storage.sql;
   const game = openGame(caller, now, payload);
+  // A lineup that changed since the sheet was drawn: the swap on it was never this one.
+  const at = rosterAt(sql, game.id, payload);
+  if ("conflict" in at) return at.conflict;
   const swap = adviceShown(caller, game, now, payload.evidenceVersion);
   if (swap) noteOffered(sql, game.id, swap, now);
   return {
