@@ -13,6 +13,7 @@ from socketserver import BaseServer
 
 HERE = Path(__file__).resolve().parent
 ROUND = HERE / 'round.py'
+FORM = HERE / 'form.py'  # The turn `do: "form"`.
 ORDER = 1 << 20             # Bytes of an order.
 FILES, WHOLE = 1000, 8e9    # How many files, and the most bytes of one.
 KEYS = {'v', 'round', 'part', 'do', 'night', 'until', 'chip', 'base', 'games', 'exam', 'history', 'stock', 'lessons', 'open', 'state'}
@@ -181,7 +182,7 @@ class Server(ThreadingHTTPServer):
             with s.lock:
                 if s.over: return
                 # The file behind the environment's link, and its libraries by name: behind the walls the link is not followed.
-                s.child = subprocess.Popen([sys.executable, '-B', str(ROUND), str(s.root / 'order.json')], cwd=s.root, stdin=subprocess.DEVNULL)
+                s.child = subprocess.Popen([sys.executable, '-B', str(FORM if order.get('do') == 'form' else ROUND), str(s.root / 'order.json')], cwd=s.root, stdin=subprocess.DEVNULL)
             code = s.child.wait(); f = s.root / 'out' / 'result.json'
             if code not in (0, 1, 2, 75) or not f.exists(): raise Wrong('teaching_broke_off')
             said = json.loads(f.read_text()); said = {k: said[k] for k in SAID if k in said}
