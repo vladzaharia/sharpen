@@ -784,7 +784,8 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
                 : data.replays?.length
                   ? {
                       label: staff ? "Game replays" : REVIEWS,
-                      go: () => go("replays"),
+                      go: () =>
+                        navigate({ page: staff ? "replays" : "reviews" }),
                     }
                   : {
                       label: REVIEWS,
