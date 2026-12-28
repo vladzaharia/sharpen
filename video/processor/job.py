@@ -27,6 +27,7 @@ from reviewer.passes import Passes
 from reviewer.providers import Ask, unasked
 from vision import board, chip, numbers, pace, times
 from vision.joins import End
+from vision.media import VisionError, join, probe
 from vision.pucks import Pucks
 from vision.record import build
 from vision.record.sightings import Sightings
@@ -247,12 +248,41 @@ def _record_alone(
     require("record" in archive.record, "no_record")
 
 
-def _given(job: Record, gate: RecordingGate | None, usage: Usage) -> list[Record]:
-    """A whole film, handed over at `/give` before the order: the one input there is."""
+def _given(job: Record, raw: Path, gate: RecordingGate | None, usage: Usage) -> list[Record]:
+    """A whole film, its pieces handed over at `/give` before the order: the one input there is.
+
+    Several are joined without encoding any picture, so the disk holds the film twice for a moment.
+    """
     require(gate is not None, "invalid_input")
-    path = gate.whole()
+    pieces = job["whole"]
+    parts = [(gate.whole(p["file"]), p["offset"]) for p in pieces]
+    path = parts[0][0]
+    if len(parts) > 1:
+        path = raw / "rink.mp4"
+        need = sum(part.stat().st_size for part, _ in parts) + 1024**2
+        require(shutil.disk_usage(path.parent).free >= need, "whole_disk")
+        sizes = set()
+        try:
+            for (part, _), piece in zip(parts, pieces, strict=True):
+                source = {"path": str(part), "angle": "rink", "offset": 0}
+                film = probe(0, source, panorama=True, ordered=True)
+                require(
+                    abs(film.duration_ms - piece["seconds"] * 1000) <= 1000
+                    and abs(film.container_start) <= 0.1  # The join puts it where the list says.
+                    and film.codec == "h264"
+                    and film.panorama is not None,
+                    "whole_broken",
+                )
+                sizes.add(film.panorama.native)
+            require(len(sizes) == 1, "whole_broken")
+            join(parts, path, 0)
+        except VisionError:
+            full = shutil.disk_usage(path.parent).free < need
+            raise JobError("whole_disk" if full else "whole_broken") from None
+        for part, _ in parts:
+            part.unlink()
     usage.committed = True
-    return [{"path": str(path), "angle": "rink", "offset": job["whole"]["offset"]}]
+    return [{"path": str(path), "angle": "rink", "offset": pieces[0]["offset"]}]
 
 
 def _candidate(job: Record, root: Path) -> None:
@@ -395,7 +425,7 @@ def _candidates(
         report, clips = cache.unpack(raw / "cache", work, job, scope)
         return report, clips, None
     if "whole" in job:
-        inputs.extend(_given(job, gate, usage))
+        inputs.extend(_given(job, raw, gate, usage))
     else:
         inputs.extend(acquire(job, raw, usage, gate, halves))
     # A record's replay is planned after the search: a film it would refuse is refused before.

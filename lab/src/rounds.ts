@@ -211,6 +211,11 @@ export function nextSet(used: string[][], stock: string[]): string[] | null {
   return free.length >= rules.set ? free.slice(0, rules.set).sort() : null;
 }
 
+/** So many games of one side are missing for a round. */
+type Lack = { side: Side | "trial"; needed: number };
+/** So long must games be missing before the page says so, but for exam games. */
+const SHORT = 14 * 24 * 60 * 60_000;
+
 /** The bars by the words of the teaching program. */
 const BARS: Record<
   string,
@@ -359,6 +364,12 @@ export class Rounds {
         night TEXT NOT NULL,
         began INTEGER NOT NULL,
         until INTEGER NOT NULL
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS lacks (
+        part TEXT NOT NULL,
+        side TEXT NOT NULL,
+        since INTEGER NOT NULL,
+        PRIMARY KEY (part, side)
       ) STRICT;
       CREATE TABLE IF NOT EXISTS leaving (
         net INTEGER NOT NULL,
@@ -789,7 +800,7 @@ export class Rounds {
     }
     for (const part of PARTS) {
       const due = this.due(part, films);
-      if (!due || "needed" in due) continue;
+      if (!due || "lacks" in due) continue;
       if (left < TURN_NEEDS) late = true;
       else {
         const next = goOn(this.row(this.begun(part, due, now, pack)));
@@ -883,13 +894,16 @@ export class Rounds {
     };
   }
 
-  /** The games of the round that is due, how many games with both sides it still needs, or null. */
-  private due(part: Part, films: Film[]): Due | { needed: number } | null {
+  /** The games of the round that is due, which games it still lacks, or null. */
+  private due(part: Part, films: Film[]): Due | { lacks: Lack[] } | null {
     const base = this.base(part);
     const rows = this.rows(part);
     if (!LAB_TEACH.program || !base || !this.open(part)) return null;
     const underway = ["open", "passed", "trial", "watch"];
-    if (rows.some(({ state }) => underway.includes(state))) return null;
+    if (rows.some(({ state }) => underway.includes(state))) {
+      this.lacked(part, []);
+      return null;
+    }
     // Nothing begins, and no exam set is left behind, on what is not known yet.
     if (
       part === "numbers" &&
@@ -926,8 +940,20 @@ export class Rounds {
         room -= bytesOf(files);
         return true;
       });
-    if (part === "puck" && !choose.length) return null;
-    if (teach.filter(isNew).length < rules.new) return null;
+    const aside = part === "numbers" ? this.nextSet(part, films) : null;
+    const lacks: Lack[] = [
+      { side: "teach", needed: rules.new - teach.filter(isNew).length },
+      { side: "choose", needed: choose.length ? 0 : 1 },
+      {
+        side: "exam",
+        needed: this.nextSet(part, films) ? 0 : this.lacking(part, films),
+      },
+    ];
+    const missing = lacks.filter(({ needed }) => needed > 0);
+    this.lacked(part, missing);
+    // A round of the puck begins without an exam set, one of the numbers does not.
+    if (missing.some(({ side }) => part === "numbers" || side !== "exam"))
+      return { lacks: missing };
     // A round that stopped or found nothing is not tried again with the same.
     const last = rows.findLast(({ state }) => state !== "closed");
     if (last?.program === LAB_TEACH.program && last.base === base.onnx) {
@@ -943,14 +969,43 @@ export class Rounds {
       )
         return null;
     }
-    const aside = part === "numbers" ? this.nextSet(part, films) : null;
-    if (part === "numbers" && !(aside && choose.length))
-      return {
-        needed:
-          (aside ? 0 : this.lacking(part, films)) + (choose.length ? 0 : 1),
-      };
     const numbers = (list: Film[]) => list.map(({ game }) => game).sort();
     return { base, teach: numbers(teach), choose: numbers(choose), aside };
+  }
+
+  /** Keeps since when each side of a part has too few games. */
+  private lacked(part: Part, missing: Lack[]) {
+    this.sql.exec(
+      `DELETE FROM lacks WHERE part = ? AND side NOT IN (SELECT value FROM json_each(?))`,
+      part,
+      JSON.stringify(missing.map(({ side }) => side)),
+    );
+    for (const { side } of missing)
+      this.sql.exec(
+        `INSERT INTO lacks (part, side, since) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`,
+        part,
+        side,
+        Date.now(),
+      );
+  }
+
+  /** A shortage of exam games is named at once, any other when it has lasted. */
+  private named(part: Part, missing: Lack[]) {
+    const since = new Map(
+      this.sql
+        .exec<{ side: string; since: number }>(
+          `SELECT side, since FROM lacks WHERE part = ?`,
+          part,
+        )
+        .toArray()
+        .map((row) => [row.side, row.since]),
+    );
+    return missing
+      .filter(
+        ({ side }) =>
+          side === "exam" || Date.now() - (since.get(side) ?? 0) >= SHORT,
+      )
+      .map((lack) => ({ what: "games" as const, part, ...lack }));
   }
 
   private begun(
@@ -1566,10 +1621,7 @@ export class Rounds {
       if (LAB_TEACH.program && !this.base(part))
         return [{ what: "failed", part, bar: null }];
       const due = this.due(part, films);
-      const lacks =
-        due && "needed" in due
-          ? [{ what: "games" as const, needed: due.needed }]
-          : [];
+      const lacks = due && "lacks" in due ? this.named(part, due.lacks) : [];
       switch (last?.state) {
         case "failed":
           return [{ what: "failed", part, bar: missed(last) }, ...lacks];
@@ -1584,7 +1636,8 @@ export class Rounds {
         case "open": {
           if (last.wait !== "night" || this.nextSet(part, films, last))
             return [];
-          return [{ what: "games", needed: this.lacking(part, films, last) }];
+          const needed = this.lacking(part, films, last);
+          return [{ what: "games", part, side: "exam", needed }];
         }
       }
       return lacks;

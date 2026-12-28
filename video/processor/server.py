@@ -34,6 +34,7 @@ from .contract import (
     NAME,
     ORDER_BYTES,
     WHOLE_BYTES,
+    WHOLE_PIECES,
     JobError,
     bodies_order,
     decode,
@@ -170,8 +171,9 @@ class Server(ThreadingHTTPServer):
         # The film of a job that is handed it half hour by half hour, and does not fetch it.
         self.film: Film | None = None
         self.halves: Halves | None = None
-        # The whole film of a job that reads a saved one. It comes before its order.
-        self.given: Whole | None = None
+        # The pieces of the whole film of a job that reads a saved one, by their number.
+        # They come before its order.
+        self.given: dict[int, Whole] = {}
         self.giving = Lock()
         # A caller that sends neither `fetch` nor `film` takes the replay only whole.
         self._grows = False
@@ -353,19 +355,24 @@ class Server(ThreadingHTTPServer):
             with self.lock:
                 if self._closing or self.worker:
                     return 409
-            if at + size > WHOLE_BYTES:
+            others = sum(film.have for n, film in self.given.items() if n != file)
+            if others + at + size > WHOLE_BYTES:
                 return 413
-            film = self.given
+            film = self.given.get(file)
+            if film is None and len(self.given) >= WHOLE_PIECES:
+                return 413
             if film is None or film.failed:
-                film = self.given = Whole(self.root / "raw" / "whole", file, sha)
-            if (film.file, film.sha) != (file, sha):
+                path = self.root / "raw" / (f"whole-{file}" if file else "whole")
+                film = self.given[file] = Whole(path, file, sha)
+            if film.sha != sha:
                 return 409
             return film.put(at, size, last, body)
 
-    def whole(self) -> Path:
-        require(self.given and self.given.done, "invalid_input")
-        assert self.given is not None
-        return self.given.path
+    def whole(self, file: int) -> Path:
+        film = self.given.get(file)
+        require(film and film.done, "invalid_input")
+        assert film is not None
+        return film.path
 
     def put_weight(
         self, digest: str, size: int, body: BufferedIOBase, name: str, file: str
@@ -398,10 +405,10 @@ class Server(ThreadingHTTPServer):
         ):
             return 400
         if (whole := job.get("whole")) is not None:
-            film = self.given
-            said = (whole["file"], whole["sha256"], whole["bytes"]) if given(whole) else None
-            if not (film and film.done and said == (film.file, film.sha, film.have)):
-                return 400
+            for piece in whole if isinstance(whole, list) else [None]:
+                film = self.given.get(piece["file"]) if given(piece) else None
+                if not (film and film.done and (piece["sha256"], piece["bytes"]) == (film.sha, film.have)):
+                    return 400
 
         def process() -> None:
             # Newer Worker code can collect this answer after a deploy.

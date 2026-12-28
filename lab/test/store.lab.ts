@@ -318,7 +318,7 @@ describe("the index", () => {
     ]);
     expect(await change(film, "test")).toMatchObject({ error: "wrong_side" });
     // A model may have learned from a film that was opened, so it can no longer be a fair test.
-    const opened = { ...other, reason: "train", purpose: "training" };
+    const opened = { ...other, reason: "check", purpose: "training" };
     await (await send("open", JSON.stringify(opened))).text();
     expect(await change(other.film, "test")).toMatchObject({ error: "opened" });
     expect(await inBucket(film)).toEqual([`${film}/${file}`]);

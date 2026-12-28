@@ -8,6 +8,7 @@ import rules from "../bucket-rules.json";
 import list from "../leagues.json";
 import { instantOf } from "../src/allowed";
 import { type Env, type FilmAt, type Piece, Saving } from "../src/index";
+import { sidesOf } from "../src/rules";
 import { GAP } from "../src/shape";
 
 const env = bound as unknown as Env;
@@ -162,6 +163,7 @@ async function call(action: string, body: unknown = {}) {
 async function savedOnTheMac(
   listed: (typeof list.scouting)[number],
   late: { offset?: number } = {},
+  purpose = "scouting",
 ) {
   const { game, type, sheet, start, end, home, away } = listed;
   const { film } = await call("begin", {
@@ -174,7 +176,7 @@ async function savedOnTheMac(
       end,
       home,
       away,
-      purpose: "scouting",
+      purpose,
     },
   });
   const { bytes, piece } = await pieceOf({ at: game, offset: 0, length: 0 });
@@ -701,6 +703,120 @@ describe("a camera whose clock is not ours", () => {
       state: "refused",
       why: "incomplete",
     });
+  });
+});
+
+describe("the side of a league game the app saves", () => {
+  const sql = (query: string) =>
+    runInDurableObject(env.HONE_LAB.getByName("lab"), (_, state) =>
+      state.storage.sql.exec(query).toArray(),
+    );
+  const sides = () => sql("SELECT numbers, puck FROM sides");
+  const gameOn = (day: string, id: number) => ({
+    ...GAME,
+    id,
+    start: `${day}T22:30:00`,
+    end: `${day}T23:30:00`,
+  });
+  /** A game of which the number alone says this side. */
+  const numbered = (side: string) =>
+    [...Array(100).keys()]
+      .map((n) => 500_001 + n)
+      .find((id) => sidesOf(String(id), "2027-01-03")?.numbers === side) ?? 0;
+  /** Saves as before the store wrote sides, then lets it give them. */
+  async function savedBefore(row: Row, played?: string) {
+    events = [row];
+    await saving().begin(filmOf(row));
+    await sql("DELETE FROM sides");
+    if (played) await sql(`UPDATE films SET starts_at = '${played}'`);
+    await runInDurableObject(env.HONE_LAB.getByName("lab"), (lab, state) => {
+      state.storage.kv.delete("saved_sided");
+      (lab as unknown as { settleSides(): void }).settleSides();
+    });
+  }
+
+  it("is by its number, whatever the app says of a purpose", async () => {
+    const row = gameOn("2027-01-03", numbered("teach"));
+    events = [row];
+    await expect(
+      (async () =>
+        await saving().begin({
+          ...filmOf(row),
+          purpose: "test",
+        } as FilmAt))(),
+    ).rejects.toThrow();
+    expect(await sides()).toEqual([]);
+    await saving().begin(filmOf(row));
+    expect(await sides()).toEqual([sidesOf(String(row.id), "2027-01-03")]);
+  });
+
+  it("is none for December 13, asked for by the app or by the store", async () => {
+    const teach = numbered("teach");
+    events = [gameOn("2026-12-13", teach)];
+    await saving().begin(filmOf(events[0] as Row));
+    expect(await sides()).toEqual([]);
+    // The store by itself, with a film it has of that day.
+    await savedBefore(gameOn("2027-01-03", teach), "2026-12-13T22:30:00");
+    expect(await films()).toMatchObject([{ purpose: "scouting" }]);
+    expect(await sides()).toEqual([]);
+  });
+
+  it("is none for a game saved before whose number says exam", async () => {
+    await savedBefore(gameOn("2027-01-03", numbered("exam")));
+    expect(await sides()).toEqual([]);
+  });
+
+  it("is given once to a game saved before", async () => {
+    await savedBefore(gameOn("2027-01-03", numbered("teach")));
+    expect(await sides()).toHaveLength(1);
+  });
+
+  const train = async () => {
+    const [file] = await sql(
+      "SELECT id, film_id FROM files WHERE kind = 'film'",
+    );
+    const [{ purpose } = {}] = await sql("SELECT purpose FROM films");
+    const sent = { film: file?.film_id, file: file?.id, reason: "train" };
+    const body = JSON.stringify({ ...sent, purpose });
+    const response = await SELF.fetch("https://lab.test/open", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${KEY}`,
+        "Content-Length": String(body.length),
+      },
+      body,
+    });
+    await response.text();
+    return response.status;
+  };
+
+  it("opens an exam game the app saved for no teaching", async () => {
+    events = [gameOn("2027-01-03", numbered("exam"))];
+    const film = filmOf(events[0] as Row);
+    await saving().begin(film);
+    await upload(film, GAME_HALVES[0] as (typeof GAME_HALVES)[number]);
+    await upload(film, GAME_HALVES[1] as (typeof GAME_HALVES)[number]);
+    await saving().done(film);
+    expect(await train()).toBe(409);
+    await sql("UPDATE sides SET numbers = 'teach', puck = 'teach'");
+    expect(await train()).toBe(200);
+  });
+
+  it("opens no exam film for teaching once it is moved to scouting", async () => {
+    const listed = list.scouting.find((one) => one.type === "g");
+    if (!listed) throw new Error("nothing listed");
+    await savedOnTheMac(listed, {}, "training");
+    await sql("UPDATE sides SET puck = 'exam'");
+    const [{ id } = {}] = await sql("SELECT id FROM films");
+    expect(
+      (await call("change", { film: id, purpose: "scouting" })).status,
+    ).toBe(200);
+    expect(await train()).toBe(409);
+  });
+
+  it("never comes with a session", async () => {
+    await saving().begin(filmOf(SESSION));
+    expect(await sides()).toEqual([]);
   });
 });
 

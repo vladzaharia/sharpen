@@ -226,6 +226,16 @@ describe("whose turn an exam is", () => {
 describe("a round of teaching", () => {
   beforeEach(() => ready());
 
+  it("never orders a lesson of an exam game the app saved", async () => {
+    await sql(`UPDATE films SET purpose = 'scouting'`);
+    const order = await turn(await wants("wants reading", [CHOOSE]), {
+      ...laid,
+      "state-1": "state one",
+    });
+    expect(order.games.map(({ game }) => game)).toEqual([...TEACH, CHOOSE]);
+    expect(order.lessons).toEqual([]);
+  });
+
   // Every step of a round one after the other, so it may take long.
   it("goes from the first turn to a candidate that waits to go live", async () => {
     const first = await turn(await wants("wants reading", [CHOOSE]), {
@@ -772,7 +782,10 @@ describe("the two sides of a record", () => {
   it("put off a round while too few games have them", async () => {
     await ready({ [oldest]: { a: 11, b: null } });
     // Whoever looks sees why, whether or not a night was planned since.
-    const lacks = [{ what: "games", needed: 1 }, NO_PUCK];
+    const lacks = [
+      { what: "games", part: "numbers", side: "exam", needed: 1 },
+      NO_PUCK,
+    ];
     expect((await learned()).exceptions).toEqual(lacks);
     await idle();
     expect(await rows("rounds")).toEqual([]);
@@ -781,15 +794,29 @@ describe("the two sides of a record", () => {
     expect((await turn({ state: "goes on" })).round).toBe("numbers-1");
   });
 
-  it("put off a round while no choosing game has them", async () => {
-    await ready({ [CHOOSE]: ALIKE });
-    await idle();
-    expect(await rows("rounds")).toEqual([]);
-    expect((await learned()).exceptions).toEqual([
-      { what: "games", needed: 1 },
-      NO_PUCK,
-    ]);
-  });
+  it.each(["teach", "choose"])(
+    "put off a round while a game to %s with is missing, and say so after 14 days",
+    async (side) => {
+      await ready(side === "choose" ? { [CHOOSE]: ALIKE } : {});
+      // The games the rules list teach whatever their sides, so one of them expires.
+      if (side === "teach")
+        await sql(
+          `UPDATE films SET state = 'expired' WHERE id = ?`,
+          films[TEACH[0] ?? ""] ?? "",
+        );
+      await idle();
+      expect(await rows("rounds")).toEqual([]);
+      for (const day of [0, 13]) {
+        vi.setSystemTime(NOW + day * DAY);
+        expect((await learned()).exceptions).toEqual([NO_PUCK]);
+      }
+      vi.setSystemTime(NOW + 14 * DAY);
+      expect((await learned()).exceptions).toEqual([
+        { what: "games", part: "numbers", side, needed: 1 },
+        NO_PUCK,
+      ]);
+    },
+  );
 
   it("are not looked at again while a round goes on, and no game is swapped", async () => {
     await ready();
@@ -852,7 +879,7 @@ describe("the two sides of a record", () => {
     const unspent = { state: "closed", exam: null, exam_night: null };
     expect(await round()).toMatchObject(unspent);
     expect((await learned()).exceptions).toEqual([
-      { what: "games", needed: 1 },
+      { what: "games", part: "numbers", side: "exam", needed: 1 },
       NO_PUCK,
     ]);
     await read(later, "2026-12-08");
@@ -934,7 +961,7 @@ describe("the two sides of a record", () => {
     await idle();
     expect(await round()).toMatchObject({ state: "closed", exam: null });
     expect((await learned()).exceptions).toEqual([
-      { what: "games", needed: 1 },
+      { what: "games", part: "numbers", side: "exam", needed: 1 },
       NO_PUCK,
       { what: "heads", missing: 1 },
     ]);

@@ -52,7 +52,14 @@ import {
 } from "./orders";
 import { casesOf, type Rated, sums, type Tallied } from "./ratings";
 import { type Film, type Next, Rounds, type TurnRow } from "./rounds";
-import { PARTS, type Part, purposeOf, type Sides, sidesOf } from "./rules";
+import {
+  PARTS,
+  type Part,
+  purposeOf,
+  type Side,
+  type Sides,
+  sidesOf,
+} from "./rules";
 import type { End, Job } from "./runner";
 import {
   day,
@@ -81,6 +88,7 @@ import {
   text,
   whole,
 } from "./shape";
+import { lateSides, MOST_BYTES, MOST_PIECES, savedSides } from "./sides";
 
 const DAY = 86_400_000;
 // The bucket's own rule (bucket-rules.json) counts the same days. It may take a day longer to act, so this is 24 months less one.
@@ -272,7 +280,8 @@ export type Learned = {
           | "hidden"
           | null;
       }
-    | { what: "games"; needed: number }
+    | { what: "long"; films: number }
+    | { what: "games"; part: Part; side: Side | "trial"; needed: number }
     /** So many exam and choosing games count as without a head, since the bucket did not give it for days. */
     | { what: "heads"; missing: number }
   )[];
@@ -527,6 +536,27 @@ export class HoneLab extends DurableObject<Env> {
       const sides = sidesOf(numberOf(game), starts_at.slice(0, 10));
       if (sides) this.settle(id, sides);
     }
+    this.settleSaved();
+  }
+  /** Once: the films the app saved before they had sides. */
+  private settleSaved() {
+    const { kv } = this.ctx.storage;
+    if (kv.get("saved_sided")) return;
+    this.ctx.storage.transactionSync(() => {
+      const films = this.sql
+        .exec<{ id: string; game: string; starts_at: string; event: string }>(
+          `SELECT id, game, starts_at, event FROM films JOIN wanted ON film_id = id
+           WHERE id NOT IN (SELECT film_id FROM sides)`,
+        )
+        .toArray();
+      for (const { id, game, starts_at, event } of films) {
+        const { type } = JSON.parse(event) as Event;
+        const day = starts_at.slice(0, 10);
+        const sides = lateSides(type, numberOf(game), day);
+        if (sides) this.settle(id, sides);
+      }
+      kv.put("saved_sided", true);
+    });
   }
   private settle(film: string, { numbers, puck }: Sides) {
     this.sql.exec(
@@ -887,6 +917,9 @@ export class HoneLab extends DurableObject<Env> {
         film.start,
         JSON.stringify(event),
       );
+      const day = event.start.slice(0, 10);
+      const sides = savedSides(event.type, String(wanted.game), day);
+      if (sides) this.settle(id, sides);
     });
     await this.schedule();
     return { state: "open" as const };
@@ -1531,6 +1564,10 @@ export class HoneLab extends DurableObject<Env> {
     const film = this.live(id(found.film));
     if (film.purpose !== purpose || !OPENS_FOR[purpose].includes(reason))
       throw new Refusal("wrong_purpose");
+    // A film for scouting may be taught on, but never one that is an exam.
+    const sides = this.sidesOf(film.id);
+    if (reason === "train" && sides && PARTS.some((p) => sides[p] === "exam"))
+      throw new Refusal("wrong_side");
     const row = this.fileOf(film.id, id(found.file));
     if (row.place !== "bucket" || !row.stored_at)
       throw new Refusal("not_found", 404);
@@ -1775,43 +1812,85 @@ export class HoneLab extends DurableObject<Env> {
   private unread(night?: Night) {
     return this.leagueFilms(night).filter(({ read_at }) => read_at === null);
   }
-  /** The league films, each for its side alone. */
+  /** The league films, each for its side alone: a film with a side may be one for scouting too. */
   private leagueFilms(night?: Night): Readable[] {
-    return this.sql
-      .exec<
-        Omit<Unread, "tries" | "cuts"> &
-          Pick<FilmRow, "home" | "away" | "purpose"> & {
-            saved_at: number;
-            read_at: number | null;
-            reader: string | null;
-            made: string | null;
-            package: string | null;
-            tries: number | null;
-            night: string | null;
-            cuts: number | null;
-          }
-      >(
+    type Row = Omit<Readable, "tries" | "cuts" | "pieces"> &
+      Pick<FilmRow, "home" | "away" | "purpose"> & {
+        file: string;
+        bytes: number;
+        sha256: string;
+        piece_offset: number | null;
+        piece_length: number | null;
+        reader: string | null;
+        made: string | null;
+        package: string | null;
+        tries: number | null;
+        night: string | null;
+        cuts: number | null;
+      };
+    const rows = this.sql
+      .exec<Row>(
         `SELECT films.id AS film, game, sheet, starts_at, ends_at, home, away, purpose, saved_at,
-           sides.numbers, sides.puck, files.id AS file, bytes, sha256, piece_offset,
+           sides.numbers, sides.puck, files.id AS file, bytes, sha256, piece_offset, piece_length,
            readings.package, tries, readings.night, cuts, read_at, made, reader
          FROM films JOIN sides ON sides.film_id = films.id
            JOIN files ON files.film_id = films.id AND kind = 'film' AND place = 'bucket' AND stored_at IS NOT NULL
            LEFT JOIN readings ON readings.film_id = films.id
-         WHERE state = 'saved' AND expires_at > ?`,
+         WHERE state = 'saved' AND expires_at > ?
+         ORDER BY films.id, piece_at`,
         Date.now(),
       )
       .toArray()
       .filter(
         (row) =>
-          row.purpose === purposeOf(row) &&
+          (row.purpose === "scouting" || row.purpose === purposeOf(row)) &&
           mayRead(row) &&
           !this.isLeftOut(row.home, row.away, row.starts_at),
+      );
+    const films = new Map<string, Row[]>();
+    for (const row of rows)
+      films.set(row.film, [...(films.get(row.film) ?? []), row]);
+    return [...films.values()]
+      .filter(
+        (pieces) =>
+          pieces.length <= MOST_PIECES &&
+          pieces.reduce((sum, { bytes }) => sum + bytes, 0) <= MOST_BYTES,
       )
-      .map((row) => ({
-        ...row,
-        tries: row.package === this.env.HONE_PACKAGE ? (row.tries ?? 0) : 0,
-        cuts: night && row.night === night.day ? (row.cuts ?? 0) : 0,
-      }));
+      .map((pieces) => {
+        const row = pieces[0] as Row;
+        const length =
+          (instantOf(row.ends_at) - instantOf(row.starts_at)) / 1000;
+        return {
+          ...row,
+          pieces: pieces.map((one) => ({
+            file: one.file,
+            bytes: one.bytes,
+            sha256: one.sha256,
+            offset: one.piece_offset ?? 0,
+            // A film of the Mac is one file, of which no length is written down.
+            seconds: one.piece_length ?? length - (one.piece_offset ?? 0),
+          })),
+          tries: row.package === this.env.HONE_PACKAGE ? (row.tries ?? 0) : 0,
+          cuts: night && row.night === night.day ? (row.cuts ?? 0) : 0,
+        };
+      });
+  }
+
+  /** Games with a side that are never read: more pieces or bytes than the film program takes. */
+  private tooLong(): Learned["exceptions"] {
+    const { films } = this.sql
+      .exec<{ films: number }>(
+        `SELECT count(*) AS films FROM (
+           SELECT 1 FROM films JOIN sides ON sides.film_id = films.id
+             JOIN files ON files.film_id = films.id AND kind = 'film' AND place = 'bucket' AND stored_at IS NOT NULL
+           WHERE state = 'saved' AND expires_at > ?
+           GROUP BY films.id HAVING count(*) > ? OR sum(bytes) > ?)`,
+        Date.now(),
+        MOST_PIECES,
+        MOST_BYTES,
+      )
+      .one();
+    return films ? [{ what: "long", films }] : [];
   }
 
   /** The league films as the rounds see them. */
@@ -1984,12 +2063,14 @@ export class HoneLab extends DurableObject<Env> {
       record.made,
       JSON.stringify(this.rounds.live.of("numbers").net),
     );
-    this.opened(film.film, film.file);
+    this.opened(film.film, film.pieces[0]?.file);
     return null;
   }
   /** The log says that this film was given out. */
   private opened(film: string, file: string | null = null) {
-    const { purpose } = this.film(film);
+    // By its side: a film for scouting may be an exam as well.
+    const sides = this.sidesOf(film);
+    const purpose = sides ? purposeOf(sides) : this.film(film).purpose;
     this.write("open", purpose === "test" ? "test" : "train", film, file);
   }
   private beginTurn(
@@ -2059,8 +2140,11 @@ export class HoneLab extends DurableObject<Env> {
       puck: this.rounds.live.of("puck").net,
     };
     const order = lessonsOrder(film, live, candidate);
-    const gift = { key: `${film.film}/${film.file}`, given: order.whole };
-    return { kind: "film", order, gifts: [gift], until };
+    const gifts = order.whole.map((given, at) => ({
+      key: `${film.film}/${film.pieces[at]?.file}`,
+      given,
+    }));
+    return { kind: "film", order, gifts, until };
   }
   /** Sends the try its order, again after an answer that was lost. False when it ended instead. */
   private async sendOrder(runner: string): Promise<boolean> {
@@ -2121,7 +2205,9 @@ export class HoneLab extends DurableObject<Env> {
     if (!sides) return null;
     try {
       const film = this.live(read);
-      return film.purpose === purposeOf(sides) && mayRead(film)
+      return (film.purpose === "scouting" ||
+        film.purpose === purposeOf(sides)) &&
+        mayRead(film)
         ? film.id
         : null;
     } catch {
@@ -2401,6 +2487,7 @@ export class HoneLab extends DurableObject<Env> {
         : null,
       exceptions: [
         ...this.rounds.exceptions(),
+        ...this.tooLong(),
         ...(missing ? [{ what: "heads" as const, missing }] : []),
       ],
       stuck: waiting.length

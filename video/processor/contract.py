@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import math
 import re
+from itertools import pairwise
 from typing import Any, NamedTuple
 
 from reviewer.contract import Record, Scope, integer, settings, topics
@@ -160,7 +161,8 @@ def _again(job: Record, seconds: int) -> None:
         end = piece["offset"] + piece["seconds"]
 
 
-WHOLE_BYTES = 8_000_000_000  # A league film is one file of up to this.
+WHOLE_BYTES = 8_000_000_000  # A league film is up to this, its pieces together.
+WHOLE_PIECES = 8
 _SHA = re.compile(r"[0-9a-f]{64}")
 
 
@@ -168,7 +170,7 @@ def given(value: object) -> bool:
     """Whether this says which file is handed over at `/give`, and how to know it is that one."""
     return (
         isinstance(value, dict)
-        and value.keys() == {"file", "name", "bytes", "sha256", "offset"}
+        and value.keys() == {"file", "name", "bytes", "sha256", "offset", "seconds"}
         and integer(value["file"], 999)
         and isinstance(value["name"], str)  # Never part of a path here.
         and len(value["name"]) <= 80
@@ -177,6 +179,7 @@ def given(value: object) -> bool:
         and isinstance(value["sha256"], str)
         and bool(_SHA.fullmatch(value["sha256"]))
         and numeric(value["offset"], -1800, 14400)
+        and numeric(value["seconds"], 0, 14400)
     )
 
 
@@ -190,6 +193,18 @@ def _pano(recording: object) -> bool:
     )
 
 
+def _pieces(value: object) -> bool:
+    """A film's pieces in order, each handed over as a file of its own."""
+    return (
+        isinstance(value, list)
+        and 0 < len(value) <= WHOLE_PIECES
+        and all(given(piece) for piece in value)
+        and len({piece["file"] for piece in value}) == len(value)
+        and all(a["offset"] < b["offset"] for a, b in pairwise(value))
+        and sum(piece["bytes"] for piece in value) <= WHOLE_BYTES
+    )
+
+
 def _lessons(job: Record) -> None:
     """A saved league film, read whole for what teaches. Nobody's numbers come with it."""
     if "whole" not in job:
@@ -197,7 +212,7 @@ def _lessons(job: Record) -> None:
         return
     keep, nets = job.get("keep"), job.get("weights", {})
     require(
-        given(job["whole"])
+        _pieces(job["whole"])
         and job.get("recordOnly") is True
         and "again" not in job
         and "sheets" not in job  # What both teams dressed is the exam's yardstick.
