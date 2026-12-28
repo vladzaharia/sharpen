@@ -60,8 +60,10 @@
     padding: 0;
     border: 0;
   }
+  /* Floated, a legend is a row of the grid in WebKit too. */
   .hone-clip-send__players legend {
-    margin-block-end: 6px;
+    float: left;
+    grid-column: 1 / -1;
     padding: 0;
     font-size: var(--t-small, 0.875rem);
     font-weight: 700;
