@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { MapPin, Rows3, Shirt, StickyNote } from "lucide-react";
 import type { ReactNode } from "react";
-import { Actions, Group, ListRow, RowList } from "../../../../packages/ui/src";
+import { Group, ListRow, RowList } from "../../../../packages/ui/src";
 import { nightWord } from "../../../../src/core/game-clock";
 import { roomName } from "../../../../src/core/rink-words";
 import { Touches } from "../../../shell/side";
@@ -111,11 +111,12 @@ function TheGame({ children }: { children: ReactNode }) {
           />
         </RowList>
       )}
-      <Actions>
-        {children}
-        <DirectionsAction rink={String(game.rink ?? "")} />
-      </Actions>
-      {acts.menu}
+      {acts.menu(
+        <>
+          {children}
+          <DirectionsAction rink={String(game.rink ?? "")} />
+        </>,
+      )}
     </Group>
   );
 }

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { SCENES } from "../../src/copy";
 import { ApiError } from "../client";
 import { useSignal } from "../offline/signal";
@@ -34,7 +35,10 @@ export function Failed({
   retry,
   under,
   online: known,
+  drawing,
 }: {
+  /** The app's own drawing of what broke. */
+  drawing?: ReactNode;
   /** The app's own thing that broke. */
   scene: "broke" | "unread";
   /** What could not be read, such as "your season". */
@@ -54,6 +58,7 @@ export function Failed({
       key={shown}
       scene={shown}
       under={under}
+      drawing={online ? drawing : undefined}
       words={
         online
           ? {

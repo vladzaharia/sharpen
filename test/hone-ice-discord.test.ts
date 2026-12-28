@@ -809,13 +809,13 @@ it("keeps a goalie's matched drop-in reachable with or without a personal read",
   const opened = await click(report.id("My open ice"), me, entry.value);
   expect(opened.text).toContain("Your jersey** · #0 · Blue");
   expect(opened.has("Review request")).toBe(false);
-  const confirm = await click(report.id("That's not me"));
+  const confirm = await click(report.id("Not my number"));
   await db((sql) => sql.exec("DELETE FROM hone_reads WHERE jersey=900"));
   expect((await click(confirm.id("Remove it"))).text).toContain(
     "Review unavailable",
   );
   const film = await reviews();
-  expect(film.has("That's not me")).toBe(false);
+  expect(film.has("Not my number")).toBe(false);
   expect(film.options("My open ice")).toEqual(choices);
   expect(film.has("Pick a game")).toBe(false);
   expect(film.has("Practice a drill")).toBe(false);

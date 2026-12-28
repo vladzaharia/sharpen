@@ -9,18 +9,20 @@ import {
 } from "react";
 import { IconButton, Refusal, type Sheet } from "../../../packages/ui/src";
 import { feel } from "../../../packages/ui/src/feel";
-import { counted, cyclesLeft } from "../../../src/copy";
+import { counted, cyclesLeft, SCENES } from "../../../src/copy";
 import { hollowLabel } from "../../../src/hollows";
+import { publicUrl } from "../../../src/hosts";
 import type { Dashboard } from "../../client";
 import { edgeLine, hollowSize, hollowWords, isFire } from "../../hollows/blade";
 import { Ring as Drawn } from "../../hollows/ring";
+import { Failed } from "../../shell/failed";
 import { FrameContext } from "../../shell/frame";
 import { Place } from "../../shell/place";
+import { Scene } from "../../shell/scene";
 import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
 import { Failure, PageHeading } from "../../ui";
 import { BrokenWheel } from "./bench/art";
-import bench from "./bench.css?url";
 import { life, type Ring } from "./stock";
 
 /** Says above a page that its last read did not arrive. */
@@ -283,8 +285,8 @@ export const whole = (value: string, min: number, max: number) =>
 
 export { Refusal };
 
-/** What could not be read. With `page` nothing of the page stands, and it says
- * so the way the bench does. */
+/** What could not be read. With `page` nothing of the page stands, and it takes
+ * the scene of Grind's other broken pages. */
 export function Unread({
   said,
   retry,
@@ -294,20 +296,48 @@ export function Unread({
   retry: () => void;
   page?: boolean;
 }) {
-  return (
-    <Failure
-      error={new Error(said)}
+  return page ? (
+    <Failed
+      under
+      scene="broke"
+      drawing={<BrokenWheel />}
+      what={said.replace("Couldn’t load ", "")}
+      error={null}
       retry={retry}
-      poster={page}
-      art={
-        page && (
-          <>
-            <Styles href={bench} />
-            <BrokenWheel />
-          </>
-        )
-      }
     />
+  ) : (
+    <Failure error={new Error(said)} retry={retry} />
+  );
+}
+
+/** A page that is not this person's to open: the scene, what it takes, and out. */
+export function NoAccess({
+  what,
+  children,
+}: {
+  what: "Sharpening" | "Scheduling";
+  /** Another way on than the apps, with the class "er__btn". */
+  children?: ReactNode;
+}) {
+  return (
+    <Scene
+      under
+      scene="denied"
+      words={{
+        ...SCENES.denied,
+        title: [`${what} access`, "required"],
+        line: "",
+      }}
+    >
+      {children ?? (
+        <a
+          className="er__btn"
+          href={publicUrl("/apps", window.location.origin)}
+        >
+          My apps
+        </a>
+      )}
+    </Scene>
   );
 }
 

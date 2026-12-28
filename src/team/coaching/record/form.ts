@@ -167,7 +167,7 @@ export type Stat = {
   /** Keys of a tally. None: read from the shifts, once it is known whose they are. */
   sums: string[];
   unit: string;
-  about: "player" | "pair" | "line" | "goalie" | "team";
+  about: "player" | "pair" | "line" | "goalie" | "team" | "scout";
   /** Moments or chances of each sum, below which nothing is said. */
   least: number;
   needs: PartName[];
@@ -311,6 +311,16 @@ export const PLAYS = {
       ...(["on1", "on2", "on3", "on4", "on5", "on6"] as const),
     ],
     values: ["off", "on", "cover", "attacked"],
+  },
+  // Attacks and pressure are examples, never counts: told only where the puck was seen, and
+  // one battle may be several. One attack may be two with an unseen turnover between, so its
+  // length is not to be used either. `held` is the mean chance, of 100, that who is said to
+  // have had the puck had it, not how often such a play is right.
+  attack: { about: null, who: [], values: ["ended", "held"] },
+  pressure: {
+    about: null,
+    who: ["carrier", "presser"],
+    values: ["gap_ft", "held"],
   },
 } as const;
 
@@ -1126,8 +1136,13 @@ export async function unpackPart(
   return v;
 }
 
+// A film's own replay folder, or the one among a job's clips.
 const folder = (prefix: string) => {
-  if (!/^replays\/[\w-]{1,128}\/[\w-]{1,128}\/$/.test(prefix))
+  if (
+    !/^(replays\/[\w-]{1,128}\/[\w-]{1,128}|clips\/[\w-]{1,128}\/[\w-]{1,128}\/replay)\/$/.test(
+      prefix,
+    )
+  )
     throw new Error("Not a replay's folder");
   return `${prefix}record/`;
 };

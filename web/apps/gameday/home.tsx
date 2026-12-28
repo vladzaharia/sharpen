@@ -1,6 +1,6 @@
 import { Link, useParams, useSearch } from "@tanstack/react-router";
 import { type ComponentProps, lazy, Suspense } from "react";
-import { CA_ONLY } from "../../../src/copy";
+import { CA_ONLY, SCENES } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import { levelOf } from "../../../src/shell/level";
 import { Crest, clubCrest } from "../../brand";
@@ -8,6 +8,7 @@ import { ApiError } from "../../client";
 import { mayPass } from "../../refusals";
 import { Failed } from "../../shell/failed";
 import { Missing } from "../../shell/missing";
+import { Scene } from "../../shell/scene";
 import { Styles } from "../../shell/styles";
 import { News } from "../../tour/news";
 import { Empty, Failure, Pending } from "../../ui";
@@ -17,12 +18,14 @@ import { useTell } from "../frame";
 import { readFailure, useHome, useToday } from "./data";
 import { GameWeek } from "./day/game-week";
 import {
+  CA_ONLY_LINES,
   FailedGate,
   GateSign,
   LoadingGate,
   MissingGate,
   NoTeamsGate,
   OffGate,
+  ToStride,
 } from "./day/gate";
 import styles from "./day.css?url";
 import { useOnline } from "./gameday";
@@ -87,8 +90,23 @@ export function ListFailure({
   what?: string;
 }) {
   const calendar = useParams({ strict: false }).view === "calendar";
-  if (error instanceof ApiError && error.status === 403)
-    return <Empty>{refusal(error)}</Empty>;
+  // The server's own words where it has another reason than the role.
+  if (error instanceof ApiError && error.status === 403) {
+    const said = mayPass(error) ? error.message : "";
+    return (
+      <Scene
+        under
+        scene="denied"
+        words={{
+          ...SCENES.denied,
+          title: said ? SCENES.denied.title : CA_ONLY_LINES,
+          line: said,
+        }}
+      >
+        <ToStride className="er__btn" />
+      </Scene>
+    );
+  }
   const failed = readFailure(error, online);
   if (calendar && !(error instanceof ApiError && error.status === 401))
     return (

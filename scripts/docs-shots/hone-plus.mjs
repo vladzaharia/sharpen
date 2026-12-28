@@ -100,6 +100,8 @@ async function answered(page) {
   await button(page, "Next step").waitFor();
   // The switch between film and drawing stands clear of the bottom bar.
   await page.evaluate(() => window.scrollTo(0, 70));
+  // The play's name slides into place.
+  await page.waitForTimeout(1500);
 }
 
 export async function run(browser) {
@@ -108,22 +110,60 @@ export async function run(browser) {
     await visitHone(page, "Overview");
     await page.getByRole("button", { name: /^Start / }).waitFor();
   });
-  // A game with this player's shifts beside the film, stopped on the second.
-  for (const kind of ["desktop", "phone"])
-    await scene(browser, kind, "replay", { archive: true }, async (page) => {
-      await visitHone(page, "Overview");
-      const address = new URL(page.url());
-      address.searchParams.set("section", "scrimmages");
-      await page.goto(address.href);
-      await button(page, "Watch replay").click();
-      await watch(page, "Events");
-      await page
-        .getByRole("radio", { name: "My shifts" })
-        .check({ force: true });
-      await page.getByText(/^Shift 1 ·/).waitFor();
-      // The sample film has no marks of its own, so rings would lie on empty ice.
-      await page.keyboard.press("m");
+  // A game with a record: my shifts, the rink from above, and whom to follow.
+  const player = (kind, name, visit) =>
+    scene(browser, kind, name, { record: 19 }, async (page) => {
+      await openGame(page);
+      const pause = page.getByRole("button", { name: "Pause", exact: true });
+      await pause
+        .first()
+        .click({ timeout: 5000 })
+        .catch(() => {});
+      for (let i = 0; i < 2; i++) await page.keyboard.press("l");
+      await page.getByRole("button", { name: /^Follow, 19 You/ }).waitFor();
+      await visit(page);
+      await page.waitForTimeout(1500);
       await page.evaluate(() => document.activeElement?.blur());
+    });
+  const above = (page) =>
+    page
+      .getByRole("group", { name: "Picture" })
+      .getByRole("button", { name: "From above" })
+      .click();
+  for (const kind of ["desktop", "phone"]) {
+    await player(kind, "replay", async (page) => {
+      await button(page, "My shifts").click();
+      await page
+        .getByText(/^Shift 1 of /)
+        .first()
+        .waitFor();
+      await page.keyboard.press("l");
+      await button(page, "Pause")
+        .click({ timeout: 5000 })
+        .catch(() => {});
+    });
+    await player(kind, "above", async (page) => {
+      await above(page);
+      await page.locator(".hone-world__grab").first().waitFor();
+    });
+    await player(kind, "passing", async (page) => {
+      await page
+        .getByRole("group", { name: "Picture" })
+        .getByRole("button", { name: "3D" })
+        .click();
+      await page.locator('.hone-space__grab[data-id="1"]').press("Enter");
+      await button(page, "Passing").click();
+      await page.locator(".hone-passing__lanes button").first().click();
+    });
+  }
+  await player("phone", "follow", async (page) => {
+    await page.getByRole("button", { name: /^Follow, / }).click();
+    await page.getByRole("dialog").waitFor();
+  });
+  for (const kind of ["desktop", "phone"])
+    await player(kind, "trails", async (page) => {
+      await page.getByRole("button", { name: /^Trails/ }).click();
+      await page.getByRole("group", { name: "Trails" }).waitFor();
     });
   // One moment answered with No, turned to the better play on the rink.
   await scene(browser, "phone", "answer", {}, answered);
@@ -205,6 +245,22 @@ export async function run(browser) {
     );
   await credits(browser);
   await capturePages(["desktop"], [frontOffice]);
+  await capturePages(
+    ["phone"],
+    [
+      {
+        ...frontOffice,
+        file: "hone-plus-switch-phone",
+        // A phone has no side area: the switch is on the page itself.
+        ready: async (page) => {
+          await page
+            .getByRole("radio", { name: "Hone+" })
+            .check({ force: true });
+          await page.getByRole("link", { name: "Hone+ guide" }).waitFor();
+        },
+      },
+    ],
+  );
 }
 
 /** A player's own credits with a Hone+ team. */
@@ -259,7 +315,7 @@ const frontOffice = {
               teamId: team.id,
               month: "2026-12",
               enabled: true,
-              livebarn: false,
+              livebarn: true,
               upload: true,
               used: { footageMinutes: 94, downloadMinutes: 0, downloads: 0 },
             },
@@ -280,6 +336,7 @@ const frontOffice = {
         return Response.json({
           ...(await answer.json()),
           honePlusEnabled: true,
+          filmAuto: true,
         });
       };
     });

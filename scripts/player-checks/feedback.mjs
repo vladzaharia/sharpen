@@ -91,6 +91,12 @@ export default async function feedback({ browser, origin }) {
     await button(ice, "Running late").tap();
     await delay.tap();
     await button(ice, /10 min/).waitFor();
+    // The button changes on press. The receipt replaces the refusal only
+    // once the retry has a reply, before we advance the receipt clock.
+    await page
+      .locator(".toast--success:visible .toast-title")
+      .filter({ hasText: "10 minutes late" })
+      .waitFor();
     await settled();
 
     const out = ice.getByRole("button", { name: "Out", exact: true });

@@ -17,7 +17,6 @@ import {
   AddButton,
   Crest,
   Facts,
-  Failure,
   Foot,
   Group,
   ListRow,
@@ -37,14 +36,14 @@ import {
   dutyTold,
 } from "../../../../src/copy";
 import { gameDay, monthDay, shortDay } from "../../../../src/core/game-clock";
-import { ApiError } from "../../../client";
 import { dutySign } from "../../../duty-sign";
 import { useSessionClock } from "../../../session-clock";
+import { Failed } from "../../../shell/failed";
 import { useFrame } from "../../../shell/frame";
 import { Place } from "../../../shell/place";
 import { Touches } from "../../../shell/side";
 import { Styles } from "../../../shell/styles";
-import { Button, InFlight } from "../../../ui";
+import { Button, InFlight, Pending } from "../../../ui";
 import { usePageDetail } from "../../../use-page-search";
 import { scopedSearch } from "../../../workspace";
 import { Meanwhile, OneBlock } from "../bench";
@@ -81,11 +80,6 @@ type Season = NonNullable<ReturnType<typeof useDuties>["read"]["data"]>;
 const NOBODY: never[] = [];
 /** So many games that were played are shown at first. */
 const SHOWN = 4;
-const PLAIN = { name: DUTIES_HEADING };
-/** The line gets the game's name, so nothing is read in it before that is known. */
-const UNNAMED = {
-  name: <span className="rally-duties__unnamed">{DUTIES_HEADING}</span>,
-};
 
 /** The day as a button says it: "Tonight", "Wed 23". */
 const buttonDay = (at: number, now: number, zone: string) => {
@@ -114,14 +108,17 @@ export default function Duties({ team, guild }: ViewProps) {
   const now = useSessionClock([], data?.timeZone, data?.serverClock, true);
   const [picked, setPicked] = useState<string>();
   const giving = usePageDetail("detail");
-  if (!data) {
-    const failed = !!home.error || home.isPaused;
-    return (
-      <Page paint="steel" opened={failed ? PLAIN : UNNAMED} waiting={!failed}>
-        <Blank failed={failed} retry={() => void home.refetch()} />
-      </Page>
+  if (!data)
+    return home.error || home.isPaused ? (
+      <Failed
+        scene="broke"
+        what="duties"
+        error={home.error}
+        retry={() => void home.refetch()}
+      />
+    ) : (
+      <Pending page />
     );
-  }
   const games: Match[] = [
     ...(data.today && data.today.status === "scheduled"
       ? [data.today as unknown as DayGame]
@@ -156,20 +153,20 @@ export default function Duties({ team, guild }: ViewProps) {
 /** The page is one field from edge to edge; what follows it stands on the ground. */
 function Page({
   paint,
-  opened = PLAIN,
-  waiting,
+  opened,
+  set,
   below,
   children,
 }: {
   paint: Paint;
-  opened?: Parameters<typeof OneBlock>[0]["opened"];
-  /** The field takes its own paint once the duties are known. */
-  waiting?: boolean;
+  opened: Parameters<typeof OneBlock>[0]["opened"];
+  /** Nothing is left to give: the field runs to the foot, and the lists follow it. */
+  set?: boolean;
   below?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <div className="rally-duties" aria-busy={waiting || undefined}>
+    <div className="rally-duties" data-set={set || undefined}>
       <Styles href={roll} />
       <Styles href={styles} />
       <Place id="duties" title={DUTIES_HEADING} paint={paint} bare>
@@ -186,41 +183,6 @@ function Page({
         {below}
       </Place>
     </div>
-  );
-}
-
-/** While the read is out, or when it failed: the slats without a name on them. */
-function Blank({
-  count = 4,
-  failed,
-  words = "Couldn’t load duties",
-  retry,
-}: {
-  count?: number;
-  failed: boolean;
-  words?: string;
-  retry?: () => void;
-}) {
-  return (
-    <>
-      {failed ? (
-        <Failure error={words} retry={retry} />
-      ) : (
-        <span className="sr-only" role="status">
-          Loading
-        </span>
-      )}
-      <span className="rally-duties__bar" aria-hidden />
-      <span className="rally-duties__bar" aria-hidden />
-      <div className="rally-duties__crates" aria-hidden>
-        {Array.from({ length: count }, (_, at) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: identical placeholders
-          <span className="rally-duties__crate" data-state="blank" key={at}>
-            <i />
-          </span>
-        ))}
-      </div>
-    </>
   );
 }
 
@@ -366,20 +328,17 @@ function Band({
     word: buttonDay(other.startsAt, now, zone),
     go: () => show(other.id),
   };
-  if (!duties) {
-    const barred = read.error instanceof ApiError && read.error.status === 403;
-    const failed = !!read.error || read.isPaused;
-    return (
-      <Page paint="steel" opened={line} waiting={!failed}>
-        <Blank
-          count={game.standing.duties || 4}
-          failed={failed}
-          words={barred ? read.error?.message : undefined}
-          retry={barred ? undefined : () => void read.refetch()}
-        />
-      </Page>
+  if (!duties)
+    return read.error || read.isPaused ? (
+      <Failed
+        scene="broke"
+        what="duties"
+        error={read.error}
+        retry={() => void read.refetch()}
+      />
+    ) : (
+      <Pending page />
     );
-  }
   if (!duties.length) return <Nothing given team={side} guild={guild} />;
 
   const open = duties.filter((row) => !row.holder && !row.skipped);
@@ -430,9 +389,10 @@ function Band({
     <>
       <Page
         paint={none || open.length ? "accent" : "snow"}
+        set={!none && !open.length}
         opened={line}
         below={
-          (listed || !beside) && (
+          (listed || (!beside && turns.length > 0)) && (
             <div className="rally-duties__below">
               {listed && (
                 <SeasonTable

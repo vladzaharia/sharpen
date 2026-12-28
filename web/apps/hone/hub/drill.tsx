@@ -20,11 +20,11 @@ import { REVIEWS, START_SESSION } from "../../../../src/copy";
 import type { Activity } from "../../../../src/training/practice";
 import { goaliePace } from "../../../../src/training/summary";
 import { when } from "../data";
-import { DrillReel, DrillRow, DrillRuler, DrillStill } from "../film";
+import { DrillPreview } from "../drill-band";
+import { DrillRow, DrillStill } from "../film";
 import { sources } from "../focus/model";
 import type { HomeProps } from "../hub";
 import { validScene } from "../lesson/geometry";
-import { usePlayback } from "../lesson/playback";
 import { canSave, draftOf } from "../practice/session";
 import { broken } from "../replay/answer";
 import { SaveAction } from "../save-action";
@@ -133,7 +133,9 @@ function Body({
   return (
     <>
       {validScene(scene) ? (
-        <Drawn scene={scene} title={x.title} />
+        <div className="hone-home__rink">
+          <DrillPreview drill={x} />
+        </div>
       ) : (
         <DrillStill drill={x} />
       )}
@@ -254,21 +256,5 @@ function From({
         }
       />
     </RowList>
-  );
-}
-
-function Drawn({
-  scene,
-  title,
-}: {
-  scene: Activity["pair"]["show"];
-  title: string;
-}) {
-  const playback = usePlayback(scene, false);
-  return (
-    <div className="hone-home__rink">
-      <DrillReel scene={scene} playback={playback} bleed plays />
-      <DrillRuler scene={scene} playback={playback} label={title} bleed />
-    </div>
   );
 }

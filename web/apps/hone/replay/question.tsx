@@ -20,7 +20,9 @@ import { usePlayhead } from "./use-playhead";
 import { useWide } from "./use-wide";
 
 /** Where the drawn play puts its steps, their words and its play button. */
-export type Slots = Record<"strip" | "names" | "row", HTMLElement | null>;
+export type Slots = Record<"strip" | "names" | "row", HTMLElement | null> & {
+  compare?: HTMLElement | null;
+};
 
 /** One stop in the film: what is asked there, and what it teaches. */
 export function Question({
@@ -28,12 +30,14 @@ export function Question({
   asked,
   slots,
   embedded,
+  three,
 }: {
   desk: Desk;
   asked: Asked;
   slots: Slots;
   /** It stands inside another page, without the ways to watch. */
   embedded: boolean;
+  three?: boolean;
 }) {
   const { study, moment, highlight, detailPanel } = desk;
   // Whatever was pressed is gone: the row that opened it, an answer, the way to
@@ -77,13 +81,18 @@ export function Question({
                 key={study.play.start}
                 play={study.play}
                 scene={asked.taught}
+                three={!embedded && three}
                 {...{ desk, asked, slots }}
               />
             )
           }
         />
       ) : moment ? (
-        <Ask key={moment.id} {...{ desk, moment, asked, slots, embedded }} />
+        <Ask
+          key={moment.id}
+          three={!embedded && three}
+          {...{ desk, moment, asked, slots, embedded }}
+        />
       ) : highlight ? (
         <Highlight
           key={highlight.at}
@@ -101,12 +110,14 @@ export function Question({
 function Taught({
   play,
   scene,
+  three,
   desk,
   asked,
   slots,
 }: {
   play: ReplayPlay;
   scene: Scene;
+  three?: boolean;
   desk: Desk;
   asked: Asked;
   slots: Slots;
@@ -118,6 +129,7 @@ function Taught({
     <TaughtAnswer
       play={play}
       scene={scene}
+      three={three}
       film={film}
       side={asked.side}
       onSide={asked.turn}
@@ -148,12 +160,14 @@ function Ask({
   asked,
   slots,
   embedded,
+  three,
 }: {
   desk: Desk;
   moment: Moment;
   asked: Asked;
   slots: Slots;
   embedded: boolean;
+  three?: boolean;
 }) {
   const { next, stops } = desk;
   const { said, say, side, turn } = asked;
@@ -195,6 +209,7 @@ function Ask({
           )}
           <Answer
             moment={moment}
+            three={three}
             film={film}
             goalie={moment.goalie}
             side={side}

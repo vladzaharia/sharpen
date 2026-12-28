@@ -447,17 +447,20 @@ async function gameReply({ page, player, state, open, shot, width, origin }) {
   await next("player-late", "3 of 5");
   await shot("late");
   await next("player-game-details", "4 of 5");
-  // Below 1100 px the answered game's details are behind "Details", in its sheet.
+  // Below 1100 px the answered game's details are behind "Details", in its sheet. The step
+  // opens it by itself the first time, so that it comes once; after Back the reader does.
   const openDetails = async (byCard = false) => {
-    const way = target(page, "player-game-details");
-    const through = (await way.getAttribute("data-tour-through")) !== null;
-    await way.click();
-    if (!through) return;
-    // The sheet must bring the step's own control into sight, and the card must lead on to it:
-    // a row below the fold with a button that only moved the keyboard left the tour stuck.
     const row = page.locator(
       '[role="dialog"] [data-tour="player-game-details"]',
     );
+    if (!(await row.count())) {
+      const way = target(page, "player-game-details");
+      const through = (await way.getAttribute("data-tour-through")) !== null;
+      await way.click();
+      if (!through) return;
+    }
+    // The sheet must bring the step's own control into sight, and the card must lead on to it:
+    // a row below the fold with a button that only moved the keyboard left the tour stuck.
     await page.waitForFunction(() => {
       const node = document.querySelector(
         '[role="dialog"] [data-tour="player-game-details"]',

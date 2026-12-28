@@ -11,9 +11,18 @@ import { openRecord } from "../../../../../src/team/coaching/record/judge";
 import madeUp from "../../../../../test/fixtures/record/made-up.json";
 import { camera as filmCamera } from "../lens";
 import { Above, type AboveProps, leftOut } from "./above";
+import { Beside, copyFilm } from "./beside";
 import { filmView, ofRink, project } from "./camera";
 import { looks } from "./load";
-import { apart, ease, followed, playPart, type Skater, scene } from "./seen";
+import {
+  apart,
+  ease,
+  followed,
+  note,
+  playPart,
+  type Skater,
+  scene,
+} from "./seen";
 
 const head = sentHead(madeUp.head as unknown as Head);
 const loaded: Loaded = {};
@@ -63,8 +72,7 @@ describe("the view from above", () => {
     expect(page).toContain(">18</text>");
     // Read, but not surely: still in full colour.
     expect(page).toContain('fill="#0b1013">44</text>');
-    // The official stands outside the part opened on: no button for him there.
-    expect(count(page, /data-id="/)).toBe(record.present(20).ids.length - 1);
+    expect(count(page, /data-id="/)).toBe(record.present(20).ids.length);
   });
 
   it("draws the lines, dots and nets where the game's own rink has them", () => {
@@ -141,11 +149,19 @@ describe("the view from above", () => {
   });
 
   it("opens on the play, and names the stage", () => {
-    const page = draw();
+    const size = { w: 800, h: 450 };
+    const page = draw({ size });
     const scale = Number(page.match(/scale\(([\d.]+)\)/)?.[1]);
-    expect(scale).toBeGreaterThan(wide.h / 89);
+    expect(scale).toBeGreaterThan(size.h / 89 - 0.01);
     expect(page).toContain('aria-label="The rink from above"');
     expect(page).toMatch(/data-quiet="true".*Whole rink<\/button>/);
+  });
+
+  it("shows the whole rink where a low, wide stage nearly holds it", () => {
+    const page = draw({ size: { w: 844, h: 284 } });
+    const scale = Number(page.match(/scale\(([\d.]+)\)/)?.[1]);
+    expect(scale * 85).toBeLessThan(284);
+    expect(page).not.toContain("Whole rink");
   });
 
   it("draws a player hollow who was not seen", () => {
@@ -153,6 +169,9 @@ describe("the view from above", () => {
     expect(record.show(1, at)?.as).toBe("hollow");
     expect(draw({ now: at })).toContain('data-hollow="true"');
     expect(draw({ now: 20 })).not.toContain("data-hollow");
+    expect(note({ skaters: [{ known: "hollow" }] } as never)).toBe(
+      "Outline: not seen",
+    );
   });
 
   it("counts who is on the ice and not drawn", () => {
@@ -479,5 +498,45 @@ describe("what the view shows", () => {
     expect(apart([skater(1, 10, 10), skater(2, 60, 10)], 10).get(2)).toEqual([
       60, 10,
     ]);
+  });
+});
+
+describe("the small picture beside the film", () => {
+  const small = (more: Partial<Parameters<typeof Beside>[0]> = {}) =>
+    renderToStaticMarkup(
+      <Beside head={head} view={props} press={() => {}} {...more} />,
+    );
+
+  it("shows the players without numbers, and no official", () => {
+    const page = small();
+    const players = record
+      .present(20)
+      .ids.filter((id) => look(id, 20).kind !== "official");
+    expect(page).toContain('aria-label="Enlarge the rink"');
+    const marks = (html: string) => count(html, /<g transform="translate/);
+    expect(marks(page) - marks(small({ view: undefined }))).toBe(
+      players.length,
+    );
+    expect(page).not.toContain("</text>");
+  });
+
+  it("holds the film while the rink is the picture", () => {
+    const page = small({ film: () => {} });
+    expect(page).toContain('aria-label="Enlarge the film"');
+    expect(page).toContain("<canvas");
+    expect(page).not.toContain("<svg");
+  });
+
+  it("copies the middle of the film, whole in height", () => {
+    const drawn: unknown[][] = [];
+    const to = {
+      width: 200,
+      height: 100,
+      getContext: () => ({ drawImage: (...all: unknown[]) => drawn.push(all) }),
+    } as unknown as HTMLCanvasElement;
+    const from = { width: 600, height: 200 } as HTMLCanvasElement;
+    copyFilm(from, to);
+    copyFilm({ width: 0, height: 0 } as HTMLCanvasElement, to);
+    expect(drawn).toEqual([[from, 100, 0, 400, 200, 0, 0, 200, 100]]);
   });
 });

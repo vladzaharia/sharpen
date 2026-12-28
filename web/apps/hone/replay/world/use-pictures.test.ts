@@ -53,14 +53,17 @@ const found = vi.hoisted(() => ({
   until: undefined as number | undefined,
   /** The words of a refusal that left no record. */
   refused: undefined as string | undefined,
+  /** The record is still read. */
+  read: false,
   retry: vi.fn(),
 }));
 vi.mock("./load", async (original) => ({
   ...(await original<typeof import("./load")>()),
   useRecord: () => ({
-    record: found.refused
-      ? undefined
-      : { present: () => ({ ids: found.here ? [1] : [] }) },
+    record:
+      found.refused || found.read
+        ? undefined
+        : { present: () => ({ ids: found.here ? [1] : [] }) },
     head: { sides: { a: 14, b: 11 } },
     look: () => ({ side: "a", number: 18 }),
     figures: "all",
@@ -71,12 +74,15 @@ vi.mock("./load", async (original) => ({
     retry: found.retry,
   }),
 }));
-vi.mock("./seen", () => ({ nextSeen: () => found.until }));
+vi.mock("./seen", () => ({
+  nextSeen: () => found.until,
+  scene: () => ({ skaters: [] }),
+}));
 const Space = vi.hoisted(() => () => null);
 vi.mock("./space", () => ({ Space, load3d: async () => {} }));
 
 const leave = vi.fn();
-function render() {
+function render(recorded = false) {
   let out: ReturnType<typeof usePictures> | undefined;
   for (let turn = 0; turn < 5; turn++) {
     hooks.next = 0;
@@ -84,6 +90,7 @@ function render() {
     // biome-ignore lint/correctness/useHookAtTopLevel: one call a render
     out = usePictures({
       id: "r",
+      recorded,
       now: 1,
       playing: false,
       away: false,
@@ -102,11 +109,13 @@ type Row = {
   pick(next: Picture): void;
 };
 const row = () => (render().switch as ReactElement<Row>).props;
-const over = () => render().over as ReactElement<{ high?: boolean }> | null;
+const over = () =>
+  render().over as ReactElement<{ high?: boolean; ready?(): void }> | null;
 
 async function into3d() {
   row().pick("space");
   await vi.waitFor(() => expect(over()?.type).toBe(Space));
+  over()?.props.ready?.();
 }
 
 beforeEach(() => {
@@ -117,6 +126,7 @@ beforeEach(() => {
     failed: false,
     until: undefined,
     refused: undefined,
+    read: false,
   });
   vi.clearAllMocks();
 });
@@ -195,6 +205,32 @@ describe("the picture a film shows", () => {
     row().pick("above");
     expect(found.retry).not.toHaveBeenCalled();
     expect(row().line).toBeUndefined();
+  });
+});
+
+describe("the room of a record that is on its way", () => {
+  const props = (recorded: boolean) =>
+    (render(recorded).switch as ReactElement<Row> | null)?.props;
+
+  it("is held only where the film says it has one", () => {
+    Object.assign(found, { read: true, known: false });
+    expect(render(false)).toMatchObject({ held: false, switch: null });
+    expect(render(true).held).toBe(true);
+    // The film is the picture, and the others cannot be pressed yet.
+    expect(props(true)).toMatchObject({ shown: "film", gap: true });
+    expect(props(true)?.line).toBeUndefined();
+    Object.assign(found, { read: false, known: true });
+    expect(render(true)).toMatchObject({ held: false, offered: true });
+    expect(props(true)?.gap).toBeFalsy();
+  });
+
+  it("is let go when none comes, and not taken again by the next try", () => {
+    Object.assign(found, { read: true, known: false });
+    expect(render(true).held).toBe(true);
+    found.failed = true;
+    expect(render(true)).toMatchObject({ held: false, switch: null });
+    found.failed = false;
+    expect(render(true)).toMatchObject({ held: false, switch: null });
   });
 });
 

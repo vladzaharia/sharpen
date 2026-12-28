@@ -17,6 +17,12 @@
   .shell-shell__page[data-keys] .shell-bar {
     display: none;
   }
+  /* The bar keeps its own height; the screens above it end where a tour's offer begins. */
+  @media (max-width: 37.49em) {
+    .shell-shell__page:not([data-keys]) {
+      --nav: calc(var(--tabs) + var(--offer-room, 0px));
+    }
+  }
   /* The bar stays where it is while the next page cuts over the last one. */
   .shell-shell__page::view-transition-group(shell-bar) {
     z-index: 3;
@@ -90,6 +96,14 @@
   .shell-shell__side,
   .shell-shell__views {
     display: none;
+  }
+
+  /* A full screen player can still be in the side pane when a tablet
+     turns upright. Its parent must stay rendered until the player exits. */
+  .shell-shell__side:has(.hone-drill-page__film[data-full]) {
+    display: block;
+    position: fixed;
+    inset: 0;
   }
 
   /* A phone folded open: the four stand at the left. */

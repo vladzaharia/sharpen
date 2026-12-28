@@ -531,3 +531,22 @@
     flex: none;
   }
 }
+
+@layer screens {
+  /* A refusal makes the foot taller: the way to name nobody stays whole above it. */
+  .rally-wrap-up__picks + .rally-wrap-up__strip-nobody {
+    position: sticky;
+    inset-block-end: 0;
+    flex: none;
+  }
+}
+
+@layer screens {
+  /* A narrow, short phone gives the board less height, so how it ended stands whole. */
+  @media (max-width: 22em) and (max-height: 45em) {
+    .rally-wrap-up__score:has(+ .rally-wrap-up__save),
+    .rally-wrap-up__score:has(+ .rally-wrap-up__save) .ui-score-entry {
+      --tall: 330px;
+    }
+  }
+}

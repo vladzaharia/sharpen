@@ -1,8 +1,16 @@
 import { memo } from "react";
 import { Button } from "../../../../packages/ui/src";
+import type { SweaterColors } from "../../../../packages/ui/src/ice";
 import type { Scene } from "../../../../src/training/motion";
 import { leadOf } from "./geometry";
-import { JerseyKey, markerNumber, readerOf, side, useJerseys } from "./jersey";
+import {
+  JerseyKey,
+  markerNumber,
+  readerOf,
+  side,
+  type Team,
+  useJerseys,
+} from "./jersey";
 
 // Keep the toggle's name stable and include both visible voice commands.
 export function SpeedButton({
@@ -31,7 +39,13 @@ export function SpeedButton({
 }
 
 /** Who is who on the ice. */
-export const Legend = memo(function Legend({ scene }: { scene: Scene }) {
+export const Legend = memo(function Legend({
+  scene,
+  colors,
+}: {
+  scene: Scene;
+  colors?: Record<Team, SweaterColors>;
+}) {
   const kit = useJerseys();
   const players = Object.keys(scene.tracks).filter((id) => id !== "p");
   const lead = leadOf(scene);
@@ -59,7 +73,12 @@ export const Legend = memo(function Legend({ scene }: { scene: Scene }) {
         : "Teammate";
     return (
       <span>
-        <JerseyKey team={kind} letter={single} goalie={single === "G"} />
+        <JerseyKey
+          colors={colors?.[kind]}
+          team={kind}
+          letter={single}
+          goalie={single === "G"}
+        />
         {single ? label : `${label}s`}
         {!single && (
           <span className="sr-only">
@@ -74,11 +93,13 @@ export const Legend = memo(function Legend({ scene }: { scene: Scene }) {
     <div className="hone-legend">
       {[...(marker ? [marker] : []), ...assigned].map((id) => {
         const number = markerNumber(scene, id, kit);
+        const team = side(scene, id, kit);
         const label = id === lead ? role : id === "G" ? "Goalie" : "Teammate";
         return (
           <span key={id}>
             <JerseyKey
-              team={side(scene, id, kit)}
+              team={team}
+              colors={colors?.[team]}
               letter={id}
               number={number}
               goalie={id === "G"}

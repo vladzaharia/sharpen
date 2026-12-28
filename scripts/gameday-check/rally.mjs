@@ -342,7 +342,7 @@ export async function run(h, size) {
       if (state === "offline") {
         await t.context.setOffline(true);
         // The shell says it, once: the roll call adds a line only for what is not saved.
-        await p.getByText(asSaid("No signal.")).first().waitFor();
+        await p.getByText(asSaid("No signal")).first().waitFor();
         assert.equal(await p.locator(".rally-roll__meanwhile").count(), 0);
         holds(await geometry(), "offline");
         await header.getByText("0 here", { exact: true }).waitFor();

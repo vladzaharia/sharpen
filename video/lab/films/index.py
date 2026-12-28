@@ -206,22 +206,29 @@ class Lab:
     def call(self, action: str, **body: object):
         return self._request("POST", f"/{action}", json.dumps(body).encode())
 
-    def put(self, film: str, kind: str, path: Path, sent: dict, keep: Callable[[], None]) -> dict:
+    def put(
+        self, film: str, kind: str, path: Path, sent: dict, keep: Callable[[], None], offset: float = 0
+    ) -> dict:
         """List a file, send it in parts, and have the lab read it back against its hash.
 
-        `sent` says how far an earlier try came, and `keep` writes it down after every part."""
+        `sent` says how far an earlier try came, and `keep` writes it down after every part.
+        `offset` is how far into the game a film's first picture is, in seconds."""
         try:
-            return self._put(film, kind, path, sent, keep)
+            return self._put(film, kind, path, sent, keep, offset)
         except LabError as error:
             if error.code not in OVER:
                 raise
         sent.clear()
-        return self._put(film, kind, path, sent, keep)
+        return self._put(film, kind, path, sent, keep, offset)
 
-    def _put(self, film: str, kind: str, path: Path, sent: dict, keep: Callable[[], None]) -> dict:
+    def _put(
+        self, film: str, kind: str, path: Path, sent: dict, keep: Callable[[], None], offset: float
+    ) -> dict:
         if not sent:
             facts = {"film": film, "kind": kind, "place": "bucket"}
             facts |= {"bytes": path.stat().st_size, "sha256": digest(path)}
+            if offset:
+                facts["offset"] = offset
             sent.update(file=self._again("POST", "/file", json.dumps(facts).encode())["file"], parts=[])
             keep()
         parts = sent["parts"]

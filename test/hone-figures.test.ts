@@ -7,6 +7,7 @@ import {
   figures,
   filmFigures,
   gamesOnFilm,
+  ownGames,
 } from "../src/team/coaching/record/figures";
 import {
   type Head,
@@ -1064,6 +1065,18 @@ describe("What a season's figure is made of", () => {
     expect(own.figures.some((f) => f.moments)).toBe(false);
   });
 
+  it("leaves ready counted by the older rule out", async () => {
+    // Counted before "play" was summed: "ready" meant under 3 ft/s.
+    await twice({
+      sums: {
+        ...tally(),
+        keys: keys.map((k) => (k === "play" ? "gone" : k)),
+      },
+    });
+    expect(row(await captain(), "ready")?.value ?? null).toBeNull();
+    expect((await captain()).figures).not.toEqual([]);
+  });
+
   it("calls too few chances few, with no number", async () => {
     await twice({
       sums: { ...tally(), rows: [[0, 1, keys.indexOf("ready"), 3, 10]] },
@@ -1513,5 +1526,19 @@ describe("Figures that wait for the next privacy text", () => {
     const got = own.figures.filter((f) => ids.includes(f.id));
     expect(got.filter((f) => f.value !== null).length).toBeGreaterThan(3);
     expect(row(own, "crowd")?.value).toBe(0.4);
+  });
+});
+
+describe("our own games for a scouting report", () => {
+  const own = () =>
+    runInDurableObject(workshop(), (_, state) =>
+      ownGames(state.storage.sql, bucket(), viewer(true), 3),
+    );
+
+  it("answers our side of the newest games, and none without a record", async () => {
+    await setup({ sums: null });
+    expect(await own()).toEqual([]);
+    await addGame(2);
+    expect(await own()).toMatchObject([{ side: "a", row: 0 }]);
   });
 });

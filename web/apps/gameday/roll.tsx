@@ -744,8 +744,8 @@ export function RollCall(props: ScreenProps) {
       opener="List"
       side={
         <>
+          <GameChanges props={props} strip />
           {ids.length > 0 && <Players props={props} roll={roll} />}
-          <GameChanges props={props} />
           {game.roster && <RinkPanel props={props} />}
           {online && <RallyActions game={game} rollCall />}
         </>

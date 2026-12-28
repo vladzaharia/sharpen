@@ -91,8 +91,8 @@ describe("Rally analysis history", () => {
   it("has nothing to withdraw before a result, and an empty history says so", () => {
     const html = history({ ...job, state: "reserved" });
     expect(html).toContain("Starting");
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>/);
-    expect(history(job)).not.toMatch(/<button[^>]*disabled=""[^>]*>/);
+    expect(html).not.toContain('aria-label="More for');
+    expect(history(job)).toContain('aria-label="More for');
     expect(history()).toContain("No reviews yet.");
   });
 });

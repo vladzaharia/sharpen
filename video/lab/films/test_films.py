@@ -18,11 +18,12 @@ import uuid
 from dataclasses import replace
 from datetime import date, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import ClassVar
 from unittest import mock
 from zoneinfo import ZoneInfo
 
-from livebarn import Block, LiveBarnError, Quote, Recording, plan_blocks
+from livebarn import Block, LiveBarnError, Quote, Recording, client, plan_blocks
 from livebarn.catalog import resolve
 from livebarn.planning import milliseconds
 
@@ -583,6 +584,21 @@ class SavingTest(Films):
         )
         self.assertEqual({film["purpose"] for film in self.server.films.values()}, {"training"})
         self.assertEqual(self.said[-1], "120 min charged.")
+
+    def test_a_film_that_starts_after_a_gap_says_how_far_into_the_game(self):
+        barn = Barn()
+        real = barn.download
+
+        def download(quote, directory, *, max_minutes):
+            (recording,) = real(quote, directory, max_minutes=max_minutes)
+            # The camera restarted from 20:14:50 to 20:15:40, and the game began at 20:15.
+            holes = ((890_000, 940_000),) if barn.loaded[-1][1] == "20:00" else ()
+            return (replace(recording, holes=holes),)
+
+        barn.download = download
+        self.save(barn)
+        (film,) = self.server.files.values()
+        self.assertEqual(film.get("offset"), 40)
 
     def test_nothing_is_spent_when_it_would_cost_more_than_may_be_spent(self):
         for barn, spend, why in (
@@ -1737,6 +1753,48 @@ class CutTest(Drawn):
         with mock.patch.object(cutting, "_run", quick), self.assertRaisesRegex(CutError, "is not the game"):
             cut(film, Block(0, 8000, 3500, 8000), piece)
         self.assertIn(RED, self.colours(piece))
+
+
+    def test_a_moment_after_a_hole_in_a_half_hour_keeps_its_time(self):
+        """A camera restarted: 30 s of film, 5 s of nothing, 20 s of film."""
+        before = self.draw("before.mp4", (BLUE, 8))
+        parts = [(self.draw("a.mp4", (BLUE, 30)), Block(8000, 38000, 0, 30000)),
+                 (self.draw("b.mp4", (RED, 20)), Block(43000, 63000, 0, 20000))]  # fmt: skip
+        holed = self.root / "holed.mp4"
+        client._join(shutil.which("ffmpeg"), parts, holed)
+        pieces = [self.root / "1-0.mp4", self.root / "1-1.mp4"]
+        cut(before, Block(0, 8000, 4000, 8000), pieces[0])
+        cut(holed, Block(8000, 63000, 0, 55000), pieces[1])
+        film = self.root / "film.mp4"
+        join(pieces, film)
+        shown = sorted(picture.shown for picture in cutting._pictures(film)[1])
+        # The game began 4 s into the film before, so what was filmed at 43 s is 39 s into the game.
+        self.assertAlmostEqual(min(s for s in shown if s > 35), 39, delta=0.15)
+        self.assertFalse([s for s in shown if 34.2 < s < 38.8])
+        self.assertEqual(self.colours(film)[-200:], [RED] * 200)
+
+
+class NoteTest(unittest.TestCase):
+    def test_the_note_of_an_unsure_half_hour_is_all_of_it(self):
+        """One part of a half hour was charged, and what the next one cost is not known."""
+        paid = {}
+        run = object.__new__(saving._Run)
+        run.folder = SimpleNamespace(paid=lambda: dict(paid), pay=paid.__setitem__)
+        run.charged, run.now = 0, Path()
+        quote = SimpleNamespace(blocks=(Block(END, END + HALF, 0, HALF),), listed_bytes=(1,), required_minutes=30)
+
+        class Door:
+            charged_minutes, uncertain = 18, True
+
+            def quote(self, *_a, **_k):
+                return quote
+
+            def download(self, *_a, **_k):
+                raise LiveBarnError("unavailable")
+
+        with self.assertRaises(LiveBarnError):
+            run._take((1, 12, END), Door())
+        self.assertEqual(paid, {f"1-12-{END}": 30})
 
 
 @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "ffmpeg is missing")

@@ -167,15 +167,26 @@ jobs:
       - uses: ./.github/actions/setup
       - run: npx tsc -p lab/tsconfig.json
       - run: npx vitest run --config lab/vitest.config.ts
+      - name: Build the film store as a deployment, without credentials
+        working-directory: lab
+        run: npx vite build && npx cf deploy --prebuilt --dry-run
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
+      # A package server once hung for the whole job.
+      - name: Install what the drawn films need
+        working-directory: video
+        timeout-minutes: 6
+        run: |
+          install() {
+            sudo timeout -k 10 60 apt-get update -qq &&
+            sudo timeout -k 10 90 apt-get install -y -qq --no-install-recommends ffmpeg &&
+            timeout -k 10 90 pip install --quiet --only-binary=:all: --require-hashes -r vision/requirements.txt
+          }
+          install || { sudo dpkg --configure -a && install; }
       - name: Test the program on drawn films
         working-directory: video
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends ffmpeg
-          pip install --quiet --only-binary=:all: --require-hashes -r vision/requirements.txt
           python -B -m unittest lab.films.test_films
           python -B -m unittest tests.test_film_package
       - uses: ./.github/actions/passed

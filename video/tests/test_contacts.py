@@ -22,7 +22,7 @@ from vision.media import Image
 from vision.uprights import Uprights
 
 
-def _output(height: int, *items: tuple[Box, float]) -> NDArray[np.float32]:
+def _output(height: int, *items: tuple[Box, float]) -> list[NDArray[np.float32]]:
     # Zero grid and unit stride isolate the native box decode from model weights.
     raw = np.zeros((1, 110, 6), np.float32)
     scale = 640 / height
@@ -35,7 +35,7 @@ def _output(height: int, *items: tuple[Box, float]) -> NDArray[np.float32]:
             score,
             1,
         )
-    return raw
+    return [raw]
 
 
 def _view(image: Image) -> Image:
@@ -83,7 +83,7 @@ class ContactsTests(unittest.TestCase):
             _output(1440, ((68, 337, 95, 171), 0.9)),
             _output(1440),
         ]
-        self.net.forward.side_effect = tiles
+        self.net.run.side_effect = tiles
         with patch.object(cv.dnn, "NMSBoxes", wraps=cv.dnn.NMSBoxes) as nms:
             original = panorama.players(self.detector, native, view, colors)
             self.assertEqual([call.args[2:] for call in nms.call_args_list], [(0.032, 0.50)] * 2)
@@ -93,13 +93,13 @@ class ContactsTests(unittest.TestCase):
         self.assertEqual((original[0].number, original[0].side), ("37", "home"))
 
         self.net.reset_mock()
-        self.net.forward.side_effect = tiles
+        self.net.run.side_effect = tiles
         with (
             patch.object(panorama, "describe", wraps=describe) as reads,
             patch.object(cv.dnn, "NMSBoxes", wraps=cv.dnn.NMSBoxes) as nms,
         ):
             all_boxes, reviewed, found = collect(self.detector, native, view, colors, None, 0)
-        self.assertEqual(self.net.forward.call_count, 3)
+        self.assertEqual(self.net.run.call_count, 3)
         self.assertEqual([call.args[2:] for call in nms.call_args_list], [(0.032, 0.50)] * 2)
         self.assertEqual(reads.call_count, len(original))
         self.assertEqual(all_boxes, original)
@@ -115,7 +115,7 @@ class ContactsTests(unittest.TestCase):
         )
 
     def test_the_finder_says_box_score_and_kind(self) -> None:
-        self.net.forward.return_value = _output(
+        self.net.run.return_value = _output(
             1440, ((100, 330, 60, 120), 0.25), ((300, 330, 60, 120), 0.5)
         )
         native: Image = np.full((1440, 1440, 3), 225, np.uint8)
@@ -132,7 +132,7 @@ class ContactsTests(unittest.TestCase):
         native: Image = np.full((1920, 3840, 3), 225, np.uint8)
         native[810:1080, 600:660] = 23
         native[810:1080, 810:1110] = 23
-        self.net.forward.side_effect = [
+        self.net.run.side_effect = [
             _output(1920, ((600, 810, 60, 120), 0.75), ((900, 810, 60, 120), 0.9)),
             _output(1920),
             _output(1920),
@@ -146,7 +146,7 @@ class ContactsTests(unittest.TestCase):
         self.assertEqual(
             collect(self.detector, native, _view(native), None, None, 0), ([], [], [])
         )
-        self.assertEqual(self.net.forward.call_count, 3)
+        self.assertEqual(self.net.run.call_count, 3)
 
     def test_geometry_scales_but_returns_native_coordinates(self) -> None:
         for width in (640, 960, 1920, 3840, 4096):
@@ -156,7 +156,7 @@ class ContactsTests(unittest.TestCase):
                 tile = round(3 * width / 8)
                 x, y = width // 8, height // 2
                 w, h = math.ceil(width / 320), math.ceil(height / 48)
-                self.net.forward.side_effect = [
+                self.net.run.side_effect = [
                     _output(height),
                     _output(height),
                     _output(
@@ -177,7 +177,7 @@ class ContactsTests(unittest.TestCase):
 
     def test_two_boxes_on_one_body_are_one_player_and_touching_bodies_stay_two(self) -> None:
         native: Image = np.full((1920, 3840, 3), 225, np.uint8)
-        self.net.forward.side_effect = [
+        self.net.run.side_effect = [
             _output(
                 1920,
                 # Two bodies that touch, one box inside another, and two bodies again.
@@ -216,7 +216,7 @@ class ContactsTests(unittest.TestCase):
         ):
             with self.subTest(name):
                 (x, y, w, h), score = left
-                self.net.forward.side_effect = [
+                self.net.run.side_effect = [
                     _output(1440, ((x, y - 480, w, h), score)),
                     _output(1440, *(((x - 1200, y - 480, w, h), s) for (x, y, w, h), s in middle)),
                     _output(1440),
@@ -234,13 +234,13 @@ class ContactsTests(unittest.TestCase):
         native: Image = np.full((1920, 3840, 3), 225, np.uint8)
         boxes = [(80 + i % 10 * 120, 470 + i // 10 * 100, 36, 80) for i in range(100)]
         raw = _output(1920, *((box, 0.5) for box in reversed(boxes)))
-        self.net.forward.return_value = raw
+        self.net.run.return_value = raw
         proposals: list[Found] = []
         self.assertEqual(
             self.detector.boxes(native[:, :1440], proposals=proposals), boxes[::-1]
         )
         self.assertEqual(len(proposals), 96)
-        self.net.forward.side_effect = [raw, _output(1920), _output(1920)]
+        self.net.run.side_effect = [raw, _output(1920), _output(1920)]
         players, reviewed, found = collect(self.detector, native, _view(native), None, None, 0)
         self.assertEqual(len(players), PEOPLE)
         self.assertEqual(players, reviewed)
@@ -267,7 +267,7 @@ class ContactsTests(unittest.TestCase):
             _output(1920),
             _output(1920, ((right[0] - 2400, *right[1:]), 0.125)),
         ]
-        self.net.forward.side_effect = tiles
+        self.net.run.side_effect = tiles
         with (
             patch.object(posts.ends[0], "observe", wraps=posts.ends[0].observe) as a,
             patch.object(posts.ends[1], "observe", wraps=posts.ends[1].observe) as b,
@@ -282,7 +282,7 @@ class ContactsTests(unittest.TestCase):
         # A protected legacy box must not be vetoed again as an anonymous proposal.
         protected = _posts(0)[0]
         protected.number = "12"
-        self.net.forward.side_effect = tiles
+        self.net.run.side_effect = tiles
         with patch.object(panorama, "describe", return_value=protected):
             _, reviewed, found = collect(
                 self.detector, native, _view(native), None, posts, 7500
@@ -292,7 +292,7 @@ class ContactsTests(unittest.TestCase):
 
         x, y = END_CROPS[1]
         native[y : y + 200, x : x + 320] = _skater(117, 135)[:, ::-1, None]
-        self.net.forward.side_effect = tiles
+        self.net.run.side_effect = tiles
         _, reviewed, found = collect(self.detector, native, _view(native), None, posts, 7600)
         self.assertFalse(reviewed)
         self.assertEqual(found, [Contact(right, 0.125, True, False)])

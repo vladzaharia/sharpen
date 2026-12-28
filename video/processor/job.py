@@ -41,6 +41,7 @@ from .contract import (
     own_replay,
     require,
     validate,
+    whole_film,
 )
 from .director import Observation
 from .media import Halves, RecordingGate, Usage, acquire
@@ -62,6 +63,9 @@ _DELIVERY = 150
 _ADVICE = 480
 # The finders and the judge of the search.
 _PUCK = "puck-b", "puck-c", "puck-judge"
+# The search of a game read for its record alone picks and cuts plays as any other, or it
+# looks at no film at all. One is the fewest; nothing shows it.
+_RECORD_CLIPS = 1
 # What the runner gives a job that names no window of its own.
 _RUNNER_SECONDS = 6 * 3600
 # Kept after a record made beside the review: room for the stage it may still be in
@@ -121,8 +125,8 @@ def _record(
     deadline: float | None,
     keep: int = 0,
 ) -> None:
-    """Make the record beside the replay's maps, for the team's own mapped replays."""
-    if not own_replay(job) or "lens" not in replay:
+    """Make the record beside the replay's maps, for mapped film read whole."""
+    if not whole_film(job) or "lens" not in replay:
         return
     # Never time that delivery, or keep seconds of later work, will need.
     puck = build.PUCK_SECONDS if archive.pucks is not None else 0
@@ -192,6 +196,43 @@ class _Beside:
             made.result()
 
 
+def _record_alone(
+    job: Record,
+    archive: OwnArchive,
+    inputs: list[Record],
+    pano: set[int],
+    observations: list[Observation],
+    dest: Path,
+    deadline: float | None,
+) -> None:
+    """The record of a game, and nothing else of its film.
+
+    The record is made from the replay's maps and pieces, so they are made and then removed.
+    """
+    replay, sources = deliver(
+        inputs,
+        job,
+        [],
+        dest,
+        pano,
+        observations,
+        archive.hints,
+        archive.heard,
+        archive.reads,
+        archive.cloth,
+    )
+    if replay is not None:
+        _record(job, archive, replay, sources, inputs, pano, deadline)
+    for path in dest.iterdir() if dest.exists() else ():
+        if path.name != "record":
+            if path.is_dir():
+                shutil.rmtree(path)
+            else:
+                path.unlink()
+    # A game without a record leaves nothing: the caller is told, not handed an empty review.
+    require("record" in archive.record, "no_record")
+
+
 def _puck_models(root: Path) -> list[weights.Model] | None:
     """The finders' files and the judge's: all of them, or the record has no puck."""
     models = [model for part in _PUCK if (model := weights.ready(root, part)) is not None]
@@ -212,7 +253,7 @@ def _finders(
     there the record has no puck. A window shorter than the film has no room for them.
     """
     left = until - monotonic()
-    if not chip.HERE or not own_replay(job) or not pano or left < seconds:
+    if not chip.HERE or not whole_film(job) or not pano or left < seconds:
         return None
     models = _puck_models(Path(os.environ["HONE_MODELS"]).parent)
     if models is None:
@@ -292,7 +333,10 @@ def _candidates(
     # The signed offset locates the first video exposure. Only the job's
     # schedule can authorize the interval scanned and sent for review.
     options["gameSeconds"] = job["endsAt"] - job["startsAt"]
-    if scope.level == "medium":
+    if job.get("recordOnly"):
+        # Only the search of a team's own film follows its people and reads their numbers.
+        options |= {"level": "own", "maxClips": _RECORD_CLIPS}
+    if scope.level == "medium" and job["maxClips"]:
         # The optional upgrade packet must never change which clips are
         # offered to the current review or how many audit slots it gets.
         options["reviewClips"] = job["maxClips"]
@@ -417,7 +461,7 @@ def _candidates(
         for i, film in enumerate(halves.records(films, needed)):
             films[i].update(film)
         halves.check()
-    if pano and own_replay(job):
+    if pano and whole_film(job):
         planes = proposal.get("icePlanes")
         if isinstance(planes, list):
             archive.planes = frozenset(i for i in planes if type(i) is int and i in pano)
@@ -474,7 +518,7 @@ def _run(
     # An order for advice reads no clips: it asks about moments of the record.
     limit = 0 if job.get("advice") else job["maxClips"]
     # What the record needs beside its own seconds, where the finders of the puck may run.
-    puck = build.PUCK_SECONDS if chip.HERE and own_replay(job) and _puck_models(root) else 0
+    puck = build.PUCK_SECONDS if chip.HERE and whole_film(job) and _puck_models(root) else 0
     if deadline is not None:
         # The record and one model reading follow too. A window with no room for
         # them is left as it is: the review says so itself if it cannot run.
@@ -519,6 +563,19 @@ def _run(
         halves,
         cutting,
     )
+    if job.get("recordOnly"):
+        cutting.stop()  # Its clip is shown to nobody.
+        _record_alone(job, archive, inputs, pano, observations, out / "replay", deadline)
+        return {
+            "state": "complete",
+            "coverage": report,
+            "clips": [],
+            "reviewed": 0,
+            "verificationMicros": 0,
+            "cache": False,
+            **archive.record,
+            **usage.counters(),
+        }
     archive.direct(pano, observations)
     seen = set()
     for clip in candidates:

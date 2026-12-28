@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { named, team, wordFor } from "./ice-row";
-import { type Chosen, goOn, isOn, nobody, seat } from "./on-ice";
+import { type Chosen, goOn, isOn, nobody, seat, wornByMe } from "./on-ice";
 import type { OnIce } from "./world/layers";
 
 const one = (number: number | null, more: Partial<OnIce> = {}): OnIce =>
@@ -105,5 +105,30 @@ describe("whom the picture stays on", () => {
     expect(rows.map(wordFor)).toEqual(["Skater", "Skater", "Skater", "Goalie"]);
     // Somebody of the bench is taken on from their next shift.
     expect(goOn(rows[1], [one(9)])).toMatchObject({ key: "line 9" });
+  });
+});
+
+describe("my number in the film", () => {
+  const mine = (number: number | null) => one(number, { mine: true });
+  /** Shifts of ten seconds, one each minute, with the number read in each. */
+  const film = (read: (number | null | undefined)[]) => ({
+    myShifts: () =>
+      read.map((_, i) => ({ shift: i, from: i * 60, to: i * 60 + 10 })),
+    held: (from: number) => read[Math.floor(from / 60)] !== undefined,
+    on: (at: number) => [
+      ...five,
+      mine(read[Math.floor(at / 60)] as number | null),
+    ],
+  });
+
+  test("a borrowed sweater is the number, from the last shift begun", () => {
+    expect(wornByMe(film([17, 17]), 0)).toBe(17);
+    expect(wornByMe(film([17, 71]), 1)).toBe(17);
+    expect(wornByMe(film([17, 71]), 2)).toBe(71);
+  });
+
+  test("a shift not held yet, or without a number, asks the next one", () => {
+    expect(wornByMe(film([undefined, null, 17]), 1)).toBe(17);
+    expect(wornByMe(film([undefined, null]), 1)).toBeNull();
   });
 });

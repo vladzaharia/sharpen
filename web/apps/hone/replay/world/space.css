@@ -55,6 +55,7 @@
   }
   .hone-space__tags {
     position: absolute;
+    z-index: 1;
     inset: 0;
     pointer-events: none;
   }
@@ -63,9 +64,10 @@
     position: absolute;
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 3px;
+    justify-content: center;
     height: 22px;
-    padding: 0 7px;
+    padding: 0 6px;
     transform: translate(-50%, -50%);
     background: var(--black);
     color: var(--white);
@@ -78,16 +80,51 @@
     white-space: nowrap;
   }
 
-  /* It says what it is under a resting pointer. */
-  .hone-space__tag--net {
-    pointer-events: auto;
+  .hone-space__tag small {
+    font-size: 0.6875rem;
+    font-weight: 650;
   }
 
   .hone-space__tag--speed {
-    border: 2px solid var(--black);
+    border: 1px solid var(--film-ice);
+    border-radius: 12px;
+    background: var(--film-speed);
+    color: var(--film-ice);
+  }
+  .hone-space__tag--speed[data-mine] {
     background: var(--hone);
     color: var(--hone-ink);
-    line-height: 18px;
+  }
+  .hone-space__tag:is(.hone-space__tag--net, .hone-space__tag--feet) {
+    border: 1px solid var(--day-line);
+    border-radius: 3px;
+    background: var(--white);
+    color: var(--film-ice);
+  }
+  .hone-space__tag--net {
+    pointer-events: auto;
+  }
+  .hone-space__tag--net svg {
+    color: var(--day-red);
+  }
+  .hone-space__tag:is(.hone-space__tag--number, .hone-space__tag--unsure) {
+    padding-inline: 3px;
+    height: 22px;
+    min-width: 22px;
+    border: 1.5px solid currentColor;
+    border-radius: 12px;
+    font-size: 0.75rem;
+    font-weight: 900;
+    line-height: 1;
+  }
+  .hone-space__tag[data-focus] {
+    outline: 2px solid var(--hone);
+  }
+  .hone-space__tag[data-focus="blocked"] {
+    outline-color: var(--day-red);
+  }
+  .hone-space__tag.hone-space__tag--unsure {
+    border-style: dashed;
   }
 
   .hone-space__hidden {
@@ -117,7 +154,9 @@
   }
 
   .hone-space__grab:focus-visible {
-    outline: 3px solid var(--hone);
+    border-radius: 50%;
+    outline: 2px solid var(--hone);
+    outline-offset: -3px;
   }
 
   .hone-space__said {
@@ -130,37 +169,12 @@
     white-space: nowrap;
   }
 
-  .hone-space__tag svg,
-  .hone-space__home svg {
+  .hone-space__tag svg {
     width: 14px;
     height: 14px;
     fill: none;
     stroke: currentColor;
     stroke-width: 1.6;
-  }
-
-  .hone-space__home {
-    position: absolute;
-    bottom: 10px;
-    left: 10px;
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    height: var(--control-height);
-    padding: 0 14px;
-    border: 0;
-    background: var(--black);
-    color: var(--white);
-    font:
-      800 0.875rem / 1 Archivo,
-      system-ui,
-      sans-serif;
-    font-stretch: 86%;
-    cursor: pointer;
-  }
-
-  .hone-space__home:focus-visible {
-    outline: 3px solid var(--hone);
   }
 
   @keyframes hone-space-in {

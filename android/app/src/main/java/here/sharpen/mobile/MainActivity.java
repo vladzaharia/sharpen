@@ -7,12 +7,12 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Color;
-import android.graphics.Typeface;
 import android.net.ConnectivityManager;
 import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
@@ -20,7 +20,6 @@ import android.webkit.WebBackForwardList;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.widget.FrameLayout;
-import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.activity.ComponentActivity;
@@ -67,7 +66,6 @@ public class MainActivity extends ComponentActivity {
     private final FileChooser files = new FileChooser(this);
     private String tabAttempt;
     private String linkPage;
-    private boolean signingOut;
     private int accountVersion;
     private boolean launching;
     private final OnBackPressedCallback back = new OnBackPressedCallback(false) {
@@ -106,6 +104,11 @@ public class MainActivity extends ComponentActivity {
     private View recovery;
     private final StartRetry startRetry = new StartRetry();
     private Runnable again;
+    /** Another try runs while the words of the last one still stand. */
+    private boolean trying;
+    private long since;
+    private static final long SEEN = 700;
+    private final Runnable rested = () -> showTrying(false);
     private OfflineGame offline;
     private DeviceBridge device;
     private Updates updates;
@@ -131,19 +134,10 @@ public class MainActivity extends ComponentActivity {
         getWindow().setBackgroundDrawableResource(R.color.ground);
         starting = new StartPage(this);
         recovery = getLayoutInflater().inflate(R.layout.recovery, frame, false);
-        type(R.id.problem, 800);
-        type(R.id.retry, 700);
-        type(R.id.home, 700);
-        // The offline plan card stands in the same place, in the same type.
-        type(R.id.game_title, 800);
-        type(R.id.game_start, 800);
-        type(R.id.directions, 700);
-        type(R.id.game_place, 500);
-        type(R.id.game_details, 500);
-        type(R.id.game_updated, 500);
         recovery.setVisibility(View.GONE);
-        recovery.findViewById(R.id.retry).setOnClickListener(v -> open(calendarLink == null ? destination : calendarLink));
-        recovery.findViewById(R.id.home).setOnClickListener(v -> open(routes.home));
+        recovery.findViewById(R.id.retry).setOnClickListener(v -> tryAgain(calendarLink == null ? destination : calendarLink));
+        recovery.findViewById(R.id.home).setOnClickListener(v -> tryAgain(routes.home));
+        recovery.setOnScrollChangeListener((view, x, y, oldX, oldY) -> dressClock());
         frame.addView(recovery);
         frame.addView(starting, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -159,6 +153,7 @@ public class MainActivity extends ComponentActivity {
         if (state != null && routes.app(Routes.https(state.getString("destination")))) {
             destination = state.getString("destination");
         }
+        checkSession(routes.home);
         if (!SiteData.owed(this)) {
             start();
             return;
@@ -205,6 +200,7 @@ public class MainActivity extends ComponentActivity {
         settings.setSupportZoom(true);
         settings.setBuiltInZoomControls(true);
         settings.setDisplayZoomControls(false);
+        textSize(getResources().getConfiguration());
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         web.setWebViewClient(client());
         web.setWebChromeClient(files);
@@ -215,10 +211,9 @@ public class MainActivity extends ComponentActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
-    /** The web pages' heading typeface, so this page reads like the one that follows. */
-    private void type(int id, int weight) {
-        ((TextView) recovery.findViewById(id)).setTypeface(new Typeface.Builder(getAssets(), "archivo.ttf")
-                .setFontVariationSettings("'wght' " + weight + ", 'wdth' 88").build());
+    /** The phone's own text size, as the engine takes it when it starts, at most double. */
+    private void textSize(Configuration now) {
+        web.getSettings().setTextZoom(Math.min(200, Math.round(now.fontScale * 100)));
     }
 
     /** Keeps what scrolls under the clock readable, and its signs light or dark to match. */
@@ -252,7 +247,8 @@ public class MainActivity extends ComponentActivity {
 
     private void dressClock() {
         darkClock(starting.getVisibility() == View.VISIBLE
-                || lightTop && web != null && web.getVisibility() == View.VISIBLE);
+                || (recovery.getVisibility() == View.VISIBLE ? SignalField.of(recovery).underClock(recovery.getScrollY())
+                : lightTop && web != null && web.getVisibility() == View.VISIBLE));
     }
 
     private void darkClock(boolean dark) {
@@ -346,7 +342,7 @@ public class MainActivity extends ComponentActivity {
     /** Only called for a main-frame GET tap. The issuing document stays in memory. */
     void signIn(URI link, URI source) {
         String next = routes.browserDestination(link, source);
-        if (next == null || launching || tabAttempt != null || signingOut) return;
+        if (next == null || launching || tabAttempt != null) return;
         boolean linking = Routes.linking(Routes.signInStart(link));
         int page = navigation;
         launching = true;
@@ -403,13 +399,34 @@ public class MainActivity extends ComponentActivity {
         });
     }
 
+    // The session's cookie says who is signed in, whichever way the session ended: WebView
+    // reports no page start for the posted sign-out form. Only whether it is there is kept.
+    private void checkSession(String url) {
+        boolean had = browserMode.getBoolean("session", false);
+        boolean has = signedIn(url);
+        if (has == had) return;
+        if (had) {
+            signedOut();
+            device.signedOut();
+        } else {
+            // A sign-in goes to disk at once: an app ended next must not read as signed out.
+            SignInStore.SERIAL.execute(this::flushWebSession);
+        }
+        // Written last: an app ended halfway finds the change again at its next start.
+        browserMode.edit().putBoolean("session", has).apply();
+    }
+
+    boolean signedIn(String url) {
+        return Routes.hasSession(CookieManager.getInstance().getCookie(url));
+    }
+
     boolean switchingAccount() {
         return browserMode.getBoolean("switch", false);
     }
 
     /** A product URL alone is not evidence of a successful account switch. */
     void verifiedSession() {
-        if (signingOut || web == null || !routes.app(Routes.https(web.getUrl()))) return;
+        if (web == null || !routes.app(Routes.https(web.getUrl()))) return;
         // An owed clear must not take what somebody confirmed since then has queued.
         SiteData.settle(this);
         if (switchingAccount()) browserMode.edit().remove("switch").apply();
@@ -496,23 +513,41 @@ public class MainActivity extends ComponentActivity {
         web.loadUrl(page);
     }
 
+    private void tryAgain(String page) {
+        trying = true;
+        since = SystemClock.uptimeMillis();
+        frame.removeCallbacks(rested);
+        showTrying(true);
+        open(page);
+    }
+
+    private void showTrying(boolean on) {
+        SignalField.of(recovery).trying(on);
+        View retry = recovery.findViewById(R.id.retry);
+        retry.setEnabled(!on);
+        retry.setAlpha(on ? 0.5f : 1);
+        if (Build.VERSION.SDK_INT >= 30) retry.setStateDescription(
+                on ? getString(R.string.loading, getString(R.string.app_name)) : null);
+    }
+
     private void prepare() {
         if (web == null) createWebView();
-        offline.hide();
         cancelRetry();
-        recovery.setVisibility(View.GONE);
-        starting.arrive();
+        // Another try leaves what stands there until it has an answer.
+        if (!trying) {
+            offline.hide();
+            recovery.setVisibility(View.GONE);
+            starting.arrive();
+        }
         web.setVisibility(View.INVISIBLE);
         lightTop = false;
-        darkClock(true);
+        dressClock();
         frame.removeCallbacks(timeout);
         frame.postDelayed(timeout, 30000);
     }
 
     void started(String url) {
         navigation++;
-        URI uri = Routes.https(url);
-        signingOut = Routes.logout(uri) || signingOut && Routes.accountHome(uri);
         document = url;
         device.started(url);
     }
@@ -525,17 +560,12 @@ public class MainActivity extends ComponentActivity {
 
     void loaded(WebView current, String url) {
         // The engine's own error page also finishes while a second try is on its way.
-        if (web != current || again != null || recovery.getVisibility() == View.VISIBLE
+        if (web != current || again != null || recovery.getVisibility() == View.VISIBLE && !trying
                 || !routes.page(Routes.https(url))) return;
         startRetry.finish();
         URI page = Routes.https(url);
         boolean inApp = routes.app(page);
-        // The Account form confirms sign-out with a 303 to the bare auth root.
-        if (signingOut && Routes.accountHome(page)) {
-            signedOut();
-            device.signedOut();
-        }
-        signingOut = false;
+        checkSession(url);
         // A user who reaches the sign-in screen must not be able to go Back to a former account.
         if (!inApp) {
             web.clearHistory();
@@ -556,7 +586,14 @@ public class MainActivity extends ComponentActivity {
         // A finished page is not drawn yet. The start page stays over it until it is.
         web.postVisualStateCallback(navigation, new WebView.VisualStateCallback() {
             @Override public void onComplete(long drawn) {
-                if (web == current && recovery.getVisibility() != View.VISIBLE) starting.leave(MainActivity.this::dressClock);
+                if (web != current || recovery.getVisibility() == View.VISIBLE && !trying) return;
+                if (trying) {
+                    trying = false;
+                    offline.hide();
+                    recovery.setVisibility(View.GONE);
+                    showTrying(false);
+                }
+                starting.leave(MainActivity.this::dressClock);
             }
         });
     }
@@ -585,7 +622,9 @@ public class MainActivity extends ComponentActivity {
     void problem(int message, String failed) {
         startRetry.finish();
         cancelRetry();
-        signingOut = false;
+        // Without a signal a try fails at once. It still has to be seen.
+        if (trying) frame.postDelayed(rested, Math.max(0, since + SEEN - SystemClock.uptimeMillis()));
+        trying = false;
         boolean app = message == R.string.cant_open && routes.app(Routes.https(failed));
         if (app) destination = failed;
         frame.removeCallbacks(timeout);
@@ -594,15 +633,14 @@ public class MainActivity extends ComponentActivity {
         TextView reason = recovery.findViewById(R.id.problem);
         boolean silent = message == R.string.cant_open && !signal();
         reason.setText(silent ? getString(R.string.no_signal) : getString(message, getString(R.string.app_name)));
-        ((ImageView) recovery.findViewById(R.id.recovery_mark))
-                .setImageResource(silent ? R.drawable.no_signal : R.drawable.app_mark);
         // Looking for an update needs the same signal the page did not get.
         recovery.findViewById(R.id.recovery_more).setVisibility(silent ? View.GONE : View.VISIBLE);
         boolean home = !routes.home.equals(destination);
         recovery.findViewById(R.id.home).setVisibility(home ? View.VISIBLE : View.GONE);
-        darkClock(false);
         recovery.setVisibility(View.VISIBLE);
-        if (app) offline.load(calendarLink == null ? failed : calendarLink);
+        dressClock();
+        // The kept game names people and places. It is shown to a session only.
+        if (app && signedIn(failed)) offline.load(calendarLink == null ? failed : calendarLink);
         else offline.hide();
         back.setEnabled(home);
     }
@@ -647,6 +685,7 @@ public class MainActivity extends ComponentActivity {
         // The edge-to-edge setup dresses the bars again after this.
         frame.post(this::dressClock);
         if (web != null) {
+            textSize(next);
             web.requestLayout();
             web.invalidate();
         }
@@ -692,6 +731,7 @@ public class MainActivity extends ComponentActivity {
         offline.hide();
         cancelRetry();
         frame.removeCallbacks(timeout);
+        frame.removeCallbacks(rested);
         if (updates != null) updates.close();
         discardWebView();
         super.onDestroy();

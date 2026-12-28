@@ -181,6 +181,45 @@
   .office-messages__scroll {
     overflow-x: auto;
   }
+  /* The team views and the week fade where more lies past an edge, as the chips do. */
+  .office-messages__teams,
+  .office-messages__cut {
+    position: relative;
+    timeline-scope: --office-cut;
+  }
+  .office-messages__teams > .ui-slab,
+  .office-messages__cut > .office-messages__scroll {
+    scroll-timeline: --office-cut inline;
+  }
+  @supports (timeline-scope: --a) {
+    .office-messages__teams::before,
+    .office-messages__teams::after,
+    .office-messages__cut::before,
+    .office-messages__cut::after {
+      content: "";
+      position: absolute;
+      z-index: 2;
+      inset-block: 0;
+      inline-size: 28px;
+      opacity: 0;
+      pointer-events: none;
+      animation: office-messages-cut linear both;
+      animation-timeline: --office-cut;
+    }
+    .office-messages__teams::before,
+    .office-messages__cut::before {
+      inset-inline-start: 0;
+      background: linear-gradient(to right, var(--ground), transparent);
+      animation-range: 0 28px;
+    }
+    .office-messages__teams::after,
+    .office-messages__cut::after {
+      inset-inline-end: 0;
+      background: linear-gradient(to left, var(--ground), transparent);
+      animation-direction: reverse;
+      animation-range: calc(100% - 28px) 100%;
+    }
+  }
   .office-messages__lanes {
     width: 100%;
     border-collapse: collapse;
@@ -287,5 +326,13 @@
       gap: 0.25rem;
       white-space: nowrap;
     }
+  }
+}
+@keyframes office-messages-cut {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
   }
 }

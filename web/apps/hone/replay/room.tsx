@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronLeft, Minimize } from "lucide-react";
+import { ChevronDown, ChevronLeft } from "lucide-react";
 import {
   type ReactNode,
   type RefObject,
@@ -10,7 +10,6 @@ import {
 } from "react";
 import { Crest } from "../../../../packages/ui/src/crest";
 import { Group } from "../../../../packages/ui/src/group";
-import type { Paint } from "../../../../packages/ui/src/paint";
 import { paintProps } from "../../../../packages/ui/src/paint";
 import { ListRow, RowList } from "../../../../packages/ui/src/rows";
 import type { ReplaySpot } from "../../../../src/team/coaching/replay-format";
@@ -26,12 +25,14 @@ import momentsStyles from "../film/moments.css?url";
 import stillStyles from "../film/still.css?url";
 import { momentStills } from "../film/stills";
 import { FilmStyles } from "../film/styles";
+import { FullScreenButton } from "../full-screen";
 import { PlusMark } from "../mark";
 import { Angles } from "./angles";
 import anglesStyles from "./angles.css?url";
 import answerStyles from "./answer.css?url";
 import type { AnswerSide } from "./answer-paint";
 import { useAsked } from "./asked";
+import { useAwake } from "./awake";
 import { chaseOf, pressed } from "./chase";
 import { ClipsList } from "./clips-list";
 import { marked } from "./event-filter";
@@ -41,8 +42,7 @@ import figuresStyles from "./figures.css?url";
 import { AllFiguresSide, FilmNumbers, useFilmNumbers } from "./film-numbers";
 import { GameLine } from "./game-line";
 import gameLineStyles from "./game-line.css?url";
-import { atEvent, controlLabels } from "./game-log";
-import { Stage } from "./glass";
+import { Score, Stage } from "./glass";
 import glassStyles from "./glass.css?url";
 import { IceMap, Missed } from "./ice-map";
 import {
@@ -50,11 +50,14 @@ import {
   OnTheIce,
   same,
   team,
+  useMyNumber,
   useOnIce,
   WhoKey,
   wordFor,
 } from "./ice-row";
 import iceRowStyles from "./ice-row.css?url";
+import { IsYouQuestion, IsYouRow, useIsYou } from "./is-you";
+import isYouStyles from "./is-you.css?url";
 import { JerseyFrames } from "./jersey-frames";
 import jerseyStyles from "./jersey-frames.css?url";
 import { Keys, MiniBar, type Opened } from "./keys";
@@ -63,6 +66,7 @@ import { Knobs } from "./knobs";
 import knobsStyles from "./knobs.css?url";
 import { reelSaid, ShiftsKey, ShiftsOver } from "./my-shifts";
 import shiftsStyles from "./my-shifts.css?url";
+import { rowOf, useMates, useNames } from "./names";
 import type { Chosen } from "./on-ice";
 import { Overview } from "./overview";
 import { angleName, PictureRow } from "./picture-row";
@@ -79,14 +83,13 @@ import { Sightings } from "./sightings";
 import standStyles from "./stand.css?url";
 import { ReviewStops } from "./stops";
 import { FilmStrip } from "./strip";
-import { replayClock } from "./timeline";
+import { shiftsNow } from "./tap-visit";
 import { lineOf } from "./trails";
 import { TrailsPanel } from "./trails-key";
 import type { Desk } from "./use-desk";
 import { useWide } from "./use-wide";
 import {
   firstWay,
-  happened,
   heldSwitch,
   nearestStudy,
   neighbor,
@@ -95,6 +98,8 @@ import {
   type Way,
 } from "./way";
 import { Ways } from "./ways";
+import passingStyles from "./world/passing.css?url";
+import { PassingPanel } from "./world/passing-panel";
 import { putBack, usePictures } from "./world/pictures";
 import spaceStyles from "./world/space.css?url";
 import worldStyles from "./world/world.css?url";
@@ -131,6 +136,7 @@ const sheets = [
   figuresStyles,
   listStyles,
   wrongNumberStyles,
+  isYouStyles,
   glassStyles,
   keysStyles,
   gameLineStyles,
@@ -146,6 +152,7 @@ const sheets = [
   jerseyStyles,
   stillStyles,
   worldStyles,
+  passingStyles,
   spaceStyles,
 ];
 
@@ -170,54 +177,41 @@ const panels: Record<Way, string> = {
   events: "events",
 };
 
-const paintOf = (view: View, side: AnswerSide): [Paint, boolean] =>
-  view === "moment"
-    ? ["snow", false]
-    : view === "events"
-      ? ["black", false]
-      : [
-          "plus",
-          view === "follow" ||
-            view === "heat" ||
-            (view === "answer" && side === "film"),
-        ];
-
-function Top({ paint, quiet }: { paint: Paint; quiet: boolean }) {
-  useTop(paint, quiet);
+/** A film stands on black in every theme. */
+function Top() {
+  useTop("black", false);
   return null;
 }
 
-/** The page around a film: its paint, its name, and what stands below. */
+/** The page around a film: its ground, its name, and what stands below. */
 export function Frame({
   view,
   heading,
   children,
   room,
   desk,
-  open,
   side = "film",
+  ice,
   onKeyDown,
 }: {
   view: View;
   /** Which side of an answer stands. */
   side?: AnswerSide;
+  ice?: "lesson" | "replay";
   /** Without one the film stands inside another page. */
   heading?: Heading;
   children: ReactNode;
   room?: RefObject<HTMLElement | null>;
   desk?: Desk;
-  open?: Opened;
   onKeyDown?: (event: React.KeyboardEvent) => void;
 }) {
-  const [paint, quiet] = paintOf(view, side);
-  const wide = useWide();
   const [choosing, choose] = useState(false);
   const goals = desk?.session?.goals;
   const result = heading?.fact ?? (goals?.length ? outcome(goals) : undefined);
   const others = heading?.games.some((game) => game.id !== heading.game);
   const name = heading && (
     <>
-      <PlusMark label="Hone+" tag={!quiet && paint !== "black"} />
+      <PlusMark label="Hone+" tag={false} />
       <b>
         <span>{heading.name}</span>
         {others && <ChevronDown aria-hidden />}
@@ -227,19 +221,19 @@ export function Frame({
   );
   return (
     <section
-      {...paintProps(paint, quiet)}
-      className="hone-room hone-stand"
+      {...paintProps("black")}
+      className={
+        ice ? "hone-room hone-stand hone-rink-screen" : "hone-room hone-stand"
+      }
       aria-label="Film"
       ref={room}
       data-view={view}
       data-clip={heading ? undefined : ""}
       data-full={desk?.wide || undefined}
-      data-set={open === "settings" || undefined}
+      data-ice={ice}
       data-playing={desk?.state.playing || undefined}
       data-off={desk ? undefined : ""}
       data-drawn={(view === "answer" && side === "do") || undefined}
-      // Beside the film its own pane lies under the right end of the header.
-      data-head={wide && heading && view !== "empty" ? "ground" : undefined}
       onKeyDown={onKeyDown}
     >
       {sheets.map((href) => (
@@ -247,7 +241,7 @@ export function Frame({
       ))}
       {heading && (
         <>
-          <Top paint={paint} quiet={quiet} />
+          <Top />
           <div className="hone-room__name">
             <h1 className="sr-only">{heading.name}</h1>
             {others ? (
@@ -380,16 +374,32 @@ export function NoFilm({
 }
 
 /** The way back after a move. */
-function Back({ back, id }: { back(): void; id?: number }) {
+function Back({
+  field,
+}: {
+  field: NonNullable<ReturnType<typeof usePictures>["field"]>;
+}) {
+  const { compare, original, id, back } = field;
   return (
-    <button
-      type="button"
-      className="hone-room__back"
-      aria-label="Put back everybody"
-      onClick={(event) => putBack(event, id, back)}
-    >
-      Put back
-    </button>
+    <div className="hone-room__step">
+      {compare && (
+        <button
+          type="button"
+          className="hone-room__back"
+          onClick={() => compare(!original)}
+        >
+          {original ? "Moved" : "As played"}
+        </button>
+      )}
+      <button
+        type="button"
+        className="hone-room__back"
+        aria-label="Put back everybody"
+        onClick={(event) => putBack(event, id, back)}
+      >
+        Put back
+      </button>
+    </div>
   );
 }
 
@@ -398,10 +408,12 @@ export function Room({
   desk,
   heading,
   unmarked,
+  recorded,
 }: {
   desk: Desk;
   heading?: Heading;
   unmarked?: () => void;
+  recorded?: boolean;
 }) {
   const { state, net, log, session, bookmark, own, index, studying } = desk;
   const asked = useAsked(desk);
@@ -409,9 +421,10 @@ export function Room({
   const [steps, setSteps] = useState<HTMLElement | null>(null);
   const [names, setNames] = useState<HTMLElement | null>(null);
   const [row, setRow] = useState<HTMLElement | null>(null);
+  const [compare, setCompare] = useState<HTMLElement | null>(null);
   const [stage, setStage] = useState<HTMLElement | null>(null);
+  const [laid, lay] = useState(false);
   const [below, setBelow] = useState<HTMLElement | null>(null);
-  const [zone, setZone] = useState<HTMLElement | null>(null);
   const aside = useWide();
   const now = state.seconds;
   const [way, setWay] = useState<Way>(() =>
@@ -423,46 +436,105 @@ export function Room({
   desk.ways.current = way;
   // Whom the page follows. Nobody: the picture is the play's, the line is mine.
   const [who, choose] = useState<Chosen>();
+  const tap = useIsYou(desk, !!heading && own);
+  const [open, set] = useState<Opened>();
+  const glass = useAwake(state.playing, !!open);
   const pictures = usePictures({
+    passingOpen: open === "passing",
     id: heading ? desk.id : "",
+    recorded,
     now,
     playing: state.playing,
-    wearing: who?.number ?? desk.selected,
+    seek: desk.seekNumber,
+    sample: () => desk.deck.current?.betweenFrames(),
+    unavailable: desk.unavailable,
+    review: way === "question",
+    lesson: way === "question" && asked.side === "do",
     who,
-    away: way !== "film",
+    away: way !== "film" && way !== "question",
     // A picture is chosen from the film, so anything else closes.
     leave: () => {
       if (way !== "film") go("film");
+      desk.leaveAsked();
     },
     toggle: desk.toggle,
+    wake: desk.wide && !glass.awake ? glass.stir : undefined,
     film: () => desk.image.current?.shown?.(),
+    asked: desk.part && tap.question,
+    answers: tap.answered,
   });
-  const trails = pictures.trails && {
-    ...pictures.trails,
-    ...(who && !who.mine
-      ? { number: who.number, name: wordFor(who) }
-      : { number: desk.skater?.number ?? desk.report?.number }),
-  };
+  const { ask, names: ours } = useNames(desk.id, pictures.offered);
+  const nameOf = (one: Pick<Chosen, "side" | "number">) =>
+    rowOf(ours, one)?.[2];
   const people = pictures.offered;
   const ice = useOnIce(pictures.layers, now, who, choose);
   const { layers } = pictures;
-  const mine = useMemo(
-    () => shiftFilm(layers?.myShifts() ?? [], index.seconds),
-    [layers, index.seconds],
+  const myNumber = useMyNumber(
+    layers,
+    now,
+    ice.list,
+    desk.skater?.number ?? desk.report?.number ?? null,
   );
+  const trails = pictures.trails && {
+    ...pictures.trails,
+    ...(who && !who.mine
+      ? { number: who.number, name: nameOf(who) ?? wordFor(who) }
+      : { number: myNumber }),
+  };
+  const starts = tap.mine?.starts;
+  const seen = tap.mine?.seen;
+  const mine = useMemo(() => {
+    const held = layers?.myShifts() ?? [];
+    return shiftFilm(
+      layers && starts && seen ? shiftsNow(held, starts, seen) : held,
+      index.seconds,
+    );
+  }, [layers, starts, seen, index.seconds]);
   const { reel } = desk;
   const played = !!mine.length;
-  const me = played
-    ? { number: desk.skater?.number ?? desk.report?.number ?? null }
-    : undefined;
+  const me = played ? { number: myNumber } : undefined;
+  // A teammate who is followed: the key is about their shifts, not mine.
+  const mates = useMates(ask, desk.id);
+  const theirSide =
+    who && (who.side ?? rowOf(ours, who)?.[0] ?? ice.list[0]?.side);
+  const mate =
+    who && !who.mine && who.number !== null && theirSide
+      ? { side: theirSide, number: who.number }
+      : undefined;
+  const theirs = mate && mates.of(mate.side, mate.number);
+  const sweater = mate && `${mate.side} ${mate.number}`;
+  /** Pressed, and their shifts not here yet. */
+  const [wanted, want] = useState<string>();
+  /** Whose shifts the reel was started for; nobody: mine. */
+  const [started, start] = useState<typeof mate>();
+  const owner = reel ? started : mate;
+  const ownerName = owner && nameOf(owner);
+  const shiftsName = !owner
+    ? "My shifts"
+    : ownerName
+      ? `${ownerName}’s shifts`
+      : "Shifts";
+  // An empty answer: no key, and no word about it.
+  const shiftsKey =
+    !desk.clip &&
+    (!!reel ||
+      (who && !who.mine ? !!mate && theirs?.length !== 0 : !!mine.length));
   /** The picture goes with them. Nobody: back to the play, and the line to me. */
   function follow(next?: Chosen) {
+    want(undefined);
+    // A teammate's shifts end with following them: mine again.
+    if (reel && started && !(next && next.number === started.number))
+      desk.leaveShifts();
     choose(next);
     if (!next) return;
     net?.choose("rink");
     if (desk.view === "pano" && !desk.fixed) desk.angle("auto");
   }
-  const tap = (one: Chosen) => follow(who && same(who, one) ? undefined : one);
+  const press = (one: Chosen) => {
+    // Somebody else than the one asked about: the question is over.
+    desk.leaveAsked();
+    follow(who && same(who, one) ? undefined : one);
+  };
   /** Whoever of ours stands where the picture was pressed. */
   const find = (spot: ReplaySpot) => {
     const { layers, film } = pictures;
@@ -470,31 +542,53 @@ export function Room({
     const one = pressed(spot, ice.list, (one) =>
       chaseOf("", lineOf(layers, one.mine ? undefined : one.key), film).at(now),
     );
-    if (one) tap(one);
+    if (one) press(one);
     return !!one;
   };
+  /** The question's own player is followed while it stands, by no name. */
+  const chosen = desk.part ? undefined : who;
   const [before, remember] = useState<Chosen>();
   /** Nothing but my shifts, and back to the moment the game was left at. */
   function turnShifts() {
     if (reel) {
       desk.leaveShifts();
       choose(before);
-      return;
+    } else if (!mate) play(mine);
+    else if (theirs) play(shiftFilm(theirs, index.seconds), mate);
+    else {
+      mates.fetch(mate.side, mate.number);
+      want(sweater);
     }
-    remember(who);
-    desk.playShifts(mine);
-    follow({
-      key: "me",
-      kind: "skater",
-      number: me?.number ?? null,
-      mine: true,
-    });
   }
+  function play(shifts: typeof mine, of?: typeof mate) {
+    if (!shifts.length) return;
+    start(of);
+    remember(who);
+    desk.playShifts(shifts);
+    follow(
+      of
+        ? who
+        : {
+            key: "me",
+            kind: "skater",
+            number: me?.number ?? null,
+            mine: true,
+          },
+    );
+  }
+  const arrived = useEffectEvent(() => {
+    want(undefined);
+    if (wanted === sweater && theirs && !reel)
+      play(shiftFilm(theirs, index.seconds), mate);
+  });
+  useEffect(() => {
+    if (wanted && theirs) arrived();
+  }, [wanted, theirs]);
   const letGo = () => {
     follow();
     if (desk.following) desk.image.current?.reset();
   };
-  const [open, set] = useState<Opened>();
+  if (open === "passing" && !pictures.passing) set(undefined);
   // Whatever opens a question, a row, the line or another page, shows it.
   const stop = desk.moment ?? desk.study?.play ?? desk.highlight;
   const key = stopKey(desk.moment, desk.study?.play, desk.highlight);
@@ -528,6 +622,14 @@ export function Room({
     }
     setWay(next);
   }
+  // Beside the film Settings take the place of the ways and what they show.
+  const setting = open === "settings" && !desk.wide;
+  // A question does at every width, and Settings stand before it.
+  const asking = tap.open && !(aside && setting) && (
+    <div className="hone-room__panel hone-room__panel--asked">
+      <IsYouQuestion tap={tap} under={!aside} />
+    </div>
+  );
   const view: View =
     way === "question" && stop
       ? asked.taught || (desk.moment && asked.said !== undefined)
@@ -543,6 +645,7 @@ export function Room({
               ? "goalie"
               : "default";
   const drawn = view === "answer" && asked.side === "do";
+  const spatial = drawn ? pictures.three : !!pictures.rink;
   const skip = (direction: 1 | -1) => {
     if (reel) return desk.hopShift(reel.at + direction);
     const entry = neighbor(log.entries, now, direction, key);
@@ -573,7 +676,7 @@ export function Room({
       )
       ?.focus({ preventScroll: true });
   }
-  function press(event: {
+  function typed(event: {
     key: string;
     shiftKey: boolean;
     ctrlKey: boolean;
@@ -591,7 +694,7 @@ export function Room({
     // keeps its own Escape.
     if (
       key === "Escape" &&
-      open === "settings" &&
+      (open === "settings" || open === "passing") &&
       !target.closest("select, option, dialog, [role=dialog]")
     ) {
       event.preventDefault();
@@ -605,13 +708,15 @@ export function Room({
     if (key === " " && button && !button.classList.contains("hone-room__pane"))
       return;
     if (key.startsWith("Arrow") && (event.shiftKey || button)) return;
-    const { image, lockedCamera } = desk;
+    const image = pictures.rink ?? desk.image;
+    const lockedCamera = !pictures.rink && desk.lockedCamera;
     const toggle = () => asked.play.current?.toggle();
     // While the drawn play has the picture, the film's own keys rest.
     const does: Record<string, (() => void) | false | undefined> = drawn
       ? {
           " ": toggle,
           k: toggle,
+          f: desk.fullscreen,
           Escape: desk.wide && (() => desk.expand(false)),
         }
       : {
@@ -631,32 +736,39 @@ export function Room({
           "0": !lockedCamera && (() => image.current?.reset()),
           a: angles.length > 1 && nextAngle,
           s:
-            who || desk.following
+            chosen || desk.following
               ? letGo
               : people && (() => set(open === "follow" ? undefined : "follow")),
           ...Object.fromEntries(
             ice.six.map((place, i) => [
               `${i + 1}`,
-              people && !!place && !place.gone && (() => tap(place)),
+              people && !!place && !place.gone && (() => press(place)),
             ]),
           ),
           r: desk.playAgain,
           t: pictures.trails?.mine && (() => pictures.trails?.turn("me")),
-          h: played && !desk.clip && turnShifts,
+          h: shiftsKey && turnShifts,
           p: pictures.trails && (() => pictures.trails?.turn("puck")),
           f: desk.fullscreen,
           Escape: open
             ? shut
             : desk.wide && !document.fullscreenElement
               ? () => desk.expand(false)
-              : undefined,
+              : tap.open && !desk.wide
+                ? tap.close
+                : undefined,
         };
     const pressed = key.length === 1 ? key.toLowerCase() : key;
     // What only moves or marks the film rests under another picture.
-    if (pictures.covered && "+=-0a".includes(pressed)) return;
+    if (
+      pictures.covered &&
+      (pressed === "a" || (!pictures.rink && "+=-0".includes(pressed)))
+    )
+      return;
     const action = does[pressed];
     if (!action) return;
     event.preventDefault();
+    glass.stir();
     if (!heldSwitch(event)) action();
   }
   // Nothing on the page has to hold the focus for its keys to work. Safari hands it
@@ -669,7 +781,7 @@ export function Room({
       around?.contains(page) &&
       !document.querySelector("dialog[open], [role=dialog]")
     )
-      press(event);
+      typed(event);
   });
   useEffect(() => {
     if (!heading) return;
@@ -678,9 +790,8 @@ export function Room({
     return () => window.removeEventListener("keydown", listen);
   }, [heading]);
   // Unlike a scroll, turning a phone on its side asks for the whole screen.
-  const { wide, expand } = desk;
   const lying = useEffectEvent((on: boolean) => {
-    if (!document.fullscreenElement && wide !== on) expand(on);
+    if (on || !spatial) desk.turnScreen(on);
   });
   // Every read of the page brings a new heading: only having one counts.
   const headed = !!heading;
@@ -706,26 +817,6 @@ export function Room({
     if (names.decision) more[decision] = names.decision;
     if (names.after) more[after] = names.after;
   }
-  const word = happened(log.entries, now);
-  // Between two things the film shows, the nearest one stands with its time.
-  const near =
-    neighbor(log.entries, now + 2, -1) ?? neighbor(log.entries, now, 1);
-  const opened =
-    stop &&
-    log.entries.find(
-      (entry) => (entry.moment ?? entry.play ?? entry.highlight) === stop,
-    );
-  const live =
-    opened?.name ??
-    word?.name ??
-    (desk.control
-      ? desk.control.control === "player"
-        ? "Your puck"
-        : controlLabels[desk.control.control]
-      : near?.name);
-  const beside =
-    (opened ? replayClock(atEvent(opened)) : word?.detail) ??
-    (!word && !desk.control && near ? replayClock(atEvent(near)) : undefined);
   const report = !!desk.report && !studying;
   const onIce =
     desk.report &&
@@ -781,7 +872,8 @@ export function Room({
         <Question
           desk={desk}
           asked={asked}
-          slots={{ strip: steps, names, row }}
+          three={pictures.three}
+          slots={{ strip: steps, names, row, compare }}
           embedded={!heading}
         />
       )}
@@ -828,7 +920,7 @@ export function Room({
             }
             pick={(jump) => pick(jump, true)}
             iceTime={onIce}
-            slots={{ stage, rest: below, word: zone }}
+            slots={{ stage, rest: below, laid: lay }}
             shifts={way === "line" && <ShiftBar desk={desk} />}
             sightings={
               desk.selected !== undefined &&
@@ -908,6 +1000,7 @@ export function Room({
           )}
         </div>
       )}
+      {way === "film" && <IsYouRow tap={tap} />}
       <WrongNumberRows desk={desk} numbers={numbers} figures={way === "film"} />
     </div>
   );
@@ -917,16 +1010,18 @@ export function Room({
       heading={heading}
       room={desk.room}
       desk={desk}
-      open={open}
       side={asked.side}
-      onKeyDown={press}
+      ice={spatial ? (drawn ? "lesson" : "replay") : undefined}
+      onKeyDown={typed}
     >
-      <div className="hone-room__view">
+      <div className="hone-room__view" {...glass.view}>
         <div className="hone-room__picture">
           <div inert={pictures.covered}>
             <Stage
               desk={desk}
+              covered={pictures.covered}
               recenter={open === "settings"}
+              awake={glass.awake}
               kits={pictures.kits}
               puck={pictures.puck}
               trails={pictures.lines}
@@ -934,17 +1029,19 @@ export function Room({
               choose={pictures.layers && people ? find : undefined}
             />
           </div>
+          {pictures.beneath && (
+            <div className="hone-room__over">{pictures.beneath}</div>
+          )}
           {pictures.over && (
-            <div className="hone-room__over">
+            <div
+              className="hone-room__over"
+              inert={pictures.pending}
+              style={pictures.pending ? { visibility: "hidden" } : undefined}
+            >
               {pictures.over}
-              {desk.wide && pictures.field && (
-                <div className="hone-room__moved">
-                  <p className="hone-room__live-who">{pictures.field.text}</p>
-                  <Back back={pictures.field.back} id={pictures.field.id} />
-                </div>
-              )}
             </div>
           )}
+          {!(desk.wide && (spatial || pictures.field)) && <Score desk={desk} />}
           {reel && (
             <ShiftsOver
               reel={reel}
@@ -971,11 +1068,12 @@ export function Room({
             open={open}
             set={set}
             covered={pictures.covered}
+            camera={pictures.cameraSlot}
             on={
-              who
+              chosen
                 ? ice.out
                   ? undefined
-                  : who
+                  : chosen
                 : desk.following && desk.followed
                   ? {
                       number:
@@ -988,52 +1086,55 @@ export function Room({
           >
             {pictures.switch}
           </PictureRow>
-          <FilmStrip
-            again={desk.again}
-            range={range}
-            now={now}
-            id={desk.id}
-            log={log}
-            highlights={desk.highlights}
-            more={more}
-            passed={desk.passed}
-            seek={desk.go}
-            hold={desk.hold}
-            clip={
-              heading
-                ? undefined
-                : {
-                    spans: desk.spans,
-                    controls: desk.clockLog.controls,
-                    cuts: net?.cuts ?? [],
-                    sightings: desk.times ?? [],
-                  }
-            }
-          />
-          {heading && (
-            <GameLine
-              seconds={index.seconds}
-              spans={desk.windows}
-              log={desk.clockLog}
+          <div className="hone-room__timing" inert={open === "passing"}>
+            <FilmStrip
+              again={desk.again}
+              range={range}
               now={now}
-              cuts={net?.cuts}
-              sightings={desk.times}
-              of={
-                desk.times?.length
-                  ? "sight"
-                  : way === "events"
-                    ? marked(desk.eventFilter)
-                    : undefined
-              }
-              seek={desk.leave}
+              id={desk.id}
+              log={log}
+              highlights={desk.highlights}
+              more={more}
+              passed={desk.passed}
+              seek={desk.go}
               hold={desk.hold}
-              skip={skip}
-              open={key}
-              mine={mine}
-              reel={reel}
-              hop={desk.hopShift}
+              clip={
+                heading
+                  ? undefined
+                  : {
+                      spans: desk.spans,
+                      controls: desk.clockLog.controls,
+                      cuts: net?.cuts ?? [],
+                      sightings: desk.times ?? [],
+                    }
+              }
             />
-          )}
+            {heading && (
+              <GameLine
+                seconds={index.seconds}
+                spans={desk.windows}
+                log={desk.clockLog}
+                now={now}
+                cuts={net?.cuts}
+                sightings={desk.times}
+                of={
+                  desk.times?.length
+                    ? "sight"
+                    : way === "events"
+                      ? marked(desk.eventFilter)
+                      : undefined
+                }
+                seek={desk.leave}
+                hold={desk.hold}
+                skip={skip}
+                open={key}
+                mine={mine}
+                reel={reel}
+                reelName={reel && started ? shiftsName : undefined}
+                hop={desk.hopShift}
+              />
+            )}
+          </div>
           {open === "angle" && (
             <Angles
               desk={desk}
@@ -1042,8 +1143,8 @@ export function Room({
               close={shut}
             />
           )}
-          {open === "trails" && trails && (
-            <TrailsPanel trails={trails} close={() => set(undefined)} />
+          {open === "passing" && pictures.passing && (
+            <PassingPanel passing={pictures.passing} close={shut} />
           )}
           {open === "follow" && people && (
             <FollowList
@@ -1052,35 +1153,67 @@ export function Room({
                 ice.list,
                 me?.number,
               )}
-              chosen={who}
+              chosen={chosen}
               me={me}
+              nameOf={nameOf}
               wide={desk.wide}
               pick={(one) => {
+                desk.leaveAsked();
                 follow(one);
                 shut();
               }}
               close={shut}
             />
           )}
-          <Keys desk={desk} open={open} set={set} trails={trails} />
-          {people && (
+          <Keys
+            desk={desk}
+            open={open}
+            set={set}
+            trails={trails}
+            passing={pictures.canPass}
+            held={pictures.held}
+          />
+          {/* After the keys: it opens under them, never over the time line. */}
+          {open === "trails" && trails?.mine && (
+            <TrailsPanel trails={trails} close={() => set(undefined)} />
+          )}
+          {(people || pictures.held) && (
             <div className="hone-ice-row">
               <OnTheIce
                 six={ice.six}
-                chosen={who}
+                chosen={chosen}
+                nameOf={nameOf}
                 playing={state.playing}
-                press={tap}
+                press={press}
               />
               <div className="hone-ice-row__line">
-                <WhoKey
-                  chosen={who}
-                  out={ice.out}
-                  me={me}
-                  open={open === "follow"}
-                  press={() => set(open === "follow" ? undefined : "follow")}
-                />
-                {played && !desk.clip && (
-                  <ShiftsKey on={!!reel} press={turnShifts} />
+                {pictures.field ? (
+                  <div className="hone-room__moved">
+                    <p>{pictures.field.text}</p>
+                    <Back field={pictures.field} />
+                  </div>
+                ) : (
+                  <>
+                    {people && (
+                      <WhoKey
+                        chosen={chosen}
+                        nameOf={nameOf}
+                        out={ice.out}
+                        me={me}
+                        open={open === "follow"}
+                        press={() =>
+                          set(open === "follow" ? undefined : "follow")
+                        }
+                      />
+                    )}
+                    {shiftsKey && (
+                      <ShiftsKey
+                        name={shiftsName}
+                        on={!!reel}
+                        press={turnShifts}
+                      />
+                    )}
+                  </>
                 )}
               </div>
             </div>
@@ -1098,53 +1231,50 @@ export function Room({
             <div ref={setSteps} />
             <div ref={setNames} />
             <div ref={setRow} />
+            {drawn && (desk.wide || spatial) && (
+              <FullScreenButton
+                className="hone-room__leave"
+                wide={desk.wide}
+                onClick={desk.fullscreen}
+              />
+            )}
           </div>
+        )}
+        {view === "answer" && desk.wide && pictures.three && (
+          <div className="hone-room__compare" ref={setCompare} />
         )}
         {aside && mapped && (
           <div className="hone-rink__stage" data-mode={way} ref={setStage} />
         )}
+        {desk.wide && !glass.awake && !spatial && (
+          <button
+            type="button"
+            className="hone-room__wake"
+            aria-label="Show the keys"
+            tabIndex={-1}
+            // What follows a lifted finger must still find it here: a drag and a
+            // long press end without a click.
+            onPointerUp={() => setTimeout(glass.stir, 300)}
+          />
+        )}
       </div>
       <div className="hone-room__block-body">
-        {open === "settings" && <Knobs desk={desk} />}
+        {aside &&
+          !desk.wide &&
+          pictures.beside(laid && way === "heat", desk.beside)}
+        {open === "settings" && (
+          <Knobs
+            desk={desk}
+            covered={pictures.covered}
+            rink={pictures.rink}
+            close={shut}
+          />
+        )}
         {/* Upright, the ways to watch stand right under the film. */}
-        {!aside && ways}
-        <section
-          className="hone-room__panel hone-room__panel--live"
-          aria-label="On the film now"
-        >
-          {pictures.field ? (
-            <>
-              <p
-                className="hone-room__word"
-                style={
-                  { "--n": pictures.field.text.length } as React.CSSProperties
-                }
-              >
-                {pictures.field.text}
-              </p>
-              <Back back={pictures.field.back} id={pictures.field.id} />
-            </>
-          ) : aside && mapped && way === "heat" ? (
-            <div className="hone-rink__live" ref={setZone} />
-          ) : (
-            <>
-              <p
-                className="hone-room__word"
-                data-past={(!opened && !word && !desk.control) || undefined}
-                style={
-                  {
-                    "--n": Math.max(3, live?.length ?? 0),
-                  } as React.CSSProperties
-                }
-              >
-                {live}
-              </p>
-              <p className="hone-room__live-who">{beside}</p>
-            </>
-          )}
-        </section>
-        {aside && ways}
-        {panel}
+        {!tap.open && !aside && ways}
+        {!tap.open && aside && !setting && ways}
+        {asking}
+        {!tap.open && !(aside && setting) && panel}
         {!aside && mapped && (
           <div
             className={`hone-room__panel hone-room__panel--${panels[way]} hone-rink__rest`}
@@ -1152,18 +1282,6 @@ export function Room({
           />
         )}
       </div>
-      {/* The drawn play covers the console, and with it the way out. */}
-      {drawn && desk.wide && (
-        <button
-          type="button"
-          className="hone-room__leave"
-          aria-label="Exit full screen"
-          title="Exit full screen"
-          onClick={desk.fullscreen}
-        >
-          <Minimize aria-hidden />
-        </button>
-      )}
       {heading && (
         <MiniBar
           desk={desk}

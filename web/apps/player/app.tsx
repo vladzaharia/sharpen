@@ -47,6 +47,7 @@ import { AppMark } from "../../shell/header";
 import { useTourPlan } from "../../tour/context";
 import { Pending } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
+import { readerZone } from "../calendar/dates";
 import { installed } from "../device/bridge";
 import { usePhone } from "../device/phone-state";
 import { AppFrame, OldPage, PageTells, usePageFacts } from "../frame";
@@ -202,8 +203,15 @@ export function StrideFrame() {
       (themeTeamId ?? selected?.id ?? (onHone ? current.team : undefined)),
   );
   const preference = usePreferredTeam(header);
+  const seasonPage = page === playerPaths.profile || page === playerPaths.games;
+  // My season, Upcoming and Results start with all teams; Leaders and Team are of one.
+  const oneTeam =
+    header?.teams.length === 1 ||
+    current.segment === "leaders" ||
+    current.view === "team" ||
+    current.view === "goals";
   const preferred =
-    !onHone && !teamPicker && page !== playerPaths.game
+    !onHone && !teamPicker && !seasonPage && page !== playerPaths.game
       ? preference.preferred
       : undefined;
   const honeTeam =
@@ -212,12 +220,12 @@ export function StrideFrame() {
     (!onHone && header?.teams.length === 1 ? header.teams[0] : undefined);
   const memberships = header?.memberships ?? [];
   const ownTeam = preference.preferred ?? header?.teams[0];
-  // The season's tabs open under one team, which stands in the bar while they read. Across all
-  // teams there is no one team to name, and no one number to wear.
-  const barTeam =
-    page === playerPaths.profile || page === playerPaths.games
-      ? (header?.teams.find((t) => t.id === current.team) ?? ownTeam)
-      : undefined;
+  // Where the page shows one team, that one stands in the bar while it reads. Across all teams
+  // there is no one team to name, and no one number to wear.
+  const barTeam = seasonPage
+    ? (header?.teams.find((t) => t.id === current.team) ??
+      (oneTeam ? ownTeam : undefined))
+    : undefined;
   const number =
     memberships.find((team) => team.id === (honeTeam ?? barTeam)?.id)
       ?.numeral ||
@@ -309,8 +317,10 @@ export function StrideFrame() {
           onTraining: onHone,
           team: teamOn,
           phone: installed("player"),
-          when: (row) =>
-            `${dayWord(row.startsAt, read?.now ?? row.startsAt, row.timeZone)} ${clock(row.startsAt, row.timeZone)}`,
+          when: (row) => {
+            const zone = readerZone(row.startsAt, row.timeZone);
+            return `${dayWord(row.startsAt, read?.now ?? row.startsAt, zone)} ${clock(row.startsAt, zone)}`;
+          },
         },
         level,
       ),
@@ -347,19 +357,22 @@ export function StrideFrame() {
       ...found.games
         .filter((row) => row.kind !== "practice" && !listed.has(row.id))
         .sort((a, b) => b.startsAt - a.startsAt)
-        .map((row) => ({
-          id: `game ${row.id}`,
-          group: "games" as const,
-          sign: `crest:${row.id}` as const,
-          name: row.opponent || OPPONENT_FALLBACK,
-          to: link(
-            playerPaths.game.replace("$gameId", encodeURIComponent(row.id)),
-          ),
-          words: "game",
-          fact: {
-            text: `${dateShort(row.startsAt, row.timeZone)}, ${clock(row.startsAt, row.timeZone)}`,
-          },
-        })),
+        .map((row) => {
+          const zone = readerZone(row.startsAt, row.timeZone);
+          return {
+            id: `game ${row.id}`,
+            group: "games" as const,
+            sign: `crest:${row.id}` as const,
+            name: row.opponent || OPPONENT_FALLBACK,
+            to: link(
+              playerPaths.game.replace("$gameId", encodeURIComponent(row.id)),
+            ),
+            words: "game",
+            fact: {
+              text: `${dateShort(row.startsAt, zone)}, ${clock(row.startsAt, zone)}`,
+            },
+          };
+        }),
     ];
   }, [found, games, link]);
   const bar = useMemo(
@@ -392,6 +405,7 @@ export function StrideFrame() {
       app="player"
       level={level}
       entries={entries}
+      marked={facts.marked}
       answers={beyond}
       onSeek={onSeek}
       jobs={jobs}

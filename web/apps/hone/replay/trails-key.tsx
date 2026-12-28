@@ -15,18 +15,25 @@ export type TrailsChoice = {
 const short = { me: "M2 14C10 14 13 5 28 4", puck: "M2 21 17 18 28 13" };
 const long = { me: "M4 16C22 16 28 5 68 4", puck: "M4 16 44 10 68 4" };
 
-/** One key: its two strokes are the two lines, thick where one is on. */
+/** One key: its strokes are the lines, thick where one is on. */
 export function TrailsKey({
-  trails: { shown, mine, number, name },
+  trails,
   open,
   press,
 }: {
-  trails: TrailsChoice;
+  /** None while the record is still read: the key has nothing to turn on yet. */
+  trails?: TrailsChoice;
   open: boolean;
   press(): void;
 }) {
-  const me = mine && shown.me;
-  const on = [me && (name ? (number ?? name) : "Me"), shown.puck && "Puck"]
+  const me = !!trails?.mine && trails.shown.me;
+  const puck = !!trails?.shown.puck;
+  // With nothing of theirs to draw the key is the puck's switch itself.
+  const single = !!trails && !trails.mine;
+  const on = [
+    me && (trails?.name ? (trails.number ?? trails.name) : "Me"),
+    puck && "Puck",
+  ]
     .filter(Boolean)
     .join(" and ");
   return (
@@ -34,23 +41,25 @@ export function TrailsKey({
       type="button"
       className="hone-keys__trails"
       data-trails
-      aria-expanded={open}
-      aria-label={`Trails, ${on || "off"}`}
+      aria-expanded={single ? undefined : open}
+      aria-pressed={single ? puck : undefined}
+      aria-label={trails ? `Trails, ${on || "off"}` : "Trails"}
       title="Trails"
+      disabled={!trails}
       onClick={press}
     >
       <svg viewBox="0 0 30 24" aria-hidden="true">
-        {mine && <path d={short.me} data-line="me" data-on={me} />}
-        <path d={short.puck} data-line="puck" data-on={shown.puck} />
+        {trails?.mine && <path d={short.me} data-line="me" data-on={me} />}
+        <path d={short.puck} data-line="puck" data-on={puck} />
       </svg>
       <span>Trails</span>
     </button>
   );
 }
 
-/** The two switches. They stay while one tries them. */
+/** The two switches, where there are two. They stay while one tries them. */
 export function TrailsPanel({
-  trails: { shown, mine, number, name = "Me", turn },
+  trails: { shown, number, name = "Me", turn },
   close,
 }: {
   trails: TrailsChoice;
@@ -66,7 +75,7 @@ export function TrailsPanel({
     return () => document.removeEventListener("pointerdown", press, true);
   }, []);
   const lines = [
-    ...(mine ? [{ line: "me" as const, name, number }] : []),
+    { line: "me" as const, name, number },
     { line: "puck" as const, name: "Puck", number: undefined },
   ];
   return (

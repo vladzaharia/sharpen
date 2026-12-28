@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Literal
@@ -20,6 +20,11 @@ HALF_HOUR = 30 * MINUTE
 # half hour began 4 to 15 seconds before the full one, and the longest was 5.4 seconds over.
 OVERRUN = 30_000
 MAX_BLOCKS = 12
+# A camera that restarts leaves a hole in its half hour, which is then two or three recordings.
+MAX_HOLE = MINUTE
+MAX_PARTS = 3
+# LiveBarn may round each part's minutes up.
+MOST_MINUTES = 31
 
 ErrorCode = Literal[
     "invalid_interval",
@@ -61,6 +66,8 @@ class LiveBarnError(Exception):
         self.step: Step | None = None
         self.charged_minutes = 0
         self.uncertain = False
+        # Of the charge, the half hours bought in parts, and what those cost.
+        self.parted = (0, 0)
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,6 +91,8 @@ class Quote:
     game_end_ms: int
     # What LiveBarn lists for this sheet, in bits a second.
     bit_rate: int | None = None
+    # For each block, where a restarted camera left nothing, as `Recording.holes` has it.
+    holes: tuple[tuple[tuple[int, int], ...], ...] = ()
 
     @property
     def listed_bytes(self) -> tuple[int, ...] | None:
@@ -109,6 +118,23 @@ class Recording:
     byte_count: int
     sha256: str
     charged_minutes: int
+    # Where a restarted camera left nothing, from and to, in milliseconds after the block's start.
+    holes: tuple[tuple[int, int], ...] = ()
+
+    def filmed(self, block: Block) -> Block:
+        return filmed(block, self.holes)
+
+
+def filmed(block: Block, holes: tuple[tuple[int, int], ...]) -> Block:
+    """A cut of a recording with no edge in a hole: it ends where the film stops and begins
+    where it goes on."""
+    first, last = block.trim_start_ms, block.trim_end_ms
+    for stop, again in holes:
+        if stop <= first < again:
+            first = again
+        if stop < last <= again:
+            last = stop
+    return replace(block, trim_start_ms=first, trim_end_ms=last)
 
 
 def zone(name: str) -> ZoneInfo:

@@ -56,13 +56,14 @@ import {
   seek,
 } from "./hone-replay-check.mjs";
 import { dates, gameId } from "./hone-replay-fixture.mjs";
-import { checkScouting } from "./hone-scout-check.mjs";
+import { checkScouting, checkTheirSkating } from "./hone-scout-check.mjs";
 import { scrimmagePage } from "./hone-scrimmage-page.mjs";
 import {
   checkKeyboard,
   checkSessions,
   checkSharing,
 } from "./hone-session-check.mjs";
+import { checkTaps } from "./hone-taps-check.mjs";
 import {
   checkAway,
   checkCoaching,
@@ -1238,9 +1239,29 @@ async function gated(t, traffic, { staff, tier }) {
   assert.deepEqual(traffic.replays, []);
 }
 
-/** @param {typeof sizes[number] | undefined} size @param {Scenario} options @param {(t:Harness,requests:Traffic,options:Scenario)=>Promise<void>} run */
+/** @param {number[]} values */
+const told = (values) =>
+  ["shift", "gap", "length", "width"].map((id, i) => ({
+    id: /** @type {"shift"} */ (id),
+    value: values[i] ?? 0,
+    minutes: 14,
+  }));
+const skatingFigures = [
+  {
+    id: "hogs",
+    name: "Ice Hogs",
+    state: /** @type {const} */ ("figures"),
+    game: { at: 1797800400, vs: "Bears" },
+    theirs: told([48, 32, 71, 38]),
+    ours: told([65, 28, 64, 41]),
+  },
+];
+
+/** HONE_ONLY=<name of a scene's function> runs that one alone.
+ * @param {typeof sizes[number] | undefined} size @param {Scenario} options @param {(t:Harness,requests:Traffic,options:Scenario)=>Promise<void>} run */
 async function check(size, options, run) {
   assert.ok(size);
+  if (process.env.HONE_ONLY && run.name !== process.env.HONE_ONLY) return;
   const name = `Hone ${size[0]} ${options.staff ? "Rally" : "Stride"} ${run.name}`;
   if (await parts.run(name, () => scene(size, options, run)))
     console.log(name, "ok");
@@ -1355,6 +1376,119 @@ async function replayControls(t) {
   await pause.click();
 }
 
+/** The keys of a record stand in their places while it is read, and nothing moves when it is here.
+ * @param {Harness} t */
+async function recordRoom(t) {
+  const { page } = t;
+  let bring = () => {};
+  const held = new Promise((resolve) => {
+    bring = () => resolve(undefined);
+  });
+  await page.route(
+    (url) => url.searchParams.get("record") === "head",
+    async (route) => {
+      await held;
+      await route.fallback();
+    },
+  );
+  await openFilm(t);
+  const above = page.getByRole("button", { name: "From above", exact: true });
+  await above.waitFor();
+  assert.ok(await above.isDisabled(), "from above waits for the record");
+  const six = page.getByRole("group", { name: "On the ice", exact: true });
+  assert.equal(await six.locator("button:disabled").count(), 6);
+  const places = () =>
+    page.evaluate(() =>
+      [
+        ".hone-keys__again",
+        "[data-trails]",
+        "[data-settings]",
+        ".hone-room__modes",
+      ]
+        .map((name) => document.querySelector(name)?.getBoundingClientRect())
+        .map((box) => box && [box.x, box.y].map(Math.round)),
+    );
+  const before = await places();
+  assert.ok(before.every(Boolean), "every key is there from the start");
+  bring();
+  await page.getByRole("button", { name: /^Follow, / }).waitFor();
+  assert.ok(await above.isEnabled());
+  assert.deepEqual(await places(), before);
+}
+
+/** A film with a record: names, the trails, a sweater, the shifts, mine and a
+ * teammate's, and nothing asked for twice.
+ * @param {Harness} t */
+async function recordPlayer(t) {
+  const { page } = t;
+  /** @type {string[]} */
+  const asked = [];
+  page.on("request", (request) => {
+    const params = new URL(request.url()).searchParams;
+    const record = params.get("record");
+    if (record === "names" || record === "mate")
+      asked.push([record, params.get("number")].filter(Boolean).join(" "));
+  });
+  await openFilm(t);
+  const trails = page.locator(".hone-keys button[data-trails]");
+  await trails.click();
+  const panel = page.getByRole("group", { name: "Trails", exact: true });
+  const puck = panel.getByRole("button", { name: "Puck" });
+  const was = await puck.getAttribute("aria-pressed");
+  await puck.click();
+  assert.notEqual(await puck.getAttribute("aria-pressed"), was);
+  await puck.click();
+  await trails.click();
+  await panel.waitFor({ state: "detached" });
+
+  // Into the game, where the six stand on the ice with their numbers.
+  const line = page.getByRole("slider").first();
+  await line.press("ArrowRight");
+  await line.press("ArrowRight");
+  const six = page.getByRole("group", { name: "On the ice", exact: true });
+  const sweater = six.getByRole("button", { name: "9 Dolo" });
+  await sweater.click();
+  assert.equal(await sweater.getAttribute("aria-pressed"), "true");
+  const who = page.getByRole("button", { name: /^Follow, / });
+  assert.equal(await who.getAttribute("aria-label"), "Follow, 9 Dolo");
+  const again = page.getByRole("button", { name: "Again" }).first();
+  await again.click();
+
+  // Their shifts, read on the press and not before.
+  assert.deepEqual(asked, ["names"]);
+  const theirs = page.getByRole("button", { name: "Dolo’s shifts" });
+  await theirs.click();
+  await page.getByRole("slider", { name: "Dolo’s shifts" }).waitFor();
+  await page.locator(".hone-my-shifts__end [data-first]").click();
+  await theirs.click();
+  await page
+    .getByRole("slider", { name: "Dolo’s shifts" })
+    .waitFor({ state: "detached" });
+  await theirs.click();
+  await page.getByRole("slider", { name: "Dolo’s shifts" }).waitFor();
+  await theirs.click();
+  assert.deepEqual(asked, ["names", "mate 9"]);
+
+  // A teammate by name: no shifts to give takes the key and says nothing.
+  const follow = async (/** @type {string} */ name) => {
+    await who.click();
+    await page.locator(".hone-ice-row__team button", { hasText: name }).click();
+  };
+  await follow("Germaine");
+  const none = page.locator(".hone-my-shifts__key");
+  await none.click();
+  await none.waitFor({ state: "detached" });
+  assert.deepEqual(asked, ["names", "mate 9", "mate 23"]);
+
+  // Mine again, without a read.
+  await follow("You");
+  const mine = page.getByRole("button", { name: "My shifts", exact: true });
+  await mine.click();
+  await page.getByRole("slider", { name: "Shifts" }).waitFor();
+  await mine.click();
+  assert.deepEqual(asked, ["names", "mate 9", "mate 23"]);
+}
+
 /** The ice beside the clips on the home. A phone has no room for it and reads
  * nothing; a desktop reads the parts of its clip and no more.
  * @param {Harness} t @param {Traffic} traffic */
@@ -1377,6 +1511,11 @@ async function clipIce(t, traffic) {
   assert.deepEqual(maps.map((read) => read.part).sort(), [8, 9]);
   assert.equal(traffic.replays.length, maps.length + 1, "One index, two parts");
   // Without a signal the next clip's positions may never come: no empty rink.
+  // A stood-in answer still comes without a signal, so it is held back here.
+  await page.route(
+    (u) => u.searchParams.has("map"),
+    (route) => route.abort(),
+  );
   await t.context.setOffline(true);
   await page.getByRole("button", { name: "Next clip", exact: true }).click();
   await ice.locator(".hone-drills__still").waitFor();
@@ -2533,6 +2672,8 @@ async function runChecks() {
     for (const staff of size === sizes[1] ? [true] : [true, false])
       await check(size, { tier: "plus", drawn: true, staff }, checkNumbers);
   if (process.argv.includes("--figures")) return;
+  for (const size of sizes)
+    await check(size, { tier: "plus", drawn: true, record: true }, checkTaps);
   await check(sizes[0], { tier: "plus", legacyLogs: true }, savedInRally);
   await parts.run("Hone Stride watch", () => checkWatch(false));
   await parts.run("Hone Rally watch", () => checkWatch(true));
@@ -2586,6 +2727,12 @@ async function runChecks() {
   }
   for (const size of [sizes[0], sizes[2]]) {
     await check(size, { tier: "plus", drawn: true }, replayControls);
+    await check(
+      size,
+      { tier: "plus", drawn: true, record: true },
+      recordPlayer,
+    );
+    await check(size, { tier: "plus", drawn: true, record: true }, recordRoom);
     for (const [run, extra] of [
       [checkPictureDrag, {}],
       [checkLostSignal, {}],
@@ -2647,6 +2794,11 @@ async function checkTraining() {
       size,
       { tier: "plus", staff: true, scouting: true },
       checkScouting,
+    );
+    await check(
+      size,
+      { tier: "plus", staff: true, figures: skatingFigures },
+      checkTheirSkating,
     );
     await check(size, { tier: "plus", staff }, checkCoaching(capture));
     await check(size, { tier: "plus", staff, goalie: true }, checkNet(capture));

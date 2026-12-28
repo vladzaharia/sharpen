@@ -238,9 +238,9 @@ export async function checkOfficePeople(browser, origin, _fixture, output) {
       .getByRole("button", { name: /^Jamie H/ })
       .click({ timeout: 5000 });
     await button("Link account").click();
-    await heading("Merge profiles").waitFor();
+    await heading("Review join").waitFor();
     await screenshot("link");
-    await button("Merge").click();
+    await button("Join").click();
     await wrote("player-merge", {
       personId: "px",
       discordId: "100000000000000407",
@@ -615,7 +615,7 @@ async function checkPeopleDecisions(browser, origin, output) {
     await button(page, "Review").click();
     const matches = dialog("Accept 1 match?");
     await matches.getByText("All teams", { exact: true }).waitFor();
-    await matches.getByText(/^Blue Team · Kraken Blue\. /).waitFor();
+    await matches.getByText(/^Blue Team, Kraken Blue\. /).waitFor();
     await matches.getByText("Cara Lind", { exact: true }).waitFor();
     // Beside an open pane the list takes all the room that is left of it.
     const size = page.viewportSize();

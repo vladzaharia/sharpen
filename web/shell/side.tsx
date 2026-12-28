@@ -256,7 +256,14 @@ export function Touches({
   beside?: boolean;
   children: ReactNode;
 }) {
-  const { quiet } = usePane();
+  const { quiet: open } = usePane();
+  // What leaves keeps its "Details" where it stood; the next one draws its own. Known in the
+  // first draw: a button that moved out of the row afterwards would shorten the page under a scroll.
+  const [kept, keep] = useState<HTMLElement | null>(null);
+  const gone = (place: HTMLElement | null | undefined) =>
+    !!place?.closest("[data-gone]");
+  const quiet = gone(kept) ? kept : gone(open) ? null : (open ?? null);
+  if (quiet !== kept) keep(quiet);
   const last = useLastPane();
   const inSheet = useContext(SideInSheet);
   const wide = last.wide && !inSheet;

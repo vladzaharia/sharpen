@@ -227,6 +227,21 @@ async function linesOf(
 }
 
 /**
+ * The viewer's own shifts, in seconds: those `record=shifts&more=1` marks as theirs. Nothing: they cannot be told.
+ */
+export async function ownShifts(
+  bucket: R2Bucket,
+  grant: RecordGrant | undefined,
+) {
+  const head = grant && (await recordHead(bucket, grant.prefix));
+  if (!grant || !head) return;
+  const all = await linesOf(bucket, grant, head, true);
+  return all?.lines.flatMap(([, { mine, on, off }]) =>
+    mine ? [{ from: on / RATE, to: off / RATE }] : [],
+  );
+}
+
+/**
  * When the one in a sweater of ours was on: of `linesOf`, so the same ids as `record=shifts&more=1`, in seconds, and
  * nothing counted. Empty for a number that is nobody's to this viewer, and for one two wear at once.
  */
@@ -246,7 +261,10 @@ function shiftsIn(
   );
 }
 
-/** A play about one player only to who may see their figures. In the team's plays everybody else has no name. */
+/**
+ * A play about one player only to who may see their figures. In the team's plays everybody else has no name.
+ * `from` and `to` are where to watch it. They are no measure: an attack's length is not to be shown or counted.
+ */
 function playsFor(all: Worn | undefined, plays: Play[]) {
   return plays.flatMap((play) => {
     const his = (path: number) => {

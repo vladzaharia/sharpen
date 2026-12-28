@@ -12,7 +12,8 @@ import type {
 } from "../../../../../src/team/coaching/record/judge";
 import { countsAs } from "../../../../../src/team/coaching/record/judge";
 import { replayClock } from "../clock";
-import { type Around, around, playing } from "./move";
+import { type Around, around, eligible, playing } from "./move";
+import { type Cuts, placeAt, split } from "./place";
 import type { Look, ViewProps } from "./view";
 
 /** The shirt colors of a team, by their number. */
@@ -78,6 +79,8 @@ export type Skater = {
   y: number;
   look: Look;
   known: Known;
+  recorded?: XY;
+  off?: number;
   chosen: boolean;
   moved: boolean;
   /** Degrees on the drawing, for someone on the way somewhere. */
@@ -86,14 +89,21 @@ export type Skater = {
 export type Tag = {
   id: number;
   text: string;
-  unit: string;
+  unit: "mph" | "ft";
   /** Teal: the reader's own speed. */
   mine?: true;
   net?: true;
 };
 /** A stretch of a trail; `age` 1 is the oldest, 4 the newest. */
 export type Trail = { age: 1 | 2 | 3 | 4; points: XY[] };
-export type Lane = { to: number; from: XY; end: XY; open: boolean };
+export type Lane = {
+  to: number;
+  from: XY;
+  end: XY;
+  open: boolean;
+  inspected?: boolean;
+  blocker?: number;
+};
 export type Scene = {
   skaters: Skater[];
   /** Where each moved player was. */
@@ -102,13 +112,20 @@ export type Scene = {
   hidden: number;
   tags: Tag[];
   lanes: Lane[];
-  /** The chosen player's last six seconds, oldest first: none while anybody
+  passer?: Skater;
+  receiver?: Skater;
+  origin?: Skater;
+  targets?: Around["lanes"];
+  /** The chosen player's recent path, oldest first: none while anybody
    * is moved. */
   trail: Trail[];
 };
 
 export type SceneInput = Pick<
   ViewProps,
+  | "review"
+  | "passing"
+  | "cuts"
   | "record"
   | "head"
   | "now"
@@ -139,7 +156,8 @@ function hidden(
 }
 
 /** Degrees he is going, from 4 feet a second up. */
-function heading(record: GameRecord, id: number, at: number) {
+function heading(record: GameRecord, id: number, at: number, cuts?: Cuts) {
+  if (split(cuts, id, Math.round(at * 10) - 3, Math.round(at * 10) + 3)) return;
   const a = record.show(id, at - 0.3) ?? record.show(id, at);
   const b = record.show(id, at + 0.3) ?? record.show(id, at);
   if (!a || !b) return;
@@ -154,17 +172,30 @@ export function trail(
   head: SentHead,
   id: number,
   now: number,
+  cuts?: Cuts,
+  seconds = 6,
 ): Trail[] {
   const pieces: Trail[] = [];
   let open: Trail | undefined;
-  for (let back = 30; back >= 0; back--) {
-    const spot = record.show(id, now - back * 0.2);
+  const nowTick = now * 10;
+  const steps = seconds * 10;
+  let first = Math.ceil(nowTick - steps);
+  for (const [path, from] of cuts ?? [])
+    if (path === id && from <= Math.round(nowTick))
+      first = Math.max(first, from);
+  // Walk every actual sample. Leave a break even for a single missed tick,
+  // and carry the final segment to the exact interpolated skates.
+  for (let tick = first; tick <= Math.ceil(nowTick); tick++) {
+    const spot = placeAt(record, id, Math.min(tick / 10, now), cuts);
     if (!spot) {
       open = undefined;
       continue;
     }
-    const age = Math.min(4, 1 + Math.floor((30 - back) / 8)) as Trail["age"];
-    const point = flip(head, [spot.x, spot.y]);
+    const age = Math.min(
+      4,
+      1 + Math.floor((steps - nowTick + tick) / (steps / 4)),
+    ) as Trail["age"];
+    const point = flip(head, spot.at);
     if (open?.age === age) open.points.push(point);
     else {
       // An older stretch ends where the next one starts.
@@ -186,11 +217,11 @@ export function scene(input: SceneInput): Scene {
   const ghosts: Scene["ghosts"] = [];
   const here = new Set(record.present(now).ids);
   for (const id of here) {
-    const spot = record.show(id, now);
+    const spot = placeAt(record, id, now, input.cuts);
     if (!spot) continue;
     const seen = look(id, now);
     const to = put.get(id);
-    const was: XY = [spot.x, spot.y];
+    const was = spot.at;
     const [x, y] = flip(head, to ?? was);
     if (to && Math.hypot(to[0] - was[0], to[1] - was[1]) > 1.5) {
       const [gx, gy] = flip(head, was);
@@ -202,41 +233,65 @@ export function scene(input: SceneInput): Scene {
       y,
       look: seen,
       known: spot.as,
+      recorded: was,
+      off: spot.off,
       chosen: id === chosen,
       moved: !!to,
-      ...(!to &&
-        seen.kind !== "goalie" && { heading: heading(record, id, now) }),
+      ...(seen.kind !== "goalie" && {
+        heading: heading(record, id, now, input.cuts),
+      }),
     });
   }
 
   const tags: Tag[] = [];
   const lanes: Lane[] = [];
-  const last = input.playing ? undefined : moved.at(-1);
-  if (last && here.has(last.id)) {
-    const from = flip(head, last.at);
-    const found: Around = around(
-      record,
-      now,
-      last.id,
-      last.at,
-      moved,
-      look,
-      head.rink.goals,
-    );
-    for (const one of found.near)
+  const { passing } = input;
+  const pause = !input.playing && !input.review;
+  const person = (id?: number) => skaters.find((one) => one.id === id);
+  const last = person(passing?.origin ?? moved.at(-1)?.id);
+  const picked = passing && person(chosen);
+  const passer = pause
+    ? [person(passing?.pin), picked, last].find(
+        (one): one is Skater => !!one && eligible(one),
+      )
+    : undefined;
+  const origin = pause ? (last ?? picked) : undefined;
+  const goals = head.rink.goals.map((at) => flip(head, at));
+  const measured =
+    origin &&
+    origin.known !== "hollow" &&
+    playing(countsAs(origin.look.kind, origin.look.kindSure))
+      ? around(skaters, origin, goals)
+      : undefined;
+  if (origin && measured) {
+    for (const one of measured.near)
       tags.push({ id: one.id, text: String(one.feet), unit: "ft" });
-    tags.push({ id: last.id, text: String(found.net), unit: "ft", net: true });
-    for (const lane of found.lanes) {
-      const mate = skaters.find((one) => one.id === lane.to);
+    tags.push({
+      id: origin.id,
+      text: String(measured.net),
+      unit: "ft",
+      net: true,
+    });
+  }
+  const targets = passer
+    ? (passer === origin ? measured : around(skaters, passer, goals))?.lanes
+    : undefined;
+  if (passer && targets) {
+    const from: XY = [passer.x, passer.y];
+    for (const lane of targets) {
+      const mate = person(lane.to);
       if (!mate || lane.open === null) continue;
       lanes.push({
         to: lane.to,
         from,
-        end: lane.block ? flip(head, lane.block) : [mate.x, mate.y],
+        end: lane.block ?? [mate.x, mate.y],
         open: lane.open,
+        inspected: lane.to === passing?.receiver,
+        blocker: lane.blocker,
       });
     }
-  } else if (!input.playing && !moved.length)
+  }
+  if (pause && !moved.length)
     for (const one of skaters) {
       // Speeds over time: only for those this reader may have figures of.
       const kind = countsAs(one.look.kind, one.look.kindSure);
@@ -261,78 +316,61 @@ export function scene(input: SceneInput): Scene {
   return {
     skaters,
     ghosts,
+    origin,
+    passer,
+    receiver: targets?.some((lane) => lane.to === passing?.receiver)
+      ? person(passing?.receiver)
+      : undefined,
+    targets,
     hidden: hidden(record, look, now, here),
     tags,
     lanes,
     trail:
-      chosen === undefined || moved.length
+      input.review || chosen === undefined || moved.length
         ? []
-        : trail(record, head, chosen, now),
+        : trail(record, head, chosen, now, input.cuts, passing ? 4 : 6),
   };
 }
 
-export type Box = { x: number; y: number; w: number; h: number };
-const overlap = (a: Box, b: Box) =>
-  Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) *
-  Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
-
-/** A place for a tag by its player: on the stage, over nobody and over no
- * other tag; the least crowded one if there is none. */
-export function place(
-  at: XY,
-  size: { w: number; h: number },
-  sweater: number,
-  stage: { w: number; h: number },
-  taken: Box[],
-): Box;
-export function place(
-  at: XY,
-  size: { w: number; h: number },
-  sweater: number,
-  stage: { w: number; h: number },
-  taken: Box[],
-  hard: Box[],
-): Box | undefined;
-export function place(
-  at: XY,
-  size: { w: number; h: number },
-  sweater: number,
-  stage: { w: number; h: number },
-  taken: Box[],
-  hard: Box[] = [],
-): Box | undefined {
-  const [x, y] = at;
-  // Beside him first, then under and over, then a step further out.
-  const tries: XY[] = [1, 1.7, 2.5, 3.4].flatMap((far): XY[] => {
-    const side = (sweater / 2 + 2) * far + size.w / 2;
-    const down = (sweater / 2 + 2) * far + size.h / 2;
-    return [
-      [side, 0],
-      [-side, 0],
-      [0, down],
-      [0, -down],
-      [side, down],
-      [-side, down],
-      [side, -down],
-      [-side, -down],
-    ];
-  });
-  let best: Box | undefined;
-  let worst = Number.POSITIVE_INFINITY;
-  for (const [dx, dy] of tries) {
-    const box = {
-      x: Math.min(stage.w - size.w, Math.max(0, x + dx - size.w / 2)),
-      y: Math.min(stage.h - size.h, Math.max(0, y + dy - size.h / 2)),
-      ...size,
-    };
-    if (hard.some((other) => overlap(box, other) > 0)) continue;
-    const cost = taken.reduce((sum, other) => sum + overlap(box, other), 0);
-    if (cost < worst) [best, worst] = [box, cost];
-    if (!cost) break;
-  }
-  return best;
+/** Inspect just one route, without reframing the ice or dropping options
+ * from the panel. An unclear route has a receiver but no measured line. */
+export function shownLanes(found: Pick<Scene, "lanes" | "receiver">) {
+  return found.receiver
+    ? found.lanes.filter((lane) => lane.inspected)
+    : found.lanes;
 }
 
+/** The passing panel measures from the passer. Nearby distances measure
+ * from the last move, possibly someone else. Never show both sets at once.
+ * The full, permission-filtered snapshot stays available to spoken controls. */
+export function measurements(found: Scene, width: number, passing = false) {
+  const { tags, origin } = found;
+  if (passing || !tags.length) return [];
+  const compact = width < 560;
+  if (origin?.moved) {
+    const near = tags.filter((tag) => !tag.net && tag.unit === "ft");
+    return [
+      ...tags.filter((tag) => tag.net),
+      ...near.slice(0, compact ? 1 : width < 900 ? 2 : 3),
+    ];
+  }
+  if (origin) {
+    return tags.filter(
+      (tag) =>
+        tag.id === origin.id && (tag.unit === "mph" || (!compact && tag.net)),
+    );
+  }
+  // When nobody is picked, favour the reader, then the quickest skater.
+  return tags
+    .filter((tag) => tag.unit === "mph")
+    .sort(
+      (a, b) =>
+        Number(!!b.mine) - Number(!!a.mine) || Number(b.text) - Number(a.text),
+    )
+    .slice(0, compact ? 1 : 2);
+}
+
+export type Box = { x: number; y: number; w: number; h: number };
 /** Below this a number is drawn faint and said to be unsure. */
 export const sureEnough = 95;
 
@@ -361,11 +399,13 @@ export function said(found: Scene, ours?: "a" | "b" | null, last?: Skater) {
   const name = (id: number) =>
     who(found.skaters.find((one) => one.id === id) ?? last, ours);
   return [
-    ...found.tags.map((tag) =>
-      tag.net
-        ? `${toNet}: ${tag.text} ft.`
-        : `${name(tag.id)}: ${tag.text} ft away.`,
-    ),
+    ...found.tags
+      .filter((tag) => tag.unit === "ft")
+      .map((tag) =>
+        tag.net
+          ? `${toNet}: ${tag.text} ft.`
+          : `${name(tag.id)}: ${tag.text} ft away.`,
+      ),
     ...found.lanes.map(
       (lane) => `Line to ${name(lane.to)}: ${lane.open ? "open" : "closed"}.`,
     ),
@@ -385,7 +425,7 @@ export function note(found: Scene, until?: number) {
       ? undefined
       : `Only film until ${replayClock(until)}`;
   if (found.skaters.some((one) => one.known === "hollow"))
-    return "Hollow: not seen";
+    return "Outline: not seen";
 }
 
 /** A part of the rink to show: its middle and how much it holds, in feet. */

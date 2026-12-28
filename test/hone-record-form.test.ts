@@ -1,3 +1,4 @@
+import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import {
   drawn,
@@ -62,6 +63,19 @@ describe("the form of a record", () => {
         unpackPart(name, new ArrayBuffer(partBytes(name).packed + 1), head),
       ).rejects.toThrow();
     expect(() => readHead(new ArrayBuffer(headBytes + 1))).toThrow();
+  });
+
+  it("reads attacks and pressure", async () => {
+    const play = (kind: string, who: object, values: object) => ({
+      ...{ kind, from: 1, to: 9, side: "a", about: null, who, values },
+      seen: 40,
+    });
+    const rows = [
+      play("attack", {}, { ended: 0, held: 80 }),
+      play("pressure", { carrier: 1, presser: 2 }, { gap_ft: 40, held: 80 }),
+    ];
+    const packed = new Uint8Array(gzipSync(JSON.stringify(rows))).buffer;
+    await expect(unpackPart("plays", packed, head)).resolves.toHaveLength(2);
   });
 
   it("holds 20,000 paths and no more", () => {

@@ -200,7 +200,7 @@ export type DayRead = {
 /** Good to know, and nobody waits for it. */
 const IDLE = new Set<RallyJob["kind"]>(["ready", "watch", "brief"]);
 /** A game that is wrapped up is still told, and asks for nothing. */
-const idle = (job: RallyJob) =>
+export const idle = (job: RallyJob) =>
   IDLE.has(job.kind) || (job.kind === "wrap" && !job.game.wrapUp);
 
 /** What a Captain has to do now, in the order it comes up. */

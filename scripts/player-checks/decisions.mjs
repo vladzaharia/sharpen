@@ -21,7 +21,7 @@ async function checkNoteLayout(page) {
   const sheet = page.getByRole("dialog");
   const timing = sheet.getByRole("switch", { name: "Leaves early" });
   const note = sheet.getByRole("textbox", { name: "Note" });
-  const audience = sheet.getByText("Captains and Alternates see it.");
+  const audience = sheet.getByText("Captains and Alternates see it");
   await note.waitFor();
   await audience.waitFor();
   // Measure before interacting. Focusing the textarea scrolls it past the sticky actions.

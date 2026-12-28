@@ -445,10 +445,8 @@ def _open(folder: str) -> Numbers | None:
         if model is None:
             return None
         try:
-            # The classic engine cannot load the reader. For bytes, OpenCV 5.0 takes the
-            # new one whichever is asked for.
             whole = np.frombuffer(model.data, np.uint8)
-            net = chip.net(model.sha, partial(cv.dnn.readNetFromONNX, whole, cv.dnn.ENGINE_NEW))
+            net = chip.net(model.sha, partial(cv.dnn.readNetFromONNX, whole))
             # Some files open and fail only at their first look. Let that one be blank.
             chip.within(CALL, partial(_chances, net, [np.zeros((112, 128, 3), np.uint8)]))
         except (cv.error, ValueError, TimeoutError):

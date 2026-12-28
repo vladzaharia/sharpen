@@ -1,7 +1,7 @@
 // The view "From above": every player as a numbered sweater on the rink. A
 // moment that passes changes only the places that moved; the sweaters and the
 // rink are drawn again only when they look different.
-import { Maximize2, Minimize2 } from "lucide-react";
+import { Focus, Map as MapIcon } from "lucide-react";
 import {
   memo,
   useEffect,
@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { ICE } from "../../../../../packages/ui/src/ice.js";
 import { RinkLines } from "../../../../../packages/ui/src/rink-lines";
 import type {
@@ -32,16 +33,17 @@ import {
   inkOn,
   inkOnKit,
   lean,
+  measurements,
   nextSeen,
   note,
   type Part,
   paleOnIce,
-  place,
   playPart,
   type Scene,
   type Skater,
   said,
   scene,
+  shownLanes,
   followed as skating,
   type Tag,
   toNet,
@@ -49,17 +51,17 @@ import {
   widen,
 } from "./seen";
 import type { Look, Moved, ViewProps } from "./view";
-import { keep, whole as seen } from "./visible";
+import { keep, type Line, place, whole as seen } from "./visible";
 
 const shirt =
   "M-6-19Q0-15 6-19L16-15Q18-14 19-11L25 5 17 9 14 2 15 18H-15L-14 2-17 9-25 5-19-11Q-18-14-16-15Z";
 const trim = "M-6-18Q0-11 6-18M-22 1l6 3M22 1l-6 3M-13.6 13H13.6";
 /** Width of the shirt in the units it is drawn in. */
-const units = 50;
+export const units = 50;
 
 /** The game's own rink, up the drawing instead of up the record: its boards,
  * lines, dots and nets where the record has them. */
-const Rink = memo(function Rink({ rink }: { rink: SentHead["rink"] }) {
+export const Rink = memo(function Rink({ rink }: { rink: SentHead["rink"] }) {
   const { length, width, goals, blue } = rink;
   const middle = length / 2;
   return (
@@ -124,11 +126,11 @@ const Rink = memo(function Rink({ rink }: { rink: SentHead["rink"] }) {
 });
 
 /** A flat piece of a line, up the drawing instead of up the record. */
-const outlined = ({ outline }: Shape, width: number) =>
+export const outlined = ({ outline }: Shape, width: number) =>
   `M${outline.map(([x, y]) => `${x.toFixed(2)} ${(width - y).toFixed(2)}`).join("L")}Z`;
 
 /** One sweater, around the middle of where he is. */
-const Shirt = memo(function Shirt({
+export const Shirt = memo(function Shirt({
   color,
   kit,
   number,
@@ -292,32 +294,31 @@ function Tags({
   sweater,
   stage,
   taken,
-  hard,
+  lanes,
 }: {
   tags: Tag[];
   at: Map<number, XY>;
   sweater: number;
   stage: { w: number; h: number };
   taken: Box[];
-  /** Players, nets and what the page covers: a tag is never over these. */
-  hard: Box[];
+  lanes: Line[];
 }) {
   const used = [...taken];
   return tags.map((tag) => {
     const from = at.get(tag.id);
     if (!from || from[0] < 0 || from[0] > stage.w) return null;
-    const box = place(from, tagSize(tag), sweater, stage, used, hard);
+    const box = place(from, tagSize(tag), sweater, stage, used, lanes);
     if (!box) return null;
     used.push(box);
     return (
       <g
-        key={`${tag.id}${tag.net ? "n" : ""}`}
+        key={`${tag.id}-${tag.net ? "net" : tag.unit}`}
         transform={`translate(${box.x} ${box.y})`}
         className="hone-world__tag"
         data-mine={tag.mine}
         data-tag={tag.net ? "net" : tag.unit}
       >
-        <rect width={box.w} height={box.h} />
+        <rect width={box.w} height={box.h} rx={tag.unit === "mph" ? 11 : 3} />
         {tag.net && <title>{toNet}</title>}
         {tag.net && <path d="M5 6h12v10H5zM9 6v10M13 6v10M5 11h12" />}
         <text x={box.w / 2 + (tag.net ? 9 : 0)} y="16">
@@ -330,11 +331,12 @@ function Tags({
 }
 
 export type AboveProps = ViewProps & {
+  slot?: HTMLElement | null;
   /** The reader's own side: speed tags are kept to it. */
   ours?: "a" | "b" | null;
   /** The reader's own path: his speed is in teal. */
   mine?: number;
-  /** "Hollow: not seen" or "Only film until 0:37", for the switch row.
+  /** "Outline: not seen" or "Only film until 0:37", for the switch row.
    * `gap`: nobody is on the record right now. */
   say?(line: string | undefined, gap: boolean): void;
   /** A tap on empty ice. */
@@ -351,10 +353,11 @@ export type AboveProps = ViewProps & {
 /** Who is not drawn for being cut by an edge: never the chosen, a moved one
  * or one a line goes to. */
 export function leftOut(
-  { skaters, lanes }: Pick<Scene, "skaters" | "lanes">,
+  { skaters, lanes, receiver }: Pick<Scene, "skaters" | "lanes" | "receiver">,
   cut: (one: Skater) => boolean,
 ) {
   const linked = new Set(lanes.map((lane) => lane.to));
+  if (receiver) linked.add(receiver.id);
   return new Set(
     skaters
       .filter(
@@ -378,9 +381,10 @@ export function Above(props: AboveProps) {
   // How much the page's slants cover at the top and bottom, and at the right.
   const probe = useRef<HTMLDivElement>(null);
   const [safe, setSafe] = useState({ y: 0, x: 0 });
-  const { look, figures, ours, mine } = props;
+  const { look, figures, ours, mine, found: snapshot } = props;
   const found = useMemo(
     () =>
+      snapshot ??
       scene({
         record,
         head,
@@ -393,7 +397,19 @@ export function Above(props: AboveProps) {
         ours,
         mine,
       }),
-    [record, head, now, playing, chosen, look, figures, moved, ours, mine],
+    [
+      record,
+      head,
+      now,
+      playing,
+      chosen,
+      look,
+      figures,
+      moved,
+      ours,
+      mine,
+      snapshot,
+    ],
   );
 
   const { length, width } = head.rink;
@@ -513,6 +529,7 @@ export function Above(props: AboveProps) {
   const lens = props.lens?.();
   const film = lens ? filmView(head, lens, FILM) : null;
   const sent = new Set(found.lanes.map((lane) => lane.to));
+  if (found.receiver) sent.add(found.receiver.id);
   const must = new Set([
     ...sent,
     ...skating(found.skaters)
@@ -534,7 +551,9 @@ export function Above(props: AboveProps) {
   if (
     !had ||
     (!holding.current &&
-      (playing || had.now !== now || had.moved !== moved || had.key !== key))
+      (playing ||
+        had.now !== now ||
+        (!props.comparing && (had.moved !== moved || had.key !== key))))
   ) {
     const play = playPart(found.skaters);
     const last = measured
@@ -618,7 +637,7 @@ export function Above(props: AboveProps) {
           h: aim.h / k,
         };
       }
-      if (disc && !thin) {
+      if (disc && !thin && measured) {
         const reach = closeness(aim);
         /** As near the wish as leaves the puck clear of the page's edges. */
         const towardsPuck = (
@@ -748,7 +767,10 @@ export function Above(props: AboveProps) {
         const on = film && !measured ? onIce(film, head.rink) : undefined;
         aim = fitted(aim, on ? [on[0], width - on[1]] : [aim.x, aim.y]);
       }
-      const lost = !holds(kept(aim)) || !shows(kept(aim));
+      // On a wide, low stage the nearer view would gain a hand's breadth and
+      // cut the boards off.
+      const lost =
+        (!thin && !measured) || !holds(kept(aim)) || !shows(kept(aim));
       const step = had ? Math.abs(now - had.now) : 0;
       const going = !!had && playing && step < 2;
       // Playing, the view does not come back the moment it can.
@@ -808,7 +830,7 @@ export function Above(props: AboveProps) {
 
   // Nobody is shown half: one still cut by an edge is left out. Never the
   // chosen or a moved one.
-  const linked = new Set(found.lanes.map((lane) => lane.to));
+  const linked = sent;
   const left = whole
     ? new Set<number>()
     : leftOut(found, (one) => cut(cx, cy, ppf, spot(one)));
@@ -824,7 +846,7 @@ export function Above(props: AboveProps) {
   const letGo = () => {
     if (!holding.current) return;
     holding.current = false;
-    reframe();
+    if (!live.current.props.comparing) reframe();
     setLetGo((was) => was + 1);
   };
   const put = ({ rink }: SentHead, id: number, x: number, y: number) =>
@@ -836,6 +858,7 @@ export function Above(props: AboveProps) {
       ],
     });
   const pick = (id: number) =>
+    !live.current.props.review &&
     live.current.props.choose(
       id === live.current.props.chosen ? undefined : id,
     );
@@ -855,7 +878,7 @@ export function Above(props: AboveProps) {
       drag(id, dx, dy) {
         const { found, ppf, props, spot } = live.current;
         const him = found.skaters.find((one) => one.id === id);
-        if (!him || props.playing) return;
+        if (!him || props.playing || props.readOnly) return;
         holding.current = true;
         if (taken.current?.id !== id) {
           // Taken where he is drawn, so he does not jump under the finger.
@@ -878,6 +901,7 @@ export function Above(props: AboveProps) {
       },
       tap(x, y, id) {
         const { found, screen, sweater, props, spot } = live.current;
+        if (props.readOnly) return;
         if (id !== undefined) return pick(id);
         const near = found.skaters
           .map((one) => {
@@ -975,7 +999,9 @@ export function Above(props: AboveProps) {
     { x: 0, y: 0, w, h: safe.y },
     { x: 0, y: h - safe.y, w, h: safe.y },
     { x: w - safe.x, y: 0, w: safe.x, h },
-    ...(offers && touched ? [{ x: 0, y: safe.y, w: 124, h: 44 }] : []),
+    ...(offers && touched && !props.slot
+      ? [{ x: 0, y: safe.y, w: 124, h: 44 }]
+      : []),
     ...(found.hidden ? [{ x: w - 110, y: safe.y, w: 110, h: 44 }] : []),
   ];
   const boxes: Box[] = [];
@@ -992,13 +1018,16 @@ export function Above(props: AboveProps) {
     }) ?? [];
   // One line for one player: the chosen one's own gives way to mine.
   const older =
-    me &&
-    there.some(
-      (one) =>
-        one.chosen && Math.hypot(one.x - me[0], one.y - width + me[1]) < 2,
-    )
+    props.passingOpen || (trails && !trails.shown.me)
       ? []
-      : found.trail;
+      : me &&
+          there.some(
+            (one) =>
+              one.chosen &&
+              Math.hypot(one.x - me[0], one.y - width + me[1]) < 2,
+          )
+        ? []
+        : found.trail;
   const puck = puckAt(record, now, stillness());
   const flip = ([x, y]: XY) => screen(x, width - y);
   const drawn = puck && {
@@ -1025,23 +1054,37 @@ export function Above(props: AboveProps) {
       h: sweater * 0.8,
     });
   }
-  for (const lane of found.lanes) {
-    const from = screen(...lane.from);
+  const laneLines: Line[] = [];
+  const routes = shownLanes(found);
+  for (const lane of routes) {
+    const [x, y] = screen(...lane.from);
     const to = screen(...stop(lane, sweater / ppf));
-    const steps = Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) / 8);
-    for (let i = 0; i <= steps; i++)
-      boxes.push({
-        x: from[0] + ((to[0] - from[0]) * i) / (steps || 1) - 5,
-        y: from[1] + ((to[1] - from[1]) * i) / (steps || 1) - 5,
-        w: 10,
-        h: 10,
-      });
+    laneLines.push([
+      { x, y },
+      { x: to[0], y: to[1] },
+    ]);
   }
   // Who is lower on the ice lies on top; the chosen over all. Drawn and taken
   // in this order.
   const order = [...there].sort((a, b) => +a.chosen - +b.chosen || a.y - b.y);
   const lastMoved = found.skaters.find((one) => one.id === moved.at(-1)?.id);
 
+  const title = whole ? "Follow play" : "Whole rink";
+  const control = offers && (
+    <button
+      type="button"
+      className={props.slot ? "hone-space__home" : "hone-world__all"}
+      data-quiet={(!props.slot && !touched) || undefined}
+      title={title}
+      aria-label={title}
+      onPointerDown={(event) => event.stopPropagation()}
+      onPointerUp={(event) => event.stopPropagation()}
+      onClick={() => setCamera({ zoom: whole ? 1 : 0.5, x: 0, y: 0 })}
+    >
+      {whole ? <Focus aria-hidden /> : <MapIcon aria-hidden />}
+      {props.slot ? <span>{title}</span> : title}
+    </button>
+  );
   return (
     <section
       ref={root}
@@ -1110,7 +1153,7 @@ export function Above(props: AboveProps) {
               <polyline data-age={piece.age} points={piece.points.join(" ")} />
             </g>
           ))}
-          {found.lanes.map((lane) => {
+          {routes.map((lane) => {
             const [from, end] = [lane.from, stop(lane, sweater / ppf)];
             const d = `M${from}L${end}`;
             const long = Math.hypot(end[0] - from[0], end[1] - from[1]) || 1;
@@ -1124,6 +1167,7 @@ export function Above(props: AboveProps) {
                 key={lane.to}
                 className="hone-world__lane"
                 data-open={lane.open}
+                data-inspected={lane.inspected || undefined}
               >
                 <path d={d} />
                 <path
@@ -1175,20 +1219,24 @@ export function Above(props: AboveProps) {
               kind={one.look.kind}
               kindSure={one.look.kindSure}
               known={one.known}
-              chosen={one.chosen}
+              chosen={
+                one.chosen ||
+                one.id === found.receiver?.id ||
+                one.id === found.passer?.id
+              }
               moved={one.moved}
-              heading={one.heading}
+              heading={one.moved ? undefined : one.heading}
               stripes={stripes}
             />
           ))}
         </g>
         <Tags
-          tags={found.tags}
+          tags={measurements(found, w - safe.x, props.passingOpen)}
           at={at}
           sweater={sweater}
           stage={{ w: w - safe.x, h }}
-          taken={boxes}
-          hard={[...players, ...nets, ...covered]}
+          taken={[...players, ...nets, ...covered, ...boxes]}
+          lanes={laneLines}
         />
         {drawn && <PuckMark puck={drawn} r={dot} />}
       </svg>
@@ -1196,6 +1244,7 @@ export function Above(props: AboveProps) {
         <div className="hone-world__hidden">{found.hidden} hidden</div>
       )}
       {!playing &&
+        !props.readOnly &&
         // Listed by player so the tab order holds; stacked as drawn.
         there.map((one) => {
           const [x, y] = screen(...spot(one));
@@ -1224,8 +1273,6 @@ export function Above(props: AboveProps) {
                 event.preventDefault();
                 const [fx, fy] = spot(one);
                 put(head, one.id, fx + by[0], fy + by[1]);
-                // The view widens to him, so he keeps his button and the focus.
-                reframe();
               }}
             />
           );
@@ -1234,24 +1281,7 @@ export function Above(props: AboveProps) {
       <p className="hone-world__said" role="status">
         {said(found, ours, lastMoved)}
       </p>
-      {offers && (
-        <button
-          type="button"
-          className="hone-world__all"
-          data-quiet={!touched || undefined}
-          // Its own press: the ice under it is not taken.
-          onPointerDown={(event) => event.stopPropagation()}
-          onPointerUp={(event) => event.stopPropagation()}
-          onClick={() => setCamera({ zoom: whole ? 1 : 0.5, x: 0, y: 0 })}
-        >
-          {whole ? (
-            <Minimize2 size={14} aria-hidden />
-          ) : (
-            <Maximize2 size={14} aria-hidden />
-          )}
-          {whole ? "Follow play" : "Whole rink"}
-        </button>
-      )}
+      {props.slot ? createPortal(control, props.slot) : control}
     </section>
   );
 }

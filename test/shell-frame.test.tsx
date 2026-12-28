@@ -47,7 +47,7 @@ describe("the words of the lost signal", () => {
 
   it("counts what waits before anything else, and what was sent", () => {
     expect(signalWords({ ...base, savedAt: now, waiting: 2 }, now)).toEqual([
-      "No signal.",
+      "No signal",
       "2 to send.",
     ]);
     expect(signalWords({ ...base, on: true, sent: 2 }, now)).toEqual([

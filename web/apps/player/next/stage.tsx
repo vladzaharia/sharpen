@@ -17,6 +17,7 @@ import {
   liveLook,
 } from "./moments";
 import { OfferBody, offerLook } from "./offer";
+import { readRinkDoor } from "./parts";
 import { SubBody, subLook } from "./sub";
 import { apart } from "./words";
 
@@ -31,6 +32,10 @@ export function StrideNext({ last }: { last?: LastOf }) {
   const home = useHome();
   const [held, setHeld] = useState<OfferJob>();
   const jobs = useJobs(last?.job, held);
+  const door = jobs.some((job) => job.kind === "sub" && job.ask.game.rink);
+  useEffect(() => {
+    if (door) readRinkDoor();
+  }, [door]);
   // The jobs lie on one another in this order, so each takes a paint that the one above has not.
   let above: Look["paint"] | undefined;
   const block = (
@@ -39,7 +44,8 @@ export function StrideNext({ last }: { last?: LastOf }) {
     body: ReactElement,
     pinned?: boolean,
   ) => {
-    above = apart(look.paint, above);
+    // Who asks for a sub keeps the paint, whatever lies above it then.
+    above = job.kind === "sub" ? look.paint : apart(look.paint, above);
     return (
       <Block key={job.id} id={job.id} pinned={pinned} {...look} paint={above}>
         {body}

@@ -48,14 +48,14 @@ export function teamLine(books: readonly Book[], team: BookTeam) {
   const names = namesOf(books, team.selected);
   return [
     names.length ? `Plays by: ${names.join(", ")}` : NO_RULEBOOK,
-    ...(team.id && team.inherited ? ["As the server"] : []),
-  ].join(" · ");
+    ...(team.id && team.inherited ? ["as the server"] : []),
+  ].join(", ");
 }
 
 /** A book's row: its edition, and the teams that keep it from turning off. */
 export function usedLine(book: Book, teams: readonly BookTeam[]) {
   const by = teams.filter((team) => team.selected.includes(book.id));
   return by.length
-    ? `${editionWords(book.edition)} · Used by ${by.map((team) => team.name).join(", ")}`
+    ? `${editionWords(book.edition)}, used by ${by.map((team) => team.name).join(", ")}`
     : editionWords(book.edition);
 }
