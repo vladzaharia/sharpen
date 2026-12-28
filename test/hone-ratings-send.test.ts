@@ -50,6 +50,7 @@ beforeAll(() => {
 afterAll(() => restore());
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
   expect(outbound).not.toHaveBeenCalled();
 });
 
@@ -209,6 +210,10 @@ describe("What leaves for the learning store", () => {
     await seed();
     const to = store();
     await db((sql) => rating(sql, "one"));
+    // The eviction below waits for every time limit still running on a store call.
+    vi.spyOn(AbortSignal, "timeout").mockImplementation(
+      () => new AbortController().signal,
+    );
     to.state.lose = true;
     await expect(send(to)).rejects.toThrow("Lost");
     const ids = [...to.rows.keys()];
@@ -491,6 +496,20 @@ describe("What the server knows goes along", () => {
     ['"Me" by the wearer', 9, tap("t-a", "me"), "right"],
     ['"Me" by somebody else', 9, tap("t-c", "me")],
     ['the person\'s own "Not me"', 9, tap("t-a", "not")],
+    [
+      '"Me" by the wearer on another shift, their number misread here',
+      9,
+      (sql) => {
+        sql.exec(
+          "UPDATE hone_path_films SET parts='[[1,1,60,200],[2,2,0,200]]'",
+        );
+        sql.exec(
+          `INSERT INTO hone_taps(team_id,film,person_id,path,first,answer,at)
+            VALUES('t','game-first','t-a',2,0,'me',?)`,
+          now,
+        );
+      },
+    ],
     [
       '"Me" by two on one shift',
       9,

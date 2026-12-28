@@ -231,8 +231,8 @@ function knownOf(
   });
   const [one] = said;
   if (!one || said.length > 1) return;
-  const shifts = claimed(sql, team, job, number, moment).filter(
-    (shift) => shift.wearer || shift.paths.includes(one.path),
+  const shifts = claimed(sql, team, job, number, moment).filter((shift) =>
+    shift.paths.includes(one.path),
   );
   if (shifts.some((shift) => shift.people > 1)) return;
   if (one.fix?.number === number) return "right";
