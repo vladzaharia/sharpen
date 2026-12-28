@@ -204,6 +204,9 @@ function issues(run, sha) {
       "github-actions",
       "--state",
       "all",
+      // By title: the job is not the only one opening issues as this app.
+      "--search",
+      `in:title "${TITLE}"`,
       "--limit",
       "100",
       "--json",
@@ -217,6 +220,10 @@ function issues(run, sha) {
       all.find((issue) => marked(issue) === sha));
   return { mine, others: open.filter((issue) => marked(issue) !== sha) };
 }
+
+/** Whether main has moved past what the candidate waits against, or dropped what it came from. */
+const outdated = (part, found) =>
+  part.live !== found.live || !Object.hasOwn(part.versions, found.base);
 
 /** Whether tell would change nothing in this open issue. */
 const told = (issue, sha, state) =>
@@ -263,8 +270,8 @@ export async function ask({
     if (Object.hasOwn(part.versions, waits.sha256))
       return close("It was taken before: nothing to do.");
   }
-  // Not `base`: after a game was taken out, a round starts from an older network.
-  const stale = part.live !== waits.live;
+  // Not `part.live !== base`: after a game was taken out, a round starts from an older network.
+  const stale = outdated(part, waits);
   if (!others.length && told(mine, waits.sha256, stale ? "stale" : "ready"))
     return say("Already told.");
   output(env, {
@@ -443,7 +450,7 @@ export function issue(found, form, state, root = ROOT, number = "<number>") {
     );
   if (state === "stale")
     sections.push(
-      "The live network is no longer the one this waits against. Close this as not planned.",
+      "The networks on main are no longer those this waits against. Close this as not planned.",
     );
   if (state === "ready") {
     const lines = change(root, found, found.part === "numbers" && stored);
@@ -509,7 +516,7 @@ export function tell({
   // Closed as not planned since ask looked: the next run tells the store.
   if (mine?.stateReason === "NOT_PLANNED" && mine.state !== "OPEN") return;
   const form = env.FORM ? made(JSON.parse(env.FORM)) : null;
-  const stale = manifest(root)[found.part].live !== found.live;
+  const stale = outdated(manifest(root)[found.part], found);
   const missing = found.part === "numbers" && !form && !found.form;
   const state = stale ? "stale" : missing ? "noform" : "ready";
   const edit = (number, text) =>

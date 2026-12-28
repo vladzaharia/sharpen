@@ -273,9 +273,17 @@ test("a failed form is tried again, a stale network gets none", async () => {
   const stale = await asking(store(json(answer({ live: "b".repeat(64) }))));
   assert.equal(stale.out.form, "false");
   assert.equal(stale.out.go, "true");
-  // Taught from an older network after a game was taken out: not stale.
-  const older = await asking(store(json(answer({ base: "b".repeat(64) }))));
-  assert.equal(older.out.form, "true");
+  // main no longer lists what it was taught from: stale, and still told.
+  const unlisted = await asking(store(json(answer({ base: "b".repeat(64) }))));
+  assert.equal(unlisted.out.form, "false");
+  const gone = hub();
+  tell({
+    env: { CANDIDATE: unlisted.out.candidate },
+    run: gone.run,
+    say: quiet,
+  });
+  assert.match(gone.calls.at(-1).input, /:stale -->/);
+  assert.ok(gone.calls[0].args.includes(`in:title "${TITLE}"`));
 });
 
 test("the network is kept only if it is the one named", async () => {
@@ -479,6 +487,15 @@ test("apply goes back to what was taught from, not to what is online", () => {
   const found = candidate(
     answer({ part: "puck-judge", base: older, live: part.live, bars: judged }),
   );
+  // An older base that main still lists is not stale.
+  const gh = hub();
+  tell({
+    env: { CANDIDATE: JSON.stringify(found) },
+    run: gh.run,
+    root,
+    say: quiet,
+  });
+  assert.match(gh.calls.at(-1).input, /:ready -->/);
   apply(viewed(issue(found, null, "ready", root, 7)), { root, say: quiet });
   const changed = JSON.parse(read(root, "video/weights.json"))["puck-judge"];
   assert.equal(changed.previous, older);
