@@ -643,18 +643,21 @@ describe("Hone+ reviewed observations", () => {
       };
       expect(marker("touch")).toStrictEqual({
         ...shared,
+        rate: `play:${marker("touch")?.id}.us.touch`,
         at: 2.1,
         matched: true,
         sequence: first,
       });
       expect(marker("finish")).toStrictEqual({
         ...shared,
+        rate: `play:${marker("finish")?.id}.us.finish`,
         at: 7.21,
         matched: false,
         sequence: second,
       });
       expect(marker("change")).toStrictEqual({
         ...shared,
+        rate: `play:${marker("change")?.id}.us.change`,
         at: 4,
         matched: true,
       });

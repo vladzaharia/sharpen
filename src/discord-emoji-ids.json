@@ -1279,6 +1279,12 @@
       "animated": false,
       "art": "dca4de"
     },
+    "helpful": {
+      "id": "1586918496321929268",
+      "name": "sharpen_helpful_b19e19",
+      "animated": false,
+      "art": "b19e19"
+    },
     "history": {
       "id": "1586338321926455406",
       "name": "sharpen_history_70677a",
@@ -1344,6 +1350,12 @@
       "name": "sharpen_next_e121b4",
       "animated": false,
       "art": "e121b4"
+    },
+    "not_helpful": {
+      "id": "1586918498414895196",
+      "name": "sharpen_not_helpful_6c245a",
+      "animated": false,
+      "art": "6c245a"
     },
     "note": {
       "id": "1586338340423204885",

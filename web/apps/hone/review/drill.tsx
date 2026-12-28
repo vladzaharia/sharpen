@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Button, Meter } from "../../../../packages/ui/src";
 import { DONE_TODAY, NEXT_STEP, PICK_STEP } from "../../../../src/copy";
 import { trainingPosition } from "../../../../src/team/coaching/practice-reads";
+import { stepKey } from "../../../../src/team/coaching/rating-types";
 import { roleOf } from "../../../../src/team/coaching/reads";
 import { stepCard } from "../../../../src/team/coaching/step-card";
 import { type Finding, topics } from "../../../../src/team/coaching/topics";
@@ -12,6 +13,7 @@ import { goaliePace } from "../../../../src/training/summary";
 import type { HomeProps } from "../hub";
 import { StepPicker } from "../learn/step";
 import { DrillPreview } from "../lesson/preview";
+import { Rated } from "../rated";
 import { drillFor } from "../training-choice";
 
 type Props = Pick<HomeProps, "data" | "staff" | "go" | "send" | "busy">;
@@ -90,9 +92,11 @@ function Step({ data, go, busy }: Props) {
           {exercise(move.id)?.title}
         </Button>
       </div>
-      <p className="hone-frame__drill-target">
-        {drill.done ? DONE_TODAY : `${x.minutes} min · ${x.players}${pace}`}
-      </p>
+      <Rated kind="step" subject={stepKey(step.id, drill.id)}>
+        <p className="hone-frame__drill-target">
+          {drill.done ? DONE_TODAY : `${x.minutes} min · ${x.players}${pace}`}
+        </p>
+      </Rated>
     </>
   );
 }
