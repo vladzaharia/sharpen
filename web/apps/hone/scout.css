@@ -1,8 +1,4 @@
 @layer screens {
-  /* One column inside the field: the board does not split beside the aside. */
-  .hone-prep:has(.hone-scout) {
-    container-name: hone-scout;
-  }
   .hone-scout {
     --band-top: calc(var(--head) + var(--safe-top));
     display: grid;

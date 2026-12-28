@@ -8,7 +8,7 @@ import { clock, dayLabel, plural } from "../../team/format";
 import { FilmStyles } from "./film/styles";
 import { Choice } from "./one/choice";
 import { Head } from "./one/head";
-import css from "./prep-place.css?url";
+import css from "./scout.css?url";
 import { BareIce } from "./prep-rink";
 import { gameDay } from "./prep-words";
 import { clubs, matchup, type Page, type Surface, scout } from "./review/model";

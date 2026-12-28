@@ -63,6 +63,10 @@
   }
 
   /* The play on the ice or on film, cut along the slope of the page. */
+  /* One column inside the field: the board does not split beside the aside. */
+  .hone-prep:has(.hone-scout) {
+    container-name: hone-scout;
+  }
   .hone-prep__habit {
     --reel: 202px;
     display: flex;
