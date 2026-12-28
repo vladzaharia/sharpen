@@ -27,6 +27,8 @@ import type { HomeProps } from "../hub";
 import { validScene } from "../lesson/geometry";
 import { canSave, draftOf } from "../practice/session";
 import { broken } from "../replay/answer";
+import { readOptions } from "../runner-options";
+import { wakeWhistle } from "../runner-whistle";
 import { SaveAction } from "../save-action";
 import { type choices, setupCode } from "../training-choice";
 import { Heading } from "./clips";
@@ -38,6 +40,17 @@ type Props = HomeProps & {
   beside?: boolean;
 };
 export type Suggestion = { i: number; x: Activity };
+
+/** Starts the clock at once. Back leads to where this was pressed. */
+export function startNow(
+  { visit, go }: Pick<Props, "visit" | "go">,
+  i: number,
+  detail: string,
+) {
+  if (!visit) return go(i, detail);
+  if (readOptions().whistle) void wakeWhistle();
+  visit({ page: i, detail, run: true });
+}
 
 /** The drill in turn: "Another drill" goes on to the next one. */
 export const inTurn = ({ lead, more }: Selection, turn: number) => {
@@ -107,6 +120,7 @@ function Body({
   data,
   staff,
   go,
+  visit,
   send,
   busy,
   jump,
@@ -161,12 +175,12 @@ function Body({
           <Button
             variant="primary"
             size="big"
-            onClick={() => go(i, setupCode(x))}
+            onClick={() => startNow({ visit, go }, i, setupCode(x))}
           >
-            <Play aria-hidden /> {staff ? "Time drill" : "Start drill"}
+            <Play aria-hidden /> Start drill
           </Button>
         )}
-        {study && moment && jump ? (
+        {study && moment && jump && !(staff && others.length) ? (
           <Button size="big" onClick={() => jump(moment, study.id)}>
             {moment.kind === "report"
               ? REVIEWS

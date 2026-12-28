@@ -33,6 +33,7 @@ import { Answer, answered } from "../replay/answer";
 import { answerWords } from "../replay/answer-words";
 import { type Moment, moments } from "../replay/moments";
 import { drillFor, setupCode } from "../training-choice";
+import { startNow } from "./drill";
 
 export type Clips = { game: ReplayListing; list: Moment[] };
 
@@ -100,6 +101,7 @@ function Body({
   data,
   staff,
   go,
+  visit,
   jump,
   film,
   game,
@@ -164,9 +166,9 @@ function Body({
               variant="primary"
               size="big"
               className="hone-home__start"
-              onClick={() => go(own.i, own.detail)}
+              onClick={() => startNow({ visit, go }, own.i, own.detail)}
             >
-              <Play aria-hidden /> {staff ? "Time drill" : "Start drill"}
+              <Play aria-hidden /> Start drill
             </Button>
           ) : null}
           {list.length > 1 && (

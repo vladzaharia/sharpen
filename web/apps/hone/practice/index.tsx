@@ -105,9 +105,12 @@ type Props = PracticeProps & {
   nextIce?: NextIce;
   now?: number;
   watch?: (jump: LearningJump) => void;
+  /** The drill asked for starts as the page opens. */
+  run?: true;
 };
 
-function firstPage({ start, state, detail, skills, staff }: Props): Page {
+function firstPage(props: Props): Page {
+  const { start, state, detail, skills, staff, run } = props;
   if (staff && (start === "log" || (start === "onice" && detail === "log")))
     return "sessions";
   if (skills) return "skills";
@@ -143,7 +146,14 @@ function firstPage({ start, state, detail, skills, staff }: Props): Page {
           count: Number(detail[0]),
           net: detail[1] === "g",
         });
-  return x ? { i: start, x } : "missing";
+  if (!x) return "missing";
+  if (!run) return { i: start, x };
+  return {
+    people: x.selectedCount,
+    goalie: x.selectedGoalie,
+    drills: [start],
+    participants: [],
+  };
 }
 
 export function Practice(props: Props) {

@@ -81,6 +81,8 @@ export type Visit = {
   playerView?: boolean;
   /** Arrive in the drawing tool, for this player's clip. Never in an address. */
   draw?: { player: string; clip: string };
+  /** A drill that starts as it opens. Never in an address. */
+  run?: true;
   resource?: string;
   lesson?: string;
   followMine?: boolean;
