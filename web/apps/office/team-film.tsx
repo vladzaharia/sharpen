@@ -3,8 +3,12 @@ import { RotateCw, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { refusalWords } from "../../../packages/ui/src/states";
 import { couldntLoad, FILM_AUTO, HONE_PLUS } from "../../../src/copy";
-import { monthAndYear } from "../../../src/core/game-clock";
-import { filmAutoCost } from "../../../src/credits/catalog";
+import { awayZone } from "../../../src/core/game-clock";
+import {
+  features,
+  filmAutoCost,
+  type TeamCredits,
+} from "../../../src/credits/catalog";
 import {
   factorKeys,
   factors,
@@ -13,14 +17,16 @@ import {
 import type { AdminState } from "../../../src/team/coaching/service";
 import type {
   VideoJob,
-  VideoMeters,
   VideoUsage,
 } from "../../../src/team/coaching/video-api";
+import { outcome as resultLabel } from "../../../src/team/coaching/video-status";
+import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { ApiError, appHref, get, workspaceKey } from "../../client";
 import { useRosterDenial } from "../../office-roster";
 import { accessRefused } from "../../query-client";
 import { stamp } from "../../team/format";
 import {
+  Badge,
   Button,
   Empty,
   Failure,
@@ -31,7 +37,9 @@ import {
 } from "../../ui";
 import { useMutationPost } from "../../use-write";
 import { ExternalLink } from "../../workspace";
+import { resetDay, runsLow, tankOf } from "../hone/credit-view";
 import { HoneMark } from "../hone/mark";
+import { TankBar } from "../hone/tank";
 import { levels, outcome } from "../hone/video/status";
 import { PaneRows } from "./parts/office-pane";
 import { FailedRead, LoadingRows } from "./states";
@@ -43,6 +51,7 @@ type Settings = AdminState & {
   guildId: string;
   csrf: string;
   usage?: VideoUsage;
+  credits?: TeamCredits;
   jobs?: VideoJob[];
 };
 type Factor = AdminState["disabled"][number];
@@ -263,6 +272,7 @@ function Film(scope: Omit<Scope, "plus">) {
   return (
     <HoneUsage
       usage={data.usage}
+      credits={data.credits}
       jobs={data.jobs}
       refreshing={query.isFetching}
       refresh={() => void query.refetch()}
@@ -272,12 +282,8 @@ function Film(scope: Omit<Scope, "plus">) {
 
 function Used({ usage }: { usage: VideoUsage }) {
   const { enabled, livebarn, used, scouting } = usage;
-  const amount = (key: keyof VideoMeters, unit = " min") =>
-    used[key].toLocaleString("en-US") + unit;
   const rows = [
-    ["Video", amount("footageMinutes")],
-    ["Recording", amount("downloadMinutes")],
-    ["Recording blocks", amount("downloads", "")],
+    ["Film", `${used.footageMinutes.toLocaleString("en-US")} min`],
     ...(scouting
       ? [
           [
@@ -310,44 +316,79 @@ function Used({ usage }: { usage: VideoUsage }) {
   );
 }
 
+/** What the team's purse holds, and what this month's credits went on. */
+function Purse({ credits: { balance, kinds } }: { credits: TeamCredits }) {
+  const tank = tankOf(balance);
+  return (
+    <>
+      <p className="office-team__credits">
+        <b>{tank.total.toLocaleString("en-US")}</b> left
+        {runsLow(tank) && (
+          <Badge tone={tank.total > 0 ? "warning" : "error"}>
+            {tank.total > 0 ? "Low" : "Empty"}
+          </Badge>
+        )}
+      </p>
+      {(kinds.length > 0 || tank.held > 0) && <TankBar tank={tank} />}
+      {kinds.length > 0 && (
+        <dl className="office-team__used">
+          {kinds.map(({ feature, used, count }) => (
+            <div key={feature}>
+              <dt>
+                {features[feature].name}
+                {["game", "basic", "deep"].includes(feature) && (
+                  <small>
+                    {count} {count === 1 ? "game" : "games"}
+                  </small>
+                )}
+              </dt>
+              <dd>{used.toLocaleString("en-US")}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </>
+  );
+}
+
+/** A game by its name and its own time. */
+function cameIn(job: VideoJob) {
+  const now = Date.now() / 1000;
+  const zone = awayZone(
+    job.startsAt,
+    DEFAULT_TIMEZONE,
+    Intl.DateTimeFormat().resolvedOptions().timeZone,
+  );
+  return {
+    key: job.id,
+    name: job.gameId && job.title ? job.title : levels[job.level],
+    under: [`${stamp(job.startsAt, now)}${zone ? ` ${zone}` : ""}`],
+    // Only what needs an answer or failed stands out.
+    end: job.state === "complete" ? resultLabel(job.state, job) : outcome(job),
+  };
+}
+
 export function HoneUsage({
   usage,
+  credits,
   jobs,
   refreshing,
   refresh,
 }: {
   usage?: VideoUsage;
+  credits?: TeamCredits;
   jobs?: VideoJob[];
   refreshing: boolean;
   refresh: () => void;
 }) {
   return (
     <div className="office-team__film">
-      {usage && jobs && (
-        <section>
-          <h3>Came in</h3>
-          {jobs.length ? (
-            <PaneRows
-              label="Came in"
-              rows={jobs
-                .toSorted((a, b) => b.created - a.created)
-                .slice(0, 8)
-                .map((job) => ({
-                  key: job.id,
-                  name: levels[job.level],
-                  under: [`${stamp(job.created, Date.now() / 1000)} PT`],
-                  end: outcome(job),
-                }))}
-            />
-          ) : (
-            <Empty>No analysis yet</Empty>
-          )}
-        </section>
-      )}
       <section>
         <header>
-          <h3>Video usage</h3>
-          {usage && <span>{monthAndYear(`${usage.month}-01`)}, PT</span>}
+          <h3>Team credits</h3>
+          {credits && credits.balance.included > 0 && (
+            <span>Resets {resetDay(credits.balance.month)}</span>
+          )}
           {usage && (
             <IconButton
               label="Refresh"
@@ -359,12 +400,31 @@ export function HoneUsage({
             </IconButton>
           )}
         </header>
-        {usage ? (
-          <Used usage={usage} />
+        {usage && credits ? (
+          <>
+            <Purse credits={credits} />
+            <Used usage={usage} />
+          </>
         ) : (
-          <Failure error={couldntLoad("video usage")} retry={refresh} />
+          <Failure error={couldntLoad("credits")} retry={refresh} />
         )}
       </section>
+      {usage && jobs && (
+        <section>
+          <h3>Came in</h3>
+          {jobs.length ? (
+            <PaneRows
+              label="Came in"
+              rows={jobs
+                .toSorted((a, b) => b.created - a.created)
+                .slice(0, 8)
+                .map(cameIn)}
+            />
+          ) : (
+            <Empty>No analysis yet</Empty>
+          )}
+        </section>
+      )}
     </div>
   );
 }
