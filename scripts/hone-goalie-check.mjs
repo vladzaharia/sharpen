@@ -13,6 +13,7 @@ import {
   near,
   seconds,
 } from "./hone-replay-check.mjs";
+import { task } from "./mobile-browser-fixture.mjs";
 import { person, playerUrl } from "./player-checks/fixture.mjs";
 
 /** @typedef {import("./hone-browser-fixture.mjs").Harness} Harness */
@@ -492,7 +493,7 @@ export function checkHeld(capture) {
       await row.waitFor();
       await capture(t, "held-asks");
       await button("Answer").first().click();
-      await page.getByRole("dialog").waitFor();
+      await task(page, "Was Gaffney in goal?").waitFor();
       await page.getByText(/^Ice Owls vs Bears, /).waitFor();
       await capture(t, "held-question");
       await button("Yes, analyze").click();
@@ -504,10 +505,13 @@ export function checkHeld(capture) {
       await capture(t, "held-short");
       await button("No").click();
       await page.getByText("Tinordi will see you said no").waitFor();
+      await page
+        .getByText("Tinordi, in goal", { exact: true })
+        .waitFor({ state: "detached" });
       await button("Answer").click();
       await button("Yes, analyze").click();
       await page.getByText("This clip was already answered.").waitFor();
-      await page.getByRole("dialog").waitFor({ state: "hidden" });
+      await task(page, "Was Shoresy in goal?").waitFor({ state: "hidden" });
       assert.equal(await page.getByText("Shoresy, in goal").count(), 0);
       await capture(t, "held-taken");
       assert.deepEqual(

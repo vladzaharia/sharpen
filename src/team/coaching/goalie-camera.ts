@@ -2,6 +2,7 @@ import { fixtureSide, jerseyColors } from "../../core/jerseys";
 import { isMutationId } from "../../core/ledger";
 import { goalieVideoCredits } from "../../credits/catalog";
 import { creditBalance } from "../../credits/ledger";
+import { nameOf } from "../../people/facts";
 import { iceEvents } from "../../stick-puck/film-calendar";
 import { filmPeople } from "../film";
 import type { GameRow } from "../games";
@@ -560,18 +561,12 @@ export function goalieAsks(sql: Sql, a: CoachingActor) {
       )
       .toArray();
     if (!game) return [];
-    const [person] = sql
-      .exec<{ name: string }>(
-        "SELECT name FROM people WHERE id=?",
-        camera.personId,
-      )
-      .toArray();
-    if (!person || !seen.has(camera.personId)) return [];
+    if (!seen.has(camera.personId)) return [];
     const credits = goalieVideoCredits(camera.seconds);
     return [
       {
         id,
-        name: person.name,
+        name: nameOf(sql, camera.personId),
         number: camera.number,
         seconds: camera.seconds,
         credits,

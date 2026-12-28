@@ -6,7 +6,6 @@ import {
   Empty,
   Failure,
   ListRow,
-  Modal,
   RowList,
   toast,
 } from "../../../../packages/ui/src";
@@ -19,6 +18,7 @@ import {
 import type { VideoJob } from "../../../../src/team/coaching/video-api";
 import { post } from "../../../client";
 import { RowMenu, RowMenuItem } from "../../../row-menu";
+import { Task } from "../../../shell/side";
 import { when } from "../../../ui";
 import { scopedSearch } from "../../../workspace";
 import { rallyReview } from "../card";
@@ -262,10 +262,11 @@ export function History({ desk }: { desk: Desk }) {
         )}
       </section>
       {asked && !gone && (
-        <Modal
+        <Task
           paint={plusPaint}
           title={`Was ${asked.name} in goal?`}
           busy={busy}
+          unshared
           onClose={() => ask(undefined)}
           footer={
             <>
@@ -311,7 +312,7 @@ export function History({ desk }: { desk: Desk }) {
               : `${asked.credits} team credits`}
             {asked.left < asked.credits && `, ${asked.left || "none"} left`}
           </p>
-        </Modal>
+        </Task>
       )}
       {selected && (
         <ConfirmDialog
