@@ -201,8 +201,8 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
   netsNow() {
     return this.notes.netsNow();
   }
-  netsWord() {
-    return this.notes.netsWord();
+  netsReleased() {
+    return this.notes.netsReleased();
   }
   networksNow() {
     return this.notes.networksNow();

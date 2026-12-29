@@ -32,14 +32,12 @@ describe("what the learning store says is wrong", () => {
         { what: "games", part: "puck", side: "choose", needed: 1 },
         { what: "games", part: "numbers", side: "exam", needed: 2 },
         { what: "games", part: "puck", side: "trial", needed: 4 },
-        { what: "games", needed: 2 },
       ]),
     ).toEqual([
       "Numbers: 3 more games needed for teaching",
       "Puck: 1 more game needed for choosing",
       "Numbers: 2 more games needed for the exam",
       "Puck: 4 more games needed for the trial",
-      "Nothing to do: 2 more games needed for the exam",
     ]);
   });
 

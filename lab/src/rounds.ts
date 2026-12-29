@@ -4,6 +4,7 @@ import {
   type Net,
   type Word,
 } from "../../src/team/coaching/places/networks";
+import openSet from "../../video/open-set.json";
 import record from "../../video/record-versions.json";
 import rules from "../../video/teach/rules.json";
 import manifest from "../../video/weights.json";
@@ -175,9 +176,9 @@ type RoundRow = {
   /** When its trial said yes, and whether that was before its last game. */
   yes_at: number | null;
   early: number | null;
-  /** What the app counted of its network on the open test set, in percent, and over so many cuts. */
+  /** What the app counted of its network, in percent, and on which open test set. */
   share: number | null;
-  count_cuts: number | null;
+  count_set: string | null;
   /** The switch that made it live. From then on its files stay. And when the one before it took its place again. */
   live_at: number | null;
   back_at: number | null;
@@ -474,13 +475,13 @@ export class Rounds {
         yes_at INTEGER,
         early INTEGER,
         share REAL,
-        count_cuts INTEGER,
+        count_set TEXT,
         live_at INTEGER,
         back_at INTEGER,
         floor TEXT,
         UNIQUE (part, n),
         CHECK ((exam IS NULL) = (exam_night IS NULL)),
-        CHECK ((share IS NULL) = (count_cuts IS NULL)),
+        CHECK ((share IS NULL) = (count_set IS NULL)),
         CHECK ((state = 'open') = (ended IS NULL))
       ) STRICT;
       CREATE UNIQUE INDEX IF NOT EXISTS rounds_open ON rounds (part) WHERE state = 'open';
@@ -967,23 +968,24 @@ export class Rounds {
   /** The number reader that has its yes and is not counted on the open test set of today. */
   private toCount(): Answer["count"] {
     const row = this.rows("numbers").find(
-      ({ state, yes_at, share, count_cuts: cuts }) =>
+      ({ state, yes_at, share, count_set: set }) =>
         state === "trial" &&
         yes_at !== null &&
-        isEnough({ share, cuts }) === null,
+        isEnough({ share, set }) === null,
     );
     return row?.onnx && row.onnx_bytes
       ? { sha256: row.onnx, bytes: row.onnx_bytes }
       : null;
   }
   /** The app repeats its last count: it is kept for the network in its trial that it is of, and one too low ends that. */
-  private share({ sha256, share, cuts }: NonNullable<Word["counted"]>) {
+  private share({ sha256, set, share, cuts }: NonNullable<Word["counted"]>) {
     const row = this.rows("numbers").find(
       ({ state, onnx }) => state === "trial" && onnx === sha256,
     );
-    const enough = isEnough({ share, cuts });
-    if (!row || enough === null) return;
-    this.set(row.name, { share, count_cuts: cuts });
+    const enough = isEnough({ share, set });
+    // The set's own number of cuts, or it was not counted over all of it.
+    if (!row || enough === null || cuts !== openSet.cuts) return;
+    this.set(row.name, { share, count_set: set });
     if (enough) return;
     this.set(row.name, { word: "open" });
     this.finish(row, "failed");

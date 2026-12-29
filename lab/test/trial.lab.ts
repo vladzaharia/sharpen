@@ -234,8 +234,11 @@ const say = (more: Partial<Word> = {}) =>
     ...more,
   });
 const CUTS = openSet.cuts;
+const SET = openSet.sha256;
+/** An open test set of an earlier release, with as many cuts. */
+const OLD_SET = "0".repeat(64);
 const counted = async (share = 20, cuts = CUTS) => ({
-  counted: { sha256: await sha(CANDIDATE), share, cuts },
+  counted: { sha256: await sha(CANDIDATE), set: SET, share, cuts },
 });
 /** A round that passed and has its form, and so many games saved since and read by the live network. `word`: the app asked, and has counted its network. */
 async function trial(films = 0, word = true) {
@@ -245,12 +248,12 @@ async function trial(films = 0, word = true) {
   const form = name.slice(0, 64);
   await env.HONE_WEIGHTS.put(form, FORM);
   await sql(
-    `UPDATE rounds SET form = ?, form_bytes = ?, form_at = ?, share = ?, count_cuts = ?`,
+    `UPDATE rounds SET form = ?, form_bytes = ?, form_at = ?, share = ?, count_set = ?`,
     form,
     FORM.length,
     NOW,
     word ? 20 : null,
-    word ? CUTS : null,
+    word ? SET : null,
   );
   vi.setSystemTime(NOW + 60_000);
   if (word) await say();
@@ -722,6 +725,7 @@ describe("the trial of a new network", { timeout: 60_000 }, () => {
       { ...right, sha256: OTHER },
       { ...right, cuts: CUTS - 1 },
       { ...right, cuts: 0 },
+      { ...right, set: OLD_SET },
     ])
       expect((await say({ counted: wrong })).count).toEqual(own);
     expect(await round()).toMatchObject({ state: "trial", share: null });
@@ -737,8 +741,8 @@ describe("the trial of a new network", { timeout: 60_000 }, () => {
     await trial(2, false);
     await pair("on");
     await pair("passed", YES);
-    // Counted by the release before.
-    await sql(`UPDATE rounds SET share = 20, count_cuts = ?`, CUTS - 1);
+    // Counted by the release before, over as many cuts.
+    await sql(`UPDATE rounds SET share = 20, count_set = ?`, OLD_SET);
     expect((await say()).count).toEqual({
       sha256: await sha(CANDIDATE),
       bytes: CANDIDATE.length,

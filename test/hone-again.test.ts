@@ -510,6 +510,28 @@ describe("films and the networks", () => {
     );
   });
 
+  it("are read with the released network though they rested during a first watch", async () => {
+    await game("watched", {
+      versions: versionsNow(),
+      nets: { numbers: other },
+    });
+    // A night looks at it, finds nothing due and lets it rest.
+    await keeps(other, 1, false);
+    expect(await tick()).toEqual([]);
+    expect(await row("watched")).toMatchObject({ state: "rests" });
+    const coordinator = real.HONE_COORDINATOR.getByName("installation");
+    await coordinator.setNetworksWord(
+      "released",
+      "itself",
+      "100000000000000900",
+    );
+    pass(day);
+    expect((await only()).nets).toEqual([]);
+    await runInDurableObject(coordinator, (_, { storage }) =>
+      storage.deleteAll(),
+    );
+  });
+
   it("are due for a settled network other than theirs, but not where nothing asked it", async () => {
     const versions = versionsNow();
     await game("asked", { versions });
@@ -558,6 +580,19 @@ describe("a list that is not whole", () => {
     expect((await only()).film).toBe(film("made"));
   });
 
+  it("never makes a film due for a part it leaves out", async () => {
+    await made();
+    await keeps([judge]);
+    expect(await tick()).toEqual([]);
+    await keeps([]);
+    pass(day);
+    await game("released", {
+      versions: versionsNow(),
+      nets: { "puck-judge": judge.floor },
+    });
+    expect(await tick()).toEqual([]);
+  });
+
   it("starts no film for its network alone when there is no list", async () => {
     await made();
     await keeps([judge]);
@@ -574,7 +609,7 @@ describe("a list that is not whole", () => {
       await tick({
         HONE_COORDINATOR: {
           getByName: () => ({
-            netsWord: () => Promise.reject(new Error("down")),
+            netsReleased: () => Promise.reject(new Error("down")),
           }),
         } as unknown as Env["HONE_COORDINATOR"],
       }),

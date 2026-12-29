@@ -72,12 +72,17 @@ describe("spare time for the learning store", () => {
   type Inside = { env: Env };
   const coordinator = () => env.HONE_COORDINATOR.getByName("installation");
   const runner = () => env.HONE_RUNNERS.newUniqueId().toString();
-  const ask = async (state = "free", courier = 2, has = current) => {
+  const ask = async (
+    state = "free",
+    courier = 2,
+    has = current,
+    more: object = {},
+  ) => {
     const body = JSON.stringify({
       protocol: filmProtocol,
       state,
       package: has,
-      report: { ...(said.good[0] as object), courier },
+      report: { ...(said.good[0] as object), courier, ...more },
     });
     const answer = (await worker.fetch(
       new Request("https://sharpen.here/api/film/work", {
@@ -376,6 +381,31 @@ describe("spare time for the learning store", () => {
     expect(
       (await coordinator().machine()).failures.map(({ what }) => what),
     ).toEqual(["learning"]);
+  });
+
+  it("still tells of a program that hangs after the store's message", async () => {
+    await store(async () => ({ ...learned, stuck: Date.now() - 8 * day }));
+    await ask();
+    await nextDay();
+    expect(messages()).toHaveLength(1);
+    await ask("free", 2, current, {
+      last: { film: 75, took: 60, others: 0, ended: "stuck" },
+    });
+    expect(
+      (await coordinator().machine()).failures.map(({ what }) => what),
+    ).toContain("short");
+  });
+
+  it("leaves no alarm in the past while it knows no origin for a link", async () => {
+    await coordinator().lost();
+    const alarm = await runInDurableObject(coordinator(), (_, { storage }) =>
+      storage.getAlarm(),
+    );
+    expect(alarm ?? Number.POSITIVE_INFINITY).toBeGreaterThan(Date.now());
+    // It goes out once the machine has said where it asks.
+    await ask();
+    await runDurableObjectAlarm(coordinator());
+    expect(sent.join()).toContain("A film job ended early");
   });
 
   it("waits 7 days between two messages, though the wait seems another one", async () => {

@@ -37,11 +37,11 @@ import { dueParts, versionsNow } from "./versions";
 
 type Sql = Pick<SqlStorage, "exec">;
 
-/** What films are held against, by part: the network of the last settled answer. `watch`: a new one is on trial,
- * and nothing is due for this part until it is settled. */
+/** What films are held against, by part: the network of the last settled answer. `held`: nothing is due for this
+ * part, as a new one is on trial or the list leaves it out. `released`: since when only released networks are taken. */
 export type Settled = Partial<
-  Record<TaughtPart, { sha256: string; since: number; watch?: true }>
->;
+  Record<TaughtPart, { sha256: string; since: number; held?: true }>
+> & { released?: number };
 /** What a head without `nets` was made with: the released networks of December 2026. */
 const first: Record<TaughtPart, string> = {
   numbers: "1eecce6077ba547a7fbfb4548873f9f2427d7b94ee8dc9e1d1de67f06bb352f9",
@@ -54,25 +54,23 @@ const netsAtNight = 2 * 60 * 60_000;
 
 const standing = (settled: Settled, part: TaughtPart) =>
   settled[part] ?? { sha256: manifest[part].live, since: 0 };
-/** A part the list leaves out stays as it was, unless the word is "released". */
+/** A part the list leaves out stays as it was, and no film is due for it, unless the word is "released". */
 function lastSettled(
   before: Settled = {},
   nets: LiveNet[],
-  released: boolean,
+  released?: number,
 ): Settled {
-  return Object.fromEntries(
-    taught.map((part) => {
-      const row = nets.find((n) => n.part === part);
-      if (row && !row.settled)
-        return [part, { ...standing(before, part), watch: true }];
-      return [
-        part,
-        row
-          ? { sha256: row.net.sha256, since: row.since }
-          : standing(released ? {} : before, part),
-      ];
-    }),
-  );
+  const parts = taught.map((part) => {
+    const row = nets.find((n) => n.part === part);
+    if (row?.settled)
+      return [part, { sha256: row.net.sha256, since: row.since }];
+    if (!row && released !== undefined) return [part, standing({}, part)];
+    return [part, { ...standing(before, part), held: true }];
+  });
+  return {
+    ...Object.fromEntries(parts),
+    ...(released !== undefined && { released }),
+  };
 }
 function otherNets(settled: Settled) {
   const other = taught.flatMap((part) => {
@@ -84,9 +82,9 @@ function otherNets(settled: Settled) {
 /** `nothing` is never due, and `failed` not where only the released network is left to try. */
 const netsDue = (made: Head["nets"], settled: Settled) =>
   taught.some((part) => {
-    const now: { sha256: string; watch?: true } = standing(settled, part);
+    const now: { sha256: string; held?: true } = standing(settled, part);
     const ran = made ? made[part] : first[part];
-    if (now.watch || ran === undefined || ran === "nothing") return false;
+    if (now.held || ran === undefined || ran === "nothing") return false;
     return (
       ran !== now.sha256 &&
       !(ran === "failed" && now.sha256 === manifest[part].live)
@@ -208,10 +206,16 @@ function nextNight(now: number) {
 }
 
 type Row = { team_id: string; film: string };
-/** What a row speaks of: the numbers of the film code, and each network that is not the first one. */
+/** What a row speaks of: the numbers of the film code, each network that is not the first one, and since when only
+ * released ones are taken: a film that rested under the other word is looked at again. */
 const numbersNow = (settled: Settled = {}) => {
   const nets = otherNets(settled);
-  return JSON.stringify({ ...versionsNow(), ...(nets && { nets }) });
+  const { released } = settled;
+  return JSON.stringify({
+    ...versionsNow(),
+    ...(nets && { nets }),
+    ...(released !== undefined && { released }),
+  });
 };
 
 /** All a waiting row keeps of the try before. */
@@ -455,7 +459,7 @@ export async function deliverAgain(core: Core) {
       const before = storage.kv.get<Settled>("again-nets");
       try {
         const installation = env.HONE_COORDINATOR.getByName("installation");
-        const released = (await installation.netsWord()) === "released";
+        const released = await installation.netsReleased();
         nets = await installation.netsNow();
         settled = lastSettled(before, nets, released);
         storage.kv.put("again-nets", settled);

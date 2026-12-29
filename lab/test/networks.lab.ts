@@ -81,7 +81,7 @@ async function trial(name: string, onnx: string, base: string = FLOOR) {
   );
   await sql(
     `INSERT INTO rounds (name, part, n, state, began, ended, base, base_net, program, judge, package, teach, choose,
-       onnx, onnx_bytes, onnx_at, net, net_bytes, net_at, form, form_bytes, form_at, floor, share, count_cuts)
+       onnx, onnx_bytes, onnx_at, net, net_bytes, net_at, form, form_bytes, form_at, floor, share, count_set)
      VALUES (?1, ?2, ?3, 'trial', ?4, ?4, ?5, ?5, 'program-1', 'j', 'x', '[]', '[]', ?6, 1, ?4, ?7, 1, ?4, ?8, ?9, ?10, ?11, 20, ?12)`,
     name,
     part,
@@ -94,7 +94,7 @@ async function trial(name: string, onnx: string, base: string = FLOOR) {
     form && 1,
     form && Date.now(),
     floor,
-    openSet.cuts,
+    openSet.sha256,
   );
 }
 /** The floor as entering it lays it down (rounds.lab.ts). */
@@ -317,7 +317,7 @@ describe("what a switch waits for", () => {
     form_bytes: 1,
     form_at: 1,
     share: 20,
-    count_cuts: openSet.cuts,
+    count_set: openSet.sha256,
     yes_at: NOW,
   };
   const all = { said, lastSwitch: null, watched: false, unmarked: true };
@@ -333,8 +333,8 @@ describe("what a switch waits for", () => {
     expect(missing({ form_bytes: maxForm + 1 })).toBe("form");
     expect(missing({ onnx_bytes: maxNetwork + 1 })).toBe("size");
     // Not counted, over other cuts than those of today, or too low.
-    expect(missing({ share: null, count_cuts: null })).toBe("count");
-    expect(missing({ count_cuts: openSet.cuts - 1 })).toBe("count");
+    expect(missing({ share: null, count_set: null })).toBe("count");
+    expect(missing({ count_set: "0".repeat(64) })).toBe("count");
     expect(missing({ share: 16.7 })).toBe("count");
     expect(missing({}, { said: { ...said, at: NOW - DAY - 1 } })).toBe("app");
     expect(missing({}, { said: { ...said, word: "released" } })).toBe("word");
@@ -348,7 +348,7 @@ describe("what a switch waits for", () => {
       v: 1,
       word: "itself",
       failed: [{ part: "puck-judge", sha256: A, inRow: 0 }],
-      counted: { sha256: A, share: 20, cuts: 100 },
+      counted: { sha256: A, set: B, share: 20, cuts: 100 },
     };
     expect(wordOf(word)).toEqual(word);
     for (const wrong of [
@@ -356,7 +356,7 @@ describe("what a switch waits for", () => {
       { ...word, word: "both" },
       { ...word, failed: [{ part: "puck", sha256: A, inRow: 0 }] },
       { ...word, failed: Array(5).fill(word.failed[0]) },
-      { ...word, counted: { sha256: A, share: 101, cuts: 1 } },
+      { ...word, counted: { sha256: A, set: B, share: 101, cuts: 1 } },
     ])
       expect(() => wordOf(wrong)).toThrow("bad_request");
   });
