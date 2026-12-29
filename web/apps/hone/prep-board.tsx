@@ -452,8 +452,7 @@ export function Jobs({ jobs }: { jobs: Job[] }) {
 }
 
 /** A short name stands on one line, as large as the page is wide. */
-export const titleOf = (name: string) =>
-  name.length < 18 ? [name] : posterLines(name);
+export const titleOf = (name: string) => posterLines(name);
 
 /** What they do, in words. */
 function Words({ read, none }: { read: Read; none: boolean }) {

@@ -199,15 +199,18 @@ export function Rink({
   path,
   calls,
   wrong,
+  near,
 }: {
   scene: Scene;
   time: number;
   path: boolean;
   calls: boolean;
+  /** Drawn as large as its marks allow, and as large as these plays. */
+  near?: readonly Scene[];
   /** It shows the mistake. */
   wrong?: boolean;
 }) {
-  const drawing = useMemo(() => layout(scene), [scene]);
+  const drawing = useMemo(() => layout(scene, true, near), [scene, near]);
   const { skaters, puck, places, facing, box } = drawing;
   const { x, y, width, height, unit } = box;
   const { focus, exit } = scene;

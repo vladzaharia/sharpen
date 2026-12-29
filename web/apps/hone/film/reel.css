@@ -204,7 +204,8 @@
      cuts. */
   .hone-reel--drill > .hone-reel__cut {
     --tall: var(--reel, clamp(200px, 26dvh, 380px));
-    --w: min(118cqw, (var(--tall) - 100cqw * var(--tan) * 0.8) * 1.667);
+    /* Its corners touch the slope: 1 / (3/5 + tan). */
+    --w: min(118cqw, var(--tall) * 1.45);
     block-size: var(--tall);
     /* Past the boards: one colour to the cut, as the small pictures have it. */
     background: var(--ground);

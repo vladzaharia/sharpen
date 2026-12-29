@@ -22,6 +22,12 @@
     }
   }
 
+  @media (min-width: 68.75em) {
+    .hone-drill-page__top .hone-head__field {
+      --band-top: 14px;
+    }
+  }
+
   /* One drill, wherever it is drawn: its page, the pane, a session. */
   .hone-drill-page__film {
     --tag: var(--on);
@@ -95,16 +101,29 @@
   .hone-drill-page__preview .hone-drill-page__playback {
     display: contents;
   }
+  /* It lies in the lower corner of the picture, on its slope. */
   .hone-drill-page__preview .hone-drill-page__full {
-    inset: 22px 0 auto auto;
+    --rise: calc(100cqi * var(--tan));
+    inset: calc(var(--reel, clamp(200px, 26dvh, 380px)) - var(--rise) - 48px)
+      calc(var(--pad-r, 0px) * -1) auto auto;
     display: flex;
     justify-content: center;
     gap: 6px;
-    inline-size: 70px;
-    border-radius: var(--radius);
+    inline-size: auto;
+    block-size: 48px;
+    padding-inline: 16px max(14px, env(safe-area-inset-right));
+    border-radius: 0;
+    transform: skewY(var(--cut));
+    transform-origin: 100% 100%;
     cursor: pointer;
     font: 800 1rem / 1 var(--heading);
     font-stretch: 82%;
+  }
+  @media (min-width: 68.75em) {
+    .hone-drill-page__preview .hone-drill-page__full {
+      inset-inline-end: 0;
+      padding-inline-end: 16px;
+    }
   }
   .hone-drill-page__film .ice-view__reset {
     inset-inline-end: 60px;
