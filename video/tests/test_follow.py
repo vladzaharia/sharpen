@@ -453,6 +453,17 @@ class JudgeTests(MadeUpLine):
         self.refused("git")
         self.assertEqual(follow.judge(), self.second)
 
+    def test_a_repository_that_has_grown_too_large_is_made_anew(self) -> None:
+        follow.fetch()
+        old = self.root / "opt/hone/kept/follow/repo/old"
+        old.write_text("x")
+        follow.fetch()
+        self.assertTrue(old.exists())
+        with patch.object(follow, "REPO_ROOM", 1000):
+            follow.fetch()
+        self.assertFalse(old.exists())
+        self.assertEqual(follow.judge(), self.second)
+
     def test_the_folders_are_the_ones_the_set_up_packs(self) -> None:
         packs = re.search(r'source\.tar" "\$1" (.*?)\n    tar ', SETUP.read_text(), re.DOTALL)
         assert packs
@@ -569,6 +580,7 @@ class RunTests(MadeUpLine):
         (kept / "follow/programs").mkdir()
         (kept / "follow/programs/setup.sh").write_text(PROGRAM)
         self.said = kept / "follow/said"
+        self.clear = kept / "follow/clear"
         self.stop = kept / "stop-here/word"
         self.program(self.top / "locked", LOCKED)
         self.clock = Clock()
@@ -593,9 +605,15 @@ class RunTests(MadeUpLine):
     def ends(self, word: str, status: int) -> None:
         (self.top / f"ends-{word}").write_text(str(status))
 
-    def says(self, word: str, commit: str, tries: int) -> None:
+    def says(self, word: str, commit: str, tries: int, fault: str = "none") -> None:
+        if word in (*follow.FAULTS.values(), follow.FOREIGN):
+            fault = word
         said = self.said.read_text()
-        self.assertRegex(said, rf"^{word} {commit} [0-9]+ {tries}\n$")
+        self.assertRegex(said, rf"^{word} {commit} [0-9]+ {tries} {fault}\n$")
+
+    def cleared(self) -> int | None:
+        """When all was well the last time, by what the courier reads."""
+        return int(self.clear.read_text()) if self.clear.exists() else None
 
     def nothing(self) -> None:
         self.follows()
@@ -626,7 +644,7 @@ class RunTests(MadeUpLine):
         self.assertFalse(self.said.exists())
 
     def test_no_clear_yes_says_so_and_keeps_what_was_said(self) -> None:
-        self.said.write_text(f"walls {self.first} {NOW - DAY} 1\n")
+        self.said.write_text(f"walls {self.first} {NOW - DAY} 1 walls\n")
         self.runs()
         self.assertIn("its checks have not passed", self.follows(follow.LATER))
         self.says("walls", self.first, 1)
@@ -754,7 +772,7 @@ class RunTests(MadeUpLine):
                 self.said.unlink()
 
     def test_only_a_release_that_changes_something_here_is_a_new_try(self) -> None:
-        self.said.write_text(f"walls {self.second} {NOW - DAY} 2\n")
+        self.said.write_text(f"walls {self.second} {NOW - DAY} 2 walls\n")
         self.live(self.release({"web/page": "2"}))
         self.nothing()
         self.says("walls", self.second, 2)
@@ -764,21 +782,79 @@ class RunTests(MadeUpLine):
         self.says("updated", third, 0)
 
     def test_another_end_is_tried_each_hour_and_keeps_the_count(self) -> None:
-        self.said.write_text(f"walls {self.second} {NOW - DAY} 1\n")
+        self.said.write_text(f"walls {self.second} {NOW - DAY} 1 walls\n")
         self.ends("update", 1)
         for _ in range(4):
             self.did()
             self.follows()
             self.assertIn("update", self.did()[-1])
-            self.says("waits", self.second, 1)
+            self.says("waits", self.second, 1, "walls")
             self.nothing()
             self.clock.now += 3700
         self.ends("update", 110)
         self.follows()
         self.says("walls", self.second, 2)
 
+    def test_a_failed_safety_check_stays_said_behind_another_end(self) -> None:
+        for status, word in ((1, "waits"), (follow.FAILED, "failed")):
+            with self.subTest(word):
+                self.said.write_text(f"walls {self.second} {NOW - DAY} 1 walls\n")
+                self.ends("update", status)
+                self.follows()
+                self.assertRegex(self.said.read_text(), rf"^{word} .* walls\n$")
+        # The next release starts without it.
+        third = self.release({FILM: "4"})
+        self.live(third)
+        self.ends("update", 1)
+        self.clock.now += 2 * 3600
+        self.follows()
+        self.says("waits", third, 0)
+
+    def test_only_a_clear_end_is_written_down(self) -> None:
+        self.runs()
+        self.follows(follow.LATER)
+        self.assertIsNone(self.cleared())
+        self.live(self.second)
+        for status in (1, *follow.FAULTS):
+            self.ends("update", status)
+            self.follows()
+            self.assertIsNone(self.cleared())
+            self.clock.now += 2 * 3600
+            self.said.unlink()
+        self.ends("update", 0)
+        self.follows()
+        self.assertEqual(self.cleared(), self.clock.now)
+        self.assertEqual(self.clear.stat().st_mode & 0o777, 0o644)
+        # Nothing to do is one too, and what cannot be told is none.
+        began = self.clock.now
+        self.clock.now += DAY
+        self.follows()
+        self.assertEqual(self.cleared(), began + DAY)
+        self.clock.now += DAY
+        self.health("{}")
+        self.follows(1)
+        self.live(self.release({FILM: "4"}, key=None))
+        self.follows()
+        self.assertEqual(self.cleared(), began + DAY)
+
+    def test_the_log_keeps_its_last_part(self) -> None:
+        log = self.root / "var/log/hone-courier/follow.log"
+        self.follows()
+        self.assertFalse(log.exists())
+        log.parent.mkdir(parents=True)
+        log.write_text("short\n")
+        with patch.multiple(follow, LOG_ROOM=100, LOG_KEPT=30), log.open("a") as launchd:
+            self.follows()
+            self.assertEqual(log.read_text(), "short\n")
+            launchd.write("".join(f"line {n}\n" for n in range(100)))
+            launchd.flush()
+            self.follows()
+            self.assertEqual(log.read_text(), "line 97\nline 98\nline 99\n")
+            launchd.write("the next\n")
+        self.assertTrue(log.read_text().endswith("line 99\nthe next\n"))
+
     def test_a_try_that_was_never_closed_has_failed(self) -> None:
-        self.said.write_text(f"begun {self.second} {NOW - DAY} 0\n")
+        self.said.write_text(f"begun {self.second} {NOW - DAY} 0 none\n")
         self.nothing()
         self.says("failed", self.second, 1)
         self.clock.now += 3500
@@ -793,7 +869,7 @@ class RunTests(MadeUpLine):
         def power_cut(words: list[str], **how: object) -> object:
             if "update" not in words:
                 return start(words, **how)
-            self.says("begun", self.second, tries)
+            self.says("begun", self.second, tries, "failed" if tries else "none")
             raise KeyboardInterrupt
 
         for tries in range(2):
@@ -813,12 +889,12 @@ class RunTests(MadeUpLine):
     def test_a_try_that_was_never_closed_counts_without_an_answer_and_while_stopped(self) -> None:
         self.runs()
         self.stop.write_text("none\n")
-        self.said.write_text(f"begun {self.second} {NOW - DAY} 1\n")
+        self.said.write_text(f"begun {self.second} {NOW - DAY} 1 failed\n")
         self.follows(follow.LATER)
         self.says("failed", self.second, 2)
 
     def test_a_try_whose_last_word_alone_is_missing_has_succeeded(self) -> None:
-        self.said.write_text(f"begun {self.second} {NOW - DAY} 1\n")
+        self.said.write_text(f"begun {self.second} {NOW - DAY} 1 failed\n")
         self.install(self.second)
         self.assertIn("updated", self.follows())
         self.says("updated", self.second, 0)
@@ -843,7 +919,7 @@ class RunTests(MadeUpLine):
             patch.object(follow.subprocess, "Popen", begins),
         ):
             self.follows()
-        self.assertEqual(order, ["line", "folder", "update", "line", "folder"])
+        self.assertEqual(order, ["line", "folder", "update"] + ["line", "folder"] * 2)
 
     def test_a_try_that_cannot_be_written_down_does_not_begin(self) -> None:
         self.said.with_name("said.new").mkdir()
@@ -862,7 +938,7 @@ class RunTests(MadeUpLine):
         self.assertFalse(self.said.exists())
 
     def test_a_time_ahead_and_rubbish_hold_nothing_up(self) -> None:
-        for said in (f"waits {self.second} {NOW + DAY} 0\n", "rubbish\n", "x y z 1\n", ""):
+        for said in (f"waits {self.second} {NOW + DAY} 0 none\n", "rubbish\n", "x y z 1\n", ""):
             with self.subTest(said):
                 self.install(self.first)
                 self.said.write_text(said)

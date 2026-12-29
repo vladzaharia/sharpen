@@ -44,11 +44,16 @@ LIVE = f"{PROGRAMS}/live"
 RECORD = f"{PROGRAMS}/record"
 FOLLOW = f"{PROGRAMS}/kept/follow"
 SIGNERS = f"{FOLLOW}/signers"
-SAID = f"{FOLLOW}/said"  # One line for all to read: a word, a commit, when, how often it failed.
+# One line for all to read: a word, a commit, when, how often it failed, and by what fault.
+SAID = f"{FOLLOW}/said"
+# When there was nothing to do or a release came in, the last time. The courier says when that is
+# long ago: this holds also where nothing here can say so itself.
+CLEAR = f"{FOLLOW}/clear"
 SETUP = f"{FOLLOW}/programs/setup.sh"
 NEXT = f"{FOLLOW}/next.sh"
 UPDATING = f"{PROGRAMS}/kept/updating"
 STOP = f"{PROGRAMS}/kept/stop-here/word"
+LOG = "/var/log/hone-courier/follow.log"
 
 # What `fetch_code` in `setup.sh` packs. A release that changes none of it is not for this machine.
 PACKED = (
@@ -69,6 +74,9 @@ FETCH_LIMIT = 1800
 FILE_ROOM = 2 * 10**9  # No file of git's grows past this, whatever the repository was made into.
 # A signed commit this much older than the installed one is one we gave up.
 OLDEST = 30 * 24 * 3600
+REPO_ROOM = 2 * 10**9  # Eight times what one fetch of all brings.
+LOG_ROOM = 5 * 10**6
+LOG_KEPT = 10**6
 SAMPLES = 50  # Merges looked through for one the pin holds for.
 
 MINUTE = 60
@@ -82,8 +90,10 @@ FETCH_ROOM = 10 * 10**9
 BUILD_ROOM = 15 * 10**9
 # How `update` ends when the fault is the new release's.
 FAILED = 111
-FAULTS = {110: "walls", FAILED: "failed"}
+WALLS = "walls"
+FAULTS = {110: WALLS, FAILED: "failed"}
 FOREIGN = "foreign"
+NO_FAULT = "none"
 BEGUN = "begun"  # A try without its end: found at a start, it has failed.
 WORDS = (*FAULTS.values(), FOREIGN, BEGUN, "waits", "updated")
 
@@ -257,6 +267,8 @@ def fetch() -> None:
     helper("xcode-select", "-p")  # Without its tools `git` only asks for them at the screen.
     room(FETCH_ROOM)
     repo = at(f"{FOLLOW}/repo")
+    if sum(path.lstat().st_size for path in repo.rglob("*")) > REPO_ROOM:
+        shutil.rmtree(repo)
     address = os.environ.get("HONE_REPO", REPOSITORY) if ROOT else REPOSITORY
     try:
         if not repo.exists():
@@ -408,26 +420,35 @@ class Said(NamedTuple):
     commit: str
     when: int
     tries: int
+    fault: str
 
 
 def said_before() -> Said | None:
     try:
-        word, commit, when, tries = at(SAID).read_text().split()
-        said = Said(word, commit, int(when), int(tries))
+        word, commit, when, tries, fault = at(SAID).read_text().split()
+        said = Said(word, commit, int(when), int(tries), fault)
     except (OSError, ValueError):
         return None
     return said if word in WORDS and COMMIT.fullmatch(commit) else None
 
 
-def tell(word: str, commit: str, tries: int = 0) -> None:
+def lay(path: str, line: str) -> None:
     """On the disk itself once this returns: the power may go in the next moment."""
-    new = at(f"{SAID}.new")
-    new.write_text(f"{word} {commit} {int(time.time())} {tries}\n")
+    new = at(f"{path}.new")
+    new.write_text(f"{line}\n")
     new.chmod(0o644)
     flush(new)
-    new.replace(at(SAID))
+    new.replace(at(path))
     flush(new.parent)
+
+
+def tell(word: str, commit: str, tries: int = 0, fault: str = NO_FAULT) -> None:
+    lay(SAID, f"{word} {commit} {int(time.time())} {tries} {fault}")
     log(f"{word}: {commit}")
+
+
+def clear() -> None:
+    lay(CLEAR, str(int(time.time())))
 
 
 def flush(path: Path) -> None:
@@ -443,38 +464,58 @@ def log(text: object) -> None:
     print(time.strftime("%Y-%m-%d %H:%M:%S"), text, flush=True)
 
 
-def failures(before: Said | None, live: str) -> int:
+def shorten() -> None:
+    """Leaves the last part of a long log. launchd holds this very file open, and adds to its end."""
+    if not at(LOG).exists() or at(LOG).stat().st_size <= LOG_ROOM:
+        return
+    with at(LOG).open("r+b") as file:
+        file.seek(-LOG_KEPT, os.SEEK_END)
+        kept = file.read().split(b"\n", 1)[-1]
+        file.seek(0)
+        file.write(kept)
+        file.truncate()
+
+
+class Try(NamedTuple):
+    live: str
+    failed: int  # How often before, and by what fault.
+    fault: str
+
+
+def failures(before: Said | None, live: str) -> Try:
     """How often this release has failed. One that brings this machine the same is the same."""
+    never = Try(live, 0, NO_FAULT)
     if not before or not before.tries:
-        return 0
+        return never
     try:
         same = packed(before.commit) == packed(live)
     except Later:  # That commit is gone.
-        return 0
-    return before.tries if same else 0
+        return never
+    return Try(live, before.tries, before.fault) if same else never
 
 
-def wanted() -> tuple[str, int] | None:
-    """The release to install now, and how often it has failed before."""
+def wanted() -> Try | None:
+    """The release to install now."""
     before = said_before()
     with repository():
         try:
             live = judge()
         except NotOurs as commit:
             if not before or before[:2] != (FOREIGN, str(commit)):
-                tell(FOREIGN, str(commit))
+                tell(FOREIGN, str(commit), fault=FOREIGN)
             return None
         if not live:
-            if before and before.word in (*FAULTS.values(), FOREIGN):
+            if before and before.fault != NO_FAULT:
                 at(SAID).unlink()
+            clear()
             return None
-        failed = failures(before, live)
-    if failed >= TRIES:
+        found = failures(before, live)
+    if found.failed >= TRIES:
         return None
     # A time that lies ahead is of a clock that went wrong.
     if before and before.word != FOREIGN and 0 <= time.time() - before.when < BETWEEN:
         return None
-    return live, failed
+    return found
 
 
 def stopped() -> bool:
@@ -530,15 +571,15 @@ def end(running: subprocess.Popen[bytes]) -> None:
         os.killpg(running.pid, signal.SIGKILL)
 
 
-def update(live: str, failed: int) -> int:
+def update(release: Try) -> int:
     """The release's own set-up, out of the checked code, puts it in place. Too long is its fault."""
     with repository():
-        status, program = git("show", f"{live}:video/places/own/setup.sh")
+        status, program = git("show", f"{release.live}:video/places/own/setup.sh")
     if status:
         raise Later("git show failed")
     at(NEXT).write_bytes(program)
-    words = ["/bin/sh", str(at(NEXT)), "update", live, "followed"]
-    tell(BEGUN, live, failed)
+    words = ["/bin/sh", str(at(NEXT)), "update", release.live, "followed"]
+    tell(BEGUN, *release)
     until = time.monotonic() + UPDATE_LIMIT
     late = False
     with subprocess.Popen(
@@ -554,24 +595,28 @@ def update(live: str, failed: int) -> int:
     return FAILED if late else running.returncode
 
 
-def close(live: str, failed: int, status: int) -> None:
+def close(release: Try, status: int) -> None:
     """Writes down how a try ended."""
+    live, failed, fault = release
     try:
         done = installed() == live
     except Later:
         done = False
     if done:
+        clear()
         tell("updated", live)
     elif status in FAULTS:
-        tell(FAULTS[status], live, failed + 1)
+        word = FAULTS[status]
+        # A safety check that failed once stays said, whatever fails after it.
+        tell(word, live, failed + 1, WALLS if fault == WALLS else word)
     else:
-        tell("waits", live, failed)
+        tell("waits", live, failed, fault)
 
 
 def follow() -> None:
     before = said_before()
     if before and before.word == BEGUN:
-        close(before.commit, before.tries, FAILED)
+        close(Try(before.commit, before.tries, before.fault), FAILED)
     if not wanted():
         return
     with at(UPDATING).open("ab") as mark:
@@ -581,8 +626,7 @@ def follow() -> None:
         found = wanted()  # The newest one: hours may have passed.
         if not found:
             return
-        live, failed = found
-        close(live, failed, update(live, failed))
+        close(found, update(found))
 
 
 def main(words: list[str]) -> int:
@@ -591,6 +635,7 @@ def main(words: list[str]) -> int:
         match words:
             case []:
                 signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
+                shorten()
                 follow()
             case ["holds"]:
                 with repository():
