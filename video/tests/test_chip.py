@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import tempfile
@@ -15,11 +16,12 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 from numpy.typing import NDArray
-from vision import chip, times
+from vision import chip, formcheck, times
 
 _DATA = b"a compiled form"
 _WANT = sha256(_DATA).hexdigest()
 _FORM = chip._Form(chip._NEURAL, "input", (4, 1), 2, True)
+_OPENS = chip._Model  # The tests stand in for it.
 
 
 def note(folder: Path, part: str) -> None:
@@ -103,6 +105,19 @@ class ChipTests(unittest.TestCase):
             with self.subTest(error=error):
                 self.assertIs(chip.net("onnx", "onnx", self.processors), self.net)
                 self.assertEqual(self.off(), 1)
+
+    def test_a_refused_graphics_chip_leaves_the_onnx_file_and_a_word(self) -> None:
+        metal = Mock()
+        metal.MTLCopyAllDevices.return_value = None
+        self.enterContext(patch.object(chip.ctypes, "CDLL", return_value=metal))
+        self.enterContext(patch.object(chip, "_Model", _OPENS))
+        said = self.enterContext(patch("sys.stderr", new_callable=io.StringIO))
+        self.assertIs(chip.net("onnx", "onnx", self.processors), self.net)
+        self.assertEqual(self.off(), 1)
+        self.assertEqual(said.getvalue().split("\n")[0], "graphics_refused")
+        # A new form is not tried elsewhere either, and so is not taken.
+        with patch("onnxruntime.InferenceSession"), self.assertRaises(chip._Failed):
+            formcheck.check(b"network", _DATA)
 
     def test_one_that_hangs_while_it_opens_is_left_and_not_tried_again(self) -> None:
         go, begun = threading.Event(), threading.Event()

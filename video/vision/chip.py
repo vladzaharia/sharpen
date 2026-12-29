@@ -115,6 +115,7 @@ def forget() -> None:
     _spent = 0.0
     _off.clear()
     _model.cache_clear()
+    _graphics.cache_clear()
 
 
 def within[Made](seconds: float, work: Callable[[], Made]) -> Made:
@@ -192,10 +193,28 @@ def _numbers(row: int) -> tuple[int, ...]:
     )
 
 
+@cache
+def _graphics() -> bool:
+    """Whether Metal gives this process its graphics chip. Without it Core ML runs a form on
+    processors and says nothing, and no form was tried there: none is opened then.
+
+    All devices are asked for, not the system's default one: that needs no window server,
+    which the film's user does not have."""
+    metal = ctypes.CDLL("/System/Library/Frameworks/Metal.framework/Metal")
+    metal.MTLCopyAllDevices.restype = c_void_p
+    devices = metal.MTLCopyAllDevices()
+    if devices and _tell(devices, "count", gives=c_long):
+        return True
+    print("graphics_refused", file=sys.stderr)
+    return False
+
+
 class _Model:
     """One opened form. Core ML wants one question at a time."""
 
     def __init__(self, form: _Form, data: bytes) -> None:
+        if not _graphics():
+            raise _Failed
         self._form, self._lock = form, threading.Lock()
         lib = _objc()
         pool = lib.objc_autoreleasePoolPush()

@@ -59,6 +59,7 @@ WRITES = Counter(
         ("vision/__init__.py", 'print(f"clips_over_size_limit {len(given) - len(clips)}", file=sys.stderr)'): 1,
         ("reviewer/advice.py", 'print("advice_stopped", file=sys.stderr)'): 1,
         ("vision/chip.py", 'print(f"network_off_chip {weights.part(sha)}", file=sys.stderr)'): 1,
+        ("vision/chip.py", 'print("graphics_refused", file=sys.stderr)'): 1,
         ("vision/crew.py", 'print("helpers_lost", file=sys.stderr)'): 1,
         ("vision/detection.py", 'print("finder_failed", part, file=sys.stderr)'): 1,
         ("vision/detection.py", 'print("finder_not_needed", file=sys.stderr)'): 1,

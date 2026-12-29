@@ -1,3 +1,4 @@
+import ast
 import hashlib
 import http.client
 import io
@@ -594,6 +595,36 @@ class TeachingWallsTests(unittest.TestCase):
             got = self.probe(None, before, tries)
         print("no walls:", ", ".join(f"{name} {said}" for name, said in got.items()))
         self.assertEqual(set(got.values()), {"done"})
+
+    def test_both_walls_leave_the_graphics_chip_to_be_found(self) -> None:
+        # chip.py's own question, taken from its file: its other imports need packages.
+        names = {"_Failed", "_objc", "_tell", "_graphics"}
+        source = ast.parse((VIDEO / "vision/chip.py").read_text())
+        parts = [part for part in source.body if getattr(part, "name", "") in names]
+        asks = "\n".join(
+            [
+                "import ctypes, sys\nfrom ctypes import c_long, c_void_p",
+                "from functools import cache\nfrom typing import Any",
+                *(ast.unparse(part) for part in parts),
+                "print(_graphics())",
+            ]
+        )
+        command = [str(Path(sys.executable).resolve()), "-I", "-S", "-c", asks]
+
+        def said(inner: list[str], **how: object) -> str:
+            done = subprocess.run(
+                inner, capture_output=True, text=True, timeout=200, check=False, **how
+            )  # type: ignore[call-overload]
+            self.assertEqual(done.returncode, 0, done.stderr)
+            return done.stdout.strip()
+
+        if said(command) != "True":
+            self.skipTest("This machine has no graphics chip")
+        for what in ("program", "teach"):
+            job = self.new_job("kept")
+            walled = film.walled(command, self.program, job, what)
+            with self.subTest(what):
+                self.assertEqual(said(walled, env=film.environment(job, what), cwd=job), "True")
 
     def test_the_couriers_own_trial_holds_and_the_teaching_program_answers(self) -> None:
         key = self.folder / "private/key"

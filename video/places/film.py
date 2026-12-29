@@ -39,7 +39,9 @@ STARTS = {
     "teach_needs": "teach.sb",
 }
 # All that `teach_needs` imports: what a round of teaching cannot do without.
-TAUGHT_BY = "cv2, numpy, onnx, onnxruntime, safetensors, scipy, torch"
+TAUGHT_BY = (
+    "coremltools, cv2, numpy, onnx, onnx2torch, onnxruntime, onnxslim, safetensors, scipy, torch"
+)
 LOW = 15  # What else the machine does goes first.
 
 
