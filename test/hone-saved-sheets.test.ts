@@ -484,6 +484,8 @@ describe("the numbers of a saved league game", () => {
         ["53460", "a-job"],
         ["53461", "a-video"],
         ["53462", "a-scout"],
+        ["53463", "numbers"],
+        [`2143/${HOME}`, "numbers"],
       ])
         ctx.sql.exec(
           "INSERT INTO hone_saved_sheets(provider,league_ref,season_ref,game_ref,key,tries,next_at) VALUES(?,'9941','2143',?,?,1,0)",

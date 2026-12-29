@@ -15,7 +15,7 @@ import { normalizeName } from "../league/util";
 import { withheld } from "./job-sheets";
 import { within } from "./record/store";
 import type { Handed, SavedGame, SavedSheet, Wanted } from "./saved-sheet";
-import { sheetAskKey } from "./scout-sheet";
+import { pageAwaited } from "./scout-sheet";
 
 /** The learning store's `Sheets`. */
 export type SheetStore = {
@@ -262,10 +262,10 @@ async function lookUp(
   for (const [ref, row] of known) {
     if (teams.has(ref)) continue;
     // A team's row remembers this week's ask. A game's row is a score sheet from before, which is asked for no more.
-    if (row.game_ref.includes("/")) {
-      if (row.next_at > now) continue;
-    } else if (!row.numbers) await takeBack(core, league, row);
+    const scoreSheet = !row.game_ref.includes("/");
+    if (!scoreSheet && row.next_at > now) continue;
     sql.exec(`DELETE FROM hone_saved_sheets WHERE ${ONE}`, ...refs(row));
+    if (scoreSheet && !row.numbers) await takeBack(core, league, row);
   }
   const scope = effectiveScope(core, league.fetch);
   for (const { team, row, from } of teams.values()) {
@@ -276,18 +276,9 @@ async function lookUp(
   return { films, tied: places.length };
 }
 
-/** Takes back a score sheet that still waits at the league, unless a job or a video waits for it too. */
+/** Takes back a score sheet that still waits at the league, unless somebody else waits for it. */
 async function takeBack({ storage }: Core, league: League, row: Asked) {
-  const { sql, kv } = storage;
-  const waits = sql
-    .exec(
-      `SELECT 1 FROM league_jobs WHERE request_key=? AND state IN ('due','waiting')
-       UNION ALL SELECT 1 FROM hone_sheet_asks WHERE key=?`,
-      row.key,
-      row.key,
-    )
-    .toArray().length;
-  if (!waits && !kv.get(sheetAskKey(row.key)))
+  if (!pageAwaited(storage, row.key))
     await league.feed(row.provider).forget(league.guildId, [row.key]);
 }
 

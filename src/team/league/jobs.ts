@@ -8,6 +8,7 @@ import {
 import { clock } from "../../core/game-clock";
 import type { Core } from "../../core/module";
 import { InputError } from "../../errors";
+import { pageAwaited } from "../coaching/scout-sheet";
 import { applySuspensions } from "../discipline";
 import type { Who } from "../games";
 import type { SeasonRow } from "../season";
@@ -1333,18 +1334,16 @@ export async function runLeagueJobs(core: Core, nowMs = Date.now()) {
         .toArray()[0];
       if (!current) return false;
       fail(core, current, "no answer", now);
-      return !!sql
+      const given = sql
         .exec(
-          `SELECT 1 FROM league_jobs WHERE id = ? AND state <> 'due' AND NOT EXISTS (SELECT 1 FROM league_jobs WHERE state = 'waiting' AND request_key = ?)
-           AND NOT EXISTS (SELECT 1 FROM hone_saved_sheets WHERE key = ? AND numbers IS NULL AND outcome IS NULL)`,
+          "SELECT 1 FROM league_jobs WHERE id = ? AND state <> 'due'",
           current.id,
-          current.request_key,
-          current.request_key,
         )
         .toArray().length;
+      return !!given && !pageAwaited(core.storage, String(current.request_key));
     });
-    // A job given up takes its queued request with it, so nothing is read for nobody. A team's season numbers may wait
-    // for the same page without a job.
+    // A job given up takes its queued request with it, so nothing is read for nobody. A film, auto-scout or a team's
+    // season numbers may wait for the same page without a job.
     if (over && row.request_key)
       await league
         .feed(payloadOf(row).provider)

@@ -1297,6 +1297,29 @@ describe("review fixes", () => {
     },
   );
 
+  it("keeps a queued page that a film's job waits for when a league job is given up", async () => {
+    await inServer(async (ctx) => {
+      ctx.link();
+      let now = NOW;
+      let key = "";
+      for (let i = 0; i < 40; i++) {
+        const sent = await ctx.run(now);
+        if (!key) {
+          key =
+            sent.find((one) => one.jobId.startsWith("season-import"))?.key ??
+            "";
+          ctx.sql.exec(
+            "INSERT INTO hone_sheet_asks(job,key,ask) VALUES('v',?,'{}')",
+            key,
+          );
+        }
+        now += HOUR;
+      }
+      expect(key).not.toBe("");
+      expect(ctx.feed.forgotten).not.toContain(key);
+    });
+  });
+
   it("does not send a new job for a page that already failed five times", async () => {
     await inServer(async (ctx) => {
       ctx.link();

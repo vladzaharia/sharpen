@@ -553,6 +553,38 @@ describe("review fixes (L05a)", () => {
     warn.mockRestore();
   });
 
+  it("keeps the pages that a film, auto-scout or season numbers wait for", async () => {
+    await begin();
+    await shop(async (sql, storage) => {
+      sql.exec(
+        "INSERT INTO hone_sheet_asks(job,key,ask) VALUES('v','a-film','{}')",
+      );
+      storage.kv.put("hone-scout:sheet:a-scout", []);
+      sql.exec(
+        "INSERT INTO hone_saved_sheets(provider,league_ref,season_ref,game_ref,key,tries,next_at) VALUES('khl','9941','2132','2132/9939','numbers',1,0)",
+      );
+      storage.kv.put(FORGET_KEY, {
+        keys: { khl: ["alone", "a-film", "a-scout", "numbers"] },
+        off: [],
+      });
+      const forgotten: string[] = [];
+      const core = {
+        ...coreOf(storage),
+        league: {
+          guildId: "100000000000000002",
+          fetch: "full",
+          feed: () => ({
+            forget: async (_: string, keys: string[]) => {
+              forgotten.push(...keys);
+            },
+          }),
+        },
+      } as unknown as Core;
+      await settleFeed(core);
+      expect(forgotten).toEqual(["alone"]);
+    });
+  });
+
   it("a link stored for a stopped team by an older path leaves it stopped", async () => {
     const t = await begin();
     await stop();
