@@ -1018,15 +1018,16 @@ export class Rounds {
       if (typeof step === "string") return { do: step, round: row.name, until };
       return step.do === "compare" ? { ...step, until } : step;
     };
-    for (const row of underway) {
-      const next = goOn(row);
-      if (next) return next;
-    }
+    // Until then every film takes longer, and a form is made in minutes.
     const formless = this.formless(films, night);
     if (formless) {
       if (left >= TURN_NEEDS)
         return { do: "form", round: formless.name, until };
       late = true;
+    }
+    for (const row of underway) {
+      const next = goOn(row);
+      if (next) return next;
     }
     for (const part of PARTS) {
       const due = this.due(part, films);

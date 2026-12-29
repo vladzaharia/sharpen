@@ -1513,14 +1513,8 @@ describe("another form for a network that is live", { timeout: 60_000 }, () => {
     await game(nth);
     return reading(new Films({}, {}, ran));
   }
-  /** The next order is no form. */
-  const none = async () => {
-    const courier = await taken(new Films());
-    expect(courier.handed).not.toMatchObject({ kind: "teach" });
-    await courier.begin();
-    await courier.end("busy");
-    await courier.until(over);
-  };
+  /** The next order is no form: the exam games are read anew by the live network. */
+  const none = () => reading(new Films({}, {}, false));
   /** Its watch is over, and nothing but its form is left to do. */
   async function aired() {
     await watched();
@@ -1550,6 +1544,7 @@ describe("another form for a network that is live", { timeout: 60_000 }, () => {
     // The film it did not run in is no reason for another one.
     night(2);
     await say();
+    await none();
     await game(3);
     const again = await reading(new Films({}, {}, true));
     expect(again?.weights).toMatchObject({
@@ -1565,11 +1560,11 @@ describe("another form for a network that is live", { timeout: 60_000 }, () => {
     await watched();
     await next(2, "on");
     await read(1, 3, false);
-    await reading();
-    await compare("on");
     expect((await turn({ state: "passed" }, await another())).do).toBe("form");
     expect(await round()).toMatchObject({ state: "watch" });
     expect(await given()).toBe(await sha(bytesOf(NEXT)));
+    await reading();
+    await compare("on");
     expect((await learned()).beside).toMatchObject([{ done: 2 }]);
   });
 
@@ -1594,6 +1589,8 @@ describe("another form for a network that is live", { timeout: 60_000 }, () => {
         next_form: null,
       });
       if (n < 3) expect(await given()).toBe(old);
+      // Once a night.
+      if (n === 1) await none();
       const named = { what: "form", part: "numbers", nights: n };
       const { exceptions } = await learned();
       if (n < 3) expect(exceptions).not.toContainEqual(named);
@@ -1603,7 +1600,6 @@ describe("another form for a network that is live", { timeout: 60_000 }, () => {
     expect(await networks()).toContain(old);
     night(15);
     await say();
-    await game(20);
     await none();
     expect(await round()).toMatchObject({ state: "live", form_nights: 14 });
   });
@@ -1631,9 +1627,20 @@ describe("another form for a network that is live", { timeout: 60_000 }, () => {
     const courier = await taken(program);
     await courier.begin();
     await courier.until(() => !!program.turn);
+    // It lies there already, and its turn has not ended.
+    const next = await sha(bytesOf(NEXT));
+    await env.HONE_WEIGHTS.put(next, NEXT);
+    await sql(
+      `UPDATE rounds SET next_form = ?, next_bytes = ?, next_at = 1`,
+      next,
+      NEXT.length,
+    );
     const failed = { part: "numbers" as const, sha256: await sha(CANDIDATE) };
     await say({ failed: [{ ...failed, inRow: 2 }] });
-    await program.says({ state: "passed" }, await another());
+    // The word that it passed comes late, and once more.
+    const [{ runner } = {}] = await rows("turns");
+    const end = { end: "done", said: { state: "passed" } } as const;
+    for (const _ of [1, 2]) await lab().over(`${runner}`, end);
     await courier.until(free);
     expect(await round()).toMatchObject({
       state: "back",
@@ -1641,6 +1648,17 @@ describe("another form for a network that is live", { timeout: 60_000 }, () => {
       next_form: null,
     });
     expect(await live()).toBe(LIVE);
-    expect(await networks()).not.toContain(await sha(bytesOf(NEXT)));
+    expect(await networks()).not.toContain(next);
+  });
+
+  it("is no matter of the one before, or of the nights before it went live", async () => {
+    await trial(1);
+    await sql(`UPDATE rounds SET form_nights = 13`);
+    await pair("on");
+    await game(1);
+    await reading(new Films({}, {}, false));
+    await pair("passed", YES);
+    expect(await round()).toMatchObject({ state: "watch", form_nights: 0 });
+    await idle();
   });
 });
