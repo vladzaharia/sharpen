@@ -422,7 +422,15 @@ export class LeagueFeed extends DurableObject<Env> {
             request.key,
           )
           .toArray().length;
-        if (!waits) this.refuse(guildId, jobId, request, "budget", now);
+        if (!waits) {
+          // It answers every job waiting for the page, so a row left waiting would be read for nobody.
+          this.sql.exec(
+            "DELETE FROM queue WHERE guild_id=? AND key=?",
+            guildId,
+            request.key,
+          );
+          this.refuse(guildId, jobId, request, "budget", now);
+        }
         return;
       }
       // A background ask never takes over a row a team waits for; its answer reaches both, by the key.
@@ -828,11 +836,14 @@ export class LeagueFeed extends DurableObject<Env> {
   private paused(name: string, now: number): boolean {
     return (this.pause(name)?.until ?? 0) > now;
   }
-  /** Stops reading what `name` names, for a day at first and twice as long each time, and says for how many days. */
-  private stop(name: string): number {
+  /** Stops reading what `name` names, for a day at first and twice as long each time, or for `atLeast` if that is longer. Says for how many days the rule stopped it. */
+  private stop(name: string, atLeast = 0): number {
     const step = (this.pause(name)?.step ?? 0) + 1;
     const days = Math.min(MAX_PAUSE_DAYS, 2 ** (step - 1));
-    this.kv.put(name, { until: Date.now() + days * DAY, step });
+    this.kv.put(name, {
+      until: Date.now() + Math.max(days * DAY, atLeast),
+      step,
+    });
     return days;
   }
   /** Notes a request as it leaves, so that a refusal can say how many went out in the minute up to it. */
@@ -1168,7 +1179,8 @@ export class LeagueFeed extends DurableObject<Env> {
       );
       if (wait > now) {
         this.sql.exec(
-          "UPDATE queue SET due_at=? WHERE guild_id=? AND key=?",
+          // No longer the budget's hold, if it was one.
+          "UPDATE queue SET due_at=?, held=0 WHERE guild_id=? AND key=?",
           wait,
           row.guild_id,
           row.key,
@@ -1612,7 +1624,11 @@ export class LeagueFeed extends DurableObject<Env> {
         : request.background && (refused || status === 429)
           ? this.slot("background", host)
           : undefined;
-    const pauseDays = stopped ? this.stop(stopped) : undefined;
+    const asked =
+      refused && !this.perLink
+        ? readRetryAfter(response?.headers.get("Retry-After") ?? null, now)
+        : undefined;
+    const pauseDays = stopped ? this.stop(stopped, asked) : undefined;
     const said = () => ({
       page: request.page,
       status: answered,
@@ -1630,16 +1646,10 @@ export class LeagueFeed extends DurableObject<Env> {
       // A refusal of one link is that link's. One kind of page refused is that kind's; a second kind, with nothing
       // served in between, turns away this client and holds the host.
       if (!this.perLink) {
-        const asked = readRetryAfter(
-          response?.headers.get("Retry-After") ?? null,
-          now,
-        );
         const other = this.kv.get<string>("refused");
         this.kv.put("refused", request.page);
         if (other && other !== request.page)
           this.setHold(host, "refused", Math.max(DAY, asked ?? 0), 0);
-        else if (asked !== undefined)
-          this.setHold(host, "retry-after", asked, 0);
       }
       log("league_refused", said());
     } else if (status === 429 || status === 503) {
@@ -1654,7 +1664,6 @@ export class LeagueFeed extends DurableObject<Env> {
     } else {
       this.kv.delete(this.slot("hold", host));
       this.kv.delete(`linkhold:${row.key}`);
-      this.kv.delete("refused");
     }
     if (!refused) {
       if (answered === 429 || (answered === 503 && !request.background))
@@ -1662,6 +1671,8 @@ export class LeagueFeed extends DurableObject<Env> {
       else if (request.background) log("league_background", said());
     }
     if (status === 200 || status === 304) {
+      // Only a page that was read ends what a refusal began.
+      this.kv.delete("refused");
       this.kv.delete(`kind:${request.page}`);
       if (request.background) this.kv.delete(this.slot("background", host));
     }

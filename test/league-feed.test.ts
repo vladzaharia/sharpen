@@ -828,21 +828,61 @@ describe("background reading", () => {
     expect(asked()).toEqual(["a", "b", "c"]);
   });
 
-  it("does not hold the host for two kinds refused with a page served in between", async () => {
+  it.each([
+    ["does not hold", "a page", 200, undefined],
+    ["holds", "only a 404", 404, "refused"],
+  ])(
+    "%s the host for two kinds refused with %s served in between",
+    async (_, __, status, reason) => {
+      expectLogs("league_refused");
+      const guild = await server();
+      await warm(guild);
+      site.page = (url) =>
+        url.includes("team=ok") ? new Response("ok", { status }) : challenge();
+      for (const [team, page] of [
+        ["a", "scoresheet"],
+        ["ok", "schedule"],
+        ["b", "summary"],
+      ] as const) {
+        await feed().request(guild, team, schedule(team, { page }));
+        await drain(Date.now() + MINUTE);
+      }
+      expect((await feed().status(guild)).hold?.reason).toBe(reason);
+    },
+  );
+
+  it("stops saying the budget holds a page once its kind is what holds it", async () => {
     expectLogs("league_refused");
     const guild = await server();
     await warm(guild);
-    site.page = (url) =>
-      url.includes("team=ok") ? new Response("ok") : challenge();
-    for (const [team, page] of [
-      ["a", "scoresheet"],
-      ["ok", "schedule"],
-      ["b", "summary"],
-    ] as const) {
-      await feed().request(guild, team, schedule(team, { page }));
-      await drain(Date.now() + MINUTE);
-    }
-    expect((await feed().status(guild)).hold).toBeNull();
+    site.page = challenge;
+    await feed().request(guild, "x", schedule("a", { page: "scoresheet" }));
+    await feed().request(guild, "y", schedule("b", { page: "scoresheet" }));
+    // As the spent budget leaves a row.
+    await runInDurableObject(feed(), (_instance, state) => {
+      state.storage.sql.exec(
+        "UPDATE queue SET held=1, due_at=? WHERE key LIKE '%team=b%'",
+        Date.now() + HOUR,
+      );
+    });
+    await drain(Date.now() + 2 * HOUR);
+    expect(await queued()).toHaveLength(1);
+    expect((await feed().status(guild)).paused).toBe(false);
+  });
+
+  it("lets a waiting background row go when a new ask for it is refused", async () => {
+    expectLogs("league_refused");
+    const guild = await server();
+    await warm(guild);
+    site.page = challenge;
+    await feed().request(guild, "x", sheet(1));
+    await feed().request(guild, "y", sheet(2));
+    await drain(Date.now() + HOUR);
+    expect(await queued()).toHaveLength(1);
+    await feed().request(guild, "again", sheet(2));
+    await drain(Date.now() + MINUTE);
+    expect(responses().at(-1)).toMatchObject({ refused: "budget" });
+    expect(await queued()).toHaveLength(0);
   });
 
   /** What the version before left after a background page was refused `step` times in a row, the last just now. */
@@ -902,19 +942,26 @@ describe("background reading", () => {
     expect((await feed().status(guild)).hold?.reason).toBe("refused");
   });
 
-  it("waits as long as a refusal of one sheet asks", async () => {
+  it("holds a refused kind for as long as its Retry-After asks, and not the host", async () => {
     expectLogs("league_refused");
     const guild = await server();
     await warm(guild);
     site.page = () =>
-      new Response("no", { status: 403, headers: { "Retry-After": "600" } });
+      new Response("no", {
+        status: 403,
+        headers: { "Retry-After": String((3 * DAY) / SECOND) },
+      });
     await feed().request(guild, "x", sheet(1));
-    await drain();
+    await drain(Date.now() + HOUR);
     const refused = Date.now();
     site.page = () => new Response("ok");
     await feed().request(guild, "team", schedule(1));
-    await drain(Date.now() + HOUR);
-    expect((at()[1] ?? 0) - refused).toBe(10 * MINUTE);
+    await feed().request(guild, "y", sheet(2, { cls: 5, background: false }));
+    await drain(refused + 2 * DAY);
+    expect(asked()).toEqual(["bg1", "1"]);
+    expect((await feed().status(guild)).hold).toBeNull();
+    await drain(refused + 4 * DAY);
+    expect(asked()).toEqual(["bg1", "1", "bg2"]);
   });
 
   it("stops at a 429, holding the host only as long as it asks", async () => {
