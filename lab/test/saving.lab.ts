@@ -771,6 +771,33 @@ describe("the side of a league game the app saves", () => {
     expect(await sides()).toHaveLength(1);
   });
 
+  it("is given once to the listed league games that were saved from the Mac", async () => {
+    const listed = (game: number) =>
+      list.scouting.find((one) => one.game === game) ??
+      expect.fail(`${game} is not listed`);
+    // One to teach on, one for the exam, one that is never used, and a session.
+    for (const game of [398905, 398912, 398916, 375395])
+      await savedOnTheMac(listed(game));
+    expect(await sides()).toEqual([]);
+    const given = () =>
+      sql(
+        "SELECT game, numbers FROM films JOIN sides ON film_id = films.id ORDER BY game",
+      );
+    const settle = (again: boolean) =>
+      runInDurableObject(env.HONE_LAB.getByName("lab"), (lab, state) => {
+        if (again) state.storage.kv.delete("listed_sided");
+        (lab as unknown as { settleSides(): void }).settleSides();
+      });
+    await settle(false);
+    expect(await given()).toEqual([]);
+    await settle(true);
+    expect(await given()).toEqual([
+      { game: "kraken-398905", numbers: "teach" },
+      { game: "kraken-398912", numbers: "exam" },
+    ]);
+    expect(await films()).toHaveLength(4);
+  });
+
   const train = async () => {
     const [file] = await sql(
       "SELECT id, film_id FROM files WHERE kind = 'film'",

@@ -374,8 +374,13 @@ export class MachineNotes {
     const wanted = [asked, this.#releasedUncounted()];
     const uncounted =
       overdue || wanted.some((file) => file && this.#tries(file.sha256)?.gave);
+    // Only while jobs take it. Its count is kept for a way back to it.
+    const live = this.netsNow();
     const released = this.#failed().filter(
-      (f) => f.inRow >= failedTwice && f.sha256 === manifest[f.part].live,
+      (f) =>
+        f.inRow >= failedTwice &&
+        f.sha256 === manifest[f.part].live &&
+        !live.some((r) => r.part === f.part && r.net.sha256 !== f.sha256),
     );
     if (!uncounted && !released.length) return said;
     return {

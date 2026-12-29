@@ -293,6 +293,12 @@ class HandoverTests(unittest.TestCase):
                 self.assertEqual(self.put(data, want, "numbers", file, of), 503)
                 self.assertIsNone(weights.form_of(folder, "numbers", of))
                 self.assertEqual(list(folder.glob("*.part")), [])
+            # The job reads on, and its head says so: what the store orders a new form from.
+            chip.forget()
+            with patch.dict(os.environ, {"HONE_MODELS": str(folder)}):
+                self.assertEqual(chip.net("numbers", of, lambda: "processors"), "processors")
+                self.assertEqual(chip.ran({"numbers": of}), {"numbers": False})
+            chip.forget()
             check.side_effect = None
             self.assertEqual(self.put(data, want, "numbers", file, of), 204)
         check.assert_called_with(CUTS, data)
