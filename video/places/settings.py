@@ -23,7 +23,7 @@ LOG_ROOM = 1_000_000
 FILM_USER = "hone-film"
 
 # What the app is told this courier is. A new courier is installed, never sent.
-VERSION = 2
+VERSION = 3
 ASK_EVERY = 30
 BACKOFF = (1, 2, 4, 8, 15)  # The last one repeats.
 APP_TIMEOUT = 60  # Silence.
