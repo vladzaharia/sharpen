@@ -1060,7 +1060,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
         this.coordinator().netsRan(run.token, {
           nets,
           ...(doubted
-            ? { refused: doubted.map((n) => n.part) }
+            ? { refused: doubted.map((n) => n.part), inferred: true }
             : {
                 said: jobHead(record)?.nets,
                 refused: run.weights?.refused,
@@ -1698,8 +1698,12 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
       // A pause has its own limit.
       if (this.leases.current()?.paused) delete run.mute;
       else run.mute ??= Date.now();
-      if (Date.now() - (run.mute ?? Date.now()) >= muteWait)
+      if (Date.now() - (run.mute ?? Date.now()) >= muteWait) {
+        // A line that is gone is no fault of the program.
+        const seen = this.leases.current()?.seen;
+        if (seen && Date.now() - seen > 60 * SECOND) this.leases.end("silent");
         return this.leave(run);
+      }
     }
     if (!result) {
       if (run.away || run.launched || Date.now() - (run.started ?? 0) < 90000)

@@ -1,5 +1,5 @@
 import { env, runInDurableObject } from "cloudflare:test";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
 import type { LiveNet, Word } from "../src/team/coaching/places/networks";
 import {
@@ -138,6 +138,30 @@ describe("the list of networks a job takes", () => {
     await ran("4", "failed");
     await ran("5", "failed");
     expect(await coordinator().netsNow()).toEqual([]);
+  });
+
+  it("counts what is read off a broken job once in 24 hours", async () => {
+    await asks(answer(judge));
+    const broke = (job: string) =>
+      coordinator().netsRan(job, {
+        nets: [judge],
+        refused: ["puck-judge"],
+        inferred: true,
+      });
+    // 23:55 and 00:05 in Los Angeles.
+    const night = Date.parse("2030-01-16T07:55:00Z");
+    vi.useFakeTimers({ toFake: ["Date"], now: night });
+    try {
+      await broke("one");
+      vi.setSystemTime(night + 10 * 60 * 1000);
+      await broke("two");
+      expect(await coordinator().netsNow()).toEqual([judge]);
+      vi.setSystemTime(night + 24 * 60 * 60 * 1000);
+      await broke("three");
+      expect(await coordinator().netsNow()).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("drops an answer of the store that comes after a later one", async () => {

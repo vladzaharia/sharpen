@@ -559,6 +559,31 @@ describe("a list that is not whole", () => {
       JSON.stringify({ event: "film_networks_released" }),
     );
   });
+
+  it("is remembered only while the film waits for another try", async () => {
+    await game("first");
+    await keeps([judge]);
+    await end(await only(), "failed");
+    expect((await row("first"))?.run).toBe(
+      JSON.stringify({ had: [`puck-judge:${other}`] }),
+    );
+    vi.setSystemTime(one + day);
+    await end(await only(), "never");
+    expect(await row("first")).toMatchObject({ state: "rests", run: null });
+  });
+
+  it("stays in the third try when the earlier ones never had it", async () => {
+    await game("first");
+    for (let night = 1; night <= 2; night++) {
+      await end(await only(), "failed");
+      vi.setSystemTime(one + night * day);
+    }
+    // One still on trial does not begin the count of tries anew.
+    const fresh = { ...judge, settled: false };
+    await keeps([fresh]);
+    const last = await only();
+    expect([last.nets, last.doubted]).toEqual([[fresh], undefined]);
+  });
 });
 
 describe("the end of a try", () => {

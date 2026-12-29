@@ -123,6 +123,8 @@ export type NetsRan = {
   nets: LiveNet[];
   said?: Partial<Record<TaughtPart, string>>;
   refused?: string[];
+  /** Not said by the network's own check: read off a job that broke. */
+  inferred?: boolean;
 };
 /** This many films in a row, and the released network takes its place. */
 const failedTwice = 2;
@@ -486,7 +488,7 @@ export class MachineNotes {
     };
   }
   /** Counts the failures in a row of each network a job had. The second one is told to the store at once. */
-  async netsRan(job: string, { nets, said, refused = [] }: NetsRan) {
+  async netsRan(job: string, { nets, said, refused = [], inferred }: NetsRan) {
     const heard = this.#storage.kv.get<string[]>("networks-heard") ?? [];
     if (heard.includes(job)) return;
     let failed = this.#failed();
@@ -497,6 +499,15 @@ export class MachineNotes {
         said?.[part] === "failed" ||
         refused.some((name) => name.split(".")[0] === part);
       if (!no && said?.[part] !== net.sha256) continue;
+      // One incident can break two jobs: what is read off them counts once in 24 hours.
+      if (inferred) {
+        const key = `networks-inferred:${part}`;
+        const last = this.#storage.kv.get<{ sha256: string; at: number }>(key);
+        const at = Date.now();
+        if (last?.sha256 === net.sha256 && at - last.at < 24 * 60 * 60 * 1000)
+          continue;
+        this.#storage.kv.put(key, { sha256: net.sha256, at });
+      }
       const before = failed.find(
         (f) => f.part === part && f.sha256 === net.sha256,
       );
