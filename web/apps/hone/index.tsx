@@ -33,7 +33,7 @@ import { Failure } from "../../ui";
 import { usePhone } from "../device/context";
 import { scrollerOf } from "../scroller";
 import { setClubZone } from "./club-zone";
-import { type HubData, honeQuery, type Screen, type Visit } from "./data";
+import { firstSession, type HubData, honeQuery, type Screen } from "./data";
 import { DateWaiting } from "./date/waiting";
 import { type FilmTrouble, troubleOf } from "./film/playhead";
 import { Hub } from "./hub";
@@ -41,7 +41,7 @@ import { startNow } from "./hub/drill";
 import { OverviewWaiting } from "./hub/overview-waiting";
 import { draftExample, learningVisit } from "./learning";
 import { TrainingUnread } from "./library-unread";
-import { filmLink, viewPosition } from "./links";
+import { dated, filmLink, viewPosition } from "./links";
 import { useHoneHistory } from "./navigation";
 import { HonePages } from "./pages";
 import { PlayersWaiting } from "./players/waiting";
@@ -204,11 +204,7 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
       page === "replays"
         ? data.replays?.[0]?.id
         : page === "scrimmages"
-          ? (
-              data.scrimmages?.sessions.find((s) =>
-                s.skaters.some((p) => String(p.number) === detail),
-              ) ?? data.scrimmages?.sessions[0]
-            )?.date
+          ? firstSession(data, detail)
           : undefined;
     if (first) select({ ...visit, game: first }, "replace");
   }, [
@@ -492,14 +488,19 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
         </Drawings>
       );
     }
-    if (page === "date") {
-      if (!plus || !game) return home;
+    // Scrimmages without a chosen one are the date of the first.
+    const first =
+      page === "scrimmages" && plus && at === undefined
+        ? (game ?? firstSession(data, detail))
+        : undefined;
+    if (page === "date" || first) {
+      if (!plus || !(first ?? game)) return home;
       return (
         <Drawings value={drawings}>
           <DatePage
             data={data}
             staff={staff}
-            visit={visit}
+            visit={first ? dated({ ...visit, game: first }) : visit}
             busy={busy}
             offline={!signal.on}
             both={both}
@@ -732,7 +733,7 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
       );
     }
     if (page === "scrimmages" && plus)
-      return data.scrimmages?.sessions.length ? null : (
+      return (
         <NoScrimmage staff={staff} busy={busy} go={navigate} onBack={back} />
       );
     if (page === "camera")

@@ -156,6 +156,17 @@ export function honeHistory(
   return next === "hub" ? [] : [...stack, { page: next }];
 }
 
+/** The session a visit without a date opens: the first with the asked jersey. */
+export const firstSession = (
+  { scrimmages }: Pick<HoneData, "scrimmages">,
+  jersey?: string,
+) =>
+  (
+    scrimmages?.sessions.find((s) =>
+      s.skaters.some((p) => String(p.number) === jersey),
+    ) ?? scrimmages?.sessions[0]
+  )?.date;
+
 export type HubData = HoneData & { csrf: string; guildId: string };
 export function honeQuery(
   guild: string,
