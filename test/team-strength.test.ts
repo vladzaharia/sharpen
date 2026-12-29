@@ -9,9 +9,11 @@ import {
   strengths,
   type TeamStrength,
   totals,
+  verdict,
 } from "../src/team/strength/model";
 import { divisionFigures, teamStrength } from "../src/team/strength/read";
 import { workshop } from "./helpers";
+import { SETTINGS, seeded, simulate } from "./strength-sim";
 import { useTeamModule } from "./team-stub";
 
 type Row = [string, string, number, number];
@@ -97,8 +99,8 @@ describe("strength", () => {
     expect(forecast(rated, "A", "B")).toBeCloseTo(0.9096940438570615, 6);
     expect(forecast(rated, "C", "D")).toBeCloseTo(0.6147579618146222, 6);
     expect(forecast(rated, "D", "A")).toBeCloseTo(0.23561308544237503, 6);
-    // The shown difference is the plain one, without the cap of five.
-    expect(rated.get("A")?.difference).toBeCloseTo((6 + 2 + 6 + 1 + 9 + 1) / 6);
+    // The shown difference holds each game to five, as the rating does.
+    expect(rated.get("A")?.difference).toBeCloseTo((5 + 2 + 5 + 1 + 5 + 1) / 6);
   });
 
   it("counts from the sixth game on, and a tie as half", () => {
@@ -164,6 +166,32 @@ describe("strength", () => {
     expect(exam.speaking).toBe(false);
   });
 
+  it("stays silent on a gain that luck gives", () => {
+    // Every game a coin, so whatever the ratings gain over the plain guess is luck.
+    let speaking = 0;
+    const random = seeded(7);
+    for (let i = 0; i < 100; i++) {
+      const coins = season(20, UNEVEN).map((g) => ({
+        ...g,
+        homeScore: Math.floor(random() * 9),
+        awayScore: Math.floor(random() * 9),
+      }));
+      if (examine([coins]).speaking) speaking++;
+    }
+    expect(speaking).toBeLessThanOrEqual(10);
+  });
+
+  it("calls a pair only where the difference is clear", () => {
+    const rated = strengths(season(12, UNEVEN));
+    const [a, b, d] = ["A", "B", "D"].map((team) => rated.get(team));
+    if (!a || !b || !d) throw new Error("unknown team");
+    expect(verdict(d, a)).toBe("stronger");
+    expect(verdict(a, d)).toBe("weaker");
+    expect(verdict(a, { ...b, doubt: 9 })).toBeNull();
+    expect(verdict(a, a)).toBe("even");
+    expect(verdict(a, { ...d, games: 4 })).toBeNull();
+  });
+
   it("counts a game held by two divisions once", () => {
     const games = season(20, UNEVEN);
     expect(examine([games, games])).toMatchObject({
@@ -189,6 +217,12 @@ describe("figures", () => {
     expect(told(season(8, UNEVEN))).toContain("A goalsFor high");
     expect(told(season(8, UNEVEN))).toContain("D goalsFor low");
     expect(told(season(4, UNEVEN))).toEqual([]);
+  });
+
+  it("tells nothing from one rout", () => {
+    const games = season(8, { A: 4, B: 4, C: 4, D: 4 });
+    games[0] = { ...(games[0] as StrengthGame), homeScore: 18 };
+    expect(told(games)).toEqual([]);
   });
 
   it("examines the side told at the halfway game", () => {
@@ -231,23 +265,56 @@ describe("the stored division", () => {
           goals,
           at,
         );
+      skater("D", "d1", 0);
       skater("A", "a1", 24);
       skater("A", "a2", 24);
       skater("B", "b1", 30);
       skater("B", "b2", 0);
       // C's totals are from an earlier read than its results.
       skater("C", "c1", 18, -1_000_000);
+      const whole = divisionFigures(sql, SEASON, "d");
+      expect(whole.get("B")?.penaltyMinutes?.value).toBe(4);
+      expect(whole.get("C")?.penaltyMinutes).toBeNull();
+      expect(whole.get("D")?.penaltyMinutes).toBeNull();
       sql.exec(
         "INSERT INTO forgotten_league_players (provider, league_ref, player_ref) VALUES ('p', 'l', 'a2')",
       );
-      const found = divisionFigures(sql, SEASON, "d");
-      expect(found.get("A")?.penaltyMinutes).toBeNull();
-      expect(found.get("B")?.penaltyMinutes?.value).toBe(4);
-      expect(found.get("C")?.penaltyMinutes).toBeNull();
-      expect(found.get("D")?.penaltyMinutes).toBeNull();
+      for (const team of divisionFigures(sql, SEASON, "d").values())
+        expect(team.penaltyMinutes).toBeNull();
+      // A game against a team of another division says nothing about this one.
+      sql.exec(
+        "INSERT INTO division_results (provider, league_ref, season_ref, division_ref, game_ref, home_ref, away_ref, home_score, away_score, local_start, fetched_at) VALUES ('p', 'l', 's', 'd', 'x', 'A', 'other', 20, 0, '2030-02-01T19:00:00', 1000)",
+      );
+      expect(divisionFigures(sql, SEASON, "d").has("other")).toBe(false);
       const rated = teamStrength(sql, SEASON, "d");
       expect(rated.speaking).toBe(false);
       expect(rated.teams.get("A")?.games).toBe(6);
     });
+  });
+});
+
+// A small fixed part of the simulation; the whole of it is `node test/strength-sim-run.mjs`.
+describe("made-up seasons", () => {
+  const run = (name: string) => {
+    const setting = SETTINGS.find(
+      (s) => s.name === name && s.divisions === 4 && s.night === 0,
+    );
+    if (!setting) throw new Error("unknown setting");
+    return simulate(setting, 40);
+  };
+  const untrue = (c: { said: number; untrue: number }) => c.untrue / c.said;
+
+  it("rarely speaks of equal teams", () => {
+    for (const share of run("equal").speaks)
+      expect(share).toBeLessThanOrEqual(10);
+    for (const share of run("rout").routed)
+      expect(share).toBeLessThanOrEqual(5);
+  });
+
+  it("speaks of mixed strengths, and truly", () => {
+    const mixed = run("mixed");
+    expect(mixed.speaks.at(-1)).toBeGreaterThanOrEqual(60);
+    expect(untrue(mixed.pairs)).toBeLessThanOrEqual(0.1);
+    expect(untrue(mixed.rows)).toBeLessThanOrEqual(0.1);
   });
 });

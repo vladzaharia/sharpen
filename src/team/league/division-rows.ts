@@ -58,6 +58,32 @@ export function forgetDivisionSeason(
   );
 }
 
+/**
+ * The stored games between two teams of a division, for rating them: a game against another division says nothing
+ * about who is stronger in this one. A team belongs where the division read keeps its skaters.
+ */
+export function divisionGames(
+  sql: Pick<SqlStorage, "exec">,
+  season: DivisionSeason,
+  divisionRef: string,
+): DivisionResult[] {
+  const members = new Set(
+    sql
+      .exec<{ team: string }>(
+        "SELECT DISTINCT league_team_ref AS team FROM division_skaters WHERE provider = ? AND league_ref = ? AND season_ref = ? AND division_ref = ?",
+        season.provider,
+        season.leagueRef,
+        season.seasonRef,
+        divisionRef,
+      )
+      .toArray()
+      .map((row) => row.team),
+  );
+  return divisionResults(sql, season, divisionRef).filter(
+    (game) => members.has(game.homeRef) && members.has(game.awayRef),
+  );
+}
+
 /** The final games stored for a division. */
 export function divisionResults(
   sql: Pick<SqlStorage, "exec">,

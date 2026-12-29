@@ -9,7 +9,7 @@ import { signalRevision } from "../coaching/signals";
 import { onGameMerged } from "../league/game-merged";
 import { resolvedDivision } from "../opponent-division";
 import { MIN_GAMES } from "../strength/model";
-import { divisionFigures, teamStrength } from "../strength/read";
+import { divisionFigures, examineSeason, teamStrength } from "../strength/read";
 import type { DraftInput, DraftLookup } from "./build";
 import { readDivisionPrior, readEvidence, seatOf } from "./evidence";
 import { filmPreferences, type ReplayExample, withFilm } from "./film";
@@ -474,9 +474,15 @@ function opponentFactor(
   const found = resolvedDivision(sql, resolvedOpponent(sql, game));
   if (!found) return 1;
   const { season, division, opponentRef } = found;
-  const { speaking, teams } = teamStrength(sql, season, division);
-  if (!speaking || (teams.get(opponentRef)?.games ?? 0) < MIN_GAMES) return 1;
-  const given = divisionFigures(sql, season, division).get(
+  const exam = examineSeason(sql, season);
+  const { speaking, teams } = teamStrength(sql, season, division, exam);
+  if (
+    !speaking ||
+    exam.goalsAgainst.silenced ||
+    (teams.get(opponentRef)?.games ?? 0) < MIN_GAMES
+  )
+    return 1;
+  const given = divisionFigures(sql, season, division, exam).get(
     opponentRef,
   )?.goalsAgainst;
   if (!given?.usual) return 1;

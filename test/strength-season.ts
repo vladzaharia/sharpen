@@ -28,6 +28,13 @@ export function seedResults(
       team,
       team,
     );
+  for (const team of teams)
+    sql.exec(
+      "INSERT OR REPLACE INTO division_skaters (provider, league_ref, season_ref, division_ref, league_team_ref, player_ref, name, games, goals, assists, points, pim, fetched_at) VALUES (?, 'l', 's', 'd', ?, ?, 'n', 0, 0, 0, 0, 0, 0)",
+      provider,
+      team,
+      `${team}-skater`,
+    );
   sql.exec("DELETE FROM division_results");
   for (let day = 0; day < days; day++)
     for (const [i, [h, a]] of (ROUNDS[day % 3] ?? ROUNDS[0]).entries())

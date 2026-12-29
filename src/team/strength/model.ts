@@ -1,5 +1,5 @@
 // How strong each team of a division is, from final scores alone, and which of its figures are sure enough to say.
-import { type Game, pull, spread } from "../coaching/record/usual";
+import { between, type Game, pull, spread } from "../coaching/record/usual";
 
 export type StrengthGame = {
   gameRef: string;
@@ -14,8 +14,10 @@ export type TeamStrength = {
   games: number;
   /** Goals a game better than the division's average, opponents counted in, pulled toward zero. */
   rating: number;
-  /** The plain goal difference a game. */
+  /** The goal difference a game, each game held to five either way as the rating counts it. */
   difference: number;
+  /** How far the rating may be off: its own standard deviation. */
+  doubt: number;
   /** The luck (variance) of one game's margin in this division. */
   luck: number;
 };
@@ -35,17 +37,14 @@ const mean = (xs: number[]) => xs.reduce((a, x) => a + x, 0) / xs.length;
 
 /** Every team of these games, rated. Pass only the games before the day asked about. */
 export function strengths(games: StrengthGame[]): Map<string, TeamStrength> {
-  const rows = new Map<
-    string,
-    { margin: number; goals: number; o: string }[]
-  >();
+  const rows = new Map<string, { margin: number; o: string }[]>();
   const add = (team: string, o: string, goals: number) => {
     let list = rows.get(team);
     if (!list) {
       list = [];
       rows.set(team, list);
     }
-    list.push({ margin: Math.max(-CAP, Math.min(CAP, goals)), goals, o });
+    list.push({ margin: Math.max(-CAP, Math.min(CAP, goals)), o });
   };
   for (const g of games) {
     add(g.homeRef, g.awayRef, g.homeScore - g.awayScore);
@@ -87,7 +86,8 @@ export function strengths(games: StrengthGame[]): Map<string, TeamStrength> {
       {
         games: list.length,
         rating: rating.get(team) ?? 0,
-        difference: mean(list.map((r) => r.goals)),
+        difference: mean(list.map((r) => r.margin)),
+        doubt: Math.sqrt(luck / (list.length + k)),
         luck,
       },
     ]),
@@ -112,11 +112,36 @@ function normal(z: number) {
 export const chance = (home: TeamStrength, away: TeamStrength) =>
   normal((HOME + home.rating - away.rating) / Math.sqrt(home.luck));
 
+/** Between these our chance of winning is even. */
+const EVEN = [0.42, 0.58] as const;
+/** A pair is called where its difference is this many of its own standard deviations. */
+const CLEAR = 1.6449;
+
+/** What the other team is to us: null where neither side nor evenness can be said. */
+export function verdict(
+  us: TeamStrength,
+  them: TeamStrength,
+): "stronger" | "weaker" | "even" | null {
+  if (Math.min(us.games, them.games) < MIN_GAMES) return null;
+  // On neutral ice: who is at home is not known.
+  const ours = (chance(us, them) + 1 - chance(them, us)) / 2;
+  if (ours >= EVEN[0] && ours <= EVEN[1]) return "even";
+  const apart = them.rating - us.rating;
+  // The shown differences must lean the same way as the word.
+  if (
+    Math.abs(apart) < CLEAR * Math.hypot(us.doubt, them.doubt) ||
+    apart * (them.difference - us.difference) <= 0
+  )
+    return null;
+  return apart > 0 ? "stronger" : "weaker";
+}
+
 export type TeamTotals = {
   team: string;
   games: number;
-  goalsFor: number;
-  goalsAgainst: number;
+  /** Goals scored and let in, game by game. */
+  scored: number[];
+  conceded: number[];
   /** Penalty minutes over those games, or null where they are not known whole. */
   minutes: number | null;
 };
@@ -127,12 +152,12 @@ export function totals(games: StrengthGame[]): Map<string, TeamTotals> {
   const add = (team: string, goalsFor: number, goalsAgainst: number) => {
     let t = teams.get(team);
     if (!t) {
-      t = { team, games: 0, goalsFor: 0, goalsAgainst: 0, minutes: null };
+      t = { team, games: 0, scored: [], conceded: [], minutes: null };
       teams.set(team, t);
     }
     t.games++;
-    t.goalsFor += goalsFor;
-    t.goalsAgainst += goalsAgainst;
+    t.scored.push(goalsFor);
+    t.conceded.push(goalsAgainst);
   };
   for (const g of games) {
     add(g.homeRef, g.homeScore, g.awayScore);
@@ -166,17 +191,26 @@ const FIGURES: Record<Key, { luck: number; start: number }> = {
   minutes: { luck: 5, start: 1.1 },
 };
 const REPEATS = 0.3;
-/** Of the half range of 80 in 100, so 0.84 of 1.28: sure of the side 80 times in 100. */
-const SURE = 0.66;
+/** Of the half range of 80 in 100: the whole range lies on one side of the usual. */
+const SURE = 1;
+
+const sum = (xs: number[]) => xs.reduce((a, x) => a + x, 0);
+const PER_GAME = { goalsFor: "scored", goalsAgainst: "conceded" } as const;
 
 function figure(teams: TeamTotals[], key: Key) {
-  const known = teams.filter((t) => t[key] !== null && t.games > 0);
+  const total = (t: TeamTotals) =>
+    key === "minutes" ? t.minutes : sum(t[PER_GAME[key]]);
+  const known = teams.filter((t) => total(t) !== null && t.games > 0);
   const games = known.reduce((a, t) => a + t.games, 0);
-  const usual = known.reduce((a, t) => a + (t[key] ?? 0), 0) / (games || 1);
+  const usual = sum(known.map((t) => total(t) ?? 0)) / (games || 1);
+  // One game's luck: what the usual would give, or what the games themselves show where that is more.
+  // Minutes are season totals and show no games.
+  const shown =
+    key === "minutes" ? undefined : between(known.map((t) => t[PER_GAME[key]]));
   // A usual of nothing has no luck to measure against.
-  const v = FIGURES[key].luck * usual || 1;
+  const v = Math.max(FIGURES[key].luck * usual, shown ?? 0) || 1;
   const own = known.map((t) =>
-    Array<Game>(t.games).fill({ x: (t[key] ?? 0) / t.games, v }),
+    Array<Game>(t.games).fill({ x: (total(t) ?? 0) / t.games, v }),
   );
   const apart = spread(FIGURES[key].start, own);
   return new Map(
@@ -191,7 +225,7 @@ function figure(teams: TeamTotals[], key: Key) {
       return [
         t.team,
         {
-          value: (t[key] ?? 0) / t.games,
+          value: (total(t) ?? 0) / t.games,
           usual,
           pulled: p.value,
           told: sure ? (p.value > usual ? "high" : "low") : null,
@@ -241,6 +275,17 @@ export type Exam = {
 
 const COUNTED_BEFORE_SPEAKING = 30;
 const WINDOW = 60;
+/** Luck alone gives a gain this many standard errors high in one season of ten. */
+const BY_CHANCE = 1.2816;
+
+/** Whether the gains over the plain guess are more than luck would give over so many games. */
+function earned(gains: number[]) {
+  if (gains.length < COUNTED_BEFORE_SPEAKING) return false;
+  const middle = mean(gains);
+  const variance =
+    gains.reduce((a, g) => a + (g - middle) ** 2, 0) / (gains.length - 1);
+  return middle > BY_CHANCE * Math.sqrt(variance / gains.length);
+}
 /** The plain guess's home share to start with, and how many games that weighs. */
 const HOME_SHARE = 0.54;
 const HOME_SHARE_GAMES = 10;
@@ -309,7 +354,7 @@ function examineFigures(divisions: Timed[][]) {
     for (const key of ["goalsFor", "goalsAgainst"] as const) {
       const { told, usual } = then[key];
       if (!told) continue;
-      const after = later[key] / later.games;
+      const after = mean(later[PER_GAME[key]]);
       exam[key].told++;
       if (told === "high" ? after > usual : after < usual) exam[key].right++;
     }
@@ -358,11 +403,7 @@ export function examine(divisions: StrengthGame[][]): Exam {
     counted: all.length,
     miss,
     plainMiss,
-    speaking:
-      all.length >= COUNTED_BEFORE_SPEAKING &&
-      miss !== null &&
-      plainMiss !== null &&
-      miss < plainMiss,
+    speaking: earned(latest.map((m) => m.plain - m.own)),
     ...examineFigures(seasons),
   };
 }

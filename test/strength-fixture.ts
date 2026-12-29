@@ -14,6 +14,16 @@ export function seedDivision(
       ref,
       division,
     );
+  for (const ref of teams)
+    sql.exec(
+      "INSERT INTO division_skaters(provider,league_ref,season_ref,division_ref,league_team_ref,player_ref,name,games,goals,assists,points,pim,fetched_at) VALUES(?,?,?,?,?,?,'n',0,0,0,0,0,0)",
+      provider,
+      league,
+      season,
+      division,
+      ref,
+      `${ref}-skater`,
+    );
   const power = [8, 5, 3, 1];
   let game = 0;
   for (let round = 0; round < 5; round++)

@@ -1,8 +1,8 @@
 // The finished lines a Captain or Alternate reads, the same for the web and Discord.
 import { STRENGTH } from "../../copy";
 import { opponentDivision } from "../opponent-division";
-import { chance, type Figure, MIN_GAMES } from "./model";
-import { divisionFigures, teamStrength } from "./read";
+import { type Figure, verdict } from "./model";
+import { divisionFigures, examineSeason, teamStrength } from "./read";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -27,9 +27,6 @@ export type Strengths = {
 };
 
 type Link = { provider: string; league: string; season: string; team: string };
-
-/** Between these our chance of winning is even. */
-const EVEN = [0.42, 0.58] as const;
 
 const signed = (n: number) => {
   const shown = Math.abs(n).toFixed(1);
@@ -112,6 +109,7 @@ export function strengthShown(
       figures: ReturnType<typeof divisionFigures>;
     }
   >();
+  const exams = new Map<string, ReturnType<typeof examineSeason>>();
   /** The division of one team of a league season, worked out once. */
   const divisionOf = (link: Link, ref: string) => {
     const found = opponentDivision(sql, {
@@ -124,9 +122,12 @@ export function strengthShown(
     const key = JSON.stringify([found.season, found.division]);
     let read = divisions.get(key);
     if (!read) {
+      const season = JSON.stringify(found.season);
+      const exam = exams.get(season) ?? examineSeason(sql, found.season);
+      exams.set(season, exam);
       read = {
-        strength: teamStrength(sql, found.season, found.division),
-        figures: divisionFigures(sql, found.season, found.division),
+        strength: teamStrength(sql, found.season, found.division, exam),
+        figures: divisionFigures(sql, found.season, found.division, exam),
       };
       divisions.set(key, read);
     }
@@ -150,27 +151,16 @@ export function strengthShown(
     };
     const us = read.strength.teams.get(link.team);
     const them = read.strength.teams.get(club.team);
-    if (
-      read.strength.speaking &&
-      us &&
-      them &&
-      Math.min(us.games, them.games) >= MIN_GAMES
-    ) {
-      // On neutral ice: the club's id does not say who is at home.
-      const ours = (chance(us, them) + 1 - chance(them, us)) / 2;
+    const word =
+      read.strength.speaking && us && them ? verdict(us, them) : null;
+    if (word && us && them)
       block.lead = {
-        word:
-          ours < EVEN[0]
-            ? STRENGTH.stronger
-            : ours > EVEN[1]
-              ? STRENGTH.weaker
-              : STRENGTH.even,
+        word: STRENGTH[word],
         detail: STRENGTH.margins(
           signed(them.difference),
           signed(us.difference),
         ),
       };
-    }
     return block.lead || block.rows.length ? [{ id, ...block }] : [];
   });
 
