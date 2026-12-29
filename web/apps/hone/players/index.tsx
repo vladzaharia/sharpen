@@ -151,7 +151,7 @@ function Everybody(props: PlayersProps) {
                 to(
                   game
                     ? dateVisit("team", game)
-                    : { page: "findings", filters: { subject: "team" } },
+                    : { page: "reviews", filters: { subject: "team" } },
                 )
               }
             />

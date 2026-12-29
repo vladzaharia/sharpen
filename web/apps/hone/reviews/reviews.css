@@ -24,7 +24,7 @@
   /* A line of words leans by its whole width. */
   .hone-reviews .hone-date__poster[data-empty] {
     min-block-size: 0;
-    margin-block: calc(60cqi * var(--tan)) 8px;
+    margin-block: calc(100cqi * var(--tan) + 4px) 8px;
   }
   .hone-reviews__all {
     font-weight: 650;
@@ -345,11 +345,11 @@
   @media (min-width: 75em) {
     @container shell-main (min-width: 56em) {
       .hone-reviews .hone-date__head {
-        --reel: clamp(20cqi + 34px, 100dvh - 736px, 520px);
+        --reel: clamp(20cqi + 34px, 100dvh - 690px, 520px);
       }
       .hone-reviews .hone-date__poster {
         min-block-size: 120px;
-        margin-block: 24px -24px;
+        margin-block: 38px -24px;
       }
       .hone-reviews .hone-date__poster .ui-poster {
         --tall: 0.16;

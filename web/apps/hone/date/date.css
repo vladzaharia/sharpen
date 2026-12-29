@@ -142,7 +142,7 @@
   }
 
   .hone-date .hone-head__under > :first-child {
-    min-inline-size: 13rem;
+    min-inline-size: min(100%, 13rem);
   }
   /* As tall as the drawing's on a phone, where the first look ends at the bar. */
   .hone-date__poster .ui-poster {

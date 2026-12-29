@@ -220,9 +220,15 @@
     overflow: visible;
     translate: -50% -50%;
   }
-  /* A page that ends in the long cut takes a part of its right side. */
+  /* A page that ends in the long cut takes a part of its right side. Where the
+     boards would stand inside the picture they stand at its edge. */
   .hone-reel--drill.hone-reel--bleed .hone-rink {
-    margin-inline-start: calc((var(--pad, 0px) - var(--pad-r, 0px)) / 2);
+    --lean: calc((var(--pad, 0px) - var(--pad-r, 0px)) / 2);
+    margin-inline-start: calc(
+      var(--lean) -
+      max(0px, 50% + var(--lean) - var(--w) * (0.5 + var(--before, 9))) +
+      max(0px, 50% - var(--lean) - var(--w) * (0.5 + var(--after, 9)))
+    );
   }
 
   @media (min-width: 48em) {
