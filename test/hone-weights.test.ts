@@ -73,6 +73,7 @@ describe("handing model files to the container", () => {
       "board-smartsheet",
       "board-kent",
       "board-olympic",
+      "board-iceplex-3",
     ]);
     expect(bodies.map((w) => w.part)).toEqual(["bodies"]);
     // A live network of no job would never be handed to anybody.

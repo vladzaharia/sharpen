@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import unittest
 from collections.abc import Callable, Sequence
+from itertools import product
 from pathlib import Path
 from typing import Any, NamedTuple
 from unittest import mock
@@ -110,6 +111,15 @@ def _type(face: Face) -> Film:
     return picture
 
 
+def _shape(picture: Film) -> NDArray[Any]:
+    """The last digit of home, as a rink's file has it."""
+    x0, y0, x1, y1 = BOXES["home"][1]
+    flat = picture.mean(2) - EMPTY.mean(2).astype(np.float32)
+    cell = flat.clip(0)[y0 - 4 : y1 + 4, x0 - 3 : x1 + 3]
+    cell = cv.resize(cell / np.percentile(cell, 96), (16, 24), interpolation=cv.INTER_AREA)
+    return cell.clip(0, 1)
+
+
 def _parts(kind: str, film: Sequence[int] = (640, 320)) -> tuple[dict[str, Any], dict[str, Any]]:
     """A rink's file as it is made: its shapes are the board's own digits."""
     about: dict[str, Any] = {
@@ -122,12 +132,7 @@ def _parts(kind: str, film: Sequence[int] = (640, 320)) -> tuple[dict[str, Any],
     if kind == "segment":
         about |= {"up": 0, "light": "mean", "lit": 60, "zero_dark": False}
         arrays["empty"] = EMPTY.mean(2).astype(np.float32)
-        x0, y0, x1, y1 = BOXES["home"][1]
-        for n in range(10):
-            flat = _segments(Face(600, home=n)).mean(2) - arrays["empty"]
-            cell = flat.clip(0)[y0 - 4 : y1 + 4, x0 - 3 : x1 + 3]
-            cell = cv.resize(cell / np.percentile(cell, 96), (16, 24), interpolation=cv.INTER_AREA)
-            shapes.append(cell.clip(0, 1))
+        shapes = [_shape(_segments(Face(600, home=n))) for n in range(10)]
     else:
         for n in range(10):
             found = boards._shapes(_type(Face(600, home=n)), TYPE_BOXES["home"][0], color=True)
@@ -508,6 +513,47 @@ def _long(t: float) -> Face:
     n = min(3, max(0, int((t - 100) // 1200)))
     full = 300 if n == 3 else 1080
     return Face(max(0, full - max(0, t - 100 - 1200 * n)), period=n + 1)
+
+
+class SegmentTests(unittest.TestCase):
+    """Digits that differ by one segment, and a file that has only one of them soft."""
+
+    PAIRS = ((8, 6, "b"), (8, 0, "g"), (8, 9, "e"), (6, 5, "e"), (9, 5, "b"), (9, 3, "f"))
+
+    def _home(self, shown: int, soft: int, part: str = "", light: int = 0) -> Reading:
+        """Read with `part` of the digit lit with this light."""
+
+        def blurred(n: int, half: str = "") -> Film:
+            picture = _segments(Face(600, n))
+            for one in half:
+                a, b = (np.add(BOXES["home"][1][:2], p).tolist() for p in SEGMENTS[one])
+                cv.line(picture, a, b, (light,) * 3, 3)
+            return cv.GaussianBlur(picture, (0, 0), 1.7)
+
+        about, arrays = _parts("segment")
+        shapes = np.array([*arrays["shapes"], _shape(blurred(soft))], np.float32)
+        names = {"names": f"0123456789{soft}"}
+        board = opened(_file(about | names, arrays | {"shapes": shapes}))
+        times = np.arange(0, 300, 2.0)
+        film = _pictures(board, lambda t: Face(1080 - max(0, t - 10), shown), times)
+        x0, y0, x1, y1 = BOXES["home"][1]
+        inside = film[:, ROOM + y0 - 4 : ROOM + y1 + 4, ROOM + x0 - 3 : ROOM + x1 + 3]
+        inside[:] = blurred(shown, part)[y0 - 4 : y1 + 4, x0 - 3 : x1 + 3]
+        return _read(board, film, times)
+
+    def test_the_one_segment_that_differs_tells_two_digits_apart(self) -> None:
+        for more, less, _ in self.PAIRS:
+            for shown, soft in ((less, more), (more, less)):
+                with self.subTest(shown=shown, soft=soft):
+                    self.assertEqual({*self._home(shown, soft).values["home"][5:]}, {shown})
+
+    def test_a_segment_that_is_half_lit_tells_nothing(self) -> None:
+        # At 115 half of its light, at 100 a third: worn, not dark.
+        for (more, less, part), light in product(self.PAIRS, (100, 115)):
+            with self.subTest(more=more, less=less, light=light):
+                reading = self._home(less, more, part, light)
+                self.assertEqual({*reading.values["home"]}, {None})
+                self.assertEqual({*reading.why["home"][5:]}, {"unsure"})
 
 
 class PeriodTests(unittest.TestCase):
