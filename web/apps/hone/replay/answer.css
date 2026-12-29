@@ -151,6 +151,44 @@
     overflow: clip;
     background: var(--block);
   }
+  /* The light ice of every drill, with its own red and blue. */
+  .hone-answer__rink[data-whole] {
+    --sheet: #e6f2f7;
+    --mark: #04182e;
+    --route: #006c7a;
+    --rink-red: #c96070;
+    --rink-blue: #4485c3;
+    --crease: #88c9ee;
+    --beyond: var(--film);
+    --quiet: color-mix(in srgb, var(--route) 34%, var(--sheet));
+    --tail: color-mix(in srgb, var(--mark) 42%, var(--sheet));
+    background: var(--sheet);
+  }
+  .hone-answer__rink[data-whole] {
+    .hone-answer__ice {
+      stroke: var(--rink-red);
+    }
+    .hone-answer__ice [data-net],
+    .hone-answer__ice [data-out] {
+      stroke: var(--mark);
+    }
+    .hone-answer__way [data-way="done"] {
+      stroke: var(--route);
+    }
+    .hone-answer__way [data-head] {
+      fill: var(--route);
+    }
+    .hone-answer__way [data-way="puck"] {
+      stroke: var(--mark);
+    }
+    .hone-answer__puck {
+      background: var(--mark);
+      box-shadow: 0 0 0 max(1.5px, calc(var(--man) * 0.05)) var(--sheet);
+    }
+  }
+  .hone-answer__rink[data-whole] + button {
+    --focus: #04182e;
+  }
   .hone-answer__rink > svg {
     position: absolute;
     inset: 0;

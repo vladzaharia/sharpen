@@ -575,8 +575,10 @@ export function OnFilm({
             />
           )}
         </ClipFrame>
-        <div ref={setRow} />
-        <div className="hone-prep__strip" ref={setStrip} />
+        <div className="hone-prep__keys">
+          <div ref={setRow} />
+          <div className="hone-prep__strip" ref={setStrip} />
+        </div>
       </div>
       <div className="hone-prep__words" tabIndex={-1}>
         {head}
@@ -593,6 +595,7 @@ export function OnFilm({
           self={self}
           lead={lead}
           under
+          whole
         />
         {children}
       </div>

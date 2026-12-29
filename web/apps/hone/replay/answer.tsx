@@ -94,6 +94,8 @@ type AnswerProps = {
   heads?: boolean;
   /** The full replay room requested this perspective. */
   three?: boolean;
+  /** The drawing covers all of the film, on light ice. */
+  whole?: boolean;
 };
 
 /** What happened, and what to do. Both answers keep the room of the taller
@@ -268,6 +270,7 @@ function Both({
   steady,
   heads,
   three,
+  whole,
   assigned,
   drawn,
   children,
@@ -442,9 +445,9 @@ function Both({
   const Sign = playing ? Pause : place === "end" ? RotateCcw : Play;
 
   const picture = (
-    <Picture bare={!!trouble}>
+    <Picture bare={whole || !!trouble}>
       <div className="hone-answer__sheet" ref={ice}>
-        <AnswerRink play={example} clock={clock} {...kit} />
+        <AnswerRink play={example} clock={clock} whole={whole} {...kit} />
         <button
           type="button"
           aria-label={`${label}: ${drawn.title}`}
