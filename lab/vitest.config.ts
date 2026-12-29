@@ -25,5 +25,11 @@ export default defineConfig({
       },
     }),
   ],
-  test: { include: ["test/**/*.lab.ts"], fsModuleCache: false },
+  test: {
+    include: ["test/**/*.lab.ts"],
+    fsModuleCache: false,
+    // The simulated seasons keep a processor busy for half a minute, and on a small machine the files beside them starve.
+    // The longest file takes as long as all others together, so a third one at once saves nothing.
+    maxWorkers: 2,
+  },
 });
