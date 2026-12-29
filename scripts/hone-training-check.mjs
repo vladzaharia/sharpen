@@ -688,8 +688,9 @@ export function checkNet(capture) {
     const { button, radio, heading, back } = controls(t);
     const id = staff ? "rally" : "stride";
     if (!staff) await setGoalie(page, true);
-    await visitHone(page, staff ? "Goalie training" : "OnIce Training");
-    await heading(staff ? "Goalie training" : "Goalie training");
+    await visitHone(page, "OnIce Training");
+    if (staff) await button("Goalie").click();
+    await heading("OnIce Training");
     await heading("21 sessions");
     // The goalie side opens the one Reviews page.
     await button("Reviews").click();
@@ -759,7 +760,7 @@ export function checkNet(capture) {
     await heading("What to practice");
     assert.equal(await habit.isChecked(), true);
     await back("Reviews");
-    await back(staff ? "Goalie training" : "Goalie training");
+    await back("OnIce Training");
     await libraryRow(page, "Sessions", "Crease basics").waitFor();
     await capture(t, `${id}-crease`);
     await filterBy(t, "Group", "Trio", "7 sessions");
@@ -779,12 +780,12 @@ export function checkNet(capture) {
     );
     await capture(t, `${id}-save`);
     await landscape(t, 1);
-    await back(staff ? "Goalie training" : "Goalie training");
+    await back("OnIce Training");
     await radio("Skills").click();
     await heading("42 skills");
     await libraryRow(page, "Skills", "Post play").click();
     await heading("Post play");
-    await back(staff ? "Goalie training" : "Goalie training");
+    await back("OnIce Training");
     await heading("42 skills");
     if (staff) assert.equal(await radio("Log").count(), 0);
     else await radio("Log").click();
@@ -794,7 +795,7 @@ export function checkNet(capture) {
       await button("TrainAway").click();
       await workoutsPlace(page);
       await counted(page, "Pick your own", 20);
-      await back("Goalie training");
+      await back("OnIce Training");
     }
     await back("Hone+");
     if (!staff) await setGoalie(page, false);

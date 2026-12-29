@@ -1,13 +1,8 @@
 import { Play, Timer } from "lucide-react";
-import { type CSSProperties, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Band, Button, Poster, Toggle } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
 import { LOG, START_SESSION } from "../../../src/copy";
-import type {
-  Learning,
-  LearningJump,
-} from "../../../src/team/coaching/learning-types";
-import { filmClock } from "../../../src/team/film-facts";
 import { effortLabels, levels } from "../../../src/training/platform";
 import { ratingFor } from "../../../src/training/practice";
 import { goaliePace } from "../../../src/training/summary";
@@ -15,17 +10,10 @@ import { PageBack } from "../../shell/back";
 import { useTop } from "../../shell/stage";
 import { Styles } from "../../shell/styles";
 import { plural } from "../../team/format";
-import { FilmStill } from "./film";
 import css from "./library.css?url";
-import { Find, type Pick } from "./library-find";
+import { type Pick as Choice, Find } from "./library-find";
 import { LogPage } from "./library-log";
-import {
-  type FilmNote,
-  filmNote,
-  iceLine,
-  type NextIce,
-  nextSession,
-} from "./library-next";
+import { iceLine, type NextIce, nextSession } from "./library-next";
 import { PlanBar, useSide } from "./library-side";
 import { AddDrill, Cut, Strip } from "./library-strip";
 import {
@@ -41,7 +29,6 @@ import {
   skillRows,
   TIMES,
 } from "./library-words";
-import { PlusMark } from "./mark";
 import { HeavyName, trainingSign } from "./on-ice";
 import { lengths, type Selection, type TrainingPage } from "./practice/catalog";
 import {
@@ -62,7 +49,7 @@ import {
   type Skate,
 } from "./practice/session";
 
-const TABS = {
+export const TABS = {
   sessions: "Sessions",
   skills: "Skills",
   library: "Drills",
@@ -71,7 +58,7 @@ const TABS = {
 
 type Props = {
   tab: TrainingPage;
-  side: React.ReactNode;
+  side: ReactNode;
   title: string;
   goalie: boolean;
   setGoalie: (on: boolean) => void;
@@ -94,10 +81,6 @@ type Props = {
   goalieReview?: () => void;
   offIce?: () => void;
   nextIce?: NextIce;
-  /** What the film showed. Hone+ only. */
-  learning?: Learning;
-  now?: number;
-  watch?: (jump: LearningJump) => void;
 };
 
 /** The library of ice time: sessions, skills, drills and what was skated. */
@@ -131,8 +114,12 @@ export function TrainingLibrary(props: Props) {
         <LogPage
           editor={editor}
           open={actions.open}
-          head={headOf(title)}
-          tabs={tabs}
+          head={(children) => (
+            <Band {...headOf(title)}>
+              {tabs}
+              {children}
+            </Band>
+          )}
           pick={() => browse("sessions")}
           goalie={props.goalie}
           openSession={props.openSession}
@@ -141,7 +128,30 @@ export function TrainingLibrary(props: Props) {
     </div>
   );
 }
-type View = Props & { tabs: React.ReactNode };
+type View = Props & { tabs: ReactNode };
+type SessionsOf = {
+  rows: SessionRow[];
+  openSession: (index: number) => void;
+};
+type DrillsOf = { rows: DrillChoice[]; actions: PlanActions };
+/** What the searches of both looks need. */
+export type Finding = Pick<
+  Props,
+  | "goalie"
+  | "setGoalie"
+  | "editor"
+  | "actions"
+  | "openSession"
+  | "openSkill"
+  | "sessions"
+  | "setSessions"
+  | "skills"
+  | "setSkills"
+  | "drills"
+  | "setDrills"
+  | "goalieReview"
+  | "offIce"
+>;
 
 /** All four lists stand under the menu's own word. */
 const headOf = (name: string) =>
@@ -153,7 +163,7 @@ const headOf = (name: string) =>
     heading: "h1",
   }) as const;
 
-const GoalieChip = ({ goalie, setGoalie }: Props) => (
+const GoalieChip = ({ goalie, setGoalie }: Finding) => (
   <>
     <Toggle pressed={goalie} onPressedChange={setGoalie}>
       Goalie
@@ -166,39 +176,14 @@ const startable = (plan: Draft, dirty: boolean) =>
   !dirty && plan.drills.length > 0 && canSave(plan);
 
 function Sessions(props: View) {
-  const { goalie, sessions: f, setSessions, actions, tabs, planName } = props;
+  const { goalie, actions, tabs, planName } = props;
   const { plan, busy } = actions;
-  const patch = (next: SessionFilters) => setSessions({ ...f, ...next });
-  const rows = sessionRows(f, goalie);
-  const narrow = [f.level, f.intensity, f.group, f.duration, f.basics].filter(
-    Boolean,
-  ).length;
-  const looking = !!f.query?.trim() || narrow > 0;
   const own = plan.drills.length > 0;
   // Your own plan stands first. Without one, the session for your next ice does.
   const lead = own
     ? undefined
     : nextSession(sessionRows({}, goalie), props.editor.state.priorities);
   const ice = iceLine(props.nextIce, props.editor.staff);
-  const note =
-    lead &&
-    filmNote(
-      props.learning?.cards,
-      lead.session.drills,
-      props.now ?? 0,
-      props.nextIce?.timeZone,
-    );
-  const shown = looking ? rows : rows.filter((row) => row.i !== lead?.i);
-  const pick = (
-    label: string,
-    key: "group" | "level" | "intensity" | "duration",
-    options: readonly string[],
-  ): Pick => ({
-    label,
-    options,
-    value: f[key],
-    set: (value) => patch({ [key]: value }),
-  });
   return (
     <>
       <Band {...headOf(props.title)}>
@@ -244,21 +229,13 @@ function Sessions(props: View) {
               <Strip
                 drills={drillsOf(lead.session.drills, lead.session.setup)}
                 open={actions.open}
-                film={<FilmCut note={note} watch={props.watch} />}
               />
               <Poster
                 as="p"
                 lede={
                   <>
                     <span>{lead.minutes} min</span>
-                    {note ? (
-                      <small className="hone-library__saw">
-                        <PlusMark label="Hone+" />
-                        {note.words}
-                      </small>
-                    ) : (
-                      ice && <small>{ice}</small>
-                    )}
+                    {ice && <small>{ice}</small>}
                   </>
                 }
                 lines={posterLines(lead.title)}
@@ -289,103 +266,104 @@ function Sessions(props: View) {
           )
         )}
       </Band>
-      <Find
-        find={{
-          item: "session",
-          total: rows.length,
-          query: f.query ?? "",
-          setQuery: (query) => patch({ query }),
-          sort: f.sort,
-          setSort: (sort) => patch({ sort }),
-          picks: [
-            pick("Group", "group", GROUPS),
-            pick("Difficulty", "level", levels),
-            pick("Intensity", "intensity", effortLabels),
-            pick("Length", "duration", TIMES),
-          ],
-          narrow,
-          clear: (query) => setSessions({ sort: f.sort, query }),
-        }}
-        chips={
-          <>
-            <GoalieChip {...props} />
-            {GROUPS.slice(1).map((group) => (
-              <Toggle
-                key={group}
-                pressed={f.group === group}
-                onPressedChange={(on) =>
-                  patch({ group: on ? group : undefined })
-                }
-              >
-                {group}
-              </Toggle>
-            ))}
-            <Toggle
-              pressed={!!f.basics}
-              onPressedChange={(basics) => patch({ basics })}
-            >
-              Basics
-            </Toggle>
-            {goalie && props.goalieReview && (
-              <Button disabled={busy} onClick={props.goalieReview}>
-                Reviews
-              </Button>
-            )}
-            {goalie && props.offIce && (
-              <Button disabled={busy} onClick={props.offIce}>
-                TrainAway
-              </Button>
-            )}
-          </>
-        }
-        closest={
-          <Closest>
-            <SessionList
-              rows={nearest(
-                f,
-                { sort: f.sort },
-                ["group", "level", "intensity", "duration", "basics"],
-                (next) => sessionRows(next, goalie),
-                (row) => row.i,
-              )}
-              openSession={props.openSession}
-            />
-          </Closest>
-        }
-      >
-        <SessionList rows={shown} openSession={props.openSession} />
-      </Find>
+      <SessionFind {...props} lead={lead?.i} List={SessionList} />
     </>
   );
 }
 
-/** The moment the words speak of, ahead of the session's drills. */
-function FilmCut({
-  note,
-  watch,
-}: {
-  note?: FilmNote;
-  watch?: (jump: LearningJump) => void;
-}) {
-  const jump = note?.jump;
-  if (!jump) return null;
-  const time = filmClock(jump.at);
+/** The search over the sessions. The one that leads the page stands apart from
+ * the list until something is looked for. */
+export function SessionFind(
+  props: Finding & { lead?: number; List: (of: SessionsOf) => ReactNode },
+) {
+  const { goalie, sessions: f, setSessions, List } = props;
+  const { busy } = props.actions;
+  const patch = (next: SessionFilters) => setSessions({ ...f, ...next });
+  const rows = sessionRows(f, goalie);
+  const narrow = [f.level, f.intensity, f.group, f.duration, f.basics].filter(
+    Boolean,
+  ).length;
+  const looking = !!f.query?.trim() || narrow > 0;
+  const shown = looking ? rows : rows.filter((row) => row.i !== props.lead);
+  const pick = (
+    label: string,
+    key: "group" | "level" | "intensity" | "duration",
+    options: readonly string[],
+  ): Choice => ({
+    label,
+    options,
+    value: f[key],
+    set: (value) => patch({ [key]: value }),
+  });
   return (
-    <button
-      type="button"
-      className="hone-library__cut hone-library__cut--film"
-      style={{ "--m": 8 } as CSSProperties}
-      aria-label={`Watch the clip, ${time}`}
-      onClick={() => watch?.(jump)}
+    <Find
+      find={{
+        item: "session",
+        total: rows.length,
+        query: f.query ?? "",
+        setQuery: (query) => patch({ query }),
+        sort: f.sort,
+        setSort: (sort) => patch({ sort }),
+        picks: [
+          pick("Group", "group", GROUPS),
+          pick("Difficulty", "level", levels),
+          pick("Intensity", "intensity", effortLabels),
+          pick("Length", "duration", TIMES),
+        ],
+        narrow,
+        clear: (query) => setSessions({ sort: f.sort, query }),
+      }}
+      chips={
+        <>
+          <GoalieChip {...props} />
+          {GROUPS.slice(1).map((group) => (
+            <Toggle
+              key={group}
+              pressed={f.group === group}
+              onPressedChange={(on) => patch({ group: on ? group : undefined })}
+            >
+              {group}
+            </Toggle>
+          ))}
+          <Toggle
+            pressed={!!f.basics}
+            onPressedChange={(basics) => patch({ basics })}
+          >
+            Basics
+          </Toggle>
+          {goalie && props.goalieReview && (
+            <Button disabled={busy} onClick={props.goalieReview}>
+              Reviews
+            </Button>
+          )}
+          {goalie && props.offIce && (
+            <Button disabled={busy} onClick={props.offIce}>
+              TrainAway
+            </Button>
+          )}
+        </>
+      }
+      closest={
+        <Closest>
+          <List
+            rows={nearest(
+              f,
+              { sort: f.sort },
+              ["group", "level", "intensity", "duration", "basics"],
+              (next) => sessionRows(next, goalie),
+              (row) => row.i,
+            )}
+            openSession={props.openSession}
+          />
+        </Closest>
+      }
     >
-      <FilmStill film={{ id: jump.id }} at={jump.at} follows>
-        {time}
-      </FilmStill>
-    </button>
+      <List rows={shown} openSession={props.openSession} />
+    </Find>
   );
 }
 
-const Closest = ({ children }: { children: React.ReactNode }) => (
+const Closest = ({ children }: { children: ReactNode }) => (
   <>
     <h2>Closest</h2>
     {children}
@@ -424,18 +402,20 @@ function SessionList({
   );
 }
 
-function Skills(props: View) {
-  const { goalie, skills: f, setSkills, tabs, actions, editor } = props;
-  const patch = (next: Selection) => setSkills({ ...f, ...next });
-  const rows = skillRows(f, goalie);
-  const narrow = [f.level, f.intensity, f.duration].filter(Boolean).length;
-  const looking = !!f.query?.trim() || narrow > 0;
-  const lead = skillRows({}, goalie)[0];
+/** The drills somebody has skated. A Captain has no log. */
+export function skatedOf(editor: Editor) {
   const done = new Set(
     editor.staff ? [] : editor.state.log.flatMap((entry) => entry.drills),
   );
   const skated = (row: SkillRow) =>
     row.drills.filter(({ i }) => done.has(i)).length;
+  return { done, skated };
+}
+
+function Skills(props: View) {
+  const { goalie, tabs, actions, editor } = props;
+  const lead = skillRows({}, goalie)[0];
+  const { done, skated } = skatedOf(editor);
   const next = lead?.drills.find(({ i }) => !done.has(i)) ?? lead?.drills[0];
   return (
     <>
@@ -469,88 +449,101 @@ function Skills(props: View) {
           </div>
         )}
       </Band>
-      <Find
-        find={{
-          item: "skill",
-          total: rows.length,
-          query: f.query ?? "",
-          setQuery: (query) => patch({ query }),
-          sort: f.sort,
-          setSort: (sort) => patch({ sort }),
-          picks: [
-            {
-              label: "Difficulty",
-              options: levels,
-              value: f.level,
-              set: (level) => patch({ level }),
-            },
-            {
-              label: "Intensity",
-              options: effortLabels,
-              value: f.intensity,
-              set: (intensity) => patch({ intensity }),
-            },
-            {
-              label: "Length",
-              options: lengths,
-              value: f.duration,
-              set: (duration) => patch({ duration }),
-            },
-          ],
-          narrow,
-          clear: (query) => setSkills({ sort: f.sort, role: f.role, query }),
-        }}
-        closest={
-          <Closest>
-            <SkillList
-              rows={nearest(
-                f,
-                { sort: f.sort, role: f.role },
-                ["level", "intensity", "duration"],
-                (next) => skillRows(next, goalie),
-                (row) => row.id,
-              )}
-              skated={skated}
-              openSkill={props.openSkill}
-            />
-          </Closest>
-        }
-        chips={
-          <>
-            <GoalieChip {...props} />
-            {levels.slice(1).map((level) => (
-              <Toggle
-                key={level}
-                pressed={f.level === level}
-                onPressedChange={(on) =>
-                  patch({ level: on ? level : undefined })
-                }
-              >
-                {level}
-              </Toggle>
-            ))}
-          </>
-        }
-      >
-        <SkillList
-          rows={rows.filter((row) => looking || row.id !== lead?.id)}
-          skated={skated}
-          openSkill={props.openSkill}
-        />
-      </Find>
+      <SkillFind {...props} lead={lead?.id} skated={skated} List={SkillList} />
     </>
   );
 }
 
-function SkillList({
-  rows,
-  skated,
-  openSkill,
-}: {
+/** The search over the skills. */
+export function SkillFind(
+  props: Finding & {
+    lead?: string;
+    skated: (row: SkillRow) => number;
+    List: (of: SkillsOf) => ReactNode;
+  },
+) {
+  const { goalie, skills: f, setSkills, skated, List } = props;
+  const patch = (next: Selection) => setSkills({ ...f, ...next });
+  const rows = skillRows(f, goalie);
+  const narrow = [f.level, f.intensity, f.duration].filter(Boolean).length;
+  const looking = !!f.query?.trim() || narrow > 0;
+  return (
+    <Find
+      find={{
+        item: "skill",
+        total: rows.length,
+        query: f.query ?? "",
+        setQuery: (query) => patch({ query }),
+        sort: f.sort,
+        setSort: (sort) => patch({ sort }),
+        picks: [
+          {
+            label: "Difficulty",
+            options: levels,
+            value: f.level,
+            set: (level) => patch({ level }),
+          },
+          {
+            label: "Intensity",
+            options: effortLabels,
+            value: f.intensity,
+            set: (intensity) => patch({ intensity }),
+          },
+          {
+            label: "Length",
+            options: lengths,
+            value: f.duration,
+            set: (duration) => patch({ duration }),
+          },
+        ],
+        narrow,
+        clear: (query) => setSkills({ sort: f.sort, role: f.role, query }),
+      }}
+      closest={
+        <Closest>
+          <List
+            rows={nearest(
+              f,
+              { sort: f.sort, role: f.role },
+              ["level", "intensity", "duration"],
+              (next) => skillRows(next, goalie),
+              (row) => row.id,
+            )}
+            skated={skated}
+            openSkill={props.openSkill}
+          />
+        </Closest>
+      }
+      chips={
+        <>
+          <GoalieChip {...props} />
+          {levels.slice(1).map((level) => (
+            <Toggle
+              key={level}
+              pressed={f.level === level}
+              onPressedChange={(on) => patch({ level: on ? level : undefined })}
+            >
+              {level}
+            </Toggle>
+          ))}
+        </>
+      }
+    >
+      <List
+        rows={rows.filter((row) => looking || row.id !== props.lead)}
+        skated={skated}
+        openSkill={props.openSkill}
+      />
+    </Find>
+  );
+}
+
+type SkillsOf = {
   rows: SkillRow[];
   skated: (row: SkillRow) => number;
   openSkill: (id: string) => void;
-}) {
+};
+function SkillList({ rows, skated, openSkill }: SkillsOf) {
   return (
     <ul className="hone-library__rows" aria-label="Skills">
       {rows.map((row) => (
@@ -579,32 +572,8 @@ function SkillList({
 }
 
 function Drills(props: View) {
-  const { goalie, drills: f, setDrills, actions, editor, tabs } = props;
+  const { actions, tabs } = props;
   const { plan } = actions;
-  const patch = (next: Partial<Filters>) => setDrills({ ...f, ...next });
-  const rows = search({ ...f, goalie }, plan, editor.state.favorites);
-  const pick = (
-    label: string,
-    key: "category" | "size" | "space" | "intensity" | "level",
-    options: readonly string[],
-  ): Pick => ({
-    label,
-    options,
-    value: f[key],
-    set: (value) => patch({ [key]: value ?? allDrills[key] }),
-  });
-  const picks = [
-    pick("Category", "category", drillCategories[goalie ? "goalie" : "skater"]),
-    pick("Group", "size", sizes),
-    pick("Space", "space", spaces),
-    pick("Intensity", "intensity", effortLabels),
-    pick("Difficulty", "level", levels),
-  ];
-  const collected = f.collection !== allDrills.collection;
-  const narrow =
-    (["category", "size", "space", "intensity", "level"] as const).filter(
-      (key) => f[key] && f[key] !== allDrills[key],
-    ).length + Number(collected);
   const wide = useSide();
   return (
     <>
@@ -627,69 +596,108 @@ function Drills(props: View) {
           </button>
         )}
       </Band>
-      <Find
-        find={{
-          item: "drill",
-          total: rows.length,
-          query: f.query,
-          setQuery: (query) => patch({ query }),
-          sort: f.sort,
-          setSort: (sort) => patch({ sort }),
-          picks,
-          narrow,
-          clear: (query = "") =>
-            setDrills({ ...allDrills, sort: f.sort, query }),
-        }}
-        none={
-          f.collection === "Saved" && !editor.state.favorites.length
-            ? "No saved drills"
-            : f.collection === "In plan" && !plan.drills.length
-              ? "No drills in your plan"
-              : undefined
-        }
-        chips={
-          <>
-            <GoalieChip {...props} />
+      <DrillFind {...props} List={DrillList} />
+    </>
+  );
+}
+
+/** The search over the drills, the one that leads the page apart as in the
+ * sessions. */
+export function DrillFind(
+  props: Finding & { lead?: number; List: (of: DrillsOf) => ReactNode },
+) {
+  const { goalie, drills: f, setDrills, actions, editor, List } = props;
+  const { plan } = actions;
+  const patch = (next: Partial<Filters>) => setDrills({ ...f, ...next });
+  const rows = search({ ...f, goalie }, plan, editor.state.favorites);
+  const pick = (
+    label: string,
+    key: "category" | "size" | "space" | "intensity" | "level",
+    options: readonly string[],
+  ): Choice => ({
+    label,
+    options,
+    value: f[key],
+    set: (value) => patch({ [key]: value ?? allDrills[key] }),
+  });
+  const picks = [
+    pick("Category", "category", drillCategories[goalie ? "goalie" : "skater"]),
+    pick("Group", "size", sizes),
+    pick("Space", "space", spaces),
+    pick("Intensity", "intensity", effortLabels),
+    pick("Difficulty", "level", levels),
+  ];
+  const collected = f.collection !== allDrills.collection;
+  const narrow =
+    (["category", "size", "space", "intensity", "level"] as const).filter(
+      (key) => f[key] && f[key] !== allDrills[key],
+    ).length + Number(collected);
+  const looking = !!f.query.trim() || narrow > 0;
+  return (
+    <Find
+      find={{
+        item: "drill",
+        total: rows.length,
+        query: f.query,
+        setQuery: (query) => patch({ query }),
+        sort: f.sort,
+        setSort: (sort) => patch({ sort }),
+        picks,
+        narrow,
+        clear: (query = "") => setDrills({ ...allDrills, sort: f.sort, query }),
+      }}
+      none={
+        f.collection === "Saved" && !editor.state.favorites.length
+          ? "No saved drills"
+          : f.collection === "In plan" && !plan.drills.length
+            ? "No drills in your plan"
+            : undefined
+      }
+      chips={
+        <>
+          <GoalieChip {...props} />
+          <Toggle
+            pressed={f.category === "Basics"}
+            onPressedChange={(on) =>
+              patch({ category: on ? "Basics" : allDrills.category })
+            }
+          >
+            Basics
+          </Toggle>
+          {["Saved", "In plan"].map((name) => (
             <Toggle
-              pressed={f.category === "Basics"}
+              key={name}
+              pressed={f.collection === name}
               onPressedChange={(on) =>
-                patch({ category: on ? "Basics" : allDrills.category })
+                patch({ collection: on ? name : allDrills.collection })
               }
             >
-              Basics
+              {name}
             </Toggle>
-            {["Saved", "In plan"].map((name) => (
-              <Toggle
-                key={name}
-                pressed={f.collection === name}
-                onPressedChange={(on) =>
-                  patch({ collection: on ? name : allDrills.collection })
-                }
-              >
-                {name}
-              </Toggle>
-            ))}
-          </>
-        }
-        closest={
-          <Closest>
-            <DrillList
-              rows={nearest(
-                f,
-                { ...allDrills, sort: f.sort },
-                ["category", "size", "space", "intensity", "level"],
-                (next) =>
-                  search({ ...next, goalie }, plan, editor.state.favorites),
-                (row) => row.i,
-              )}
-              actions={actions}
-            />
-          </Closest>
-        }
-      >
-        <DrillList rows={rows} actions={actions} />
-      </Find>
-    </>
+          ))}
+        </>
+      }
+      closest={
+        <Closest>
+          <List
+            rows={nearest(
+              f,
+              { ...allDrills, sort: f.sort },
+              ["category", "size", "space", "intensity", "level"],
+              (next) =>
+                search({ ...next, goalie }, plan, editor.state.favorites),
+              (row) => row.i,
+            )}
+            actions={actions}
+          />
+        </Closest>
+      }
+    >
+      <List
+        rows={looking ? rows : rows.filter((row) => row.i !== props.lead)}
+        actions={actions}
+      />
+    </Find>
   );
 }
 

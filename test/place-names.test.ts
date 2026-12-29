@@ -51,21 +51,22 @@ type Row = { name: string; to?: unknown };
 /** The menu's name beside the banner's, for the places in which the two are not one. A side opens
  * over a page that stands, the guide is another site's, Training is one place with sections, and the
  * goalies' page is headed by what it trains. */
-const apart = (app: Product, rows: readonly Row[]) =>
+const apart = (app: Product, rows: readonly Row[], plain = false) =>
   rows.flatMap(({ name, to }) => {
     if (typeof to !== "string" || /^(\?|\/docs\/)/.test(to)) return [];
-    const said = placeName(app, to);
+    const said = placeName(app, to, plain);
     return said === name ||
       (said === "Training" && /\/hone\?/.test(to)) ||
-      (name === "Goalies" && said === "Goalie training")
+      (name === "Goalies" && said === "OnIce Training")
       ? []
       : [[name, said]];
   });
 
 describe("the name of a page that is on its way", () => {
   it.each(["plus", "basic", "off"] as const)("is the menu's: %s", (level) => {
-    expect(apart("player", stridePlaces(player, level))).toEqual([]);
-    expect(apart("gameday", rallyPlaces(captain, level))).toEqual([]);
+    const plain = level !== "plus";
+    expect(apart("player", stridePlaces(player, level), plain)).toEqual([]);
+    expect(apart("gameday", rallyPlaces(captain, level), plain)).toEqual([]);
   });
 
   it("is the menu's where no plan changes the menu", () => {
@@ -157,15 +158,16 @@ describe("the name of a page that is on its way", () => {
 describe("the head a section of the training page waits under", () => {
   it.each([
     ["onice", "OnIce Training", "accent"],
-    ["onice&role=goalie", "Goalie training", "accent"],
-    ["goalies", "Goalie training", "accent"],
+    ["onice&role=goalie", "OnIce Training", "accent"],
+    ["goalies", "OnIce Training", "accent"],
     ["goalies&detail=findings", "Reviews", "teal"],
     ["away", "TrainAway Training", "teal"],
     ["plan", "My plan", "accent"],
     ["shared", "Shared plans", "accent"],
     ["coaching", "Coaching", "teal"],
     ["focus", "My focus", "teal"],
-    ["development", "Skill plan", "black"],
+    ["development", "Skill plan", "teal"],
+    ["path&detail=edges", "OnIce Training", "accent"],
     ["ice", "Open ice", "teal"],
     ["scrimmages", "Scrimmages", "teal"],
     ["scrimmages&replay=12", "Game film", "black"],
@@ -180,6 +182,13 @@ describe("the head a section of the training page waits under", () => {
       name,
       paint,
     ]);
+  });
+
+  it("names the goalies' page of a team without Hone+", () => {
+    for (const section of ["goalies", "onice&role=goalie"])
+      expect(
+        waitHead("player", `/apps/player/hone?section=${section}`, true),
+      ).toEqual(["Goalie training", "accent"]);
   });
 
   it.each([

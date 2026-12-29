@@ -3,7 +3,6 @@ import {
   BLOCKED_PEOPLE,
   COACHING,
   DUTIES_HEADING,
-  GOALIE_TRAINING,
   OPEN_ICE,
   RULEBOOK,
   SEASON,
@@ -286,20 +285,8 @@ export function rallyPlaces(
           "path",
           "skate",
           "#",
+          "goalies",
         ].map(hone);
-      add(
-        "training",
-        "glyph:goalie-mask",
-        GOALIE_TRAINING,
-        hone("goalies"),
-        "goalie drills crease",
-      );
-      // Their list of drills is this place, not everybody's.
-      const net = entries.at(-1);
-      if (net)
-        net.also = [
-          link(view("hone"), { section: "library", detail: "goalie" }),
-        ];
       add(
         "training",
         signFor("credits"),

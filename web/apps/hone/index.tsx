@@ -266,7 +266,9 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
             ? trainingName(query.data.plus ? "plus" : "basic")
             : (name ?? TRAINING)
         }
-        choose={(next) => go(page, next)}
+        choose={(next) =>
+          go(page === "library" || page === "log" ? "onice" : page, next)
+        }
       />
     );
   if (!query.isFetchedAfterMount || !data || !read) return waiting;
@@ -481,9 +483,11 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
     if (training)
       return (
         <Practice
+          plus={plus}
           learning={plus ? data.learning : undefined}
           film={plus ? { data, open: (card) => go("focus", card) } : undefined}
           steps={plus && staff}
+          player={plus && !staff ? shared : undefined}
           nextIce={
             data.next ? { ...data.next, timeZone: data.timeZone } : undefined
           }

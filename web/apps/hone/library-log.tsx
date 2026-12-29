@@ -1,17 +1,20 @@
 import { ChevronDown } from "lucide-react";
-import { type ComponentProps, useState } from "react";
-import { Band, Button, Chips, ConfirmDialog } from "../../../packages/ui/src";
+import { type CSSProperties, useState } from "react";
+import { Button, Chips, ConfirmDialog, Poster } from "../../../packages/ui/src";
 import { TRAINING_TITLES } from "../../../src/copy";
+import { gameDateTime, today, weekStart } from "../../../src/core/game-clock";
 import type { PracticeLog } from "../../../src/team/coaching/practice-api";
 import { practiceGroupLabel } from "../../../src/training/practice";
 import { elapsedSeconds } from "../../../src/training/timing";
-import { plural, stamp } from "../../team/format";
+import { dayLabel, plural, stamp } from "../../team/format";
 import { clock } from "./away/tools";
+import { DrillStill } from "./film";
 import { SaveWorkout } from "./health";
 import { HowFailed, HowFields, useRemark } from "./how";
 import { Cut, Strip } from "./library-strip";
 import { drillsOf, GROUPS, sessionRows } from "./library-words";
 import {
+  LogDay,
   LogEmpty,
   LogLine,
   LogMonths,
@@ -26,7 +29,9 @@ function Entry({
   archive,
   open,
   editor,
+  one,
 }: {
+  one?: boolean;
   session: PracticeLog;
   archive?: number;
   open: OpenDrill;
@@ -50,23 +55,42 @@ function Entry({
   return (
     <li id={`log-${id}`}>
       <details onToggle={(event) => show(event.currentTarget.open)}>
-        <summary className="hone-log__row">
-          <LogLine
-            at={at}
-            name={
-              <>
-                {first}
-                {drills.length > 1 && ` and ${drills.length - 1} more`}
-              </>
-            }
-            meta={
-              <>
+        <summary className="hone-log__row" data-still={one ? "" : undefined}>
+          {one ? (
+            <>
+              {drills[0] ? <Cut drill={drills[0].x} /> : <LogDay at={at} />}
+              <span className="hone-log__name">
+                <b>
+                  {first}
+                  {drills.length > 1 && ` and ${drills.length - 1} more`}
+                </b>
+                <small>
+                  {dayLabel(at, null)}, {lengthWords(spent ?? minutes * 60)}
+                </small>
+              </span>
+              <span className="hone-log__group">
                 {practiceGroupLabel(session)}
-                <ChevronDown size={14} aria-hidden />
-              </>
-            }
-            length={lengthWords(spent ?? minutes * 60)}
-          />
+                <ChevronDown size={16} aria-hidden />
+              </span>
+            </>
+          ) : (
+            <LogLine
+              at={at}
+              name={
+                <>
+                  {first}
+                  {drills.length > 1 && ` and ${drills.length - 1} more`}
+                </>
+              }
+              meta={
+                <>
+                  {practiceGroupLabel(session)}
+                  <ChevronDown size={14} aria-hidden />
+                </>
+              }
+              length={lengthWords(spent ?? minutes * 60)}
+            />
+          )}
         </summary>
         {expanded && (
           <div className="hone-library__log-in">
@@ -154,16 +178,17 @@ export function LogPage({
   editor,
   open,
   head,
-  tabs,
   pick,
   goalie,
   openSession,
+  one,
 }: {
+  /** In the one place of OnIce Training: this week leads, then pictures. */
+  one?: boolean;
   editor: Editor;
   open: OpenDrill;
   /** The band all the lists share. */
-  head: Omit<ComponentProps<typeof Band>, "children">;
-  tabs: React.ReactNode;
+  head: (children: React.ReactNode) => React.ReactNode;
   pick: () => void;
   goalie: boolean;
   openSession: (index: number) => void;
@@ -178,8 +203,14 @@ export function LogPage({
     : log;
   // Before the first one here, what was logged in Rally is the log.
   const counted = log.length > 0 ? entries : old;
+  const sunday = weekStart(today());
+  const week = one
+    ? counted.filter((s) =>
+        weekStart(gameDateTime(s.at).toPlainDate()).equals(sunday),
+      )
+    : [];
   const minutes = Math.round(
-    counted.reduce(
+    (week.length ? week : counted).reduce(
       (sum, s) => sum + (elapsedSeconds(s, s.at) ?? s.minutes * 60),
       0,
     ) / 60,
@@ -201,6 +232,8 @@ export function LogPage({
         figure,
         unit: "min",
         stacks: s.drills.map(() => 1),
+        drills: s.drills,
+        setup: { people: s.people, goalie: s.goalie },
         open: () => {
           const row = document.getElementById(`log-${s.id}`);
           row?.querySelector("details")?.setAttribute("open", "");
@@ -211,9 +244,48 @@ export function LogPage({
     });
   return (
     <>
-      <Band {...head}>
-        {tabs}
-        {counted.length > 0 || some ? (
+      {head(
+        one && counted.length > 0 ? (
+          <div className="hone-library__first">
+            <div className="hone-log__sum">
+              <Poster as="p" lines={[`${minutes} min`]} cap={0.22} />
+            </div>
+            <p className="hone-log__week" aria-live="polite">
+              <span>
+                {week.length ? "This week" : plural(counted.length, "session")}
+              </span>
+              {week.length ? (
+                <span>{plural(week.length, "time")}</span>
+              ) : (
+                drills > 0 && <span>{plural(drills, "drill")}</span>
+              )}
+            </p>
+            <span className="hone-library__ice">
+              <span className="hone-library__ice-in">
+                {runs
+                  .slice(-4)
+                  .reverse()
+                  .map((run) => {
+                    const drill = drillsOf(run.drills, run.setup)[0];
+                    return (
+                      drill && (
+                        <button
+                          key={run.id}
+                          type="button"
+                          className="hone-library__cut"
+                          style={{ "--m": 1 } as CSSProperties}
+                          aria-label={run.label}
+                          onClick={run.open}
+                        >
+                          <DrillStill drill={drill.x} />
+                        </button>
+                      )
+                    );
+                  })}
+              </span>
+            </span>
+          </div>
+        ) : counted.length > 0 || some ? (
           <LogTotal
             total={`${minutes} min`}
             facts={[
@@ -224,8 +296,8 @@ export function LogPage({
           />
         ) : (
           <LogEmpty action="Browse sessions" pick={pick} />
-        )}
-      </Band>
+        ),
+      )}
       {!some && (
         <div className="hone-library__list">
           <QuickOnes
@@ -266,11 +338,13 @@ export function LogPage({
           )}
           <LogMonths
             label="Sessions"
+            named={one}
             entries={entries}
             at={(session) => session.at}
             row={(session) => (
               <Entry
                 key={session.id}
+                one={one}
                 session={session}
                 editor={editor}
                 open={open}
@@ -287,6 +361,7 @@ export function LogPage({
                 row={(session) => (
                   <Entry
                     key={session.id}
+                    one={one}
                     session={session}
                     archive={rallyHistory?.revision}
                     editor={editor}

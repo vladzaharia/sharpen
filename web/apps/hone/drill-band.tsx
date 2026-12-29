@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Poster } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
 import type { Pair } from "../../../src/training/motion";
 import { useRinkBar } from "../../ice/controls";
@@ -21,6 +22,7 @@ import { stopPlayback } from "./lesson";
 import { rinkCue, useJerseys } from "./lesson/jersey";
 import { Legend } from "./lesson/lesson";
 import { phaseAt, usePlayback } from "./lesson/playback";
+import { posterLines } from "./library-words";
 
 // A tablet can gain or lose its side pane when it turns. Keep the
 // fullscreen drill in the same DOM tree until it returns to the page.
@@ -135,6 +137,7 @@ export function DrillFilm({
   bleed,
   preview,
   titled: Titled,
+  lead,
   start,
   children,
 }: {
@@ -146,6 +149,8 @@ export function DrillFilm({
   /** The drill's name is the large word, its cue the line beneath. Without
    * it the cue is large, as a running session wants it. */
   titled?: "h1" | "h2" | "h3";
+  /** The page says the name: its cue is the large word, this line beneath. */
+  lead?: string;
   /** What starts it, straight under its name. */
   start?: ReactNode;
   /** What one can do with it, after its moments. */
@@ -213,6 +218,7 @@ export function DrillFilm({
       data-bleed={bleed || undefined}
       data-wrong={wrong || undefined}
       data-spatial={film.spatial || undefined}
+      data-lead={lead ? "" : undefined}
     >
       <Styles href={css} />
       <div className="hone-drill-page__rink">
@@ -295,8 +301,19 @@ export function DrillFilm({
               </p>
             </div>
           )}
+          {!wide && lead && (
+            <div className="hone-drill-page__named">
+              {wrong && (
+                <p className="hone-drill-page__cue hone-drill-page__no">
+                  <X aria-hidden /> {NOT_THIS}
+                </p>
+              )}
+              <Poster as="p" lines={posterLines(title)} cap={0.2} />
+              <p className="hone-drill-page__cue">{lead}</p>
+            </div>
+          )}
           {!wide && start}
-          {!wide && !Titled && (
+          {!wide && !Titled && !lead && (
             <h2 className="hone-drill-page__point">
               {wrong ? (
                 <>

@@ -418,9 +418,12 @@ export function River({
   onStep: (id: string) => void;
 }) {
   const list = useRef<HTMLUListElement>(null);
-  // The stream they were in on arrival is the first, and nothing moves later.
-  const [first] = useState(
-    () => streams.find((s) => s.steps.some((r) => isCurrent(r, current)))?.id,
+  // The stream they came for is the first, else the one they are in. Nothing
+  // moves later.
+  const [first] = useState(() =>
+    open.length === 1
+      ? open[0]
+      : streams.find((s) => s.steps.some((r) => isCurrent(r, current)))?.id,
   );
   const ordered = [...streams].sort(
     (a, b) => Number(b.id === first) - Number(a.id === first),

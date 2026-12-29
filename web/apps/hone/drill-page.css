@@ -267,6 +267,13 @@
     background: var(--solid);
     color: var(--solid-ink);
   }
+  /* With Hone+ its cue is the large word, and all stands in one column. */
+  .hone-drill-page__film[data-lead] .hone-drill-page__named > .ui-poster {
+    margin-block-start: 14px;
+  }
+  .hone-drill-page__film[data-lead] .hone-drill-page__tools {
+    margin-block: 4px 6px;
+  }
   .hone-drill-page__setup {
     display: grid;
     gap: 14px;
@@ -296,6 +303,13 @@
     }
     .hone-drill-page__tools {
       order: 1;
+    }
+    .hone-drill-page__film[data-lead]
+      :is(.hone-drill-page__named, .hone-drill-page__start) {
+      grid-column: 1 / -1;
+    }
+    .hone-drill-page__film[data-lead] .hone-drill-page__tools {
+      order: 0;
     }
   }
   .hone-drill-page__peek {

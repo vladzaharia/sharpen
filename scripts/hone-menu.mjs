@@ -118,16 +118,16 @@ export const drillLibrary = (page) => room(page, "Drills");
 /** A drill's row in the library, by its title; the row's plan button is another.
  * @param {import("playwright").Page} page @param {string} title */
 export const drillRow = (page, title) =>
-  page
-    .getByRole("list", { name: "Drills", exact: true })
-    .getByRole("button", { name: new RegExp(`^${title} (?!in my plan)`) });
+  page.getByRole("list", { name: "Drills", exact: true }).getByRole("button", {
+    name: new RegExp(`^${title}(?! in my plan)(?: |$)`),
+  });
 
 /** A session's or a skill's row in the library: its title, then what it holds.
  * @param {import("playwright").Page} page @param {"Sessions" | "Skills"} list @param {string} title */
 export const libraryRow = (page, list, title) =>
   page
     .getByRole("list", { name: list, exact: true })
-    .getByRole("button", { name: new RegExp(`^${title} `) });
+    .getByRole("button", { name: new RegExp(`^${title}(?: |$)`) });
 
 /** The workouts' own place: its four lists under the menu's word, and the workout it offers.
  * @param {import("playwright").Page} page */
