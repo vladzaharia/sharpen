@@ -233,6 +233,8 @@ export function DatePage(props: Props) {
   const clips = model.clips;
   const clip = shownClip(clips, watched.game === game ? watched : {}, habit);
   const tape = useTape(clip, props.clip);
+  const inReplay =
+    !!clip && !clip.net && data.replays?.some((r) => r.id === clip.film);
   const pick = (next: DateClip) => {
     watch({ game, id: next.id, habit: next.habit });
     if (next.habit !== habit) here({ detail: next.habit });
@@ -847,8 +849,8 @@ export function DatePage(props: Props) {
         </Head>
       </div>
       <div className="hone-date__aside">
-        {/* A clip that is a file of its own has no replay around it. */}
-        {beside && clip && !clip.plain && setup && (
+        {/* Only a clip of a listed replay has the play around it: no file of its own, none from the net. */}
+        {beside && clip && setup && inReplay && (
           <Play film={tape.film} clip={clip}>
             <DrillStill drill={setup.x} />
           </Play>
