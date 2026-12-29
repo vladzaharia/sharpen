@@ -39,7 +39,8 @@ Floats = NDArray[np.float32]
 EVERY = 2  # Seconds from one picture of the board to the next.
 _STILL = 60  # The same for the pictures of its surroundings.
 _ROOM = 24  # Pixels around the board, for a camera that has moved.
-AGREE = 0.85  # Between 0.92 for a board in sight and 0.69 for one half covered.
+_SOFT = 8  # Pixels. Light that changes more slowly over the wall is a lamp's or a shadow's.
+AGREE = 0.85  # Between 0.96 for a board in its place and 0.64 for one moved by 4 pixels.
 FOLLOWED = 0.80  # Of the pictures with a lit clock. A board in its place has 0.85 to 0.95.
 _FULL = 18 * 60  # Every period of the league's games begins with this clock.
 _EXTRA = 5 * 60  # And overtime with this one.
@@ -47,6 +48,7 @@ _BACK = 50  # Seconds. A clock put back by less: a wrong digit of the minutes is
 _TENS = 600  # Seconds by which a clock is wrong whose first digit is dark.
 _STANDS = 180  # Seconds. A clock that stands longer is not run.
 _WHOLE = 60  # Seconds from a clock value to a picture that shows the whole clock.
+_GOES_ON = 60  # Seconds a lower score has to stand for a goal taken back.
 _BYTES = 8_000_000  # Of a rink's file, packed and opened.
 _CHUNK = 128  # Pictures in memory at once.
 _SPARE = 4_000_000_000  # Bytes of the disk that stay free for the job itself.
@@ -55,6 +57,7 @@ _LATE = 10  # Seconds for the last bytes of a reading that is over.
 FIELDS = ("clock", "period", "home", "guest")
 _DIGITS = {"clock": 4, "home": 2, "guest": 2, "period": 1}
 _TALL, _WIDE = 24, 16  # Of a digit's shape.
+_DIM, _LIKE = 0.7, 0.05  # Of the brightest digit's light, and from the nearest digit.
 
 
 class Refused(ValueError):
@@ -183,10 +186,43 @@ def opened(data: bytes) -> Board:
 # ---- Finding the board again --------------------------------------------------
 
 
+def _sides(board: Board) -> list[NDArray[np.bool_]]:
+    """What stands still at each of the four sides, without what the board itself shows: a
+    screen's whole page can be laid out anew, of a segment board only the digits change."""
+    middle = board.corners.mean(0)
+
+    def filled(shape: Floats) -> Image:
+        mask = np.zeros_like(board.still)
+        return cv.fillConvexPoly(mask, shape.astype(np.int32), 1)  # type: ignore[return-value]
+
+    def grown(by: float) -> Floats:
+        return (board.corners - middle) * by + middle
+
+    shown = np.zeros_like(board.still)
+    if board.kind == "type":
+        shown = filled(grown(1.04))
+    else:
+        back = np.linalg.inv(_straight(board, board.corners))
+        for x0, y0, x1, y1 in (box for field in FIELDS for box in board.boxes[field]):
+            box = np.array([[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]], np.float32)
+            shown |= filled(cv.perspectiveTransform(box, back)[0])
+        shown = cv.dilate(shown, np.ones((5, 5), np.uint8))
+    around, far = filled(grown(1.25)) > shown, grown(3)
+    return [around & (filled(np.stack([middle, far[i - 1], far[i]])) > 0) for i in range(4)]
+
+
+def _wall(picture: Image, still: NDArray[np.bool_]) -> Floats:
+    """The picture without its slow light, by what stands still alone: a spot of light on a
+    plain wall is brighter than all that the wall shows."""
+    kept = still.astype(np.float32)
+    light = cv.GaussianBlur(picture * kept, (0, 0), _SOFT)
+    return picture - light / np.maximum(cv.GaussianBlur(kept, (0, 0), _SOFT), 1e-3)
+
+
 def find(board: Board, look: Image) -> tuple[Floats, float]:
     """The board's corners in this film's look, and how well its surroundings agree there.
 
-    1 is the same picture. What stands still around the board is matched, not its digits.
+    1 is the same picture. The side that agrees least counts: one may be covered.
     """
     nowhere = board.corners, 0.0
     sift = cv.SIFT.create(4000, contrastThreshold=0.02)
@@ -211,12 +247,12 @@ def find(board: Board, look: Image) -> tuple[Floats, float]:
     corners = cv.perspectiveTransform(board.corners[None], turn)[0]
     high, wide = board.still.shape
     back = cv.warpPerspective(look, np.linalg.inv(turn), (wide, high))
-    middle, around = board.corners.mean(0), np.zeros_like(board.still)
-    cv.fillConvexPoly(around, ((board.corners - middle) * 1.25 + middle).astype(np.int32), 1)
-    a, b = board.still[around > 0].astype(float), back[around > 0].astype(float)
-    if not a.std() or not b.std():
+    around = _sides(board)
+    known_wall, wall = (_wall(p, np.any(around, 0)) for p in (board.still, back))
+    sides = [(known_wall[side], wall[side]) for side in around]
+    if not all(len(a) and a.std() and b.std() for a, b in sides):
         return nowhere
-    return corners.astype(np.float32), float(np.corrcoef(a, b)[0, 1])
+    return corners.astype(np.float32), min(float(np.corrcoef(a, b)[0, 1]) for a, b in sides)
 
 
 # ---- A picture of the board ---------------------------------------------------
@@ -289,8 +325,17 @@ def _look(board: Board, pictures: NDArray[Any], turn: NDArray[Any]) -> Seen:
                 empty = board.empty[k].ravel()
                 here = flat[k].ravel() + np.linspace(0, 0.01, empty.size)
                 looks_empty[i] = np.corrcoef(here, empty)[0, 1] > 0.7
-    lit = {f: b > board.lit for f, b in bright.items()}
-    return Seen(lit, {f: _distance(c, board) for f, c in cells.items()}, open_)
+    far = {f: _distance(c, board) for f, c in cells.items()}
+    lit = {}
+    for f, b in bright.items():
+        # Light of the digit beside it falls on a dark place: dim, and no digit's shape.
+        glow = (b < _DIM * b.max(1, keepdims=True)) & (far[f][..., :10].min(-1) > _LIKE)
+        lit[f] = b > board.lit
+        if f == "clock":
+            lit[f] &= ~glow
+        else:  # No clock runs through a score, which could tell a blurred digit from a dark one.
+            far[f][glow] = 9
+    return Seen(lit, far, open_)
 
 
 # ---- Segments: followed over the whole film -----------------------------------
@@ -695,6 +740,54 @@ def _standing(times: Sequence[float], clock: Numbers) -> NDArray[np.bool_]:
     return dead
 
 
+def _fall(
+    i: int,
+    side: str,
+    high: int,
+    times: Sequence[float],
+    values: dict[str, Numbers],
+    starts: Sequence[float],
+) -> int | None:
+    """What it was that this side's number fell from `high` at picture i. The picture at
+    which it is back: it was only read wrong, or put right at once. i: its goal was taken
+    back and the game goes on. None: the board is set for the next game, or it is not clear.
+
+    The game goes on where the same period's clock does and nothing else falls."""
+    clock, low = values["clock"], values[side][i]
+    a = next((k for k in range(i - 1, -1, -1) if clock[k] is not None), None)
+    if a is None:
+        return None
+    before = clock[a]
+    assert before is not None
+    other = values["guest" if side == "home" else "home"]
+    stood = next((v for v in reversed(other[:i]) if v is not None), 0)
+    back: int | None = None
+    seen = False  # The other side, since the fall.
+    for z in range(i, len(times)):
+        one, two, now, passed = values[side][z], other[z], clock[z], times[z] - times[a]
+        if two is not None:
+            if two < stood:
+                return None
+            stood, seen = two, True
+        if back is None and one == high:
+            back = z
+        elif one is not None and (one != low if back is None else one < high):
+            return None
+        if any(times[a] < t <= times[z] for t in starts):
+            return None
+        if now is None:
+            continue
+        if not (0 <= before - now <= passed + 2 and passed < _TENS - 2):
+            return None
+        if back is not None and seen:
+            return back
+        if now == 0:
+            return None
+        if now < before and times[z] - times[i] >= _GOES_ON:
+            return i if back is None and seen else None
+    return None
+
+
 def _changes(times: Sequence[float], values: dict[str, Numbers]) -> list[Change]:
     out = []
     for side in ("home", "guest"):
@@ -702,7 +795,10 @@ def _changes(times: Sequence[float], values: dict[str, Numbers]) -> list[Change]
         for i, v in enumerate(values[side]):
             if v is None:
                 continue
-            if last and v > last[1]:
+            if last and v < last[1]:
+                # Taken back: after any other fall no score is given.
+                out.remove(next(one for one in reversed(out) if one.side == side))
+            elif last and v > last[1]:
                 a, z = clock = values["clock"][last[0]], values["clock"][i]
                 ran = None if a is None or z is None else a != z
                 out.append(Change(side, last[1], v, times[last[0]], times[i], clock, ran))
@@ -713,7 +809,8 @@ def _changes(times: Sequence[float], values: dict[str, Numbers]) -> list[Change]
 def _game(
     times: Sequence[float], values: dict[str, Numbers], lit: dict[str, NDArray[np.bool_]]
 ) -> Reading:
-    """The score counts from the first start of a period until it falls."""
+    """The score counts from the first start of a period until it falls, other than while
+    the game goes on: by the last goal alone, taken back, or for a moment."""
     clock = values["clock"]
     on = lit["clock"].sum(1) >= 2
     if not on.any():
@@ -735,14 +832,20 @@ def _game(
         why[f] = ["stands" if d else w for d, w in zip(dead, why[f], strict=True)]
     end = np.inf
     for side in ("home", "guest"):
-        last = 0
-        for t, v, w in zip(times, values[side], why[side], strict=True):
+        stood: list[int] = []  # Every score that still counts.
+        for i, (t, v, w) in enumerate(zip(times, values[side], why[side], strict=True)):
             if v is None or w or t < begin:
                 continue
-            if v < last:
-                end = min(end, t)
-                break
-            last = v
+            if stood and v < stood[-1]:
+                back = _fall(i, side, stood[-1], times, values, periods)
+                if back is None or (back == i and stood[-2:-1] != [v]):
+                    end = min(end, t)
+                    break
+                if back == i:
+                    stood.pop()
+                why[side][i:back] = ["unsure"] * (back - i)
+            elif not stood or v > stood[-1]:
+                stood.append(v)
     for side in ("home", "guest"):
         why[side] = [
             "before" if t < begin else "after" if t >= end else w
