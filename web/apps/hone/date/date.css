@@ -144,6 +144,13 @@
   .hone-date__drill .hone-reel__cut {
     block-size: 100%;
   }
+  /* Boards that would stand inside the picture stand at its edge. */
+  .hone-date__drill .hone-rink {
+    margin-inline-start: calc(
+      max(0px, 50% - var(--w) * (0.5 + var(--after, 9))) -
+      max(0px, 50% - var(--w) * (0.5 + var(--before, 9)))
+    );
+  }
 
   .hone-date .hone-head__under > :first-child {
     min-inline-size: min(100%, 13rem);
