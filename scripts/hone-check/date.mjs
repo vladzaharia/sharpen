@@ -86,9 +86,9 @@ export async function scrimmages(t, traffic, { staff }) {
   await scrim.toDate("2025-01-12");
   // A shift lies on the strip where it was skated.
   await scrim.toJersey("0");
-  const lane = page.locator(".hone-scrimmage__shifts");
+  const lane = page.locator(".hone-date__lane");
   const [scale, second] = await Promise.all([
-    lane.evaluate((el) => ({ x: el.offsetLeft, width: el.offsetWidth })),
+    lane.evaluate((el) => ({ width: el.offsetWidth })),
     lane
       .locator("i")
       .nth(1)
@@ -294,16 +294,24 @@ export async function bareDate(t) {
 export async function clippedDate(t) {
   const { page } = t;
   await page.goto(dateUrl(false, `scrimmage-${dates[0]}`));
-  await page.locator(".hone-date__poster img").first().waitFor();
-  const clips = page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: "Clips", exact: true }) })
-    .last();
-  assert.equal(await clips.getByRole("listitem").count(), 3);
-  const words = (await page.locator(".hone-date").textContent()) ?? "";
-  const counts = [...words.matchAll(/(\d+) shifts?\b/g)].map((m) => m[1]);
-  assert.ok(counts.length);
-  assert.equal(new Set(counts).size, 1, `Shifts: ${counts.join(", ")}`);
+  await page.locator(".hone-date li img").first().waitFor();
+  const date = page.locator(".hone-date");
+  for (const cue of ["Early", "Lane covered", "Take it in stride"]) {
+    const row = date.locator("li").filter({ hasText: cue });
+    // A still is read when its row comes near the screen.
+    await row.scrollIntoViewIfNeeded();
+    await row.locator("img").waitFor();
+    assert.equal(await row.count(), 1, cue);
+  }
+  const count = await date
+    .getByRole("button", { name: /^Shifts,? \d+$/ })
+    .textContent();
+  const above = await date
+    .locator("dl > div")
+    .filter({ has: page.getByText("Shifts", { exact: true }) })
+    .locator("dd")
+    .textContent();
+  assert.equal(count?.replace(/\D/g, ""), above);
   await capture(t, "date-clipped");
   assert.deepEqual(t.errors, []);
 }
