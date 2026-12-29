@@ -71,6 +71,9 @@ export function useHoneHistory(guild: string, team: string, who?: string) {
     // Another page than the asked one starts without that page's own state.
     if (destination.page !== target.page) next = { visit: destination };
     else if (next.visit === target) next = { ...next, visit: destination };
+    // A date chosen on a page with tabs is a page of its own: Back returns there.
+    if (mode === "tab" && destination.page === "date" && visit.page !== "date")
+      mode = "push";
     const replace = mode === "replace";
     const cache = entries;
     const id = crypto.randomUUID();

@@ -87,7 +87,6 @@ export type Visit = {
   run?: true;
   resource?: string;
   lesson?: string;
-  followMine?: boolean;
   /** The other half of one date: what to do. */
   half?: "do";
   /** What the list of film starts with. Never in an address. */

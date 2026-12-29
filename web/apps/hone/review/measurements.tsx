@@ -36,15 +36,7 @@ function ShiftLengths({ review }: { review: Recap }) {
   );
 }
 
-export function Measured({
-  review,
-  facts,
-  chart,
-}: {
-  review: Recap;
-  facts: Facts;
-  chart?: boolean;
-}) {
+export function Measured({ review, facts }: { review: Recap; facts: Facts }) {
   const net = review.role === "goalie";
   const { ice, average, longest, source } = facts;
   return (
@@ -80,7 +72,7 @@ export function Measured({
               : []),
           ]}
         />
-        {!chart && <ShiftLengths review={review} />}
+        <ShiftLengths review={review} />
       </div>
       <div className="hr-spread">
         <span className="hr-meta">

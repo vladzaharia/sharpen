@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { type CSSProperties, useState } from "react";
+import { type CSSProperties, type ReactNode, useState } from "react";
 import { nextIndex } from "../../../../packages/ui/src/slab";
 import { filmClock } from "../../../../src/team/film-facts";
 import { plural } from "../../../team/format";
@@ -16,6 +16,7 @@ import {
 } from "../../player/game/goals";
 import { Row, Rows } from "../one/row";
 import { shiftBars } from "./model";
+import { Strip } from "./strip";
 
 type Props = {
   guild: string;
@@ -28,6 +29,10 @@ type Props = {
   /** Whose goals the pale flags are. */
   them: string;
   result?: { us: number; them: number; decidedIn?: string | null };
+  /** The strip as the picture of the page, with what stands there when nothing
+   * is known, or what the strip opens. "all" is both, one under the other. */
+  part: "picture" | "lists" | "all";
+  blank?: ReactNode;
 };
 
 /** The night in one strip: the goals of both teams over the shifts. */
@@ -63,49 +68,47 @@ const timeOf = (step: RecapStep) =>
 
 function Night({
   name = "Game",
+  part,
+  blank = null,
   shifts,
   them,
   steps,
   waiting,
-}: Pick<Props, "shifts" | "them"> & {
+}: Pick<Props, "part" | "blank" | "shifts" | "them"> & {
   name?: string;
   steps: RecapStep[];
   waiting: boolean;
 }) {
   const bars = shiftBars(shifts);
-  if (!bars.length && !steps.length && !waiting) return null;
+  if (!bars.length && !steps.length && !waiting) return blank;
   const at = spread(steps as GoalStep[]);
+  const strip = (
+    <Strip
+      large={part === "picture"}
+      flags={steps.map((step, n) => ({
+        key: step.key,
+        words: step.score?.join("–") ?? String(n + 1),
+        ours: !!step.ours,
+        at: (at[n] ?? 0) / 100,
+      }))}
+      ticks={
+        isTimed(steps)
+          ? ["1st", "2nd", "3rd"].map((words, n) => ({
+              words,
+              at: (n * 0.88) / 3,
+            }))
+          : []
+      }
+    >
+      {bars.length > 0 && <Shifts bars={bars} />}
+    </Strip>
+  );
+  if (part === "picture") return strip;
+  if (part === "lists" && !steps.length) return null;
   return (
     <section className="hone-date__game">
-      <h2 className="hone-date__h">{name}</h2>
-      <div className="hone-date__strip">
-        <div>
-          {(steps.length > 0 || waiting) && (
-            <div className="hone-date__flags" aria-hidden="true">
-              {steps.map((step, n) => (
-                <span
-                  key={step.key}
-                  className="hone-date__flag"
-                  data-ours={step.ours ? "" : undefined}
-                  style={{ "--at": `${at[n]}%`, "--n": n } as CSSProperties}
-                >
-                  <b>{step.score?.join("–") ?? n + 1}</b>
-                </span>
-              ))}
-              {isTimed(steps) &&
-                ["1st", "2nd", "3rd"].map((period, n) => (
-                  <small
-                    key={period}
-                    style={{ "--at": `${(n * 88) / 3}%` } as CSSProperties}
-                  >
-                    {period}
-                  </small>
-                ))}
-            </div>
-          )}
-          {bars.length > 0 && <Shifts bars={bars} />}
-        </div>
-      </div>
+      <h2 className="hone-date__h">{part === "lists" ? "Goals" : name}</h2>
+      {part === "all" && strip}
       {steps.length > 0 && (
         <Rows label="Goals" plain small>
           {steps.map((step) => (

@@ -1,31 +1,4 @@
 @layer screens {
-  /* Goals over the shifts they fell in, on one clock. */
-  .hone-scrimmage__lane {
-    block-size: 104px;
-  }
-  .hone-scrimmage__lane > .hone-date__flag {
-    inset-block-end: 44px;
-  }
-  .hone-scrimmage__lane > .hone-date__flag[data-on] {
-    --flag: var(--day-mine);
-  }
-  .hone-scrimmage__lane > small {
-    inset-block-end: 0;
-  }
-  .hone-scrimmage__shifts {
-    position: absolute;
-    inset: auto 0 20px;
-    block-size: 24px;
-    border-block-end: 2px solid currentColor;
-  }
-  .hone-scrimmage__shifts > i {
-    position: absolute;
-    inset-block: 0;
-    inset-inline-start: var(--at);
-    inline-size: max(4px, var(--wide));
-    background: var(--day-mine);
-    transform: skewX(var(--slope));
-  }
   .hone-scrimmage__shared {
     display: flex;
     flex-wrap: wrap;
@@ -35,20 +8,21 @@
     list-style: none;
   }
   .hone-scrimmage__shared li {
-    flex: 0 0 54px;
+    flex: 0 0 max(54px, 2.75rem);
   }
   .hone-scrimmage__shared li > * {
     display: grid;
     align-content: end;
     justify-items: center;
     inline-size: 100%;
-    block-size: 142px;
+    block-size: calc(118px + 1.5rem);
     padding: 0;
     border: 0;
     background: none;
     color: inherit;
     font: 700 var(--t-small) / 1.6 var(--body);
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
   .hone-scrimmage__shared button {
     cursor: pointer;
@@ -136,6 +110,9 @@
     }
     .hone-scrimmage__example > :only-child {
       grid-column: 1 / -1;
+    }
+    .hone-scrimmage__example:is(.hone-date__aside *) {
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 }

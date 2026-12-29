@@ -22,8 +22,9 @@ import { replayClock } from "../replay/clock";
 import { clothFor } from "../scrimmages/cloth";
 import { scoring } from "../scrimmages/score";
 import { Figures } from "./figures";
-import { type Goal, goalsOf, lengthOf, shiftsOf, spread } from "./hour-model";
+import { type Goal, goalsOf, lengthOf, shiftsOf } from "./hour-model";
 import css from "./scrimmage.css?url";
+import { Lane, Strip } from "./strip";
 
 export const skaterOf = (session?: Scrimmage, number?: number) =>
   session?.skaters.find((s) => s.number === number);
@@ -50,10 +51,13 @@ type Part = {
 /** The scrimmage in one strip, and what each part of it opens. */
 export function Ice({
   staff,
+  strip,
   watch,
   ...part
 }: Omit<Part, "busy"> & {
   staff: boolean;
+  /** Nothing else on the page shows the strip. */
+  strip: boolean;
   watch: (at: number, shift?: number) => void;
 }) {
   const { session, skater, nameOf, choose } = part;
@@ -79,12 +83,7 @@ export function Ice({
     <section className="hone-date__game">
       <FilmStyles href={css} />
       <h2 className="hone-date__h">Scrimmage</h2>
-      <Strip
-        goals={goals}
-        shifts={shifts}
-        length={lengthOf(session)}
-        on={(goal) => !!skater && !!goal.onIce?.includes(skater.number)}
-      />
+      {strip && <IceStrip session={session} skater={skater} />}
       {skaters.length > 0 && (
         <Chips
           label="Jerseys"
@@ -195,78 +194,37 @@ function onIce({ onIce = [], unmatched = 0 }: Goal) {
   return words.length ? `on the ice ${words.join(", ")}` : "";
 }
 
-const share = (at: number) => `${at * 100}%`;
-
 /** The goals stand where they fell, over the shifts of the open jersey. */
-function Strip({
-  goals,
-  shifts,
-  length,
-  on,
-}: {
-  goals: Goal[];
-  shifts: ReturnType<typeof shiftsOf>;
-  length: number;
-  on: (goal: Goal) => boolean;
-}) {
-  const wide = Math.min(12, 100 / Math.max(1, goals.length));
-  const at = spread(
-    goals.map((goal) => (goal.at / length) * 100 + wide / 2),
-    wide,
-    100,
-  );
-  const step =
-    [60, 120, 300, 600, 1200].find((each) => length / each <= 4) ?? 1800;
-  const ticks = [0, 1, 2, 3, 4, 5]
-    .map((n) => n * step)
-    .filter((tick) => tick < length * 0.92);
+export function IceStrip({
+  session,
+  skater,
+  large,
+}: Pick<Part, "session" | "skater"> & { large?: boolean }) {
+  const length = lengthOf(session);
   return (
-    <div className="hone-date__strip" aria-hidden="true">
-      <div>
-        <div className="hone-date__flags hone-scrimmage__lane">
-          {goals.map((goal, n) => (
-            <span
-              key={`${goal.at}-${goal.title}`}
-              className="hone-date__flag"
-              data-ours={goal.forTeam ? "" : undefined}
-              data-on={on(goal) ? "" : undefined}
-              style={
-                {
-                  "--at": `${(at[n] ?? 0) - wide / 2}%`,
-                  "--n": n,
-                } as CSSProperties
-              }
-            >
-              <b>{goal.title}</b>
-            </span>
-          ))}
-          <div className="hone-scrimmage__shifts">
-            {shifts.map(({ index, from, to }) => (
-              <i
-                key={index}
-                style={
-                  {
-                    "--at": share(from / length),
-                    "--wide": share((to - from) / length),
-                    "--n": index,
-                  } as CSSProperties
-                }
-              />
-            ))}
-          </div>
-          {ticks.map((tick) => (
-            <small
-              key={tick}
-              style={{ "--at": share(tick / length) } as CSSProperties}
-            >
-              {replayClock(tick)}
-            </small>
-          ))}
-        </div>
-      </div>
-    </div>
+    <Strip
+      large={large}
+      length={length}
+      flags={goalsOf(session).map((goal) => ({
+        key: `${goal.at}-${goal.title}`,
+        words: goal.title,
+        ours: goal.forTeam,
+        mine: !!skater && !!goal.onIce?.includes(skater.number),
+        at: goal.at / length,
+      }))}
+      lane={
+        <Lane
+          shifts={skater ? shiftsOf(session, skater) : []}
+          length={length}
+        />
+      }
+    />
   );
 }
+
+/** Whether the strip has anything to tell: a goal, or a shift of somebody. */
+export const hasStrip = ({ goals, skaters }: Scrimmage) =>
+  goals.length > 0 || skaters.some((s) => s.shiftStarts.length > 0);
 
 /** What the film says of the whole team. */
 export function TeamFacts({ session }: { session: Scrimmage }) {

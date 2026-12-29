@@ -189,32 +189,16 @@ export function checkTeaching(capture) {
             /^Scrimmages3Total/,
           );
           await capture(t, "stride-archive-overall");
-          const period = page.getByRole("group", { name: "Game", exact: true });
-          const chosen = period.getByRole("button", { pressed: true });
           await page
             .getByRole("button", { name: "Choose a game", exact: true })
             .click();
           await page.getByRole("menuitem", { name: /Jan 12/ }).click();
-          await chosen.filter({ hasText: "Jan 12" }).waitFor();
-          await unfold(page, "Numbers");
-          await page
-            .getByRole("heading", { name: "Video estimates" })
-            .waitFor();
-          assert.equal(await summary.count(), 0);
-          assert.match(
-            (await page.locator(".hr-identity").textContent()) ?? "",
-            /Light blue/,
-          );
-          await page
-            .getByRole("button", { name: "Shift chart", exact: true })
-            .click();
           await scrim.date.waitFor();
           assert.equal(await scrim.jersey(), "0");
           await page.getByRole("button", { name: "Back", exact: true }).click();
           await page
             .getByRole("heading", { name: "Reviews", exact: true })
             .waitFor();
-          await chosen.filter({ hasText: "Jan 12" }).waitFor();
         }
         // A player's own review keeps the team's film behind its own row.
         if (screen === "Reviews") {
@@ -249,11 +233,8 @@ export function checkTeaching(capture) {
       });
       assert.equal(await mine.getByRole("listitem").count(), 3);
       assert.match((await mine.textContent()) ?? "", /#8, light blue/);
-      // A reviewed date opens Reviews; its shift chart is the scrimmage report.
+      // A reviewed date opens its page.
       await mine.getByRole("button", { name: /Jan 12/ }).click();
-      await page
-        .getByRole("button", { name: "Shift chart", exact: true })
-        .click();
       await scrim.date.waitFor();
       const report = page.getByRole("button", {
         name: "Report a wrong jersey",

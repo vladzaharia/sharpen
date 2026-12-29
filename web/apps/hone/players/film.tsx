@@ -1,7 +1,7 @@
 import { useContext, useLayoutEffect, useMemo, useRef } from "react";
 import { topics } from "../../../../src/team/coaching/topics";
 import { motion } from "../../../../src/training/motion";
-import type { DateClip, Half } from "../date/model";
+import type { DateClip } from "../date/model";
 import {
   DrillReel,
   DrillRuler,
@@ -14,6 +14,7 @@ import {
 import { Clip } from "../film/clip";
 import { usePlainClips } from "../film/plain";
 import { usePlayback } from "../lesson/playback";
+import type { Half } from "../one/half";
 import { stamps } from "../replay/clock";
 import { AngleContext } from "../replay/context";
 import { Rink } from "../review/band";

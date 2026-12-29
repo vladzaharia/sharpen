@@ -149,14 +149,30 @@ describe("Hone navigation", () => {
       filters: { subject: "team" },
     });
     own({ page: "findings", filters: { subject: "team", topic: "touch" } });
-    own({ page: "review", game: "scrimmage-2026-12-05", move: "wide" });
+    expect(
+      dated({ page: "review", game: "scrimmage-2026-12-05", move: "wide" }),
+    ).toEqual({ page: "date", game: "scrimmage-2026-12-05", move: "wide" });
+    expect(
+      dated({
+        page: "coaching",
+        filters: { game: "scrimmage-2026-12-05", spacing: "6".repeat(16) },
+      }),
+    ).toEqual({
+      page: "date",
+      game: "scrimmage-2026-12-05",
+      half: "do",
+      filters: { spacing: "6".repeat(16) },
+    });
     own({ page: "scrimmages", game: "2026-12-05", at: 0 });
     own({ page: "scrimmages" });
-    own({ page: "review", game: "scrimmage-2026-12-05" });
+    expect(dated({ page: "review", game: "scrimmage-2026-12-05" })).toEqual({
+      page: "date",
+      game: "scrimmage-2026-12-05",
+    });
+    own({ page: "review", move: "wide" });
     expect(
       dated({ page: "scrimmages", game: "2026-12-05", detail: "8" }),
     ).toEqual({ page: "date", game: "scrimmage-2026-12-05", player: "8" });
-    own({ page: "review", game: "g1", move: "wide" });
     own({ page: "watch", filters: { subject: "scout-hogs", game: "g1" } });
     own({ page: "scouting", game: "g1" });
     own({ page: "replays", game: "g1" });
@@ -211,7 +227,12 @@ describe("Hone navigation", () => {
         filters: { subject: "team", topic: "touch" },
       },
       { page: "review", player: "p1" },
-      { page: "review", game: "scrimmage-2026-12-05", move: "wide" },
+      {
+        page: "date",
+        game: "scrimmage-2026-12-05",
+        move: "wide",
+        filters: { spacing: "6".repeat(16) },
+      },
       {
         page: "review",
         filters: { spacing: "6".repeat(16), teamNote: "7".repeat(16) },
@@ -219,7 +240,7 @@ describe("Hone navigation", () => {
       { page: "team", filters: { teamNote: "b".repeat(16) } },
       {
         page: "coaching",
-        filters: { game: "g2", subject: "personal", spacing: "a".repeat(16) },
+        filters: { subject: "personal", spacing: "a".repeat(16) },
       },
     ];
     for (const visit of visits) {
@@ -864,13 +885,7 @@ describe("every old Hone address", () => {
     ],
     [
       "section=review&game=g1&role=skater&move=wide",
-      {
-        page: "review",
-        role: "skater",
-        game: "g1",
-        player: undefined,
-        move: "wide",
-      },
+      { page: "date", role: "skater", game: "g1", move: "wide" },
       "Reviews, same subject and date; Rally: Team or Players side",
     ],
     [
@@ -894,7 +909,12 @@ describe("every old Hone address", () => {
     ],
     [
       `section=team&game=g1&detail=touch&teamNote=${key}`,
-      { page: "team", game: "g1", filters: { teamNote: key }, detail: "touch" },
+      {
+        page: "date",
+        game: "g1",
+        filters: { subject: "team", teamNote: key },
+        detail: "touch",
+      },
       "Reviews, same habit and date; Rally: Team side",
     ],
     [

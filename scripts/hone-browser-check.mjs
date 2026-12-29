@@ -8,7 +8,12 @@ import { webkit } from "./browsers.mjs";
 import { dealer, takeShard } from "./ci/deal.mjs";
 import { browser, open, origin, sizes } from "./gameday-harness.mjs";
 import { mockHone } from "./hone-browser-fixture.mjs";
-import { bareDate, oneDate, scrimmages } from "./hone-check/date.mjs";
+import {
+  bareDate,
+  clippedDate,
+  oneDate,
+  scrimmages,
+} from "./hone-check/date.mjs";
 import {
   button,
   capture,
@@ -208,6 +213,18 @@ async function runChecks() {
         oneDate,
       );
   await check(sizes[0], { tier: "plus" }, bareDate);
+  for (const size of [sizes[0], sizes[2] ?? sizes[1]])
+    await check(
+      size,
+      {
+        tier: "plus",
+        drawn: true,
+        archive: true,
+        learning: true,
+        clipped: true,
+      },
+      clippedDate,
+    );
   await parts.run("Hone Stride watch", () => checkWatch(false));
   await parts.run("Hone Rally watch", () => checkWatch(true));
   for (const staff of [false, true]) {

@@ -14,7 +14,9 @@ import {
   Users,
 } from "lucide-react";
 import {
+  cloneElement,
   type ReactNode,
+  type RefObject,
   useContext,
   useLayoutEffect,
   useMemo,
@@ -73,6 +75,7 @@ import { iceStyle } from "../lesson/ice";
 import { usePlayback } from "../lesson/playback";
 import { Choice } from "../one/choice";
 import { dateChoice, dateName } from "../one/dates";
+import { type Half, HalfSwitch } from "../one/half";
 import { Head } from "../one/head";
 import { Numbers } from "../one/numbers";
 import { Row, Rows, Verdict } from "../one/row";
@@ -111,7 +114,6 @@ import {
   type DateSubject,
   dateModel,
   dateVisit,
-  type Half,
   habitOf,
   isScrimmage,
   jerseyOf,
@@ -122,13 +124,16 @@ import {
 import { Resources, resourceCount } from "./resources";
 import {
   ByDate,
+  hasStrip,
   Ice,
+  IceStrip,
   Jersey,
   jerseyDates,
   ownerOf,
   skaterOf,
   TeamFacts,
 } from "./scrimmage";
+import { playerReads, readOf, Skating, teamReads } from "./skating";
 
 type Props = {
   data: HubData;
@@ -173,8 +178,11 @@ export function DatePage(props: Props) {
   );
   const root = useOrigin(props.origin);
   const wide = useMedia("(min-width: 75em)");
+  const beside = useBeside(root);
   const habit = habitOf(model, visit.detail);
   const half: Half = visit.half && habit ? "todo" : "happened";
+  // The dark half is the film's: a date without clips stands on the page's own.
+  const looks = !!habit && half === "happened";
   const here = (more: Partial<Visit>) =>
     change({
       ...dateVisit(subject, game, {
@@ -187,6 +195,10 @@ export function DatePage(props: Props) {
         player: visit.player,
         resource: visit.resource,
         lesson: visit.lesson,
+        ...(!more.filters && {
+          move: visit.move,
+          filters: { ...visit.filters, subject: subjectKey(subject) },
+        }),
       }),
       ...more,
     });
@@ -438,7 +450,128 @@ export function DatePage(props: Props) {
           (r) => keyOf(r.card.id) === visit.lesson,
         )?.card.id
       : visit.resource;
-  const spent = model.review ?? own;
+  // One count on a page: the strip, the line and the numbers all speak of the
+  // film's own row of that jersey, and of the review where there is none.
+  const spent = own ?? model.review;
+  // A player's reads belong to the jersey of their review, never to another.
+  const reads =
+    subject.kind === "team"
+      ? session
+        ? teamReads(session)
+        : []
+      : model.review && !done && model.review.number === skater?.number
+        ? playerReads({ data, staff }, model.review)
+        : [];
+  const [lastRead, setRead] = useState<string>();
+  const read = readOf(
+    reads,
+    {
+      move: visit.move,
+      spacing: visit.filters?.spacing,
+      teamNote: visit.filters?.teamNote,
+    },
+    lastRead,
+  );
+  // Without a clip the goals and the shifts are the picture of the date.
+  const league = !session && !model.sides && date && (
+    <Game
+      key={game}
+      guild={data.guildId}
+      staff={staff}
+      game={game}
+      shifts={
+        model.review?.role === "skater" ? model.review.shiftSeconds : undefined
+      }
+      session={!!date.session}
+      them={date.title}
+      result={result}
+      part="all"
+    />
+  );
+  const rink = (
+    <div className="hone-date__blank">
+      <Rink />
+    </div>
+  );
+  const picture =
+    session && hasStrip(session) ? (
+      <IceStrip session={session} skater={skater} large />
+    ) : league ? (
+      cloneElement(league, { part: "picture", blank: rink })
+    ) : (
+      rink
+    );
+  const rest = (
+    <>
+      {session && resourceCount(session, data.learning) && (
+        <Resources
+          staff={staff}
+          session={session}
+          number={String(skater?.number ?? "")}
+          busy={busy}
+          guide={data.learning}
+          resource={lesson}
+          onChoose={(resource) => here({ resource, lesson: undefined })}
+          open={leave}
+        />
+      )}
+      <Ways
+        ways={[
+          ...gameFocus(data, staff, game).map((cue) => ({
+            label: cue.name,
+            fact: cue.title,
+            sign: Target,
+            go: () => leave({ page: "focus", detail: cue.detail }),
+          })),
+          ...(model.dates.length > 1 && habit
+            ? [
+                {
+                  label: "Compare dates",
+                  sign: ArrowLeftRight,
+                  go: () => leave({ page: "findings", filters: topicFilter }),
+                },
+              ]
+            : []),
+          ...(skater && dates.length > 1
+            ? [
+                {
+                  label: "Ice time by date",
+                  sign: CalendarDays,
+                  go: () => compare(true),
+                },
+              ]
+            : []),
+          ...(!staff && subject.kind === "personal"
+            ? [
+                {
+                  label: `${data.name} review`,
+                  sign: Users,
+                  go: () => here({ ...dateVisit("team", game) }),
+                },
+              ]
+            : []),
+          ...(mayReport
+            ? [{ label: "Report a wrong jersey", sign: Shirt, go: begin }]
+            : []),
+        ]}
+      />
+      {session && !staff && !mine && data.scrimmages?.reviewRoster && (
+        <ReviewMatch guild={data.guildId} />
+      )}
+      {session?.venue && (
+        <EventRink rink={session.venue} surface={session.rink} />
+      )}
+      {drill !== undefined && half === "todo" && (
+        <details className="hone-date__guides" onToggle={stopPlayback}>
+          <summary>
+            <BookOpen aria-hidden />
+            Videos and guides
+          </summary>
+          <References i={drill} x={setup?.x} />
+        </details>
+      )}
+    </>
+  );
   return (
     <div
       className="hone-date"
@@ -459,7 +592,7 @@ export function DatePage(props: Props) {
               : `${REVIEWS}, ${isScrimmage(game) ? "scrimmage" : "game"}`
           }
           name={REVIEWS}
-          tone={half === "todo" ? "todo" : "happened"}
+          tone={looks ? "happened" : "todo"}
           end={
             <Choice
               label="Dates"
@@ -467,7 +600,7 @@ export function DatePage(props: Props) {
               rows={model.dates.map((d) =>
                 dateChoice(dressed(d, results.data)),
               )}
-              paint={half === "todo" ? "plus" : "steel"}
+              paint={looks ? "steel" : "plus"}
               onChange={(id) => id && here({ game: id, detail: visit.detail })}
             />
           }
@@ -475,6 +608,7 @@ export function DatePage(props: Props) {
         >
           <Film
             {...{ props, model, clip, half, habit }}
+            blank={picture}
             step={(next) => next && pick(next)}
             onReport={mayReport ? begin : undefined}
           />
@@ -491,15 +625,8 @@ export function DatePage(props: Props) {
           </div>
           {habit ? (
             <>
-              <Slab
-                label={REVIEWS}
-                buttons
-                views
+              <HalfSwitch
                 value={half}
-                options={[
-                  { value: "happened", label: "What happened" },
-                  { value: "todo", label: "What to do" },
-                ]}
                 onChange={(next) => {
                   stopPlayback();
                   here({ half: next === "todo" ? "do" : undefined });
@@ -671,12 +798,14 @@ export function DatePage(props: Props) {
             />
           )}
         </section>
+        {beside && rest}
       </div>
       <div className="hone-date__below">
         {session && (
           <Ice
             key={game}
             {...{ session, skater, staff, nameOf }}
+            strip={!!clip}
             choose={wear}
             watch={(at, shift) => leave(atSecond(at, shift))}
           />
@@ -699,89 +828,22 @@ export function DatePage(props: Props) {
             )}
           </Jersey>
         )}
-        {session && resourceCount(session, data.learning) && (
-          <Resources
-            staff={staff}
-            session={session}
-            number={String(skater?.number ?? "")}
-            busy={busy}
-            guide={data.learning}
-            resource={lesson}
-            onChoose={(resource) => here({ resource, lesson: undefined })}
-            open={leave}
+        {league && cloneElement(league, { part: clip ? "all" : "lists" })}
+        {read && (
+          <Skating
+            {...{ reads, read, busy }}
+            choose={({ id, pick: { move, ...note } }) => {
+              setRead(id);
+              here({
+                move,
+                filters: { subject: subjectKey(subject), ...note },
+              });
+            }}
+            watch={leave}
+            practice={(page, detail) => leave({ page, detail })}
           />
         )}
-        {!session && !model.sides && date && (
-          <Game
-            key={game}
-            guild={data.guildId}
-            staff={staff}
-            game={game}
-            shifts={
-              model.review?.role === "skater"
-                ? model.review.shiftSeconds
-                : undefined
-            }
-            session={!!date.session}
-            them={date.title}
-            result={result}
-          />
-        )}
-        <Ways
-          ways={[
-            ...gameFocus(data, staff, game).map((cue) => ({
-              label: cue.name,
-              fact: cue.title,
-              sign: Target,
-              go: () => leave({ page: "focus", detail: cue.detail }),
-            })),
-            ...(model.dates.length > 1 && habit
-              ? [
-                  {
-                    label: "Compare dates",
-                    sign: ArrowLeftRight,
-                    go: () => leave({ page: "findings", filters: topicFilter }),
-                  },
-                ]
-              : []),
-            ...(skater && dates.length > 1
-              ? [
-                  {
-                    label: "Ice time by date",
-                    sign: CalendarDays,
-                    go: () => compare(true),
-                  },
-                ]
-              : []),
-            ...(!staff && subject.kind === "personal"
-              ? [
-                  {
-                    label: `${data.name} review`,
-                    sign: Users,
-                    go: () => here({ ...dateVisit("team", game) }),
-                  },
-                ]
-              : []),
-            ...(mayReport
-              ? [{ label: "Report a wrong jersey", sign: Shirt, go: begin }]
-              : []),
-          ]}
-        />
-        {session && !staff && !mine && data.scrimmages?.reviewRoster && (
-          <ReviewMatch guild={data.guildId} />
-        )}
-        {session?.venue && (
-          <EventRink rink={session.venue} surface={session.rink} />
-        )}
-        {drill !== undefined && half === "todo" && (
-          <details className="hone-date__guides" onToggle={stopPlayback}>
-            <summary>
-              <BookOpen aria-hidden />
-              Videos and guides
-            </summary>
-            <References i={drill} x={setup?.x} />
-          </details>
-        )}
+        {!beside && rest}
       </div>
       {choosing && (
         <ChooseClips
@@ -904,68 +966,80 @@ function Who({
   };
   if (staff) {
     if (!players.length && subject.kind !== "player") return null;
-    return (
-      <>
-        <Slab
-          label="Whose clips"
-          buttons
-          views
-          disabled={busy}
-          value={subject.kind === "player" ? "player" : "team"}
-          options={[
-            { value: "team", label: "Team" },
-            { value: "player", label: "Players" },
-          ]}
-          onChange={(next) => {
-            const [first] = players;
-            if (next === "team") move({ kind: "team" });
-            else if (first) move({ kind: "player", id: first.id });
-          }}
-        />
-        {subject.kind === "player" && (
-          <Choice
-            label="Players"
-            value={subject.id}
-            rows={players.map((p) => ({
-              id: p.id,
-              name: p.name,
-              end: p.number && `#${p.number}`,
-            }))}
-            onChange={(id) => id && move({ kind: "player", id })}
-          />
-        )}
-      </>
-    );
-  }
-  if (!data.practice.self || (!both && subject.kind === "personal"))
+  } else if (!data.practice.self || (!both && subject.kind === "personal"))
     return null;
   const role = data.practice.position ?? "skater";
+  const mine = both
+    ? [
+        { value: "skater", label: "Skater" },
+        { value: "goalie", label: "Goalie" },
+      ]
+    : [{ value: "me", label: "Me" }];
   return (
-    <Slab
-      label="Whose clips"
-      buttons
-      views
-      disabled={busy}
-      value={subject.kind === "team" ? "team" : both ? role : "me"}
-      options={[
-        ...(both
-          ? [
-              { value: "skater", label: "Skater" },
-              { value: "goalie", label: "Goalie" },
-            ]
-          : [{ value: "me", label: "Me" }]),
-        { value: "team", label: data.name },
-      ]}
-      onChange={(next) =>
-        next === "team"
-          ? move({ kind: "team" }, visit.role)
-          : move(
+    <>
+      <Slab
+        label="Whose clips"
+        buttons
+        views
+        disabled={busy}
+        value={
+          subject.kind === "personal" ? (both ? role : "me") : subject.kind
+        }
+        options={
+          staff
+            ? [
+                { value: "team", label: "Team" },
+                { value: "player", label: "Players" },
+              ]
+            : [...mine, { value: "team", label: data.name }]
+        }
+        onChange={(next) => {
+          const [first] = players;
+          if (next === "team") move({ kind: "team" }, visit.role);
+          else if (next !== "player")
+            move(
               { kind: "personal" },
               next === "goalie" || next === "skater" ? next : undefined,
-            )
-      }
-    />
+            );
+          else if (first) move({ kind: "player", id: first.id });
+        }}
+      />
+      {subject.kind === "player" && (
+        <Choice
+          label="Players"
+          value={subject.id}
+          rows={players.map((p) => ({
+            id: p.id,
+            name: p.name,
+            end: p.number && `#${p.number}`,
+          }))}
+          onChange={(id) => id && move({ kind: "player", id })}
+        />
+      )}
+    </>
   );
+}
+
+/** Whether the page has its second column. Its style says so, for the width of
+ * the page is not the window's. */
+function useBeside(root: RefObject<HTMLElement | null>) {
+  const [beside, setBeside] = useState(false);
+  useLayoutEffect(() => {
+    const page = root.current;
+    if (!page) return;
+    const side = page.querySelector<HTMLElement>(".hone-date__aside");
+    const read = () => {
+      setBeside(getComputedStyle(page).getPropertyValue("--beside") === "1");
+      // One taller than the screen stays with its end in view.
+      side?.style.setProperty("--tall", `${side.offsetHeight}px`);
+    };
+    read();
+    const watch = new ResizeObserver(read);
+    watch.observe(page);
+    if (side) watch.observe(side);
+    return () => watch.disconnect();
+  }, [root]);
+  return beside;
 }
 
 /** The clip on top, with the drill over it in the other half. */
@@ -975,6 +1049,7 @@ function Film({
   clip,
   half,
   habit,
+  blank,
   step,
   onReport,
 }: {
@@ -983,6 +1058,8 @@ function Film({
   clip?: DateClip;
   half: Half;
   habit?: DateClip["habit"];
+  /** What stands in the place of a clip. */
+  blank: ReactNode;
   step: (clip?: DateClip) => void;
   onReport?: () => void;
 }) {
@@ -1039,14 +1116,7 @@ function Film({
     data.cues?.some(
       (c) => c.drawing && c.habit === clip?.habit && c.clip === now,
     );
-  if (!clip && !drawn)
-    return (
-      <div className="hone-date__reel">
-        <div className="hone-date__blank">
-          <Rink />
-        </div>
-      </div>
-    );
+  if (!clip && !drawn) return <div className="hone-date__reel">{blank}</div>;
   const cut = (
     <Clip
       film={clip ? tape : none}

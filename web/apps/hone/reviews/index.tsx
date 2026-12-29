@@ -62,6 +62,7 @@ import { References, stopPlayback } from "../lesson";
 import { iceStyle } from "../lesson/ice";
 import { Choice, EVERY_DATE } from "../one/choice";
 import { type Dated, dateChoice, dateName } from "../one/dates";
+import { HalfSwitch } from "../one/half";
 import { Head } from "../one/head";
 import { Marks, Rail } from "../one/marks";
 import { Row, Rows, Verdict } from "../one/row";
@@ -225,15 +226,8 @@ export function Reviews(props: Props) {
                 />
                 <Marks bare hits={finding.hits} seen={finding.seen} />
               </div>
-              <Slab
-                label={REVIEWS}
-                buttons
-                views
+              <HalfSwitch
                 value={todo ? "todo" : "happened"}
-                options={[
-                  { value: "happened", label: "What happened" },
-                  { value: "todo", label: "What to do" },
-                ]}
                 onChange={(next) => {
                   stopPlayback();
                   here({ half: next === "todo" ? "do" : undefined });

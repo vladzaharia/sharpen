@@ -10,7 +10,6 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { Button, Poster } from "../../../../packages/ui/src";
-import { Slab } from "../../../../packages/ui/src/slab";
 import { REVIEWS } from "../../../../src/copy";
 import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
 import { topics } from "../../../../src/team/coaching/topics";
@@ -23,11 +22,11 @@ import {
   type DateClip,
   type DateSubject,
   dateVisit,
-  type Half,
   subjectKey,
 } from "../date/model";
 import { stopPlayback } from "../lesson";
 import { dateName } from "../one/dates";
+import { type Half, HalfSwitch } from "../one/half";
 import { Row, Rows, Verdict } from "../one/row";
 import { askPlan } from "../practice/asked";
 import { Rated } from "../rated";
@@ -126,18 +125,11 @@ export function PlayerBody({
       </div>
       {habit && (
         <>
-          <Slab
-            label={REVIEWS}
-            buttons
-            views
+          <HalfSwitch
             value={half}
-            options={[
-              { value: "happened", label: "What happened" },
-              { value: "todo", label: "What to do" },
-            ]}
             onChange={(next) => {
               stopPlayback();
-              turn(next === "todo" ? "todo" : "happened");
+              turn(next);
             }}
           />
           <div className="hone-date__say" data-both>
