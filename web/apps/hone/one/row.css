@@ -10,6 +10,15 @@
   .hone-row[data-small] .list-row {
     min-block-size: 52px;
   }
+  /* What a special theme hangs at the seam stays clear of the row's sign. */
+  @media screen and (forced-colors: none) {
+    .hone-row
+      .list-row[data-wear]:is(:root[data-worn]:not([data-volume="calm"]) *):not(
+        [data-plain] *
+      ) {
+      padding-inline-start: 8px;
+    }
+  }
   .hone-row .list-rows > :is(ul, ol) {
     column-gap: 14px;
   }

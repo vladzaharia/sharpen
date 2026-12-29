@@ -10,6 +10,7 @@ import { Sweater } from "../../../../packages/ui/src";
 import type { SweaterColors } from "../../../../packages/ui/src/ice";
 import { move } from "../../../../packages/ui/src/motion";
 import { RinkLines } from "../../../../packages/ui/src/rink-lines";
+import { lightIce } from "../lesson/ice";
 import type { PlayClock } from "./answer-clock";
 import {
   type Board,
@@ -212,7 +213,12 @@ export function AnswerRink({
       className="hone-answer__rink"
       data-small={small || undefined}
       data-whole={whole || undefined}
-      style={{ "--man": `${board?.size ?? 0}px` } as CSSProperties}
+      style={
+        {
+          "--man": `${board?.size ?? 0}px`,
+          ...(whole ? lightIce : undefined),
+        } as CSSProperties
+      }
       aria-hidden
     >
       {board && (

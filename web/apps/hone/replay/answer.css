@@ -151,14 +151,8 @@
     overflow: clip;
     background: var(--block);
   }
-  /* The light ice of every drill, with its own red and blue. */
+  /* The light ice of every drill: its colors come with the drawing. */
   .hone-answer__rink[data-whole] {
-    --sheet: #e6f2f7;
-    --mark: #04182e;
-    --route: #006c7a;
-    --rink-red: #c96070;
-    --rink-blue: #4485c3;
-    --crease: #88c9ee;
     --beyond: var(--film);
     --quiet: color-mix(in srgb, var(--route) 34%, var(--sheet));
     --tail: color-mix(in srgb, var(--mark) 42%, var(--sheet));
@@ -187,7 +181,7 @@
     }
   }
   .hone-answer__rink[data-whole] + button {
-    --focus: #04182e;
+    --focus: var(--black);
   }
   .hone-answer__rink > svg {
     position: absolute;

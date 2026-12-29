@@ -4,7 +4,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
-    background: var(--block);
+    background: var(--ground);
     color: var(--ink);
   }
   .hone-scout > * {
@@ -44,11 +44,20 @@
     transform-origin: 0 100%;
   }
   /* A long heading climbs towards what stands above it. */
-  * + .hone-scout__part:has(> .hone-strength) {
+  .hone-scout__part:has(> .hone-strength):not(:first-child) {
     margin-block-start: 16px;
   }
   .hone-scout__part .list-rows {
     --list-inset: 0px;
+  }
+  /* What a special theme hangs at the seam stays clear of the row's words. */
+  @media screen and (forced-colors: none) {
+    .hone-scout
+      .list-row[data-wear]:is(:root[data-worn]:not([data-volume="calm"]) *):not(
+        [data-plain] *
+      ) {
+      padding-inline-start: 8px;
+    }
   }
   .hone-scout__score {
     margin: 0;
