@@ -32,7 +32,7 @@ import {
   told,
 } from "./machine";
 
-describe("the doors of the machine at home", () => {
+describe("the doors of a machine of our own", () => {
   it("answer nobody without its key, and nothing else with it", async () => {
     await saved(1);
     for (const key of [KEY, "m".repeat(42), "m".repeat(31), PACKAGE])
@@ -522,7 +522,7 @@ describe("the night", () => {
   });
 });
 
-describe("without a key for the machine at home", () => {
+describe("without a key for a machine of our own", () => {
   it("goes out all the same", () => {
     // `cf deploy` refuses a secret that is named and was never set.
     expect(config).not.toMatch(/LAB_MINI_KEY_HASH: bindings/);

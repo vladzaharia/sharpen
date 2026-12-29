@@ -7,7 +7,7 @@ import {
 } from "../../src/team/coaching/places/doors";
 import type { Env } from "./index";
 
-// The doors of the machine at home: the app's own for a place that reads film, at this address and with a second key.
+// The doors of a machine of our own: the app's own for a place that reads film, at this address and with a second key.
 // A pass opens one lease and nothing else, the key only the question for work.
 
 const KEY_LENGTH = 32;

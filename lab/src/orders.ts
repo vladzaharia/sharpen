@@ -3,7 +3,7 @@ import list from "../leagues.json";
 import { instantOf } from "./allowed";
 import { PARTS, type Part, type Side } from "./rules";
 
-// What the machine at home is asked to do next. A reading comes first (`nextOrder`), then teaching (rounds.ts).
+// What a machine of our own is asked to do next. A reading comes first (`nextOrder`), then teaching (rounds.ts).
 
 const minute = 60_000;
 /** A reading is begun only with this much of the night left. */

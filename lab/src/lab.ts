@@ -1853,7 +1853,7 @@ export class HoneLab extends DurableObject<Env> {
     return {};
   }
 
-  // What the machine at home is given to read (doors.ts), and what comes back (runner.ts). None of it is an entrypoint.
+  // What a machine of our own is given to read (doors.ts), and what comes back (runner.ts). None of it is an entrypoint.
 
   private sidesOf(film: string): Sides | undefined {
     return this.sql
