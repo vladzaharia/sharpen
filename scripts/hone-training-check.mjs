@@ -10,7 +10,6 @@ import {
   inMore,
   libraryRow,
   mainPlace,
-  openDoor,
   reached,
   setDone,
   setGoalie,
@@ -501,9 +500,6 @@ export function checkCoaching(capture) {
     const rate = page.locator(".hone-frame__rate");
     const period = page.getByRole("group", { name: "Game", exact: true });
     const chosen = period.getByRole("button", { pressed: true });
-    const falcons = page.locator(".hone-frame__plot-who", {
-      hasText: "Falcons",
-    });
     const summary = page.getByRole("region", { name: "Overall review" });
     const overall = async () => {
       await chosen.filter({ hasText: "All dates" }).waitFor();
@@ -516,12 +512,6 @@ export function checkCoaching(capture) {
     await capture(t, `${id}-findings`);
     // All dates, then the games, newest first: the Falcons game is the older one.
     const older = period.getByRole("button").last();
-    const oneGame = async () => {
-      await rate.getByText("2 of 3", { exact: true }).waitFor();
-      assert.equal(await older.getAttribute("aria-pressed"), "true");
-      await falcons.waitFor();
-      assert.equal(await page.locator(".hone-frame__plot-who").count(), 1);
-    };
     // A game chosen here is the page of its date.
     const oneDate = async () => {
       await dated("Sat Oct 31, Falcons");
@@ -1061,13 +1051,15 @@ export function checkAway(capture) {
     await named(page, "Exercise", "Bodyweight squat");
     await visitHone(page, "Overview");
     await heading(home);
-    assert.ok(
-      await button("Resume workout").evaluate((button) => {
-        const rect = button.getBoundingClientRect();
-        return rect.top >= 0 && rect.bottom <= innerHeight;
-      }),
-    );
-    await button("Resume workout").click();
+    // The workout left half way stands on the Overview.
+    const workout = page.getByRole("list", { name: "Workout", exact: true });
+    await workout.getByText("Resume", { exact: true }).waitFor();
+    const resume = workout.getByRole("button", { name: /Bodyweight squat/ });
+    // First of what is new: above the film.
+    const row = await resume.boundingBox();
+    const film = await page.locator(".hone-overview__play").boundingBox();
+    assert.ok(row && film && row.y < film.y);
+    await resume.click();
     await button("Undo set 1, Bodyweight squat").waitFor();
     await button("Undo set 1, Bodyweight squat").click();
     await setDone(page, 1, "Bodyweight squat");
