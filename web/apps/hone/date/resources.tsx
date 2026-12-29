@@ -19,7 +19,6 @@ import { previewDrill } from "../../../../src/training/practice";
 import { Gone } from "../../../shell/gone";
 import type { Visit } from "../data";
 import { learningVisit } from "../learning";
-import { DrillPreview } from "../lesson/preview";
 import { replayClock } from "../replay/clock";
 
 export type ResourceProps = {
@@ -214,11 +213,10 @@ function Training({
   const move = !staff && id && exercise(id);
   if (!drill) return null;
   return (
-    <RowList label="Related training" cells={{ lead: true }}>
+    <RowList label="Related training">
       <ListRow
         name={drill.title}
         meta={`OnIce, ${drill.minutes} min, ${drill.players}`}
-        lead={<DrillPreview x={drill} />}
         open={
           <button
             type="button"

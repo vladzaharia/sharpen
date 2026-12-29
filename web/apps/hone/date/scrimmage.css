@@ -8,20 +8,21 @@
     list-style: none;
   }
   .hone-scrimmage__shared li {
-    flex: 0 0 54px;
+    flex: 0 0 max(54px, 2.75rem);
   }
   .hone-scrimmage__shared li > * {
     display: grid;
     align-content: end;
     justify-items: center;
     inline-size: 100%;
-    block-size: 142px;
+    block-size: calc(118px + 1.5rem);
     padding: 0;
     border: 0;
     background: none;
     color: inherit;
     font: 700 var(--t-small) / 1.6 var(--body);
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
   .hone-scrimmage__shared button {
     cursor: pointer;
