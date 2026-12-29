@@ -1322,8 +1322,8 @@ export async function runLeagueJobs(core: Core, nowMs = Date.now()) {
           now - RE_REQUEST,
           DISPATCH_BATCH,
         )
-        .toArray())
-    core.storage.transactionSync(() => {
+        .toArray()) {
+    const over = core.storage.transactionSync(() => {
       const current = sql
         .exec<JobRow>(
           "SELECT * FROM league_jobs WHERE id = ? AND state = 'waiting' AND request_key IS ?",
@@ -1331,8 +1331,22 @@ export async function runLeagueJobs(core: Core, nowMs = Date.now()) {
           row.request_key,
         )
         .toArray()[0];
-      if (current) fail(core, current, "no answer", now);
+      if (!current) return false;
+      fail(core, current, "no answer", now);
+      return !!sql
+        .exec(
+          "SELECT 1 FROM league_jobs WHERE id = ? AND state <> 'due' AND NOT EXISTS (SELECT 1 FROM league_jobs WHERE state = 'waiting' AND request_key = ?)",
+          current.id,
+          current.request_key,
+        )
+        .toArray().length;
     });
+    // A job given up takes its queued request with it, so nothing is read for nobody.
+    if (over && row.request_key)
+      await league
+        .feed(payloadOf(row).provider)
+        .forget(league.guildId, [row.request_key]);
+  }
   const count = leagueReserve(core, now);
   const reported = `${day}:${count}`;
   if (core.storage.kv.get(RESERVE_KEY) !== reported) {
