@@ -9,6 +9,7 @@ import {
   monthDay,
 } from "./core/game-clock.ts";
 import type { Timing } from "./team/availability";
+import type { Theme } from "./team/coaching/feedback-read";
 import type { BookId } from "./team/rules/books/books";
 
 /** The captain app's label on Discord links and in the tour. */
@@ -2670,6 +2671,33 @@ export const STRENGTH = {
 
 /** The platform's page of what people rate about Hone+. */
 export const RATINGS_HEADING = "Ratings";
+export const RATING_TOPICS: Record<Theme, string> = {
+  wrong_person: "Wrong player",
+  wrong_fact: "Wrong facts",
+  wrong_side: "Wrong side",
+  wrong_moment: "Wrong moment",
+  unclear: "Unclear",
+  known: "Already known",
+  repeated: "Repeated",
+  level: "Wrong level",
+  setting: "Not possible for them",
+  disagree: "Disagreed",
+  missing: "Something missing",
+  tone: "Harsh tone",
+  helpful: "Helpful",
+  other: "Not about the advice",
+};
+/** The chip for comments that no topic was given to yet. */
+export const NOT_READ = "Not read";
+export const notReadSince = (day: string) => `Not read since ${day}`;
+export const notShown = (count: number) =>
+  `${count.toLocaleString("en-US")} not shown`;
+export const IDEA_VERDICTS = {
+  help: "Would help",
+  not: "Would not help",
+  unsure: "Unsure",
+} as const;
+export const IDEAS_NOTE = "A model’s opinion, not tested";
 /** Why a thumb went down, on the thumbs and on the operator's page. */
 export const RATING_REASONS = {
   notMe: "Not me",
