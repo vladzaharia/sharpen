@@ -246,7 +246,8 @@ def build(
     length, width = rink.sheet.length, rink.sheet.width
     found, cloth, first = ways(places, hints, length, width), worn or {}, looks
     if league:
-        told = told_paths(first, found, cloth)
+        own = {ident: some for ident, some in reads.items() if ident not in closed}
+        told = told_paths(first, found, cloth, own)
     else:
         cloth = with_names(cloth)
         told = Told(first, cloth, *paths(first, found), False, ())

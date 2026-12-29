@@ -8,7 +8,7 @@ import json
 import shutil
 import tempfile
 import unittest
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from contextlib import redirect_stderr
 from math import pi
 from pathlib import Path
@@ -22,7 +22,7 @@ from test_record_puck import judge
 from vision.board import _nothing
 from vision.record import build as record_build
 from vision.record import form
-from vision.record.build import build
+from vision.record.build import Reads, build
 from vision.record.carry import carry
 from vision.record.form import Look, check_head, record_file, unpack
 from vision.record.judge import open_record
@@ -577,7 +577,12 @@ class FormTests(unittest.TestCase):
         self.assertLess(row[4], 90)
 
     def _two_teams(
-        self, named: int, league: bool = True, unnamed: bool = True
+        self,
+        named: int,
+        league: bool = True,
+        unnamed: bool = True,
+        reads: Reads | None = None,
+        closed: Collection[int] = (),
     ) -> tuple[Any, dict[str, Any], set[int], str]:
         """A film of a white team and a black one, with every so many of the black one's looks
         named: its head, its rows, the paths in black, and the log. Two lines of five a side,
@@ -621,7 +626,9 @@ class FormTests(unittest.TestCase):
                 (folder / f"{n}.json").write_text(json.dumps(ticks))
             of = {"map": "drawn.1", "rules": "1"}
             with mock.patch.object(record_build, "clock", wraps=record_build.clock) as clock:
-                head, _ = build(index, folder, _rink(), of, {}, {}, worn=worn, league=league)
+                head, _ = build(
+                    index, folder, _rink(), of, {}, reads or {}, closed, worn=worn, league=league
+                )
             self.assertIs(clock.call_args.args[3], league)  # The longest period is a league's.
             read = {}
             for name in ("paths", "shifts"):
@@ -649,6 +656,12 @@ class FormTests(unittest.TestCase):
         self.assertEqual(head["sides"], {"a": 1, "b": 5})
         told = {row[0]: row[3] for row in read["paths"]}
         self.assertEqual(told, {path: "b" if path in dark else "a" for path in told})
+
+    def test_the_numbers_of_the_forgotten_do_not_tell_the_teams(self) -> None:
+        his, theirs = [(5.0, 7, 0.96)] * 3, [(5.0, 8, 0.96)] * 3
+        with mock.patch.object(record_build, "told_paths", wraps=record_build.told_paths) as told:
+            self._two_teams(named=1000, reads={1: his, 2: theirs}, closed={1})
+        self.assertEqual(told.call_args.args[3], {2: theirs})
 
     def test_only_a_leagues_game_has_its_teams_told_by_their_cloth(self) -> None:
         """Any other film has the record it has by the names alone, file names and all."""
