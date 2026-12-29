@@ -225,6 +225,20 @@ describe("spare time for the learning store", () => {
     expect(await coordinator().chooseBody(token)).toBe("wait");
   });
 
+  it("lets a review wait for the place that skeletons just gave back", async () => {
+    await ask("free", 3);
+    const { token, place } = await bodies();
+    expect(place).toBe("own");
+    expect((await ask("free", 3)).status).toBe(200);
+    // The try begins again, for the container.
+    const until = Date.now() + 3 * hour;
+    expect(await coordinator().enterBody(token, until)).toBe(true);
+    const review = runner();
+    expect(await choose(review)).toEqual({ place: "wait" });
+    await ask("free", 3);
+    expect(await choose(review)).toMatchObject({ place: "own" });
+  });
+
   it("has no skeletons for a courier of version 2, nor under the word none", async () => {
     await ask("free", 2);
     const { token, place } = await bodies();
