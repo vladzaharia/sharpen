@@ -222,6 +222,8 @@ export async function oneDate(t, traffic, { staff }) {
       const { pathname } = new URL(from, location.href);
       if (!answer.ok || !/^\/api\/[^/]+\/hone$/.test(pathname)) return answer;
       const hone = await answer.json();
+      // The goals of a film are read for a game's film only.
+      for (const film of hone.replays ?? []) film.kind ??= "game";
       for (const review of hone.reviews ?? [])
         review.shiftSeconds ??= [44, 51, 62, 38];
       return Response.json(hone);
@@ -257,6 +259,48 @@ export async function oneDate(t, traffic, { staff }) {
     false,
   );
   await capture(t, `${staff ? "rally" : "stride"}-one-date`);
+  // A choice from the list of clips is shown at the top of the page.
+  const top = await reel.boundingBox();
+  const last = date
+    .getByRole("list", { name: "Clips", exact: true })
+    .getByRole("button")
+    .last();
+  await last.scrollIntoViewIfNeeded();
+  await page.mouse.move(t.size[1] / 2, t.size[2] / 2);
+  await page.mouse.wheel(0, 4000);
+  await until(async () => (await reel.boundingBox())?.y !== top?.y);
+  await last.click();
+  await until(async () => (await reel.boundingBox())?.y === top?.y);
+  // A goal found on the film opens the replay at its second.
+  await goals
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("img", { name: "Watch" }) })
+    .first()
+    .getByRole("button")
+    .click();
+  await page.waitForURL(/section=replays/);
+  assert.equal(new URL(page.url()).searchParams.get("replay"), "12");
+  // The film's clock runs on from there.
+  await page.waitForFunction(() => {
+    const clock = document.querySelector(".hone-keys__clock time");
+    const at = Number(
+      clock?.getAttribute("datetime")?.match(/[\d.]+(?=S)/)?.[0],
+    );
+    return at >= 12 && at < 40;
+  });
+  await page.goto(dateUrl(staff, "g-final"));
+  await reel.waitFor();
+  // The other dates of the habit on top stand on the all-dates page.
+  await date.getByRole("button", { name: /Compare dates/ }).click();
+  await page.waitForURL((at) => at.searchParams.has("view"));
+  await page.goto(dateUrl(staff, "g-final"));
+  await reel.waitFor();
+  if (!staff) {
+    await date.getByText("What to do", { exact: true }).click();
+    await date.getByRole("heading", { name: "Film report" }).waitFor();
+    await date.getByText("What happened", { exact: true }).click();
+    await page.waitForURL((at) => !at.searchParams.has("half"));
+  }
   if (staff) {
     await date.getByRole("button", { name: /^Show your blade/ }).click();
     await date.getByRole("button", { name: "Send clip", exact: true }).click();

@@ -212,7 +212,7 @@ async function runChecks() {
     for (const staff of [false, true])
       await check(
         size,
-        { tier: "plus", rates: true, staff, sends: staff },
+        { tier: "plus", rates: true, staff, sends: staff, found: true },
         oneDate,
       );
   await check(sizes[0], { tier: "plus" }, bareDate);
