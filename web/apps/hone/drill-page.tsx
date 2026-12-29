@@ -26,6 +26,7 @@ import { Styles } from "../../shell/styles";
 import { DrillFilm, StartWords, useDrillFilm } from "./drill-band";
 import css from "./drill-page.css?url";
 import { DrillWhy } from "./drill-why";
+import { drillFact } from "./hub/drill";
 import { References, stopPlayback, VideoShortcut } from "./lesson";
 import { rinkCue, useJerseys } from "./lesson/jersey";
 import { useSide } from "./library-side";
@@ -163,7 +164,7 @@ function Led(props: Props) {
         name={<HeavyName name={x.title} />}
         tone={film.wrong ? "mistake" : "training"}
         sign={<Layers />}
-        end={<span className="hone-drill-page__fact">{x.players}</span>}
+        end={<span className="hone-drill-page__fact">{drillFact(x)}</span>}
       >
         <DrillFilm
           film={film}
@@ -187,6 +188,8 @@ function Led(props: Props) {
                 />
               </div>
               <Actions className="hone-drill-page__tools">
+                {add}
+                {save}
                 <HalfSpeed film={film} />
                 <Action
                   sign={<Route />}
@@ -195,8 +198,6 @@ function Led(props: Props) {
                 >
                   Full path
                 </Action>
-                {save}
-                {add}
               </Actions>
             </>
           }
@@ -257,8 +258,8 @@ function Film(props: Props) {
       >
         <Actions className="hone-drill-page__tools">
           {add}
-          <HalfSpeed film={film} />
           {save}
+          <HalfSpeed film={film} />
           <Action sign={<ListChecks />} disabled={busy} onClick={viewPlan}>
             View plan
           </Action>

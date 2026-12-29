@@ -101,6 +101,7 @@ export function StepWords({
 }) {
   return (
     <div className="hone-step__say" data-rated>
+      <FilmStyles href={css} />
       {line && <p className="hone-step__why">{line}</p>}
       <Poster lines={broken(step.name)} cap={cap} as="p" />
       <p className="hone-step__cue">{step.cue}</p>
