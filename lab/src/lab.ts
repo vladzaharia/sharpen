@@ -297,6 +297,8 @@ export type Learned = {
   (
     | { what: "failed"; part: Part; bar: Bar | null; trial?: true }
     | { what: "back"; part: Part; bar: Bar | null }
+    /** It has no network or open set to start from. */
+    | { what: "empty"; part: Part }
     | { what: "long"; films: number }
     | {
         what: "games";

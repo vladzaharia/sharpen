@@ -28,6 +28,26 @@ def games(*gains: float, **new: object) -> list[dict]:
     return [{"old": reading(40), "new": reading(40 + gain, **new)} for gain in gains]
 
 
+class Exam(unittest.TestCase):
+    def test_numbers_agree_as_well_as_today_or_reach_the_bar(self) -> None:
+        new = ["401871", "402100"]
+        for old, value, holds in (
+            (93.11, 94.9, True),
+            (93.11, 93.11, True),
+            (93.11, 93.1, False),
+            (96.0, 95.0, True),
+            (96.0, 94.9, False),
+            (None, 96.0, False),
+            (93.0, None, False),
+        ):
+            self.assertIs(rules.agrees(new, old, value), holds, (old, value))
+
+    def test_the_games_that_refused_a_reader_keep_the_bar_itself(self) -> None:
+        for games in (["398912", "398917"], ["398917", "402100"]):
+            self.assertIs(rules.agrees(games, 93.11, 94.9), False)
+            self.assertIs(rules.agrees(games, 93.11, 95.0), True)
+
+
 class Bars(unittest.TestCase):
     def test_the_trial_says_yes_early_only_to_a_clear_gain_in_every_game(self) -> None:
         for n in (2, 3):

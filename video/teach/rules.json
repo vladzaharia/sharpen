@@ -67,6 +67,7 @@
   "parts": {
     "numbers": {
       "weights": "numbers",
+      "strict": ["398912", "398917"],
       "bars": {
         "answered": 10,
         "sure": 2,
