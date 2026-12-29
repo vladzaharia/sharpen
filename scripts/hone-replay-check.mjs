@@ -114,7 +114,7 @@ export async function chooseSpeed(page, speed) {
 
 export async function privateScreen(page, profile) {
   // The film room also contains an independent lesson with public references.
-  const root = page.locator(".hone-scrim, .hone-room, .hone-clip").first();
+  const root = page.locator(".hone-date, .hone-room, .hone-clip").first();
   const copy = await root.evaluate((el) => {
     const words = [];
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -403,10 +403,10 @@ const whose = (page, name) =>
     .getByRole("radio", { name, exact: typeof name === "string" })
     .check({ force: true });
 
-/** @param {Harness} t @param {Traffic} traffic @param {string} action @param {string} id @param {number} at */
+/** @param {Harness} t @param {Traffic} traffic @param {string | import("playwright").Locator} action @param {string} id @param {number} at */
 async function openReplay({ page, errors }, traffic, action, id, at) {
   const start = traffic.replays.length;
-  await button(page, action).click();
+  await (typeof action === "string" ? button(page, action) : action).click();
   const title = page.locator(".hone-room__name b");
   await title.waitFor();
   assert.ok(
@@ -560,8 +560,8 @@ async function heatPlaysOn(page) {
   await playback(page, "Play").waitFor();
 }
 
-/** The replay room, opened at the film's second. A named moment plays the
- * film in the page first.
+/** The replay room, opened at the film's second, by the button or by the row
+ * of a moment.
  * @param {Harness} t @param {Traffic} traffic @param {string} moment @param {number} at @param {()=>Promise<void>} [capture] */
 export async function checkScrimmageReplay(t, traffic, moment, at, capture) {
   const { page } = t;
@@ -569,8 +569,8 @@ export async function checkScrimmageReplay(t, traffic, moment, at, capture) {
   const day = await scrim.day();
   const number = await scrim.jersey();
   const id = `scrimmage-${dates.find((date) => dayName(date) === day)}`;
-  const from = moment ? await scrim.plays(moment, at) : at;
-  await openReplay(t, traffic, "Watch replay", id, from);
+  const from = moment ? scrim.moment(moment) : "Watch replay";
+  await openReplay(t, traffic, from, id, at);
   if (capture) {
     await capture();
     if (t.size[0] === "phone") await checkSystemText(page);

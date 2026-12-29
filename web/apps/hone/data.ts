@@ -36,6 +36,7 @@ export type Screen =
   | "privacy"
   | "video"
   | "camera"
+  | "date"
   | number;
 
 // Only the position and opaque selection go in navigation history. Resolve
@@ -86,12 +87,10 @@ export type Visit = {
   resource?: string;
   lesson?: string;
   followMine?: boolean;
-};
-export type ScrimmageReturn = {
-  game: string;
-  detail: string;
-  resource?: string;
-  followMine?: boolean;
+  /** The other half of one date: what to do. */
+  half?: "do";
+  /** The clip a date opens on. Never in an address. */
+  watch?: string;
 };
 
 // A link's filters belong to that visit. A drill can return to its review,
@@ -102,22 +101,11 @@ export function honeHistory(
     | Screen
     | "back"
     | Visit
-    | { fromScrimmage: ScrimmageReturn; destination: Visit }
     | (Visit & { fromReview: ReviewReturn })
     | { page: number | "focus"; detail: string; fromReplay: ReplayReturn }
     | { filter: Filters }
     | { choose: string; recording?: string },
 ): Visit[] {
-  if (typeof next === "object" && "fromScrimmage" in next) {
-    const current = stack.at(-1);
-    if (current?.page !== "scrimmages" || current.at !== undefined)
-      return stack;
-    return [
-      ...stack.slice(0, -1),
-      { ...current, ...next.fromScrimmage },
-      next.destination,
-    ];
-  }
   if (typeof next === "object" && "choose" in next) {
     const last = stack.at(-1);
     if (last?.page !== "focus") return stack;
@@ -158,11 +146,6 @@ export function honeHistory(
     const visit = stack.at(-1);
     if (!visit) return [target];
     return [...stack.slice(0, -1), { ...visit, resume: fromReview }, target];
-  }
-  if (typeof next === "object" && "at" in next && next.page === "scrimmages") {
-    const { game, detail } = next;
-    if (stack.at(-1)?.page !== "scrimmages") return [...stack, next];
-    return [...stack.slice(0, -1), { page: "scrimmages", game, detail }, next];
   }
   if (typeof next === "object") return [...stack, next];
   if (next === "back") return stack.slice(0, -1);

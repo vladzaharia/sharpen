@@ -8,7 +8,7 @@ import { activity, drills, groupFit } from "../../../src/training/practice";
 import { StageContext } from "../../shell/stage";
 import { drillDestination } from "./bookmark";
 import { honeEntry, honeHistory, type Visit } from "./data";
-import { honeSearch, reviewTarget, viewPosition } from "./links";
+import { dated, honeSearch, reviewTarget, viewPosition } from "./links";
 import { Practice } from "./practice";
 import { ReviewSurface } from "./review";
 import {
@@ -132,6 +132,36 @@ describe("Hone navigation", () => {
       expect(viewPosition({ page: "replays", game }, data)).toBeUndefined();
   });
 
+  it("opens the page of a date for a league game, and no other", () => {
+    const own = (visit: Visit) => expect(dated(visit)).toBe(visit);
+    expect(dated({ page: "coaching", filters: { game: "g1" } })).toEqual({
+      page: "date",
+      game: "g1",
+      half: "do",
+    });
+    expect(
+      dated({ page: "goalies", detail: "findings", filters: { game: "g1" } }),
+    ).toEqual({ page: "date", game: "g1", role: "goalie" });
+    expect(dated({ page: "team", game: "g1", detail: "touch" })).toEqual({
+      page: "date",
+      game: "g1",
+      detail: "touch",
+      filters: { subject: "team" },
+    });
+    own({ page: "findings", filters: { subject: "team", topic: "touch" } });
+    own({ page: "review", game: "scrimmage-2026-12-05", move: "wide" });
+    own({ page: "scrimmages", game: "2026-12-05", at: 0 });
+    own({ page: "scrimmages" });
+    own({ page: "review", game: "scrimmage-2026-12-05" });
+    expect(
+      dated({ page: "scrimmages", game: "2026-12-05", detail: "8" }),
+    ).toEqual({ page: "date", game: "scrimmage-2026-12-05", player: "8" });
+    own({ page: "review", game: "g1", move: "wide" });
+    own({ page: "watch", filters: { subject: "scout-hogs", game: "g1" } });
+    own({ page: "scouting", game: "g1" });
+    own({ page: "replays", game: "g1" });
+  });
+
   it("shares a skate plan without starting a timer for the recipient", () => {
     expect(honeEntry(honeSearch({ page: "skate" }))).toEqual({ page: "plan" });
   });
@@ -147,12 +177,29 @@ describe("Hone navigation", () => {
       {
         page: "goalies",
         detail: "findings",
-        filters: { subject: "player-one", game: "g1" },
+        filters: { subject: "player-one" },
+      },
+      {
+        page: "date",
+        game: "g1",
+        detail: "touch",
+        half: "do",
+        filters: { subject: "team" },
       },
       { page: "prep", phase: 0, detail: "onTime" },
       { page: "prep", phase: 2 },
       { page: "scrimmages", game: "2026-12-05", detail: "0", at: 0 },
-      { page: "scrimmages", game: "2026-12-05", detail: "" },
+      {
+        page: "date",
+        game: "scrimmage-2026-12-05",
+        player: "0",
+        lesson: "l1",
+      },
+      {
+        page: "date",
+        game: "scrimmage-2026-12-05",
+        player: "all",
+      },
       { page: "replays", game: "game-one", playerView: true, at: 49.25 },
       { page: "video", game: "game-two" },
       { page: "video", detail: "scouting" },
@@ -161,9 +208,9 @@ describe("Hone navigation", () => {
       { page: "camera", detail: "f".repeat(32) },
       {
         page: "watch",
-        filters: { subject: "team", game: "g2", topic: "touch" },
+        filters: { subject: "team", topic: "touch" },
       },
-      { page: "review", player: "p1", game: "g3" },
+      { page: "review", player: "p1" },
       { page: "review", game: "scrimmage-2026-12-05", move: "wide" },
       {
         page: "review",
@@ -467,7 +514,13 @@ describe("Hone navigation", () => {
     expect(drill.at(-1)).toEqual({ page: 0 });
     const back = honeHistory(drill, "back");
     expect(honeHistory(drill, "back")).toEqual(back);
-    expect(back).toEqual([{ page: "players", player: "one", game: "last" }]);
+    expect(back).toEqual([
+      {
+        page: "date",
+        game: "last",
+        filters: { subject: `player-${keyOf("one")}` },
+      },
+    ]);
     const hub = honeHistory(back, "back");
     for (const page of ["scouting", "players", "team", "review"] as const)
       expect(honeHistory(hub, page)).toEqual([{ page }]);
@@ -796,10 +849,11 @@ describe("every old Hone address", () => {
     [
       "section=findings&subject=team&game=g1&topic=touch&role=goalie",
       {
-        page: "findings",
+        page: "date",
         role: "goalie",
-        detail: undefined,
-        filters: { subject: "team", game: "g1", topic: "touch" },
+        game: "g1",
+        detail: "touch",
+        filters: { subject: "team" },
       },
       "Reviews, same subject, habit and date; role kept",
     ],
@@ -831,7 +885,11 @@ describe("every old Hone address", () => {
     ],
     [
       "section=players&player=p1&game=g1",
-      { page: "players", game: "g1", player: "p1" },
+      {
+        page: "date",
+        game: "g1",
+        filters: { subject: `player-${keyOf("p1")}` },
+      },
       "Reviews, same player and date; Rally: Players side",
     ],
     [
@@ -856,28 +914,34 @@ describe("every old Hone address", () => {
     [
       "section=watch&detail=touch&subject=team&game=g1",
       {
-        page: "watch",
+        page: "date",
+        game: "g1",
         detail: "touch",
-        filters: { subject: "team", game: "g1", topic: undefined },
+        filters: { subject: "team" },
       },
       "Reviews, that date's clips of the habit",
     ],
     [
       "section=film&subject=personal&detail=touch&game=g1",
-      { page: "review", game: "g1", detail: "touch", film: "personal" },
+      {
+        page: "date",
+        game: "g1",
+        detail: "touch",
+        filters: { subject: "personal" },
+      },
       "The date with that clip on top",
     ],
     [
       "section=example&game=g1&detail=touch",
-      { page: "example", game: "g1", detail: "touch" },
+      { page: "date", game: "g1", detail: "touch" },
       "The date with that clip on top",
     ],
     [
       "section=scrimmages&game=2026-12-05&detail=7.1&lesson=l1",
       {
-        page: "scrimmages",
-        game: "2026-12-05",
-        detail: "7.1",
+        page: "date",
+        game: "scrimmage-2026-12-05",
+        player: "7",
         lesson: "l1",
       },
       "That date, sweater and resource kept",

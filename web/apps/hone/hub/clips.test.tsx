@@ -1,9 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { HubData } from "../data";
-import { Playhead } from "../film";
-import type { HomeProps } from "../hub";
 import { moments } from "../replay/moments";
-import { clipsBlock, latestClips } from "./clips";
+import { latestClips } from "./clips";
 
 vi.mock("../replay/moments", () => ({ moments: vi.fn() }));
 vi.mock("../replay/answer", () => ({
@@ -29,24 +27,8 @@ describe("latestClips for a goalie", () => {
     ]);
   });
 
-  it("has no clips block when every play is a skater's", () => {
+  it("has none when every play is a skater's", () => {
     found("support");
     expect(latestClips(data, false)).toBeUndefined();
-  });
-
-  it.each([
-    ["keeps the film side black, as a skater's", false, true],
-    ["lights a save made in time", true, false],
-  ])("%s", (_, matched, quiet) => {
-    found("goalieSet");
-    const clips = latestClips(data, false);
-    if (!clips?.list[0]) throw new Error("no clips");
-    clips.list[0].matched = matched;
-    const props = { data } as unknown as HomeProps;
-    const film = new Playhead({ id: clips.game.id, start: 0, end: 10 });
-    expect(
-      clipsBlock(props, clips, film, { index: 0, side: "film" }, () => {})
-        .quiet,
-    ).toBe(quiet);
   });
 });

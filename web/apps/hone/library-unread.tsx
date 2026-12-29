@@ -124,6 +124,7 @@ function headOf(
         staff ? SCOUTING : GAME_PREP,
         staff ? "scouting" : "game prep",
       );
+    case "date":
     case "findings":
     case "review":
     case "team":

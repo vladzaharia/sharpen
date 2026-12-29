@@ -31,20 +31,3 @@
     text-wrap: pretty;
   }
 }
-@layer features {
-  .hone-privacy-way {
-    display: grid;
-    align-content: start;
-    min-block-size: 44px;
-  }
-  .hone-privacy-way__changed {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-sm) var(--space);
-  }
-  .hone-privacy-way__changed p {
-    margin: 0;
-    font-weight: 700;
-  }
-}

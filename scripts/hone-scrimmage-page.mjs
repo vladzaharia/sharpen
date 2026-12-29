@@ -16,91 +16,68 @@ export const dayName = (date) => {
   return year === String(new Date().getFullYear()) ? day : `${day}, ${year}`;
 };
 
-/** The scrimmage page: its date, whose evening is open and its film.
+/** A scrimmage on the page of its date: the day, whose jersey is open and the
+ * lists under the strip.
  * @param {Page} page */
 export function scrimmagePage(page) {
-  const date = page.getByRole("button", { name: /^Scrimmage, / });
-  const jerseys = page.getByRole("group", { name: "Jersey", exact: true });
-  const rows = page
-    .getByRole("list", { name: "Scrimmages", exact: true })
-    .getByRole("listitem");
-  const film = page.getByRole("group", { name: "Film", exact: true });
-  const hour = page.getByRole("slider", { name: "Scrimmage", exact: true });
+  const date = page.locator(".hone-date .hone-choice");
+  const jerseys = page.getByRole("group", { name: "Jerseys", exact: true });
+  const rows = page.locator(".hone-choice__list").getByRole("listitem");
   const pressed = jerseys.locator("[aria-pressed=true]");
   const day = async () =>
-    ((await date.getAttribute("aria-label")) ?? "").replace("Scrimmage, ", "");
+    ((await date.textContent()) ?? "").match(
+      /[A-Z][a-z]{2} [A-Z][a-z]{2} \d+(, \d{4})?/,
+    )?.[0] ?? "";
   /** The open jersey, or nothing for the whole team. */
   const jersey = async () => {
     await pressed.waitFor();
-    return (await pressed.getAttribute("data-number")) ?? "";
+    return (await pressed.textContent())?.match(/^#(\d+)/)?.[1] ?? "";
   };
   return {
     date,
     jerseys,
     rows,
-    film,
-    hour,
     day,
     jersey,
     shifts: page.getByRole("list", { name: "Shifts", exact: true }),
     /** @param {string} iso @param {string} [number] */
     async shows(iso, number) {
-      await page
-        .getByRole("button", {
-          name: `Scrimmage, ${dayName(iso)}`,
-          exact: true,
-        })
-        .waitFor();
+      await date.filter({ hasText: `${dayName(iso)}, scrimmage` }).waitFor();
       if (number !== undefined) assert.equal(await jersey(), number);
     },
     /** @param {string} iso */
     async toDate(iso) {
       await date.click();
       await rows
-        .getByRole("button", { name: new RegExp(`^${dayName(iso)}\\b`) })
+        .filter({ hasText: dayName(iso) })
+        .getByRole("button")
         .click();
       await rows.first().waitFor({ state: "hidden" });
       await this.shows(iso);
     },
     /** @param {string} number Nothing is the whole team. */
     async toJersey(number) {
-      const press = number
-        ? jerseys.locator(`[data-number="${number}"]`)
-        : jerseys.getByRole("button", { name: /Team/ });
+      const press = jerseys.getByRole("button", {
+        name: number ? new RegExp(`^#${number}\\b`) : "All",
+      });
       await press.click();
-      await jerseys
-        .locator(
-          `${number ? `[data-number="${number}"]` : ":not([data-number])"}[aria-pressed=true]`,
-        )
-        .waitFor();
+      await press.and(page.locator("[aria-pressed=true]")).waitFor();
     },
     /** Which of the lists stands open. @param {string} name */
     async list(name) {
-      const choice = page
-        .getByRole("group", { name: "Moments", exact: true })
-        .or(page.getByRole("radiogroup", { name: "Moments", exact: true }))
-        .getByRole("radio", { name, exact: true });
-      if (await choice.count()) await choice.check();
+      await page
+        .getByRole("group", { name: "Show", exact: true })
+        .getByRole("button", { name: new RegExp(`^${name}`) })
+        .click();
     },
-    /** Plays the film from one of the page's moments, and stops it.
-     * @param {string} moment @param {number} at */
-    async plays(moment, at) {
-      await page.getByRole("button", { name: moment, exact: true }).click();
-      await page.waitForFunction(
-        (from) =>
-          Number(
-            document
-              .querySelector('.hone-scrim [role="slider"]')
-              ?.getAttribute("aria-valuenow"),
-          ) >= from,
-        Math.floor(at),
-      );
-      // The hour is there before the film runs.
-      await film.getByRole("button", { name: "Pause", exact: true }).click();
-      await film.getByRole("button", { name: "Play", exact: true }).waitFor();
-      const now = Number(await hour.getAttribute("aria-valuenow"));
-      assert.ok(now < at + 15, `${moment} plays from ${at}, not ${now}`);
-      return now;
+    /** The row that opens the film at one moment: "Goal 1", "Shift 2".
+     * @param {string} moment */
+    moment(moment) {
+      const [name, n] = moment.split(" ");
+      return page
+        .getByRole("list", { name: `${name}s`, exact: true })
+        .getByRole("button")
+        .nth(Number(n) - 1);
     },
   };
 }

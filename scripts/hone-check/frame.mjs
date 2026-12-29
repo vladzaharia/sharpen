@@ -1254,8 +1254,7 @@ export async function shiftControls(t) {
       },
       [from, to],
     );
-  await scrimmagePage(page).plays("Watch shift 2", 210);
-  await named("Watch replay").click();
+  await scrimmagePage(page).moment("Shift 2").click();
   await named("Skate line").click();
   await at(2);
   await clock(210, 298);

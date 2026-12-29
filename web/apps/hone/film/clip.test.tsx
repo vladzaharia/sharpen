@@ -76,4 +76,11 @@ describe("a clip", () => {
     expect(html).toContain("inert");
     expect(html).not.toMatch(/Time of the clip|Full screen/);
   });
+
+  it("puts the drawing's time where its own stood", () => {
+    const bar = <p>Time of the play</p>;
+    const html = draw({ hidden: true, bar });
+    expect(html).toMatch(/<\/section><p>Time of the play/);
+    expect(draw({ bar })).not.toContain("Time of the play");
+  });
 });

@@ -1,0 +1,298 @@
+@layer features {
+  /* The page paints its own field up to the top of the screen. */
+  .old-page:has(.hone-overview) > .old-page__back {
+    display: none;
+  }
+  .old-page.old-page--own:has(.hone-overview) {
+    padding-block: 0;
+  }
+}
+@layer screens {
+  .hone-overview {
+    --band-top: calc(var(--head) + var(--safe-top));
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    min-inline-size: 0;
+    outline: none;
+  }
+  .hone-overview > * {
+    min-inline-size: 0;
+  }
+  .hone-overview__field {
+    --reel-least: 0px;
+    --reel: clamp(132px, calc(100dvh - 625px), 62.5cqi);
+  }
+  .hone-overview__body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .hone-overview__reel {
+    min-inline-size: 0;
+    margin-block-start: -34px;
+  }
+  /* The labels at the upper edge keep clear of the cut. */
+  .hone-overview__reel .hone-reel--drill > .hone-reel__cut {
+    --w: min(118cqw, (var(--tall) - 100cqw * var(--tan) * 1.25) * 1.667);
+  }
+  .hone-overview__field:has(.hone-head__bar) .hone-overview__reel {
+    margin-block-start: -20px;
+  }
+  .hone-overview__body .ui-poster,
+  .hone-overview__field .hone-head__body > .ui-poster {
+    --tall: 0.135;
+  }
+  .hone-overview__say {
+    min-block-size: 2.7em;
+    font-size: var(--t-body);
+    line-height: 1.35;
+  }
+  .hone-overview__say p {
+    margin: 0;
+    text-wrap: pretty;
+  }
+  .hone-overview__say > p:first-child {
+    font-weight: 650;
+  }
+  /* What is being read holds the place it will take. */
+  .hone-overview__reel[data-waits] {
+    display: grid;
+    block-size: calc(var(--reel) + 62px);
+  }
+  .hone-overview__reel[data-waits] > .hone-frame__ice {
+    block-size: var(--reel);
+    margin-block-start: 0;
+  }
+  .hone-overview__wait {
+    display: block;
+    border-radius: 2px;
+    background: currentColor;
+    opacity: 0.14;
+  }
+  .hone-overview__wait[data-of="end"] {
+    inline-size: 7em;
+    block-size: 1.1em;
+  }
+  .hone-overview__wait[data-of="bar"] {
+    block-size: 44px;
+  }
+  .hone-overview__wait[data-of="poster"] {
+    inline-size: min(100%, 15em);
+    block-size: calc(100cqi * var(--wait-poster, 0.39));
+  }
+  .hone-overview__wait[data-of="words"] {
+    inline-size: 80%;
+    block-size: 2.7em;
+  }
+  .hone-overview__wait[data-of="go"] {
+    block-size: 122px;
+  }
+  /* The steps to go on with stand where the buttons were. */
+  .hone-overview__next {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .hone-overview__next > .button {
+    min-block-size: 48px;
+  }
+  .hone-overview__next > .button:first-child {
+    grid-column: 1 / -1;
+    justify-content: space-between;
+    min-block-size: 60px;
+  }
+  .hone-overview__next small {
+    font-size: 1rem;
+  }
+  .hone-overview__none {
+    display: grid;
+    justify-items: start;
+    gap: 24px;
+    padding-block: 28px;
+  }
+  .hone-overview__none > .ui-poster {
+    justify-self: stretch;
+  }
+
+  .hone-overview__aside {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 26px;
+    padding: 18px var(--pad-r) 40px var(--pad);
+  }
+  .hone-overview__aside > section {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    justify-items: start;
+    gap: 8px;
+    min-inline-size: 0;
+  }
+  .hone-overview__aside > section > * {
+    inline-size: 100%;
+  }
+  .hone-overview__aside > section > .button {
+    inline-size: auto;
+  }
+  .hone-overview__h {
+    margin: 0;
+    font: 900 1.75rem / 1 var(--heading);
+    font-stretch: 78%;
+    transform: skewY(var(--slope));
+    transform-origin: 0 100%;
+  }
+  .hone-overview__quiet {
+    margin: 0;
+    color: var(--muted);
+  }
+  /* The newest play, the one large picture beside the drill. */
+  .hone-overview__play {
+    display: grid;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  .hone-overview__play > b {
+    margin-block-start: 4px;
+    font-weight: 650;
+  }
+  .hone-overview__play > span:last-child {
+    color: var(--muted);
+    font-size: 0.875rem;
+  }
+  .hone-overview__play:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 4px;
+  }
+  .hone-overview__number {
+    display: grid;
+    place-items: center;
+    min-inline-size: 40px;
+    block-size: 40px;
+    border-radius: 8px;
+    background: var(--ink);
+    color: var(--ground);
+    font: 900 1.25rem / 1 var(--heading);
+    font-stretch: 78%;
+  }
+  .hone-overview__open {
+    inline-size: calc(18 * var(--icon));
+    block-size: calc(18 * var(--icon));
+    color: var(--muted);
+  }
+  .hone-overview__about {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 22px;
+    min-block-size: 44px;
+  }
+  .hone-overview__about > :is(a, button) {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-block-size: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: 600 1rem / 1.2 var(--body);
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .hone-overview__about svg {
+    inline-size: calc(20 * var(--icon));
+    block-size: calc(20 * var(--icon));
+  }
+  .hone-overview__changed {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+  }
+  .hone-overview__changed > p {
+    margin: 0;
+  }
+  @media (hover: hover) {
+    .hone-overview__play:hover > b,
+    .hone-overview__about > :is(a, button):hover {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+  }
+
+  /* A phone on its side scrolls anyway; the drill keeps its size. */
+  @media (max-height: 500px) {
+    .hone-overview__field {
+      --reel: 200px;
+    }
+  }
+  @container shell-main (min-width: 48em) {
+    .hone-overview__aside {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 26px 28px;
+    }
+    .hone-overview__aside > section:first-child:has(.hone-overview__play) {
+      grid-column: 1 / -1;
+    }
+  }
+  @media (min-width: 75em) {
+    @container shell-main (min-width: 56em) {
+      .hone-overview {
+        --band-top: 14px;
+        min-block-size: 100dvh;
+        align-content: stretch;
+        grid-template-columns: minmax(0, 1fr) clamp(400px, 31vw, 560px);
+      }
+      .hone-overview__field {
+        --pad-r: 104px;
+        --reel: clamp(200px, calc(100dvh - 459px - 29.3cqi), 560px);
+        --wait-poster: 0.293;
+        position: relative;
+      }
+      /* The long cut between the two columns. */
+      .hone-overview__field::after {
+        content: "";
+        position: absolute;
+        z-index: 3;
+        inset: 0 auto 0 100%;
+        inline-size: 12rem;
+        background: var(--ground);
+        transform: skewX(var(--cut));
+        transform-origin: 0 0;
+        pointer-events: none;
+      }
+      .hone-overview__reel {
+        margin-block: -48px 8px;
+      }
+      /* The field goes on to the lower edge of the window. */
+      .hone-overview__field > .hone-head,
+      .hone-overview__field .hone-head__field {
+        block-size: 100%;
+      }
+      .hone-overview__field .hone-head__field {
+        padding-block-end: 24px;
+        clip-path: none;
+      }
+      .hone-overview__aside {
+        z-index: 4;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 26px;
+        padding: 78px max(28px, var(--pad-r)) 40px 8px;
+      }
+      .hone-overview__body .ui-poster,
+      .hone-overview__field .hone-head__body > .ui-poster {
+        --tall: 0.17;
+      }
+    }
+  }
+}

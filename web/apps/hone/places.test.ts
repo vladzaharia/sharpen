@@ -1,53 +1,31 @@
 import { describe, expect, it } from "vitest";
 import type { HubData } from "./data";
-import { desk, wings } from "./places";
+import { wings } from "./places";
 
-const data = (more: Partial<HubData> = {}) =>
-  ({
-    team: "t",
-    hone: true,
-    plus: true,
-    practice: { shared: [], log: [], favorites: [], priorities: [] },
-    ...more,
-  }) as unknown as HubData;
+const practice = (shared: unknown[] = []) =>
+  ({ practice: { shared } }) as unknown as HubData;
 const names = (of: HubData, staff = false) =>
-  wings(of, staff, false).flatMap(({ doors }) => doors.map(({ name }) => name));
+  wings(of, staff).flatMap(({ doors }) => doors.map(({ name }) => name));
 
-describe("the doors of Hone", () => {
-  it("shows no film and no workouts without Hone+", () => {
-    const list = wings(data({ plus: false }), false, false).map((w) => w.name);
-    expect(list).toEqual(["On the ice", "In goal"]);
-    expect(names(data({ plus: false }))).not.toContain("Skill plan");
+describe("the ways to train without Hone+", () => {
+  it("gives a player the drills, the plan and the log", () => {
+    expect(names(practice())).toEqual([
+      "Drills",
+      "Sessions",
+      "Basics",
+      "My plan",
+      "Training log",
+      "OnIce Training",
+      "Goalie drills",
+      "First saves",
+    ]);
   });
-  it("gives a player the way to each kind of training", () => {
-    expect(names(data())).toEqual(
-      expect.arrayContaining([
-        "Reviews",
-        "Open ice",
-        "Drills",
-        "Sessions",
-        "My plan",
-        "Skill plan",
-        "Training log",
-        "Goalie drills",
-        "Workouts",
-      ]),
-    );
+  it("gives a captain the group's plan and nobody's log", () => {
+    expect(names(practice(), true)).toContain("Group plan");
+    expect(names(practice(), true)).not.toContain("Training log");
   });
-  it("gives a captain the team's film and nobody's workouts", () => {
-    const list = names(data(), true);
-    expect(list).toEqual(
-      expect.arrayContaining(["Reviews", "Player coaching"]),
-    );
-    expect(list).not.toContain("Workouts");
-    expect(list).not.toContain("Training log");
-  });
-  it("keeps the captain's two desks open on the home, and from players", () => {
-    const open = (staff: boolean) =>
-      desk(data(), staff).map(({ name }) => name);
-    expect(open(true)).toEqual(["Scouting", "Manage film"]);
-    expect(open(false)).toEqual([]);
-    expect(names(data(), true)).not.toContain("Scouting");
-    expect(names(data(), true)).not.toContain("Manage film");
+  it("shows shared plans where there are some", () => {
+    expect(names(practice())).not.toContain("Shared plans");
+    expect(names(practice([{}]))).toContain("Shared plans");
   });
 });

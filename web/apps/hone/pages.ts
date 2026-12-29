@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 import type { AwayReturn } from "./away";
-import type { ScrimmageReturn, Visit } from "./data";
+import type { Visit } from "./data";
 import type { PracticeView } from "./practice";
 import type { ReviewVisit } from "./review/model";
 
@@ -8,7 +8,6 @@ export type Inner = {
   practice?: PracticeView;
   away?: AwayReturn["view"];
   review?: ReviewVisit;
-  scrimmage?: ScrimmageReturn;
 };
 export type Move = "push" | "replace" | "tab";
 export type Nested = {
