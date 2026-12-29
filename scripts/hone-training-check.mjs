@@ -64,6 +64,17 @@ async function framed(page, film) {
   return time;
 }
 
+/** From a player's Reviews to the page of its numbers.
+ * @param {Harness["page"]} page @param {string} [counted] */
+async function numbers(page, counted) {
+  const open = page.getByRole("button", { name: /^Numbers/ });
+  await open.waitFor();
+  if (counted)
+    await page.getByRole("heading", { name: counted, exact: true }).waitFor();
+  await open.click();
+  await page.getByRole("group", { name: "Game", exact: true }).waitFor();
+}
+
 /** What stands beside the page: behind "Details" where there is one.
  * @param {Harness["page"]} page */
 async function details(page) {
@@ -454,6 +465,8 @@ export function checkCoaching(capture) {
       await controls(t).audience(/Hollander/);
     }
     await heading(title);
+    // A player's Reviews counts the habit; its games and rows are behind Numbers.
+    if (!staff) await numbers(page, "3 of 5");
     const rate = page.locator(".hone-frame__rate");
     const period = page.getByRole("group", { name: "Game", exact: true });
     const chosen = period.getByRole("button", { pressed: true });
@@ -527,8 +540,19 @@ export function checkCoaching(capture) {
     assert.deepEqual(traffic.clips, ["second"]);
     await back(title);
     await overall();
-    await back(home);
-    await visitHone(page, "Coaching");
+    // Numbers was opened from Reviews, so the way home leads through it.
+    const leave = async () => {
+      if (!staff) await back(title);
+      await back(home);
+    };
+    // A player has no Coaching page in the menu: it is Follow-up of Reviews.
+    const coaching = async () => {
+      if (staff) return visitHone(page, "Coaching");
+      await visitHone(page, "Reviews");
+      await button("Follow-up").click();
+    };
+    await leave();
+    await coaching();
     await heading("What to practice");
     await capture(t, `${id}-coaching`);
     await button(/^Start /).click();
@@ -539,7 +563,7 @@ export function checkCoaching(capture) {
       .getByRole("button", { name: /^(End session|Leave without logging)$/ })
       .click();
     await heading("What to practice");
-    await back(home);
+    await leave();
     await openDoor(page, "Reviewed clips");
     await heading("Reviewed clips");
     assert.equal(await button("Manage film").count(), staff ? 1 : 0);
@@ -645,7 +669,7 @@ export function checkCoaching(capture) {
     await libraryRow(page, "Skills", "Entering the zone").waitFor();
     await back(home);
     if (!staff) {
-      await visitHone(page, "Coaching");
+      await coaching();
       await heading("What to practice");
       await details(page);
       await button("Watch clip").click();
@@ -664,7 +688,7 @@ export function checkCoaching(capture) {
       // Where it stood over the page, it is put away before leaving.
       await page.keyboard.press("Escape");
       await page.getByRole("dialog").waitFor({ state: "hidden" });
-      await back(home);
+      await leave();
       // A game that has gone: the one way on stands in the first screen.
       const gone = new URL(page.url());
       gone.searchParams.set("section", "coaching");
@@ -695,6 +719,7 @@ export function checkNet(capture) {
     // The goalie side opens the one Reviews page.
     await button("Reviews").click();
     await heading("Reviews");
+    if (!staff) await numbers(page);
     const period = page.getByRole("group", { name: "Game", exact: true });
     const chosen = period.getByRole("button", { pressed: true });
     await chosen.filter({ hasText: "All dates" }).waitFor();
@@ -760,6 +785,7 @@ export function checkNet(capture) {
     await heading("What to practice");
     assert.equal(await habit.isChecked(), true);
     await back("Reviews");
+    if (!staff) await back("Reviews");
     await back("OnIce Training");
     await libraryRow(page, "Sessions", "Crease basics").waitFor();
     await capture(t, `${id}-crease`);
