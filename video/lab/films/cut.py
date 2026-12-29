@@ -10,9 +10,15 @@ from pathlib import Path
 from typing import NamedTuple
 
 from livebarn import Block
-from processor.cut import END_SECONDS, MAX_WAIT_SECONDS, SHORT_SECONDS
 from vision.confine import CODECS, confined
 
+# The picture starts at the first whole picture inside the game, never before it.
+MAX_WAIT_SECONDS = 20
+# Pictures are stored a little out of order, so a copy stops this much before the game's end.
+END_SECONDS = 0.25
+# A recording may run out a little early: its last picture is at most this long before the game's end.
+SHORT_SECONDS = 2
+# The film program knows the same three (processor/cut.py), which is not packed with this one.
 FILM = "film.mp4"
 _LOCAL = ["-protocol_whitelist", "file", "-codec_whitelist", CODECS, "-max_alloc", str(128 * 1024**2)]
 _FILM = [*_LOCAL, "-f", "mov", "-enable_drefs", "0", "-use_absolute_path", "0"]

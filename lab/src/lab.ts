@@ -590,6 +590,7 @@ export class HoneLab extends DurableObject<Env> {
       if (sides) this.settle(id, sides);
     }
     this.settleSaved();
+    this.settleListed();
   }
   /** Once: the films the app saved before they had sides. */
   private settleSaved() {
@@ -609,6 +610,28 @@ export class HoneLab extends DurableObject<Env> {
         if (sides) this.settle(id, sides);
       }
       kv.put("saved_sided", true);
+    });
+  }
+  /** Once: the listed league games that were saved for scouting before the app saved any. A session has no side. */
+  private settleListed() {
+    const { kv } = this.ctx.storage;
+    if (kv.get("listed_sided")) return;
+    this.ctx.storage.transactionSync(() => {
+      const films = this.sql
+        .exec<{ id: string; game: string; starts_at: string }>(
+          `SELECT id, game, starts_at FROM films
+           WHERE purpose = 'scouting' AND id NOT IN (SELECT film_id FROM sides)
+             AND id NOT IN (SELECT film_id FROM wanted)`,
+        )
+        .toArray();
+      for (const { id, game, starts_at } of films) {
+        const number = numberOf(game);
+        const listed = list.scouting.find((one) => String(one.game) === number);
+        const day = starts_at.slice(0, 10);
+        const sides = listed && lateSides(listed.type, number, day);
+        if (sides) this.settle(id, sides);
+      }
+      kv.put("listed_sided", true);
     });
   }
   private settle(film: string, { numbers, puck }: Sides) {
