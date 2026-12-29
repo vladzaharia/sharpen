@@ -1972,6 +1972,22 @@ try {
         ],
       };
       await shows("exceptions", "Numbers: went back, fewer sure numbers", 7);
+      learned = {
+        night: null,
+        stuck: null,
+        exceptions: [
+          { what: "form", part: "numbers", nights: 3 },
+          { what: "failed", part: "puck", bar: "longer", trial: true },
+          { what: "uncounted" },
+        ],
+        beside: [
+          { part: "numbers", stage: "watch", done: 3, of: 5 },
+          { part: "puck", stage: "trial", done: 2, of: 5 },
+        ],
+      };
+      await shows("watch", "Puck: trial failed, too slow", 6);
+      await parts.getByText(/, watch 3 of 5 games$/).waitFor();
+      await parts.getByText("Released, trial 2 of 5 games").waitFor();
       learned = null;
       await shows("silent", filled, 3);
       await page.getByRole("radio", { name: "Released only" }).check();

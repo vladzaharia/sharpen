@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Learned } from "../../../../src/team/coaching/places/machine";
-import { exceptionLines } from "./machine";
+import { besideLines, exceptionLines } from "./machine";
 
 vi.hoisted(() => {
   vi.stubGlobal("location", new URL("https://office.example/platform/film"));
@@ -55,5 +55,65 @@ describe("what the learning store says is wrong", () => {
       "Puck: went back",
       "1 film too long to read",
     ]);
+  });
+
+  it("tells a failed trial from a failed exam, each with its reason", () => {
+    expect(
+      exceptionLines([
+        { what: "failed", part: "numbers", bar: "sure" },
+        { what: "failed", part: "numbers", bar: "sure", trial: true },
+        { what: "failed", part: "puck", bar: "longer", trial: true },
+        { what: "failed", part: "puck", bar: "better", trial: true },
+        { what: "failed", part: "puck", bar: "fall", trial: true },
+        { what: "failed", part: "numbers", bar: "complete", trial: true },
+        { what: "failed", part: "numbers", bar: "form" },
+        { what: "failed", part: "numbers", bar: "again" },
+        { what: "failed", part: "puck", bar: null, trial: true },
+        { what: "back", part: "numbers", bar: "ran" },
+      ]),
+    ).toEqual([
+      "Numbers: exam failed, not sure enough",
+      "Numbers: trial failed, fewer sure numbers",
+      "Puck: trial failed, too slow",
+      "Puck: trial failed, too few games better",
+      "Puck: trial failed, one game much worse",
+      "Numbers: trial failed, games not read whole",
+      "Numbers: exam failed, no graphics form",
+      "Numbers: exam failed, already tried",
+      "Puck: trial failed",
+      "Numbers: went back, didn’t run",
+    ]);
+  });
+
+  it("names what waits for nights, and a count that never came", () => {
+    expect(
+      exceptionLines([
+        { what: "form", part: "numbers", nights: 3 },
+        { what: "trial", part: "puck", nights: 4 },
+        { what: "watch", part: "numbers", nights: 1 },
+        { what: "games", part: "puck", side: "watch", needed: 2 },
+        { what: "uncounted" },
+      ]),
+    ).toEqual([
+      "Numbers: no graphics form for 3 nights",
+      "Puck: trial stuck for 4 nights",
+      "Numbers: watch stuck for 1 night",
+      "Puck: 2 more games needed for the watch",
+      "Numbers: not counted yet",
+    ]);
+  });
+
+  it("says how far a trial or watch is, of its own part only", () => {
+    const beside: Learned["beside"] = [
+      { part: "numbers", stage: "watch", done: 3, of: 5 },
+      { part: "numbers", stage: "trial", done: 5, of: 5, passed: true },
+      { part: "puck", stage: "trial", done: 0, of: 5 },
+    ];
+    expect(besideLines(beside, "numbers")).toEqual([
+      "watch 3 of 5 games",
+      "trial passed",
+    ]);
+    expect(besideLines(beside, "puck")).toEqual(["trial 0 of 5 games"]);
+    expect(besideLines(undefined, "puck")).toEqual([]);
   });
 });

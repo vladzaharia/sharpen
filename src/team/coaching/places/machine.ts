@@ -59,7 +59,27 @@ export type Part = "numbers" | "puck";
 /** Why the store last gave the machine no film to read. */
 export type Idle = "no_film" | "no_time" | "resting";
 /** What the learning store says of itself: numbers and fixed words, nothing of any film. */
-type Bar = "answered" | "sure" | "offRoster" | "agree" | "open" | null;
+type Bar =
+  | "answered"
+  | "sure"
+  | "offRoster"
+  | "agree"
+  | "open"
+  | "seen"
+  | "tooFast"
+  | "twoPlaces"
+  | "outside"
+  | "hidden"
+  /** Too few of its games were better. */
+  | "better"
+  /** It fell far behind in one game. */
+  | "fall"
+  | "longer"
+  | "complete"
+  | "ran"
+  | "form"
+  /** It was tried before. */
+  | "again";
 export type Learned = {
   /** The night that ended last; null before the first. */
   night: {
@@ -69,14 +89,15 @@ export type Learned = {
     gaveWay: number;
     teaching: { part: Part; done: number; of: number }[];
   } | null;
-  exceptions: (
-    | { what: "failed"; part: Part; bar: Bar }
+  exceptions: /** `trial`: it had passed its exam, and did not go live after all. */
+  (
+    | { what: "failed"; part: Part; bar: Bar | null; trial?: true }
     /** A network that went live was taken back. */
-    | {
-        what: "back";
-        part: Part;
-        bar: Bar | "seen" | "tooFast" | "twoPlaces" | "outside" | "hidden";
-      }
+    | { what: "back"; part: Part; bar: Bar | null }
+    /** So many nights its form for the machine's graphics was tried, and none came. */
+    | { what: "form"; part: Part; nights: number }
+    /** So many nights in a row its trial or watch got no step further. */
+    | { what: "trial" | "watch"; part: Part; nights: number }
     /** So many films are too long to be read. */
     | { what: "long"; films: number }
     /** Nothing to do until there are this many games more. The older form names no part and means the exam. */
@@ -84,13 +105,21 @@ export type Learned = {
         what: "games";
         needed: number;
         part?: Part;
-        side?: "teach" | "choose" | "exam" | "trial";
+        side?: "teach" | "choose" | "exam" | "trial" | "watch";
       }
     /** A number reader has waited three days for its count. The app says this, not the store. */
     | { what: "uncounted" }
     /** Game records whose summary could not be read for five nights. */
     | { what: "heads"; missing: number }
   )[];
+  /** The trials and watches underway: so many games said something. `passed`: the trial said yes. */
+  beside?: {
+    part: Part;
+    stage: "trial" | "watch";
+    done: number;
+    of: number;
+    passed?: true;
+  }[];
   /** Since when work has waited with none of it done; null while nothing waits. */
   stuck: number | null;
   /** Why the last night read nothing, when it gave a reason. */
@@ -326,12 +355,11 @@ export class MachineNotes {
     const wanted = [asked, this.#releasedUncounted()];
     if (!overdue && !wanted.some((file) => file && this.#spent(file.sha256)))
       return said;
-    const { night = null, exceptions = [], stuck = null, why } = said ?? {};
     return {
-      night,
-      stuck,
-      ...(why && { why }),
-      exceptions: [...exceptions, { what: "uncounted" }],
+      night: null,
+      stuck: null,
+      ...said,
+      exceptions: [...(said?.exceptions ?? []), { what: "uncounted" }],
     };
   }
   /** Nothing where no store is bound, or it does not answer in time. A late answer is still kept. */

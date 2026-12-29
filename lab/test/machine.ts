@@ -9,6 +9,7 @@ import { exports } from "cloudflare:workers";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 import { asksVersion } from "../../src/team/coaching/asks";
 import { filmProtocol } from "../../src/team/coaching/budget-pricing";
+import type { Learned as AppLearned } from "../../src/team/coaching/places/machine";
 import type { Env, Learned } from "../src/index";
 import type { LessonsOrder } from "../src/orders";
 
@@ -291,7 +292,8 @@ export async function fail() {
   courier.program.status = { state: "failed", error: "no_ice" };
   await courier.over();
 }
-export const learned = () =>
+/** As the app knows it: a word of the store that the app lacks does not compile. */
+export const learned = (): Promise<AppLearned> =>
   (
     exports as unknown as { Learning: { now(): Promise<Learned> } }
   ).Learning.now();

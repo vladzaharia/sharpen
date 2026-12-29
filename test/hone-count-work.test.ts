@@ -101,6 +101,7 @@ const go = async (between: () => unknown = () => {}) => {
 };
 
 let asked: typeof reader | null = reader;
+let beside: unknown[] | undefined;
 const said: unknown[] = [];
 let log: ReturnType<typeof vi.spyOn>;
 const store = () =>
@@ -112,7 +113,7 @@ const store = () =>
           said.push(word.counted);
           return { v: 1, networks: [], count: asked };
         },
-        now: async () => ({ night: null, exceptions: [], stuck: null }),
+        now: async () => ({ night: null, exceptions: [], stuck: null, beside }),
       },
     });
   });
@@ -394,6 +395,10 @@ describe("the count of a number reader in the app's container", () => {
     expect(await uncounted()).toEqual([]);
     vi.setSystemTime(Date.now() + 2000);
     expect(await uncounted()).toEqual(["uncounted"]);
+    // The rest of what the store said stays beside it.
+    const trial = { part: "numbers", stage: "trial", done: 5, of: 5 };
+    beside = [{ ...trial, passed: true }];
+    expect((await coordinator().learned())?.beside).toEqual(beside);
     await go(); // The old try is past its time.
     await ask();
     await go();

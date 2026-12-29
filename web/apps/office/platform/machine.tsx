@@ -11,7 +11,14 @@ import {
   Segmented,
   toast,
 } from "../../../../packages/ui/src";
-import { FILM_WORK, NETWORKS_WORD } from "../../../../src/copy";
+import {
+  FILM_WORK,
+  NETWORK_GAMES,
+  NETWORK_MISSED,
+  NETWORK_PART,
+  NETWORK_WORSE,
+  NETWORKS_WORD,
+} from "../../../../src/copy";
 import {
   dayLabel,
   daysAway,
@@ -80,48 +87,23 @@ const ENDED: Record<string, string> = {
   silent: "cut off",
 };
 
-const PART: Record<Part, string> = { numbers: "Numbers", puck: "Puck" };
 type Exception = Learned["exceptions"][number];
-const BAR: Record<
-  NonNullable<Extract<Exception, { what: "failed" }>["bar"]>,
-  string
-> = {
-  answered: "too few answered",
-  sure: "not sure enough",
-  offRoster: "off the roster",
-  agree: "agrees too little",
-  open: "too much left open",
-};
-
-/** Why a network was taken back. */
-const BACK: Record<
-  NonNullable<Extract<Exception, { what: "back" }>["bar"]>,
-  string
-> = {
-  answered: "fewer sure numbers",
-  sure: "fewer sure numbers",
-  offRoster: "more off the roster",
-  agree: "agrees less",
-  open: "more left open",
-  seen: "puck seen less",
-  tooFast: "puck too fast",
-  twoPlaces: "puck in two places",
-  outside: "puck off the ice",
-  hidden: "puck hidden more",
-};
-/** What games are still needed for. */
+type Bar = NonNullable<Extract<Exception, { what: "failed" }>["bar"]>;
+const PART: Record<Part, string> = NETWORK_PART;
+const WORSE: Record<Bar, string> = NETWORK_WORSE;
+const MISSED: Record<Bar, string> = { ...WORSE, ...NETWORK_MISSED };
 const SIDE: Record<
   NonNullable<Extract<Exception, { what: "games" }>["side"]>,
   string
-> = {
-  teach: "teaching",
-  choose: "choosing",
-  exam: "the exam",
-  trial: "the trial",
-};
+> = NETWORK_GAMES;
 
 const games = (needed: number) =>
   `${count(needed)} more ${needed === 1 ? "game" : "games"} needed for`;
+
+const nights = (many: number) =>
+  `${count(many)} ${many === 1 ? "night" : "nights"}`;
+const because = (line: string, why?: string | null) =>
+  why ? `${line}, ${why}` : line;
 
 /** Nothing for a word this page does not know: the store may be newer than the page. */
 function exception(one: Exception) {
@@ -139,18 +121,33 @@ function exception(one: Exception) {
     case "long":
       return `${count(one.films)} ${one.films === 1 ? "film" : "films"} too long to read`;
     case "back":
-      return [`${PART[one.part]}: went back`, one.bar && BACK[one.bar]]
-        .filter(Boolean)
-        .join(", ");
+      return because(`${PART[one.part]}: went back`, one.bar && WORSE[one.bar]);
     case "failed":
-      return [`${PART[one.part]}: exam failed`, one.bar && BAR[one.bar]]
-        .filter(Boolean)
-        .join(", ");
+      return one.trial
+        ? because(`${PART[one.part]}: trial failed`, one.bar && WORSE[one.bar])
+        : because(`${PART[one.part]}: exam failed`, one.bar && MISSED[one.bar]);
+    case "form":
+      return `${PART[one.part]}: no graphics form for ${nights(one.nights)}`;
+    case "trial":
+    case "watch":
+      return `${PART[one.part]}: ${one.what} stuck for ${nights(one.nights)}`;
+    case "uncounted":
+      return `${PART.numbers}: not counted yet`;
   }
 }
 
 export const exceptionLines = (all: Exception[]) =>
   all.flatMap((one) => exception(one) ?? []);
+
+/** How far the trial or the watch of a part is: "watch 3 of 5 games". */
+export const besideLines = (all: Learned["beside"], part: Part) =>
+  (all ?? [])
+    .filter((one) => one.part === part)
+    .map(({ stage, done, of, passed }) =>
+      passed
+        ? `${stage} passed`
+        : `${stage} ${count(done)} of ${count(of)} games`,
+    );
 
 const WHY: Record<NonNullable<Learned["why"]>, string> = {
   no_film: "Nothing to read",
@@ -416,6 +413,7 @@ function Film({
               meta={[
                 taught ? "Learned" : "Released",
                 from && dayLabel(from / 1000, Date.now() / 1000),
+                ...besideLines(learned?.beside, part),
               ]
                 .filter(Boolean)
                 .join(", ")}

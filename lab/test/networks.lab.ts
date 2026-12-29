@@ -48,7 +48,7 @@ const sql = (query: string, ...values: unknown[]) =>
 type Moves = {
   switchTo(round: string): string | null;
   held(part: Part): boolean;
-  back(part: Part, why: "sure"): boolean;
+  back(part: Part, why: string): boolean;
   released(): void;
 };
 const move = <T>(run: (rounds: Moves) => T) =>
