@@ -97,6 +97,7 @@ const FAILED: Record<
   short: "Film jobs keep ending early",
   port: "Another program was in the way",
   learning: "No teaching for 7 days",
+  behind: "The machine runs an older version",
 };
 /** How a game ended, where it did not simply finish. A failed safety check stands in the list below. */
 const ENDED: Record<string, string> = {
