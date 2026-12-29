@@ -61,9 +61,13 @@ _GAP = 30  # Moments out of sight after which somebody is not counted as there.
 _SURE = 0.9  # A number read.
 _OWN = 3, 0.75  # So many sure readings of a path's own number, of all its sure ones.
 _NUMBERED = 5 * MINUTE  # Numbers say whose a pile is only by so much time with one.
-_NO_TEAMS = 0.25  # Less than this of the time with a number due by the film's usual share.
+# Less than this of the time with a number due by the film's usual share is an official's.
+# Chosen on the seven games it was judged on: there 0.15 to 0.35 tell the same teams, so only
+# games it has not seen can decide.
+_NO_TEAMS = 0.25
 _ONE_SIDES = 0.80  # Of a pile's time with a number, in numbers that one side wears elsewhere:
 _WEARS = MINUTE, 4  # for so long, and so many times as long as the other side.
+_SEVERAL = 3  # So many such numbers, each for a minute. One person's number moves no pile.
 _STARTS = 4
 _ROUNDS = 40
 _TO_XYZ = np.array([[0.4124, 0.3576, 0.1805], [0.2126, 0.7152, 0.0722], [0.0193, 0.1192, 0.9505]])
@@ -234,7 +238,12 @@ def _ways(pile: Ints, size: int, own: Ints, time: Floats, read: Some) -> list[Te
             a, b = (shown[others & (team == s)].sum(0) for s in (0, 1))
             for side, mine, theirs in ((0, a, b), (1, b, a)):
                 worn = (mine >= _WEARS[0]) & (mine >= _WEARS[1] * theirs)
-                if team[n] != side and shown[n][worn].sum() >= _ONE_SIDES * numbered[n]:
+                its = shown[n][worn]
+                if (
+                    team[n] != side
+                    and (its >= MINUTE).sum() >= _SEVERAL
+                    and its.sum() >= _ONE_SIDES * numbered[n]
+                ):
                     return False
         return True
 
