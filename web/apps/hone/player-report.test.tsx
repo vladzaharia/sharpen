@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { keyOf } from "../../../src/team/coaching/report-key";
 import {
   type Finding,
   type Metric,
@@ -317,7 +318,8 @@ describe("Rally player sheet", () => {
           guild: "server",
           team: "club",
           section: "players",
-          player: target.id,
+          // An address says a player by a key, never by the id.
+          player: keyOf(target.id),
           game: "latest",
         },
       );
