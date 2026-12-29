@@ -725,7 +725,19 @@ describe("backoff", () => {
 /** Gives a server a successful read on an earlier day. */
 describe("background reading", () => {
   const sheet = (n: number, extra: Partial<QueuedRequest> = {}) =>
-    schedule(`bg${n}`, { cls: 0, background: true, ...extra });
+    schedule(`bg${n}`, {
+      cls: 0,
+      background: true,
+      page: "scoresheet",
+      ...extra,
+    });
+  const challenge = () =>
+    new Response("no", {
+      status: 403,
+      headers: { "cf-mitigated": "challenge" },
+    });
+  /** The pages asked for, by their `team=`. */
+  const asked = () => pages().map((call) => /team=(\w+)/.exec(call.url)?.[1]);
   /** The warnings of one event, as they were logged. */
   const logged = (event: string) =>
     loggedLines()
@@ -749,75 +761,146 @@ describe("background reading", () => {
     expect(second - first).toBe(5 * MINUTE);
   });
 
-  it("stops alone at a refusal, for a day and then twice as long, and holds nobody", async () => {
-    expectLogs("league_refused", "league_background");
-    const guild = await server();
-    await warm(guild);
-    let status = 403;
-    site.page = (url) =>
-      new Response("ok", { status: url.includes("bg") ? status : 200 });
-    await feed().request(guild, "x", sheet(1));
-    await feed().request(guild, "y", sheet(2));
-    await drain();
-    // The second is turned away here, and a team's page goes at once.
-    await feed().request(guild, "team", schedule(1));
-    await drain();
-    expect(pages().map((call) => /team=(\w+)/.exec(call.url)?.[1])).toEqual([
-      "bg1",
-      "1",
-    ]);
-    expect(responses().map((r) => r.refused ?? r.status)).toEqual([
-      403,
-      "budget",
-      200,
-    ]);
-    expect(logged("league_refused")).toEqual([
-      {
-        event: "league_refused",
-        page: "schedule",
-        status: 403,
-        challenge: false,
-        background: true,
-        lastMinute: 1,
-        pauseDays: 1,
-      },
-    ]);
-    vi.setSystemTime(Date.now() + DAY);
-    await feed().request(guild, "z", sheet(3));
-    await drain();
-    expect(logged("league_refused").at(-1)).toMatchObject({ pauseDays: 2 });
-    vi.setSystemTime(Date.now() + DAY);
-    await feed().request(guild, "early", sheet(4));
-    await drain();
-    expect(responses().at(-1)?.refused).toBe("budget");
-    // A sheet that is read ends the doubling.
-    vi.setSystemTime(Date.now() + DAY);
-    status = 200;
-    await feed().request(guild, "w", sheet(5));
-    await drain();
-    status = 403;
-    await feed().request(guild, "v", sheet(6));
-    await drain();
-    expect(logged("league_refused").at(-1)).toMatchObject({ pauseDays: 1 });
-  });
-
   it.each([
     ["a challenge", 403, { "cf-mitigated": "challenge" }],
     ["a 401", 401, {}],
+    ["a 403", 403, {}],
   ])(
-    "holds the host for everybody at %s, whatever was asked for",
+    "holds only that kind of page at %s, for a day and then twice as long",
     async (_, status, headers) => {
-      expectLogs("league_refused");
+      expectLogs("league_refused", "league_background");
       const guild = await server();
       await warm(guild);
-      site.page = () => new Response("no", { status, headers });
+      let refusing = true;
+      site.page = (url) =>
+        refusing && url.includes("bg")
+          ? new Response("no", { status, headers })
+          : new Response("ok");
       await feed().request(guild, "x", sheet(1));
-      await drain();
+      await drain(Date.now() + HOUR);
+      const refused = Date.now();
+      // Background reading of the kind is turned down, as budget, and nothing is charged.
+      await feed().request(guild, "z", sheet(3));
+      await drain(Date.now() + MINUTE);
+      expect((await responses()).at(-1)).toMatchObject({ refused: "budget" });
+      // A team's ask of the kind waits too; another kind goes at once.
+      await feed().request(guild, "y", sheet(2, { cls: 5, background: false }));
       await feed().request(guild, "team", schedule(1));
       await drain(Date.now() + HOUR);
-      expect(pages()).toHaveLength(1);
+      expect(asked()).toEqual(["bg1", "1"]);
+      expect((await feed().status(guild)).hold).toBeNull();
+      // The warming read, the refused one and the other: nothing for what waits.
+      expect((await feed().status(guild)).server.sent).toBe(3);
+      expect(await queued()).toHaveLength(1);
+      expect(logged("league_refused")).toMatchObject([
+        { page: "scoresheet", background: true, pauseDays: 1 },
+      ]);
+      // The waiting one goes when the day is over, and is refused again.
+      await drain(refused + DAY + HOUR);
+      expect(asked()).toEqual(["bg1", "1", "bg2"]);
+      expect(logged("league_refused").at(-1)).toMatchObject({ pauseDays: 2 });
+      // A page of the kind that is read ends the doubling.
+      refusing = false;
+      vi.setSystemTime(Date.now() + 2 * DAY);
+      await feed().request(guild, "w", sheet(5));
+      await drain(Date.now() + HOUR);
+      refusing = true;
+      await feed().request(guild, "v", sheet(6));
+      await drain(Date.now() + HOUR);
+      expect(logged("league_refused").at(-1)).toMatchObject({ pauseDays: 1 });
     },
   );
+
+  it("holds the host once a second kind is refused with nothing served in between", async () => {
+    expectLogs("league_refused");
+    const guild = await server();
+    await warm(guild);
+    site.page = challenge;
+    await feed().request(guild, "x", schedule("a", { page: "scoresheet" }));
+    await feed().request(guild, "y", schedule("b", { page: "summary" }));
+    await drain(Date.now() + HOUR);
+    await feed().request(guild, "team", schedule("c"));
+    await drain(Date.now() + HOUR);
+    expect(asked()).toEqual(["a", "b"]);
+    expect((await feed().status(guild)).hold?.reason).toBe("refused");
+    site.page = () => new Response("ok");
+    await drain(Date.now() + 2 * DAY);
+    expect(asked()).toEqual(["a", "b", "c"]);
+  });
+
+  it("does not hold the host for two kinds refused with a page served in between", async () => {
+    expectLogs("league_refused");
+    const guild = await server();
+    await warm(guild);
+    site.page = (url) =>
+      url.includes("team=ok") ? new Response("ok") : challenge();
+    for (const [team, page] of [
+      ["a", "scoresheet"],
+      ["ok", "schedule"],
+      ["b", "summary"],
+    ] as const) {
+      await feed().request(guild, team, schedule(team, { page }));
+      await drain(Date.now() + MINUTE);
+    }
+    expect((await feed().status(guild)).hold).toBeNull();
+  });
+
+  /** What the version before left after a background page was refused `step` times in a row, the last just now. */
+  const heldBefore = async (guild: string, step: number, ago: number) => {
+    await warm(guild);
+    await runInDurableObject(feed(), (_instance, state) => {
+      const at = Date.now();
+      state.storage.kv.put("hold", {
+        until: at + DAY,
+        reason: "refused",
+        step: 0,
+      });
+      state.storage.kv.put("background", {
+        until: at - ago + 2 ** (step - 1) * DAY,
+        step,
+      });
+      for (const [key, page] of [
+        ["bg1", "scoresheet"],
+        ["bg2", "scoresheet"],
+        ["bg3", "summary"],
+      ] as const)
+        state.storage.sql.exec(
+          "INSERT INTO queue(guild_id,key,job_id,request,cls,due_at,enqueued_at) VALUES (?,?,?,?,0,?,0)",
+          guild,
+          key,
+          key,
+          JSON.stringify(schedule(key, { cls: 0, background: true, page })),
+          at,
+        );
+    });
+    await evictDurableObject(feed());
+  };
+
+  it.each([1, 2])(
+    "turns a hold that a background page caused, refused %i times, into a hold of its kind",
+    async (step) => {
+      expectLogs("league_background");
+      const guild = await server();
+      await heldBefore(guild, step, 0);
+      await feed().request(guild, "team", schedule(1));
+      await drain(Date.now() + HOUR);
+      expect(asked()).toEqual(["1", "bg3"]);
+      expect((await feed().status(guild)).hold).toBeNull();
+      // And it stays that way at the next start.
+      await evictDurableObject(feed());
+      await drain(Date.now() + HOUR);
+      expect(asked()).toEqual(["1", "bg3"]);
+    },
+  );
+
+  it("keeps a hold of the host that no background page caused", async () => {
+    const guild = await server();
+    await heldBefore(guild, 1, HOUR);
+    await feed().request(guild, "team", schedule(1));
+    await drain(Date.now() + HOUR);
+    expect(pages()).toHaveLength(0);
+    expect((await feed().status(guild)).hold?.reason).toBe("refused");
+  });
 
   it("waits as long as a refusal of one sheet asks", async () => {
     expectLogs("league_refused");
@@ -913,7 +996,7 @@ describe("background reading", () => {
     expectLogs("league_refused");
     const guild = await server();
     await warm(guild);
-    site.page = () => new Response("no", { status: 403 });
+    site.page = () => new Response("no", { status: 429 });
     await feed().request(guild, "x", sheet(1));
     await drain();
     received.length = 0;
@@ -954,7 +1037,7 @@ describe("background reading", () => {
     ).toEqual(["saved-sheet:1", "sheet-backfill:g1"]);
   });
 
-  it("holds the host when a team's page is refused, saying how many just went out", async () => {
+  it("holds a team's page kind too, saying how many just went out", async () => {
     expectLogs("league_refused");
     const guild = await server();
     await warm(guild);
