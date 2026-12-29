@@ -413,6 +413,7 @@ async function checkTraining() {
   await check(sizes[0], { staff: true }, savedSession);
   await check(sizes[0], {}, checkSessions);
   await check(sizes[1], { staff: true, tier: "plus" }, checkSessions);
+  await check(sizes[0], { staff: true }, checkSessions);
   await check(sizes[0], { tier: "plus" }, checkSharing(capture));
   await check(sizes[2], { staff: true }, checkSharing(capture));
   await check(sizes[0], { tier: "plus" }, checkKeyboard(capture));
