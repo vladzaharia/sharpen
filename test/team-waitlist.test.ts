@@ -650,6 +650,11 @@ describe("team sweep wake", () => {
       state.storage.kv.put("modules", {
         team: { on: true, at: 0, by: "test" },
       });
+      // Today's count of who came is done, so its next one is tomorrow's.
+      state.storage.kv.put("who-comes:night", {
+        date: "2030-01-01",
+        after: null,
+      });
     });
     // With no ask, the server's other wakes come later than anything the sweep asks for below.
     await schedule();
