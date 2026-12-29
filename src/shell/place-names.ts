@@ -278,7 +278,6 @@ export function waitHead(app: Product, path: string, plain = false): Head {
   const name = head ? "" : placeName(app, path);
   return [name === "Training" ? "" : name, "accent"];
 }
-export const waitName = (app: Product, path: string) => waitHead(app, path)[0];
 
 /** The sides of Home, which take a part of a wide page. The first frame leaves them their room, so
  * that the banner does not become narrower once the scripts are in. */

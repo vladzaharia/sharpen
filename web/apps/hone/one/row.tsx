@@ -51,8 +51,6 @@ export type RowProps = {
   action?: ReactNode;
   /** The id of what it stands for, where two rows can have one name. */
   item?: string;
-  /** Finds the row again when the page is come back to. */
-  back?: string;
   onOpen?: () => void;
 };
 
@@ -66,7 +64,6 @@ export function Row({
   here,
   action,
   item = name,
-  back,
   onOpen,
 }: RowProps) {
   return (
@@ -94,7 +91,6 @@ export function Row({
         onOpen && (
           <button
             type="button"
-            data-return={back}
             aria-current={here ? "true" : undefined}
             onClick={onOpen}
           />
