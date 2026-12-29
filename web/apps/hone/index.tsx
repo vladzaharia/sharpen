@@ -155,16 +155,7 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
       choose(next.page === inside ? { ...next, inside: true } : next, how),
     [choose, inside],
   );
-  // Rally still has its pages apart.
-  const visit = useMemo<Visit>(
-    () =>
-      !staff
-        ? inReviews(asked)
-        : asked.page === "reviews"
-          ? { ...asked, page: "findings" }
-          : asked,
-    [asked, staff],
-  );
+  const visit = useMemo(() => inReviews(asked, staff), [asked, staff]);
   setClubZone(query.data?.timeZone);
   const {
     page,
@@ -278,7 +269,7 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
     page === "date" ? (
       <DateWaiting visit={visit} onBack={back} />
     ) : page === "reviews" ? (
-      <ReviewsWaiting visit={visit} onBack={back} />
+      <ReviewsWaiting visit={visit} staff={staff} onBack={back} />
     ) : page === "players" ? (
       <PlayersWaiting visit={visit} onBack={back} />
     ) : findings ? (
@@ -482,20 +473,23 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
     if (page === "reviews") {
       if (!plus) return home;
       return (
-        <Reviews
-          data={data}
-          visit={visit}
-          busy={busy}
-          offline={!signal.on}
-          both={both}
-          logo={logo ?? undefined}
-          origin={origin}
-          clip={clip}
-          send={send}
-          change={(next) => select(next, "replace")}
-          go={navigate}
-          onBack={back}
-        />
+        <Drawings value={drawings}>
+          <Reviews
+            data={data}
+            staff={staff}
+            visit={visit}
+            busy={busy}
+            offline={!signal.on}
+            both={both}
+            logo={logo ?? undefined}
+            origin={origin}
+            clip={clip}
+            send={send}
+            change={(next) => select(next, "replace")}
+            go={navigate}
+            onBack={back}
+          />
+        </Drawings>
       );
     }
     if (page === "date") {
@@ -796,18 +790,9 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
               clipSources(data, staff).length > 0
                 ? {
                     label: "View remaining clips",
-                    go: () => select({ page: "review" }, "replace"),
+                    go: () => select({ page: "reviews" }, "replace"),
                   }
-                : data.replays?.length
-                  ? {
-                      label: staff ? "Game replays" : REVIEWS,
-                      go: () =>
-                        navigate({ page: staff ? "replays" : "reviews" }),
-                    }
-                  : {
-                      label: REVIEWS,
-                      go: () => go(staff ? "team" : "findings"),
-                    }
+                : { label: REVIEWS, go: () => navigate("reviews") }
             }
           />
         );
