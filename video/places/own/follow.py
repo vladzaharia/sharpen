@@ -167,9 +167,36 @@ def room(needed: int) -> None:
 @contextmanager
 def repository() -> Iterator[None]:
     """One at a time: an update that somebody types tries its new updater on the same one."""
-    with at(f"{FOLLOW}/repo.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    # Whoever can open a file can lock it, and hold root up: this one only root can.
+    lock = os.open(at(f"{FOLLOW}/repo.lock"), os.O_RDWR | os.O_CREAT, 0o600)
+    until = time.monotonic() + FETCH_LIMIT + GIT_LIMIT
+    try:
+        while True:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= until:
+                    raise Later("the repository is in use") from None
+            time.sleep(1)
         yield
+    finally:
+        os.close(lock)
+
+
+def helper(*words: str) -> None:
+    """A small program of the system's. When it fails or never ends, no release is at fault."""
+    try:
+        subprocess.run(
+            words,
+            env=clean(),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            timeout=ASK_LIMIT,
+            check=True,
+        )
+    except (OSError, subprocess.SubprocessError):
+        raise Later(f"{words[0]} failed") from None
 
 
 def git(*words: str, signers: str = SIGNERS, limit: float = GIT_LIMIT) -> tuple[int, bytes]:
@@ -227,15 +254,7 @@ def line_of(tip: str) -> list[str]:
 
 def fetch() -> None:
     """Brings `main`, and nothing else, into root's repository."""
-    tools = subprocess.run(
-        ["xcode-select", "-p"],
-        env=clean(),
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        check=False,
-    )
-    if tools.returncode:
-        raise Later("no developer tools")  # Without them `git` only asks for them at the screen.
+    helper("xcode-select", "-p")  # Without its tools `git` only asks for them at the screen.
     room(FETCH_ROOM)
     repo = at(f"{FOLLOW}/repo")
     address = os.environ.get("HONE_REPO", REPOSITORY) if ROOT else REPOSITORY
@@ -281,9 +300,15 @@ def signed(commit: str, signers: str) -> bool:
     return git("verify-commit", commit, signers=signers)[0] == 0
 
 
-def ours(older: str, newer: str, signers: str = SIGNERS) -> None:
-    """Whether every commit that came since is signed by the pinned key, or a clean merge of two."""
-    since = int(lines("show", "-s", "--format=%ct", older)[0]) - OLDEST
+def ours(older: str, newer: str, signers: str = SIGNERS) -> bool:
+    """Refuses, unless every commit since is signed by the pinned key or a clean merge of two.
+
+    Says whether there was a signed one: merges alone are nobody's, and prove no key.
+    """
+    # Anybody can have made a clean merge, with any date on it.
+    newest = ("--no-commit-header", "--no-merges", "--max-count=1", "--format=%ct")
+    since = int(lines("rev-list", *newest, older)[0]) - OLDEST
+    proven = False
     form = "--format=%H %ct %T %P"
     for line in lines("rev-list", "--no-commit-header", form, newer, f"^{older}"):
         commit, when, tree, *parents = line.split()
@@ -291,6 +316,8 @@ def ours(older: str, newer: str, signers: str = SIGNERS) -> None:
             continue
         if int(when) < since or not signed(commit, signers):
             raise NotOurs(commit)
+        proven = True
+    return proven
 
 
 def checked(commit: str, *, over: bool = True) -> None:
@@ -330,7 +357,8 @@ def holds(signers: str) -> None:
     """Whether the installed commit, with all it brought to `main`, is by this key."""
     now = installed()
     main_line(now)
-    ours(f"{now}^1", now, signers)
+    if not ours(f"{now}^1", now, signers):
+        raise Later("what is installed brought no signed commit")
 
 
 def sample() -> str:
@@ -338,10 +366,10 @@ def sample() -> str:
     merges = ("--first-parent", "--min-parents=2", f"--max-count={SAMPLES}")
     for commit in lines("rev-list", *merges, MAIN):
         try:
-            ours(f"{commit}^1", commit)
+            if ours(f"{commit}^1", commit):
+                return commit
         except NotOurs:
             continue
-        return commit
     raise Rubbish("the pin holds for no merge")
 
 
@@ -364,8 +392,7 @@ def tried(followed: bool) -> str:
     main_line(installed())
     known = sample()
     with tempfile.TemporaryDirectory(dir=at(FOLLOW)) as folder:
-        words = ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", f"{folder}/key"]
-        subprocess.run(words, env=clean(), stdin=subprocess.DEVNULL, check=True)
+        helper("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", f"{folder}/key")
         kind, key = Path(folder, "key.pub").read_text().split()[:2]
         other = Path(folder, "signers")
         other.write_text(f'hone namespaces="git" {kind} {key}\n')

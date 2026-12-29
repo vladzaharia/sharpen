@@ -390,6 +390,28 @@ class JudgeTests(MadeUpLine):
         self.live(self.merge("given-up"))
         self.not_ours(old)
 
+    def test_the_date_of_a_merge_moves_no_limit(self) -> None:
+        """Whoever made a merge without a signature wrote its date too."""
+        for far in (NOW - 10_000 * DAY, NOW + 10_000 * DAY):
+            with self.subTest(far):
+                self.git("checkout", "-q", "-B", "work", "main")
+                self.commit({FILM: f"good {far}"})
+                self.git("checkout", "-q", "main")
+                now, self.when = self.when, far
+                merged = self.merge("work")
+                self.install(merged)
+                self.when = NOW - 200 * DAY
+                self.git("checkout", "-q", "-B", "given-up", merged)
+                old = self.commit({FILM: f"given up {far}"})
+                self.git("checkout", "-q", "main")
+                self.when = now
+                self.live(self.merge("given-up"))
+                self.not_ours(old)
+                self.git("reset", "-q", "--hard", merged)
+                fresh = self.release({FILM: f"fresh {far}"})
+                self.live(fresh)
+                self.assertEqual(follow.judge(), fresh)
+
     def test_the_checks_have_to_have_passed(self) -> None:
         red = {"conclusion": "failure"}
         for name, runs in (
@@ -461,6 +483,30 @@ class PinTests(MadeUpLine):
         self.assertEqual(self.said("holds"), (0, ""))
         new.write_text(self.signer("other"))
         self.assertEqual(self.said("holds")[0], follow.NOT_OURS)
+
+    def test_a_merge_that_brings_no_commit_proves_no_key(self) -> None:
+        tree = self.git("rev-parse", f"{self.second}^{{tree}}")
+        empty = self.made(tree, self.second, self.first)
+        self.install(empty)
+        new = self.root / "opt/hone/kept/follow/signers.new"
+        for name in ("other", "ours"):
+            new.write_text(self.signer(name))
+            status, said = self.said("holds")
+            self.assertEqual(status, follow.LATER)
+            self.assertIn("no signed commit", said)
+        # The trial of a new updater goes back to one that brought some.
+        self.live(empty)
+        self.assertEqual(self.said("try"), (0, "nothing to do"))
+        with patch.object(follow, "signed", return_value=True):
+            self.assertEqual(self.said("try")[0], 1)
+
+    def test_a_program_that_never_ends_is_no_fault_of_the_updater(self) -> None:
+        with patch.object(follow, "ASK_LIMIT", 0.3):
+            self.program(self.top / "stubs/ssh-keygen", "#!/bin/sh\nexec sleep 100\n")
+            self.assertEqual(self.said("try")[0], follow.LATER)
+            shutil.rmtree(self.root / "opt/hone/kept/follow/repo")
+            self.program(self.top / "stubs/xcode-select", "#!/bin/sh\nexec sleep 100\n")
+            self.assertEqual(self.said("try")[0], follow.LATER)
 
     def test_a_new_updater_names_what_it_would_do(self) -> None:
         for words in (("try",), ("try", "followed")):
@@ -833,6 +879,23 @@ class RunTests(MadeUpLine):
         self.install(merged)
         self.follows()
         self.assertFalse(self.said.exists())
+
+    def test_no_other_account_can_hold_the_repository(self) -> None:
+        self.follows()
+        lock = self.root / "opt/hone/kept/follow/repo.lock"
+        self.assertEqual(lock.stat().st_mode & 0o777, 0o600)
+
+    def test_a_repository_that_is_never_free_is_not_waited_for_for_ever(self) -> None:
+        with (self.root / "opt/hone/kept/follow/repo.lock").open("a") as taken:
+            fcntl.flock(taken, fcntl.LOCK_EX)
+            self.assertIn("in use", self.follows(follow.LATER))
+        self.assertLess(self.clock.now - NOW, 3600)
+        self.assertEqual(self.did(), [])
+        with (self.root / "opt/hone/kept/follow/repo.lock").open("a") as taken:
+            fcntl.flock(taken, fcntl.LOCK_EX)
+            self.clock.slept = [lambda: fcntl.flock(taken, fcntl.LOCK_UN)]
+            self.follows()
+        self.says("updated", self.second, 0)
 
     def test_a_disk_that_is_nearly_full(self) -> None:
         full = shutil._ntuple_diskusage(10**12, 10**12, 10**9)
