@@ -2661,6 +2661,7 @@ export const NETWORK_WORSE = {
   ran: "didn’t run",
   form: "no graphics form",
   again: "already tried",
+  stuck: "stuck too long",
 } as const;
 
 /** Why it missed its exam, where that is said another way. */

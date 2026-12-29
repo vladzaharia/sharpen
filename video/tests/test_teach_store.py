@@ -28,7 +28,7 @@ from teach import rules, server
 SAID = {"nothing", "goes on", "wants reading", "wants exam", "waits", "passed", "failed",
         "refused", "broken"}  # fmt: skip
 ORDER = {"v", "round", "part", "do", "night", "until", "chip", "base", "games", "exam", "history",
-         "stock", "lessons", "open", "state"}  # fmt: skip
+         "stock", "lessons", "open", "state", "beside"}  # fmt: skip
 MADE = re.compile(r"[a-z0-9][a-z0-9.-]{0,59}")
 MAX_MADE, MAX_FILES = 256 * 1024**2, 200
 STEP = re.compile(r"[A-Za-z][A-Za-z0-9 ,.]{0,59}")

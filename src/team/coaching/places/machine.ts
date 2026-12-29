@@ -81,7 +81,9 @@ type Bar =
   | "ran"
   | "form"
   /** It was tried before. */
-  | "again";
+  | "again"
+  /** For 14 nights it got no step further. */
+  | "stuck";
 export type Learned = {
   /** The night that ended last; null before the first. */
   night: {
@@ -98,8 +100,10 @@ export type Learned = {
     | { what: "back"; part: Part; bar: Bar | null }
     /** So many nights its form for the machine's graphics was tried, and none came. */
     | { what: "form"; part: Part; nights: number }
-    /** So many nights in a row its trial or watch got no step further. */
-    | { what: "trial" | "watch"; part: Part; nights: number }
+    /** So many nights in a row its teaching, its trial or its watch got no step further. */
+    | { what: "teaching" | "trial" | "watch"; part: Part; nights: number }
+    /** So many nights in a row a fault of the store stopped all of this part. */
+    | { what: "broken"; part: Part; nights: number }
     /** So many films are too long to be read. */
     | { what: "long"; films: number }
     /** Nothing to do until there are this many games more. */
@@ -109,7 +113,7 @@ export type Learned = {
         part: Part;
         side: "teach" | "choose" | "exam" | "trial" | "watch";
       }
-    /** A number reader has waited three days for its count. The app says this, not the store. */
+    /** A number reader has waited three days for its count. */
     | { what: "uncounted" }
     /** Game records whose summary could not be read for five nights. */
     | { what: "heads"; missing: number }
@@ -375,7 +379,10 @@ export class MachineNotes {
       night: null,
       stuck: null,
       ...said,
-      exceptions: [...(said?.exceptions ?? []), { what: "uncounted" }],
+      exceptions: [
+        ...(said?.exceptions ?? []).filter(({ what }) => what !== "uncounted"),
+        { what: "uncounted" },
+      ],
     };
   }
   /** Nothing where no store is bound, or it does not answer in time. A late answer is still kept. */

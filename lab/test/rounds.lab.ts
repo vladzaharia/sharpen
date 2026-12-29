@@ -47,6 +47,7 @@ import {
   lab,
   learned,
   NOW,
+  type Program,
   rows,
   saved,
   sha,
@@ -296,6 +297,86 @@ describe("a round of teaching", () => {
     await idle();
   });
 
+  /** One night in which the work is cut off before anything came of it. */
+  const cutOff = async (n: number, program: Program = new Teacher()) => {
+    vi.setSystemTime(NOW + n * DAY);
+    const courier = await taken(program);
+    expect((await courier.begin()).status).toBe(200);
+    await courier.end("busy");
+    await courier.until(free);
+  };
+  it("is named after three nights without a finished turn, and ends after fourteen", async () => {
+    for (let n = 0; n < 14; n++) {
+      await cutOff(n);
+      expect(await round()).toMatchObject({ state: "open", still: n + 1 });
+      expect((await learned()).exceptions).toEqual([
+        ...(n < 2
+          ? []
+          : [{ what: "teaching", part: "numbers", nights: n + 1 }]),
+        NO_PUCK,
+      ]);
+    }
+    vi.setSystemTime(NOW + 14 * DAY);
+    await idle();
+    expect(await rows("rounds")).toMatchObject([
+      { state: "stopped", word: "nights", onnx: null },
+    ]);
+    expect((await learned()).exceptions).toEqual([
+      { what: "failed", part: "numbers", bar: "stuck" },
+      NO_PUCK,
+    ]);
+    // The next begins like after any that stopped: with three games that were not in it.
+    for (const n of [0, 1, 2])
+      await read(gameOf("teach", "numbers", n), "2026-12-20");
+    await turn({ state: "goes on" }, { "state-1": "one" });
+    expect(await round(1)).toMatchObject({ name: "numbers-2", state: "open" });
+  }, 60_000);
+
+  it("is named too when its second reading is cut every night", async () => {
+    await turn(await wants("wants reading", [CHOOSE]), {
+      ...lessons,
+      ...laid,
+      "state-1": "one",
+    });
+    expect(await round()).toMatchObject({ wait: "reading", still: 0 });
+    for (const n of [1, 2, 3]) await cutOff(n, new Reader());
+    expect(await round()).toMatchObject({ wait: "reading", still: 3 });
+    expect((await learned()).exceptions).toEqual([
+      { what: "teaching", part: "numbers", nights: 3 },
+      NO_PUCK,
+    ]);
+    await second();
+    expect(await round()).toMatchObject({ still: 0 });
+  }, 60_000);
+
+  it("stands still in no night that left a lesson or a state", async () => {
+    await cutOff(0);
+    vi.setSystemTime(NOW + DAY);
+    const program = new Teacher();
+    const courier = await taken(program);
+    await courier.begin();
+    await courier.until(() => !!program.turn);
+    const [name, bytes] = [`lesson-${TEACH[0]}.tar`, bytesOf("a lesson")];
+    program.files[name] = bytes;
+    program.status = {
+      state: "running",
+      step: "Teaching, run 1.",
+      done: 1,
+      of: 9,
+      files: [{ name, bytes: bytes.length, sha256: await sha(bytes) }],
+    };
+    await courier.until(async () =>
+      (await rows("files")).some(
+        ({ kind, stored_at }) => kind === "lesson" && stored_at,
+      ),
+    );
+    await courier.end("busy");
+    await courier.until(free);
+    expect(await round()).toMatchObject({ state: "open", still: 0 });
+    await cutOff(2);
+    expect(await round()).toMatchObject({ still: 1 });
+  });
+
   it.each([
     ["no answer", {}],
     ["no state to go on from", { state: "goes on" }],
@@ -412,6 +493,29 @@ describe("a round of teaching", () => {
     // Its games have taught, so no other is due.
     await idle();
   });
+
+  it.each(["nothing", "failed"])(
+    "leaves no second reading behind when it ends with %s",
+    async (state) => {
+      await turn(await wants("wants reading", [CHOOSE]), {
+        ...lessons,
+        ...laid,
+        "state-1": "one",
+      });
+      await second();
+      const again = async () =>
+        (await rows("files")).filter(({ kind }) => kind === "record");
+      expect(await again()).toHaveLength(2);
+      await turn({ state: "goes on" }, { "state-2": "two" });
+      expect(await again()).toHaveLength(2);
+      const bars = { ...BARS, "the open exam": false };
+      await turn(
+        state === "failed" ? { state, bars, taught_on: [] } : { state },
+      );
+      expect(await round()).toMatchObject({ state });
+      expect(await again()).toEqual([]);
+    },
+  );
 
   it("ends in the same moment as a game of it is taken out", async () => {
     await turn({ state: "goes on" }, { ...laid, "state-1": "state one" });
@@ -708,6 +812,32 @@ describe("the two sides of a record", () => {
     expect(await round(1)).toMatchObject({ exam: JSON.stringify(EXAM) });
   });
 
+  it("are read again by an older network once two newer ones saw a game taken out", async () => {
+    await ready();
+    const [first, second, third] = ["6", "a", "b"].map((n) => n.repeat(64));
+    await switched(first as string);
+    await sql(`UPDATE nets SET at = at + 1 WHERE onnx = ?`, first);
+    for (const [at, onnx] of [second, third].entries())
+      await sql(
+        `INSERT INTO nets (part, onnx, onnx_bytes, net, net_bytes, taught, marked, at)
+         VALUES ('numbers', ?, 1, 'n', 1, '[]', ?, ?)`,
+        onnx,
+        NOW,
+        NOW + 2 + at,
+      );
+    await sql(
+      `UPDATE live SET onnx = ?, before = ?`,
+      third,
+      JSON.stringify({ sha256: second, bytes: 1 }),
+    );
+    expect((await anew())?.weights?.numbers).toMatchObject({
+      sha256: first,
+      bytes: 1,
+      chip: { sha256: "7".repeat(64), bytes: 1 },
+    });
+    expect(await round(1)).toMatchObject({ base: first, state: "open" });
+  });
+
   it("are read with the version of today before a use is spent", async () => {
     await ready();
     await older(oldest);
@@ -888,6 +1018,80 @@ describe("the two sides of a record", () => {
     const { part, stock } = await turn({ state: "goes on" });
     expect(part).toBe("puck");
     expect(stock.map(({ game }) => game)).toEqual(EXAM);
+  });
+});
+
+describe("an exception in a part", () => {
+  /** An open round of the puck that comes before those of the numbers, with a row that nobody can read. */
+  const torn = async () => {
+    const puck = manifest["puck-judge"].live;
+    await sql(
+      `INSERT INTO nets (part, onnx, onnx_bytes, net, net_bytes, taught, at) VALUES ('puck', ?, 1, 'n', 1, '[]', ?)`,
+      puck,
+      NOW,
+    );
+    await env.HONE_WEIGHTS.put(puck, "x");
+    await sql(`INSERT INTO sets VALUES ('puck', ?, 1)`, OPEN);
+    await env.HONE_WEIGHTS.put(`sets/puck/${OPEN}`, "x");
+    await env.HONE_WEIGHTS.put("nets/n", "x");
+    await sql(
+      `INSERT INTO rounds (name, part, n, state, began, base, base_net, program, judge, package, teach, choose)
+       VALUES ('puck-1', 'puck', 1, 'open', 1, ?, 'n', 'program-1', 'j', 'x', '{', '[]')`,
+      puck,
+    );
+  };
+  beforeEach(async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await ready();
+  });
+
+  it("holds up nothing of the other, is named after three nights and ends its round after fourteen", async () => {
+    await torn();
+    expect((await turn({ state: "nothing" })).part).toBe("numbers");
+    for (let n = 1; n < 14; n++) {
+      expect((await learned()).exceptions).toEqual(
+        n < 3 ? [] : [{ what: "broken", part: "puck", nights: n }],
+      );
+      vi.setSystemTime(NOW + n * DAY);
+      await idle();
+      await idle();
+    }
+    expect(await round()).toMatchObject({ name: "puck-1", state: "open" });
+    vi.setSystemTime(NOW + 14 * DAY);
+    await idle();
+    expect(await round()).toMatchObject({ state: "stopped", word: "nights" });
+    expect((await learned()).exceptions).toEqual([
+      { what: "failed", part: "puck", bar: "stuck" },
+    ]);
+  });
+
+  it("is forgotten once it is gone", async () => {
+    await torn();
+    await turn({ state: "nothing" });
+    await sql(`UPDATE rounds SET teach = '[]' WHERE part = 'puck'`);
+    vi.setSystemTime(NOW + DAY);
+    expect((await turn({ state: "nothing" })).part).toBe("puck");
+    expect(await rows("broken")).toEqual([]);
+  });
+
+  it("leaves no turn behind when an answer cannot be taken in", async () => {
+    const program = new Teacher();
+    const courier = await taken(program);
+    await courier.begin();
+    await courier.until(() => !!program.turn);
+    await sql(`UPDATE rounds SET teach = '{'`);
+    await program.says({ state: "goes on" });
+    await courier.until(free);
+    expect(await round()).toMatchObject({ word: "broken", same: 1, cuts: 1 });
+  });
+
+  it("is named at once where nothing else can be told of its part", async () => {
+    await passed();
+    await sql(`UPDATE rounds SET state = 'failed', counted = '{'`);
+    expect((await learned()).exceptions).toEqual([
+      { what: "broken", part: "numbers", nights: 1 },
+      NO_PUCK,
+    ]);
   });
 });
 

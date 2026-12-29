@@ -135,16 +135,34 @@ def packed(folder: Path) -> bytes:
     return out.getvalue()
 
 
+def onnx_to_torch():
+    """onnx2torch, without torchvision: its libraries lead outside the machine's folder. onnx2torch imports
+    it for layers that find boxes, which the reader has none of, so it finds these names and no more."""
+
+    def absent(*_args, **_more):
+        raise Unfit('a layer needs torchvision')
+
+    ops = types.ModuleType('torchvision.ops')
+    ops.roi_align = ops.box_convert = ops.nms = absent
+    stand_in = types.ModuleType('torchvision')
+    stand_in.ops = ops
+    sys.modules.update({'torchvision': stand_in, 'torchvision.ops': ops})
+    try:
+        import onnx2torch
+    finally:
+        del sys.modules['torchvision'], sys.modules['torchvision.ops']
+    return onnx2torch
+
+
 def convert(path: Path) -> bytes:
     """The compiled folder as one zip."""
     torch, trace = tracer()
     import coremltools as ct
-    import onnx2torch
     import onnxslim
 
     torch.greater = torch.gt
     slim = onnxslim.slim(str(path), input_shapes=['input:8,3,112,128'])
-    net = onnx2torch.convert(plain(slim)).eval()
+    net = onnx_to_torch().convert(plain(slim)).eval()
     made = ct.convert(
         trace(net, torch.zeros(SHAPE), check_trace=False),
         inputs=[ct.TensorType(name='input', shape=SHAPE, dtype=np.float32)],

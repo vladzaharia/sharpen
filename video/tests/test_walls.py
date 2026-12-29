@@ -402,14 +402,17 @@ class OwnerTests(unittest.TestCase):
             file.write_text("x")
         (self.job / "link").symlink_to(self.outside / "file")
 
-    def made(self, path: Path) -> set[str]:
+    def made(self, path: Path, what: str) -> set[str]:
         """The changes that one can make from inside."""
-        python = [sys.executable, "-I", "-S", "-c", CHANGES, str(path)]
+        # Teaching's walls hold the Python itself, not a venv's link to it.
+        inner = Path(sys.executable).resolve() if what == "teach" else sys.executable
+        python = [str(inner), "-I", "-S", "-c", CHANGES, str(path)]
         with (
             patch.object(film, "weights", return_value=self.outside / "weights"),
             patch.object(film, "tool", return_value=self.outside / "tool"),
+            patch.object(film, "TEACHING", self.outside),
         ):
-            command = film.walled(python, self.outside / "program", self.job)
+            command = film.walled(python, self.outside / "program", self.job, what)
         done = subprocess.run(
             command,
             env={"JOB": str(self.job)},
@@ -423,16 +426,19 @@ class OwnerTests(unittest.TestCase):
         return set(done.stdout.split())
 
     def test_only_an_ordinary_file_of_the_job_is_given_its_owner_again(self) -> None:
-        self.assertEqual(self.made(self.job / "file"), {"owner", "group", "link"})
-        for path in (
+        refused = (
             self.job,
             self.job / "folder",
             self.job / "link",
             self.outside,
             self.outside / "file",
-        ):
-            with self.subTest(path=path.relative_to(self.top)):
-                self.assertEqual(self.made(path), set())
+        )
+        for what in ("program", "teach"):
+            with self.subTest(walls=what):
+                self.assertEqual(self.made(self.job / "file", what), {"owner", "group", "link"})
+            for path in refused:
+                with self.subTest(walls=what, path=path.relative_to(self.top)):
+                    self.assertEqual(self.made(path, what), set())
         shutil.rmtree(self.job)
         self.assertEqual((self.outside / "file").read_text(), "x")
 

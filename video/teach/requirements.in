@@ -7,13 +7,14 @@ torch==2.16.0
 safetensors
 onnx
 scipy
-# The graphics form of the number reader (form.py). torchvision and pillow only because
-# onnx2torch imports them. Compile with MACOSX_DEPLOYMENT_TARGET=14.0: onnxruntime has no older wheel.
+# The graphics form of the number reader (form.py). onnx2torch names torchvision, whose libraries
+# lead outside the machine's folder; form.py stands in for what is imported of it. So the list is
+# compiled with --no-emit-package torchvision --no-emit-package pillow (pillow is torchvision's)
+# and installed with --no-deps. Compile with MACOSX_DEPLOYMENT_TARGET=14.0: onnxruntime has no
+# older wheel.
 coremltools==9.0
 onnx2torch==1.5.15
 onnxslim==0.1.101
-torchvision==0.29.2
-pillow
 attrs
 cattrs
 colorama
