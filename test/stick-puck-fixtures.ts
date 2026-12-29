@@ -271,7 +271,7 @@ export function saidTimes(words: string, today: string): string[] {
     .split("\n")
     .flatMap((line) => {
       const [, days, clocks] =
-        /^\*\*((?:To|Mon|Tue|Wed|Thu|Fri|Sat|Sun)[^*\d]*)\*\* (.+)$/.exec(
+        /^\*\*((?:To|Mon|Tue|Wed|Thu|Fri|Sat|Sun)[^*\d]*?)(?:\*\*)? (\d.+)$/.exec(
           line,
         ) ?? [];
       if (!days || !clocks) return [];

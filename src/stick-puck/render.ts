@@ -34,6 +34,7 @@ import { escapeMarkdown as plain } from "../discord-layout";
 import type { DayPart, PictureSpec } from "../pictures/spec";
 import type { Message } from "../protocol";
 import { type ArenaWeek, horizonOf, loaded } from "./arena-week";
+import { NAME_MAX } from "./groups";
 import { addDays } from "./time";
 import {
   called,
@@ -187,7 +188,6 @@ const CARDS = 10;
 /** With more rinks open than that, so few have a card that the post stays short on a phone; each other has a line. */
 const SHORT_CARDS = 4;
 const TEXT = 3_800;
-const LAST: readonly [number, number, boolean] = [3, 1, false];
 /** A group up to this size is named in full. */
 const NAMED = 8;
 
@@ -228,23 +228,15 @@ function drawn(week: ArenaWeek, ahead: IceTime[]): PictureSpec {
   };
 }
 
-/** What is said of one time only, behind its clock: ", Novice", ", goalie spots only". */
+/** What holds for some times only, behind their clocks: ", Novice", ", goalie spots only". */
 const only = (time: IceTime, own: boolean) =>
   [
-    own && plain(cut(skateName(time), 24)),
-    time.left === 0 && !!time.goalies && "goalie spots only",
+    own && plain(cut(skateName(time), NAME_MAX)),
+    time.left === 0 && !!time.goalies && tied("goalie spots only"),
   ]
-    .filter((one): one is string => !!one)
-    .map((one) => `, ${tied(one)}`)
-    .join("");
-/** The same before the clocks it holds for: "Novice", "Goalie spots only at". */
-const ofSome = (time: IceTime, own: boolean) => {
-  const name = own && plain(cut(skateName(time), 24));
-  const goalie = time.left === 0 && !!time.goalies && "goalie spots only at";
-  return [name, goalie && (name ? goalie : upper(goalie))]
     .filter(Boolean)
-    .join(" ");
-};
+    .map((one) => `, ${one}`)
+    .join("");
 /** "Novice Drop-in" is "Novice" among drop-ins. */
 const skateName = ({ name = "", audience }: IceTime) =>
   name.replace(/\s*\bdrop[- ]?in\b\s*/i, " ").trim() || name || audience;
@@ -273,15 +265,16 @@ function daysOf(week: ArenaWeek, days: readonly IceTime[]) {
   return upper(run ? `${names[0]} to ${names.at(-1)}` : list(names));
 }
 
-/** Every time by its day: "Tue" and "6:15 and 7:30 AM, 8:15 PM". Days with the same times are one, and what holds for some times only stands before them. */
+/** Every time by its day: "Tue" and "6:15 and 7:30 AM, 8:15 PM"; days with the same times are one. Skates with names of their own stand apart: "12:00 PM, Novice. 8:15 PM, Open". */
 function byDay(week: ArenaWeek, times: readonly IceTime[], own: boolean) {
   const days = grouped(times, ({ date }) => date).map(([, those]) => ({
     first: those[0] as IceTime,
-    said: grouped(those, (time) => ofSome(time, own))
-      .map(([what, some]) => `${what && `${what} `}${clocksOf(some)}`)
+    said: grouped(those, (time) => only(time, own))
+      .map(([what, some]) => `${clocksOf(some)}${what}`)
       .join(". "),
   }));
   return grouped(days, ({ said }) => said).map(([said, those]) => ({
+    at: those[0]?.first.session.startsAt ?? 0,
     when: daysOf(
       week,
       those.map(({ first }) => first),
@@ -336,18 +329,24 @@ function rinkWords(
     minutes !== undefined &&
       tied(`${length(minutes)}${live.length > 1 ? " each" : ""}`),
   ].filter(Boolean);
+  // Each time stands once: with who goes on a line of its own, all others by their day.
   const rows = live.filter((time) => club(time).length).slice(0, ROWS);
-  // The list is whole, also with the times above it, unless those are all there is.
-  const open = live.filter((time) => !shut(time));
+  const rest = live.filter((time) => !shut(time) && !rows.includes(time));
+  const lines = [
+    ...rows.map((time) => ({
+      at: time.session.startsAt,
+      line: timeRow(week, time, skating, own, most),
+    })),
+    ...byDay(week, rest, own).map(({ at, when, said }) => ({
+      at,
+      line: `**${when}** ${said}`,
+    })),
+  ].toSorted((a, b) => a.at - b.at);
   const horizon = horizonOf(week.status, week.monday, week.today);
   return [
     rinkName(week),
     about.length && `-# ${about.join(". ")}`,
-    ...rows.map((time) => timeRow(week, time, skating, own, most)),
-    ...(open.every((time) => rows.includes(time))
-      ? []
-      : byDay(week, open, own)
-    ).map(({ when, said }) => `**${when}** ${said}`),
+    ...lines.map(({ line }) => line),
     horizon.state === "partial" &&
       `-# Listed through ${dayLabel(horizon.through)}`,
   ]
@@ -360,16 +359,19 @@ const rinkName = (week: ArenaWeek) =>
 
 /** "**Hillcrest Arena**: Sat 10:30 AM. Sun 4:15 and 5:30 PM"; with more rinks than a message holds the days alone, "Sat and Sun". */
 function rinkLine(week: ArenaWeek, live: IceTime[], clocks: boolean) {
-  const days = grouped(live, ({ date }) => date);
+  const open = live.filter((time) => !shut(time));
+  const names = new Set(open.map(skateName));
+  const [name] = names.size === 1 && clocks ? names : [];
+  const days = grouped(open, ({ date }) => date);
   const said = clocks
-    ? byDay(week, live, false)
+    ? byDay(week, open, names.size > 1)
         .map(({ when, said }) => `${when} ${said}`)
         .join(". ")
     : daysOf(
         week,
         days.map(([, [first]]) => first as IceTime),
       );
-  return `**${plain(week.rink.name)}**: ${said}`;
+  return `**${plain(week.rink.name)}**${name ? `, ${plain(cut(name, NAME_MAX))}` : ""}: ${said || FULL}`;
 }
 
 const OVER = "Over for this week";
@@ -449,7 +451,10 @@ export function iceMessage(
   const many = open.length > CARDS;
   const draft = (count: number, most: number, clocks: boolean) => {
     const mine = new Set(
-      wanted.slice(0, many || open.length <= count ? count : count - 1),
+      wanted.slice(
+        0,
+        many || open.length <= count ? count : Math.max(0, count - 1),
+      ),
     );
     return {
       cards: open
@@ -465,16 +470,18 @@ export function iceMessage(
       after: under(rest, wentLine(most)),
     };
   };
-  // Too long for Discord: first fewer names, then fewer cards, and last the other rinks' days without their times.
-  const drafts = (many ? [SHORT_CARDS, 3] : [CARDS, 6, 3]).flatMap((count) =>
-    [NAMED, 3, 1].map((most) => [count, most, true] as const),
-  );
+  // Too long for Discord: first fewer names, then fewer cards, then the other rinks' days without their times, and last fewer cards again.
+  const drafts: (readonly [number, number, boolean])[] = [
+    ...(many ? [SHORT_CARDS, 3] : [CARDS, 6, 3]).flatMap((count) =>
+      [NAMED, 3, 1].map((most) => [count, most, true] as const),
+    ),
+    ...[3, 2, 1].map((count) => [count, 1, false] as const),
+  ];
   const fits = ({ cards, others, after }: ReturnType<typeof draft>) =>
     [...cards.map(({ words }) => words), others, after].join("\n").length <=
     TEXT;
-  const { cards, others, after } = draft(
-    ...(drafts.find((one) => fits(draft(...one))) ?? LAST),
-  );
+  const fit = drafts.find((one) => fits(draft(...one)));
+  const { cards, others, after } = draft(...(fit ?? [0, 1, false]));
   return cardsOf({
     say: `${name}, ${weekRange(monday, today)}`,
     edge: EDGE[kind],
