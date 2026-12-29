@@ -1,14 +1,12 @@
 {
-  "made": "f501b4040e25dcd8:3,1,1,2",
+  "made": "f501b4040e25dcd8:2,1,1,2",
+  "no": "The scoreboard part reads more goals; stored films are not read again for it, new ones have it",
   "places": [
     {
       "gain": "What main made on December 27, 2026"
     },
     {
       "gain": "Both teams told in league games, by cloth and by the numbers each side wears; films from Olympic View gain places, and league films of a known rink gain the scoreboard's part."
-    },
-    {
-      "gain": "The scoreboard is read where a screen's page has changed, and light beside a dark digit starts no period: on six league games already opened, 33 of 33 goals instead of 10, none extra instead of 1; the 42 changes on five films stay"
     }
   ],
   "puck": [
