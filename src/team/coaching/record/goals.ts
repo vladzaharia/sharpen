@@ -93,13 +93,18 @@ export function initGoals(sql: Sql) {
     );
 }
 
-/** Whether there is a final of the league's counts too, and films read before are held against it. */
+/**
+ * Whether there is a final of the league's counts too. Boards kept before do not mark where a number fell, so those films'
+ * records are gone through again: the goals shown stay until then.
+ */
 export function initGoalsByFinal(sql: Sql) {
   sql.exec(`CREATE TRIGGER IF NOT EXISTS hone_goals_final AFTER UPDATE OF status,result_source ON games
     WHEN (old.status,old.result_source) IS NOT (new.status,new.result_source) BEGIN
     UPDATE hone_goal_moments SET tied=NULL,agreed=NULL,next_at=0 WHERE (moments IS NOT NULL OR board IS NOT NULL) AND (team_id,film) IN (
       SELECT j.team_id,'game-'||j.id FROM hone_jobs j WHERE j.game_id=new.id); END`);
-  sql.exec("UPDATE hone_goal_moments SET next_at=0 WHERE board IS NOT NULL");
+  sql.exec(
+    "UPDATE hone_goal_moments SET moments=NULL,board=NULL,tries=0,next_at=0 WHERE board IS NOT NULL",
+  );
 }
 
 type Film = {

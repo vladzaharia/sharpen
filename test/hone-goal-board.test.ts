@@ -678,4 +678,54 @@ describe("a board without a sheet", () => {
       [],
     );
   });
+
+  /** A side's number from each of these seconds on. */
+  const numbers = (
+    ...steps: [from: number, value: number][]
+  ): Scoreboard["home"] =>
+    steps.map(([from, value], i) => [
+      ((steps[i + 1]?.[0] ?? 3482) - from) / 2,
+      value,
+    ]);
+  const fallen = (changes: Change[], home: Scoreboard["home"]) =>
+    boardGoals({ ...part(running, 3480, changes), home }, ...around(3480));
+  const without = (board: BoardGoal[]) =>
+    board.map(({ fell, unsure, ...goal }) => goal);
+
+  it("shows no number put right as a goal, and no score while a wrong one stood", () => {
+    // A guest goal goes up as the home's, is put right at 3212, and the next goal is 40 s later.
+    const board = fallen(
+      [
+        change("guest", 0, 1, 500),
+        change("guest", 1, 2, 3000),
+        change("guest", 2, 3, 3214),
+        change("guest", 3, 4, 3254),
+      ],
+      numbers([0, 0], [2956, 1], [3212, 0]),
+    );
+    expect(
+      told(byFinal(board, { ours: 0, theirs: 4, shootout: false })),
+    ).toEqual(["theirs 494 0–1", "theirs 2994 ?", "theirs 3248 0–4"]);
+    const sheet = [goal(1, 900, "theirs"), goal(3, 640, "theirs")];
+    expect(agree(board, sheet, "left")).toEqual(
+      agree(without(board), sheet, "left"),
+    );
+  });
+
+  it("shows no number read low for long as a goal when it is back", () => {
+    // Home's 1 reads 0 for 90 s: its goal is where the number came back, and the guests scored in between.
+    const board = fallen(
+      [
+        change("guest", 0, 1, 500),
+        change("guest", 1, 2, 1550),
+        change("guest", 2, 3, 1650),
+        change("home", 0, 1, 1690),
+        change("guest", 3, 4, 2500),
+      ],
+      numbers([0, 0], [1500, 1], [1600, 0], [1690, 1]),
+    );
+    expect(
+      told(byFinal(board, { ours: 1, theirs: 4, shootout: false })),
+    ).toEqual(["theirs 494 0–1", "theirs 1544 ?", "theirs 2494 1–4"]);
+  });
 });

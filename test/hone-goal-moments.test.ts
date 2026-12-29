@@ -1100,7 +1100,7 @@ describe("in the Workshop", () => {
       db((sql) => sql.exec(`UPDATE games SET ${change} WHERE id='one'`));
     await tick();
     expect((await row())?.agreed).toBeNull();
-    // Films read before the final counted are held against it once, by the step.
+    // Films read before the final counted are gone through again, by the step, from their record.
     await db((sql) => {
       sql.exec("UPDATE games SET result_source='league' WHERE id='one'");
       sql.exec("UPDATE hone_goal_moments SET next_at=NULL");
@@ -1108,6 +1108,8 @@ describe("in the Workshop", () => {
         (step) => step.name === "team-0130-goals-by-final",
       )?.run(sql);
     });
+    expect((await row())?.board).toBeNull();
+    expect(await tick()).toBeGreaterThan(100);
     // 4–0 is not what the board has.
     expect(await shown()).toEqual([]);
     await set("goals_for=2,goals_against=1");
