@@ -37,6 +37,8 @@ export function Play({
     const watch = new ResizeObserver(read);
     watch.observe(reel);
     if (reel.parentElement) watch.observe(reel.parentElement);
+    // What stands above the film moves it without changing its size.
+    watch.observe(page);
     return () => watch.disconnect();
   }, []);
   return (
