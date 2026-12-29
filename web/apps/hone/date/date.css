@@ -177,7 +177,7 @@
     --reel-least: 0px;
     --reel: clamp(132px, calc(100dvh - 640px), 62.5cqi);
   }
-  .hone-date__head:has(.hone-head__under:not(:empty)) {
+  .hone-date__head:has(.hone-head__under:not(:empty)):not(.hone-reviews *) {
     --reel: clamp(132px, calc(100dvh - 666px), 62.5cqi);
   }
   /* It rises under the row of dates, as far as the slant leaves room. */
@@ -553,7 +553,7 @@
         --reel: clamp(180px, calc(100dvh - 660px), 560px);
         position: relative;
       }
-      .hone-date__head:has(.hone-head__under:not(:empty)) {
+      .hone-date__head:has(.hone-head__under:not(:empty)):not(.hone-reviews *) {
         --reel: clamp(180px, calc(100dvh - 700px), 560px);
       }
       .hone-date__reel {
