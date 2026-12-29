@@ -11,6 +11,9 @@ import { leagueSource, type SourceLink } from "../league/source";
 import { normalizeName } from "../league/util";
 import { type TeamSheet, WHOLE } from "./scout-side";
 
+/** Where the server keeps who waits for the page of a sheet. */
+export const sheetAskKey = (key: string) => `hone-scout:sheet:${key}`;
+
 export type ScoutSheet = Record<Side, TeamSheet>;
 /** What goes out with a film: two teams, their order without meaning. */
 export type FilmSheets = [TeamSheet, TeamSheet];

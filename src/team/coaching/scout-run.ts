@@ -27,6 +27,7 @@ import {
   type ScoutSheet,
   scoutSheetNumbers,
   scoutSheetRequest,
+  sheetAskKey,
 } from "./scout-sheet";
 import { scoutSide } from "./scout-side";
 import { takeScoutRecord } from "./scout-take";
@@ -91,7 +92,6 @@ const underWay = (state: string | null) =>
   state === "reserved" || state === "running" || state === "uncertain";
 
 const sheetKey = (job: string) => `hone-scout:numbers:${job}`;
-const askKey = (key: string) => `hone-scout:sheet:${key}`;
 type Asked = { job: string; provider: string; gameRef: string }[];
 
 function note(
@@ -322,7 +322,7 @@ async function ask(
     );
     return;
   }
-  const key = askKey(request.key);
+  const key = sheetAskKey(request.key);
   const asked = (storage.kv.get<Asked>(key) ?? []).filter(
     (a) => a.job !== row.job,
   );
@@ -344,7 +344,7 @@ async function ask(
  * arrives, and nothing else of it is kept. */
 export function autoScoutResponse(core: Core, response: FeedResponse) {
   const { kv } = core.storage;
-  const key = askKey(response.key);
+  const key = sheetAskKey(response.key);
   const asked = kv.get<Asked>(key);
   if (!asked || response.status !== 200 || response.refused) return;
   kv.delete(key);
