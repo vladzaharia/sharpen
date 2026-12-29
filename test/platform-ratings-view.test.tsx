@@ -24,6 +24,8 @@ const read = (over: Partial<PlatformRatings> = {}): PlatformRatings => ({
   counts: [],
   ideas: [],
   comments: [],
+  topics: [],
+  unreadSince: null,
   next: null,
   missed: false,
   ...over,
@@ -91,7 +93,8 @@ describe("the operator's page of ratings", () => {
     ).toEqual([
       "Comments",
       "Never skated that",
-      "Didn’t happen, Play, Administrator, since Dec 20, version 2, Dec 27",
+      "Didn’t happen, play, administrator, since Dec 20, version 2",
+      "Dec 27",
       "Load more",
     ]);
   });
@@ -117,10 +120,10 @@ describe("the operator's page of ratings", () => {
         ],
       }),
     );
-    expect(said.filter((line) => line.includes("Player"))).toEqual([
-      "Thumbs up, Next step, Player, Dec 27",
-      "Thumbs up, Next step, Player, since Dec 20, Dec 27",
-      "Thumbs down, Next step, Player, earlier version, Dec 27",
+    expect(said.filter((line) => line.includes("player"))).toEqual([
+      "Thumbs up, next step, player",
+      "Thumbs up, next step, player, since Dec 20",
+      "Thumbs down, next step, player, earlier version",
     ]);
   });
 

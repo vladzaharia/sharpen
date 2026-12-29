@@ -2651,7 +2651,7 @@ export const RATING_TOPICS: Record<Theme, string> = {
   repeated: "Repeated",
   level: "Wrong level",
   setting: "Not possible for them",
-  disagree: "Disagreed with",
+  disagree: "Disagreed",
   missing: "Something missing",
   tone: "Harsh tone",
   helpful: "Helpful",

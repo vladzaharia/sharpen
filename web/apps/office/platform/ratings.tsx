@@ -118,10 +118,10 @@ function Counts({
 function Ideas({ ideas }: { ideas: PlatformRatings["ideas"] }) {
   const [open, setOpen] = useState<number>();
   return (
-    <section className="platform-section">
+    <section className="platform-section platform-ideas">
       <h2>Ideas</h2>
       <p className="platform-note">{IDEAS_NOTE}</p>
-      <RowList label="Ideas" cells={{ last: true }}>
+      <RowList label="Ideas" cells={{ fact: true, last: true }}>
         {ideas.map((idea, at) => (
           <ListRow
             // Nothing names an idea, and they are read whole.
@@ -149,12 +149,10 @@ function Ideas({ ideas }: { ideas: PlatformRatings["ideas"] }) {
                 {null}
               </button>
             }
+            fact={IDEA_VERDICTS[idea.verdict]}
             meta={
               <>
                 <bdi className="platform-words">{idea.why}</bdi>
-                <span className="platform-verdict">
-                  {IDEA_VERDICTS[idea.verdict]}
-                </span>
                 {open === at &&
                   idea.comments.map((words, n) => (
                     <bdi
@@ -193,21 +191,26 @@ function Comments({
           item={at}
           className="list-row--wrap"
           name={<bdi className="platform-words">{one.words}</bdi>}
-          meta={[
-            one.reason
-              ? RATING_REASONS[one.reason]
-              : one.verdict === "up"
-                ? "Thumbs up"
-                : "Thumbs down",
-            KINDS.find(([kind]) => kind === one.kind)?.[1],
-            ROLES[one.role],
-            one.topic && RATING_TOPICS[one.topic],
-            one.contradicts && "Words contradict the thumb",
-            older(one, counts, today),
-            onDay(one.day, today),
-          ]
-            .filter(Boolean)
-            .join(", ")}
+          meta={
+            <span className="platform-said">
+              <span>
+                {[
+                  one.reason
+                    ? RATING_REASONS[one.reason]
+                    : one.verdict === "up"
+                      ? "Thumbs up"
+                      : "Thumbs down",
+                  KINDS.find(([kind]) => kind === one.kind)?.[1].toLowerCase(),
+                  ROLES[one.role].toLowerCase(),
+                  one.contradicts && "words contradict the thumb",
+                  older(one, counts, today),
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
+              </span>
+              <span>{onDay(one.day, today)}</span>
+            </span>
+          }
         />
       ))}
     </RowList>

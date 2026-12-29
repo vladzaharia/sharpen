@@ -1927,15 +1927,15 @@ try {
       const comments = page.getByRole("list", { name: "Comments" });
       const said = (ago) => dateLabel(daysAgo(ago), daysAgo(0));
       const lines = async () =>
-        (await comments.getByRole("listitem").allInnerTexts()).map((text) =>
-          text.replaceAll("\u00a0", " ").split("\n").at(-1),
+        (await comments.locator(".platform-said").allInnerTexts()).map((text) =>
+          text.replaceAll("\u00a0", " ").replaceAll("\n", " | "),
         );
       assert.deepEqual(await lines(), [
-        `Not me, Play, Player, Wrong player, ${said(0)}`,
-        `Thumbs up, Play, Captain, Disagreed with, Words contradict the thumb, earlier version, ${said(1)}`,
+        `Not me, play, player | ${said(0)}`,
+        `Thumbs up, play, captain, words contradict the thumb, earlier version | ${said(1)}`,
       ]);
       // A topic narrows the comments, and an idea opens to the comments it came from.
-      await page.getByRole("button", { name: /^Disagreed with/ }).click();
+      await page.getByRole("button", { name: /^Disagreed/ }).click();
       assert.equal((await lines()).length, 1);
       await page.getByRole("button", { name: /^All/ }).click();
       const idea = page.getByRole("button", { name: /^Name a sweater/ });
