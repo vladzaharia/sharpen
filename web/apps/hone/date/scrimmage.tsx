@@ -234,7 +234,7 @@ export function TeamFacts({ session }: { session: Scrimmage }) {
         ...(session.offensive != null
           ? [
               {
-                label: `Time in ${session.opponent}’s end`,
+                label: "Time in their end",
                 value: `${Math.round(session.offensive)}%`,
               },
             ]
