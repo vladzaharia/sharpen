@@ -1008,6 +1008,44 @@ describe("the trial of a new network", () => {
     ]);
   });
 
+  it("makes the third reading with the first network after a release", async () => {
+    await trial();
+    const net = await sha(CANDIDATE);
+    const first = floorOf("puck");
+    const versions = manifest["puck-judge"].versions as Record<
+      string,
+      { bytes: number }
+    >;
+    versions[OTHER] = { ...versions[JUDGE], bytes: 1 };
+    manifest["puck-judge"].live = OTHER;
+    try {
+      // As a round of the puck's judge that began after the release.
+      await sql(
+        `UPDATE rounds SET name = 'puck-1', part = 'puck', base = ?1, floor = ?1, form = NULL, form_bytes = NULL, form_at = NULL`,
+        OTHER,
+      );
+      await sql(`UPDATE nets SET part = 'puck' WHERE onnx = ?`, net);
+      await sql(
+        `INSERT INTO nets (part, onnx, onnx_bytes, net, net_bytes, taught, at) VALUES ('puck', ?, 1, 'p', 1, '[]', 0)`,
+        OTHER,
+      );
+      await env.HONE_WEIGHTS.put(OTHER, "x");
+      await env.HONE_WEIGHTS.put(JUDGE, new Uint8Array(first.bytes));
+      await game(0, "puck");
+      await reading();
+      await reading();
+      expect((await reading())?.weights).toMatchObject({ puck: first });
+      const order = await compare("on", {}, { ...COUNTS, floor: line(58) });
+      expect(order.beside?.readings.floor?.onnx).toMatchObject({
+        sha256: first.sha256,
+        bytes: first.bytes,
+      });
+    } finally {
+      manifest["puck-judge"].live = JUDGE;
+      delete versions[OTHER];
+    }
+  });
+
   it("holds the puck's judge against the live one on the same looks", async () => {
     await trial(0);
     const [net, form] = [await sha(CANDIDATE), null];
