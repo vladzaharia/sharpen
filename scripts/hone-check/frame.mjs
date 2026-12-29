@@ -471,13 +471,13 @@ async function checkOverview({ page, size }, hub, { lit, primary }) {
   assert.equal(await button(page, "Manage film").count(), 0);
 }
 
-/** The home is a stack: a job that is not open shows its name alone.
- * @param {Page} page @param {"prep" | "scrimmages"} job */
-export async function openJob(page, job) {
-  const press = page.locator(`.hone-home [data-job="${job}"] .ui-strip__press`);
-  await press.waitFor();
-  if ((await press.getAttribute("aria-expanded")) !== "true")
-    await press.click();
+/** The list of all film, under Reviews, one entry for each date.
+ * @param {Page} page */
+export async function filmDates(page) {
+  await visitHone(page, "Reviews");
+  return page
+    .getByRole("list", { name: "Film", exact: true })
+    .getByRole("listitem");
 }
 
 /** @param {Harness} t @param {Traffic} traffic @param {Scenario} options */
@@ -1172,11 +1172,8 @@ export async function checkWatch(staff) {
  * moves nothing. @param {Harness} t */
 export async function whichWay(t) {
   const { page } = t;
-  await openJob(page, "scrimmages");
-  await page
-    .getByRole("button", { name: /^View all/ })
-    .first()
-    .click();
+  const film = await filmDates(page);
+  await film.first().getByRole("button").click();
   await button(page, "Watch replay").first().click();
   await page
     .getByRole("navigation", { name: "Ways to watch" })

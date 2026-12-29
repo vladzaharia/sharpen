@@ -8,7 +8,7 @@ import { checkScrimmageReplay, privateScreen } from "../hone-replay-check.mjs";
 import { dates } from "../hone-replay-fixture.mjs";
 import { dayName, scrimmagePage } from "../hone-scrimmage-page.mjs";
 import { playerUrl } from "../player-checks/fixture.mjs";
-import { button, capture, openJob, until } from "./frame.mjs";
+import { button, capture, filmDates, until } from "./frame.mjs";
 
 /** @param {Page} page */
 export async function scrimmageRink(page) {
@@ -57,17 +57,22 @@ export async function scrimmageRink(page) {
 export async function scrimmages(t, traffic, { staff }) {
   const { page } = t;
   const screen = staff ? "rally" : "stride";
-  await capture(t, `${screen}-archive-home`);
-  const archive = button(page, `View all ${dates.length}`);
   const scrim = scrimmagePage(page);
-  await openJob(page, "scrimmages");
+  const film = await filmDates(page);
+  const archive = button(page, `All ${dates.length} dates`);
+  await archive.waitFor();
+  await capture(t, `${screen}-archive-home`);
   if (!staff) {
-    await page.getByRole("button", { name: /Jan 5, 2025, Visitors/ }).click();
+    await film
+      .filter({ hasText: dayName("2025-01-05") })
+      .getByRole("button")
+      .click();
     await scrim.shows("2025-01-05");
     await button(page, "Back").click();
   }
-  await openJob(page, "scrimmages");
   await archive.click();
+  await until(async () => (await film.count()) === dates.length);
+  await film.first().getByRole("button").click();
   await scrim.shows("2025-01-12", "");
   await scrimmageRink(page);
   // The dates stand in a task of their own; the open one is marked.
