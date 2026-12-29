@@ -386,6 +386,9 @@ function quiet(week: ArenaWeek, times: IceTime[]) {
   return times.length ? OVER : NOTHING;
 }
 
+/** The word for how a post looks. A post that stands in a channel is drawn again when it changes. */
+export const FORM = "days";
+
 /** Every rink's week of one kind as one post: a card for each rink that still has ice, one line for the others, and the two presses. */
 export function iceMessage(
   weeks: ArenaWeek[],

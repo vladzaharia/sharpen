@@ -5,7 +5,7 @@ import type { Message } from "../protocol";
 import { type ArenaWeek, horizonOf, listedSessions } from "./arena-week";
 import { forgetMessage } from "./cleanup";
 import { followedRinks, PACKS, packOf, rinkSource } from "./packs/index";
-import { iceMessage } from "./render";
+import { FORM, iceMessage } from "./render";
 import { dueWeeks, publishAt } from "./schedule";
 import {
   followTimes,
@@ -565,7 +565,7 @@ const arenaKind = (kind: SessionKind): PostKind => ({
     const started = weeks
       .flatMap(({ sessions }) => sessions)
       .filter(({ startsAt }) => startsAt * 1000 <= now).length;
-    return `week:${fnv(JSON.stringify(rinks))}:${weeks[0]?.today}:${started}`;
+    return `${FORM}:${fnv(JSON.stringify(rinks))}:${weeks[0]?.today}:${started}`;
   },
   edges(core: Core, post: Post): number[] {
     const id = parseArenaPostId(post.id);

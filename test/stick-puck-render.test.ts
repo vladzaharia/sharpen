@@ -11,6 +11,7 @@ import {
   arenaVenues,
   dayLabel,
   dropInSpotsLabel,
+  FORM,
   goingWeekId,
   iceMessage,
   spotsLabel,
@@ -18,7 +19,7 @@ import {
   wentWeekId,
 } from "../src/stick-puck/render";
 import { zonedEpoch } from "../src/stick-puck/time";
-import { type Skating, timesOf } from "../src/stick-puck/times";
+import { fnv, type Skating, timesOf } from "../src/stick-puck/times";
 import { type Session, sessionKey } from "../src/stick-puck/types";
 import { messageViolations } from "./message-rules";
 import {
@@ -118,6 +119,20 @@ describe("one arena's post", () => {
     expect(json(all(other).pictures)).not.toMatch(CLOCK);
     expect(json(message)).toContain(SEATTLE.rinks[0]?.url as string);
     expect(ids(message)).toEqual([goingWeekId("stick-puck", "2026-11-30")]);
+  });
+
+  // Red after a change of how a post looks: write another word into FORM, and
+  // the number it asks for here. Without the word the posts that stand keep
+  // their old look until a time of theirs starts.
+  it("has a word of its own for this look", () => {
+    const over = { ...arenaWeek("lynnwood", 2), now: Date.UTC(2027, 0, 1) };
+    const looks = [
+      SEATTLE.rinks.map(({ id }) => arenaWeek(id, 0)),
+      [arenaWeek("lynnwood", 2), arenaWeek("kraken", 0)],
+      [dropInWeek("snoking-renton", 1), dropInWeek("kraken", 0)],
+      [over],
+    ].map((weeks) => iceMessage(weeks, known("Kim", "Pat")));
+    expect([FORM, fnv(json(looks))]).toEqual(["days", "fdcc8706"]);
   });
 
   it("lists every time of every rink, none counted", () => {
