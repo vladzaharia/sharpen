@@ -2628,6 +2628,12 @@ export const FILM_WORK = {
   none: "Nothing",
 } as const;
 
+/** Which networks new film jobs take, on the film page and in the operator's audit. */
+export const NETWORKS_WORD = {
+  itself: "By themselves",
+  released: "Released only",
+} as const;
+
 /** What a scouting report says of a whole team, read from film. */
 export const SCOUT_FIGURES = {
   shift: "Shift length",

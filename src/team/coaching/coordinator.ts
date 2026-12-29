@@ -9,6 +9,7 @@ import type { Dispatch } from "./jobs";
 import { type Choosing, Places } from "./places/choose";
 import type { LeaseRunner, Said } from "./places/doors";
 import { MachineNotes, type MachineNow, type NetsRan } from "./places/machine";
+import type { Word } from "./places/networks";
 import { oldestCourier, type StopWord, spareCourier } from "./places/report";
 import { nightOf } from "./record/again";
 import { within } from "./record/store";
@@ -177,6 +178,24 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
   }
   netsNow() {
     return this.notes.netsNow();
+  }
+  networksNow() {
+    return this.notes.networksNow();
+  }
+  /** The operator's word on new networks: the next job follows it, and the store is asked at once. */
+  async setNetworksWord(
+    to: Word["word"],
+    seen: Word["word"],
+    operatorId: string,
+  ) {
+    const result = this.notes.setNetworks(to, seen, operatorId);
+    if (result === "saved") {
+      // Before anything is tried: what is left undone is found again.
+      await this.soon();
+      await this.notes.networks();
+      await this.follow();
+    }
+    return result;
   }
   netsRan(job: string, ran: NetsRan) {
     return this.notes.netsRan(job, ran);
