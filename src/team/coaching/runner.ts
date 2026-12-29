@@ -572,11 +572,15 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
         kv.delete(part);
   }
   /** The bodies of a film are made in an object of their own, which never has a review. */
-  private bodies = new BodyWork(() => ({ ctx: this.ctx, env: this.env }));
+  private bodies = new BodyWork(() => ({
+    ctx: this.ctx,
+    env: this.env,
+    leases: this.leases,
+  }));
   startBody(job: BodyJob): Promise<void> {
     return this.bodies.start(job);
   }
-  async yieldBody(): Promise<void> {
+  async yieldBody(): Promise<boolean | undefined> {
     // First: ending the bodies' container also ends the count's.
     await this.counting.yield();
     return this.bodies.yield();

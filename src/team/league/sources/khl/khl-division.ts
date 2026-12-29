@@ -274,10 +274,12 @@ export function parseTeamSeasonStats(
   const goalies: TeamSeasonStats["goalies"] = [];
   const player = (cells: string[]) => {
     const link = findLink(cells[1] ?? "", /\/player\/(\d+)\/home/i);
+    const number = pageText(cells[0] ?? "");
     return link
       ? {
           playerRef: link.match[1] as string,
           name: pageText(cells[1] as string),
+          ...(/^\d{1,2}$/.test(number) && { number: Number(number) }),
         }
       : null;
   };

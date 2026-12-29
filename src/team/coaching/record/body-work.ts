@@ -1,9 +1,9 @@
-// One try at a film's bodies, in the runner. It reads the kept replay and the record, and never the network: the
-// container has none. Every step may be cut off and run again. Bodies are named in the head last, and whatever is not
+// One try at a film's bodies, in the runner. A place of our own makes them where one is there, for nothing, and else the
+// container, which is held and paid for. It reads the kept replay and the record, and never the network: neither has any. Every step may be cut off and run again. Bodies are named in the head last, and whatever is not
 // named in the end is removed twice: at once, and when the last write that was given up has landed.
 
 import type { Env } from "../../../env";
-import { opened } from "../places/lease";
+import { type Ask, type Leases, opened, stored } from "../places/lease";
 import {
   manifestBytes,
   type ReplayManifest,
@@ -28,6 +28,8 @@ import {
 const second = 1000;
 /** A step that was cut off begins again after this. */
 const watch = 30 * second;
+/** While a place of our own is awaited. */
+const waitFor = 15 * second;
 /** The container ends by itself when nobody asks it for this long. */
 const idle = 45 * second;
 /** How long one call to the Workshop or the coordinator may take. */
@@ -48,6 +50,11 @@ type Work = {
   /** Of this try alone: the container's password, and the sign that nothing newer took its place. */
   token: string;
   stage: "enter" | "open" | "film" | "take" | "name" | "done";
+  /** A place of our own has it, by this lease. */
+  own?: true;
+  n?: number;
+  /** One had it before and did not finish: from here on it is the container's. */
+  tried?: true;
   /** The place in the installation is asked for until then, and so long the try may work. */
   until?: number;
   /** When the container was started, and how long it worked. */
@@ -88,6 +95,16 @@ type Status =
   /** The next piece it wants. The one before is deleted. */
   | { state: "film"; next: number }
   | { state: "done"; body: Made };
+const fresh = (job: BodyJob): Work => ({
+  job,
+  token: crypto.randomUUID(),
+  stage: "enter",
+  pieces: [],
+  begins: 0,
+  sent: 0,
+  at: 0,
+  fails: 0,
+});
 /** The step belongs to a try that ended meanwhile. */
 class Over extends Error {}
 
@@ -95,33 +112,33 @@ export class BodyWork {
   /** Of the step that is running. */
   private making = new AbortController();
   constructor(
-    private readonly on: () => { ctx: DurableObjectState; env: Env },
+    private readonly on: () => {
+      ctx: DurableObjectState;
+      env: Env;
+      leases: Leases;
+    },
   ) {}
 
   /** A try that is under way, or still removes its files, goes on. The Workshop sends a start until it has an end. */
   async start(job: BodyJob) {
     const { storage } = this.on().ctx;
-    if (!storage.kv.get("body"))
-      storage.kv.put<Work>("body", {
-        job,
-        token: crypto.randomUUID(),
-        stage: "enter",
-        pieces: [],
-        begins: 0,
-        sent: 0,
-        at: 0,
-        fails: 0,
-      });
+    if (!storage.kv.get("body")) storage.kv.put<Work>("body", fresh(job));
     if ((await storage.getAlarm()) === null)
       await storage.setAlarm(Date.now() + 1);
   }
 
-  /** A review needs the place: it is free when this returns. Bodies that are already taken need none and go on. */
-  async yield() {
+  /** A review needs the place: it is free when this returns. Bodies that are already taken need none and go on. The
+   * answer is that of `AgainWork`, for a place of our own. */
+  async yield(): Promise<boolean | undefined> {
+    const { env, leases } = this.on();
     const work = this.stored();
+    // Before that the newest lease is an earlier try's.
+    const there =
+      work?.n === undefined ? undefined : leases.there(env.HONE_PACKAGE);
     if (work && !work.end && work.stage !== "name" && work.stage !== "done")
       await this.end(work, "busy");
     await this.shut();
+    return there;
   }
 
   /** The server's records are being deleted. */
@@ -177,19 +194,44 @@ export class BodyWork {
   }
   private async end(work: Work, why: NonNullable<Work["end"]>["why"]) {
     this.mine(work);
+    // Its trouble there says nothing of the film.
+    if (work.own && (why === "failed" || why === "form"))
+      return this.fall(work);
     work.end = { why, seconds: this.seconds(work) };
     work.fails = 0;
     this.making.abort();
     // The container is paid for until then.
     await this.keep(work, 1);
   }
+  /** A place of our own did not finish. The try begins again for the container, under a mark of its own. */
+  private async fall(work: Work) {
+    this.mine(work);
+    this.making.abort();
+    const { ctx, leases } = this.on();
+    leases.end("stopped");
+    await leases.settle();
+    this.mine(work);
+    ctx.storage.kv.put<Work>("body", {
+      ...fresh(work.job),
+      tried: true,
+      wrote: work.wrote,
+      // What it was still writing may land later.
+      lost: work.writing ? Date.now() : work.lost,
+    });
+    await ctx.storage.setAlarm(Date.now() + 1);
+  }
   private seconds({ seconds, began }: Work) {
     if (seconds !== undefined) return seconds;
     return began ? Math.ceil((Date.now() - began) / second) : 0;
   }
   private async shut() {
-    const { container } = this.on().ctx;
+    const { ctx, leases } = this.on();
+    const { container } = ctx;
     if (container?.running) await within(container.destroy());
+    const stage = this.stored()?.stage;
+    const delivered = stage === "name" || stage === "done";
+    leases.end(delivered ? "done" : "stopped", delivered);
+    await leases.settle();
   }
   private async leave() {
     const { ctx, env } = this.on();
@@ -225,7 +267,15 @@ export class BodyWork {
     if (work.until && Date.now() >= work.until) return this.end(work, "failed");
     if (work.stage === "enter") return this.enter(work);
     if (work.stage === "open") return this.open(work);
-    if (!this.on().ctx.container?.running) return this.end(work, "failed");
+    if (work.own) {
+      const lease = this.on().leases.last();
+      if (lease?.n !== work.n || lease?.ended) return this.fall(work);
+      // A pause has its own limit, at which the lease ends.
+      if (lease?.paused) return this.next(work, waitFor);
+      // It begins in its own time. Its lease ends by itself when it does not.
+      if (!lease?.program) return this.next(work, 3 * second);
+    } else if (!this.on().ctx.container?.running)
+      return this.end(work, "failed");
     return work.stage === "film" ? this.film(work) : this.take(work);
   }
 
@@ -236,19 +286,25 @@ export class BodyWork {
     work.until ??= Date.now() + bodyLimit * second;
     await this.keep(work);
     const { ctx, env } = this.on();
-    const entered = await this.answer(
-      env.HONE_COORDINATOR.getByName("installation").enterBody(
-        ctx.id.toString(),
-        work.until,
-      ),
-    );
-    if (!entered) return this.end(work, "busy");
+    const coordinator = env.HONE_COORDINATOR.getByName("installation");
+    const id = ctx.id.toString();
+    if (!(await this.answer(coordinator.enterBody(id, work.until))))
+      return this.end(work, "busy");
+    if (work.job.recorded && !work.tried) {
+      const place = await this.answer(coordinator.chooseBody(id));
+      if (place === "wait") {
+        // The time of the try begins with its place.
+        delete work.until;
+        return this.next(work, waitFor);
+      }
+      if (place === "own") work.own = true;
+    }
     work.stage = "open";
     await this.next(work);
   }
 
   private async open(work: Work) {
-    const { ctx, env } = this.on();
+    const { ctx, env, leases } = this.on();
     const prefix = madeIn(work.job);
     work.wrote = true;
     await this.keep(work);
@@ -285,8 +341,28 @@ export class BodyWork {
       plain ? [] : [{ n, start, seconds }],
     );
     if (!work.pieces.length) return this.end(work, "failed");
+    const { sheet, revision } = work.job;
+    if (work.own && sheet) {
+      await leases.anew();
+      this.mine(work);
+      work.stage = "film";
+      await leases.open(
+        "own",
+        { request: { recording: { ...sheet, view: "pano" }, feeds: [] } },
+        { package: env.HONE_PACKAGE, deadline: work.until ?? 0 },
+        // In one write with the lease: a step cut off here must know that it has it.
+        () => {
+          this.mine(work);
+          work.n = leases.current()?.n;
+          ctx.storage.kv.put("body", work);
+        },
+      );
+      return this.next(work);
+    }
     const { container } = ctx;
     if (!container) return this.end(work, "failed");
+    if (!(await this.tell(work, { action: "hold", revision })))
+      return this.end(work, (await this.holds(work)) ? "room" : "changed");
     // One of a start that was cut off knows another password.
     await this.shut();
     this.mine(work);
@@ -301,20 +377,27 @@ export class BodyWork {
   }
 
   private fetcher(work: Work) {
-    const { container } = this.on().ctx;
-    if (!container) throw new Over();
-    const port = container.getTcpPort(8080);
+    const { ctx, leases } = this.on();
     const { signal } = this.making;
-    return (path: string, init: RequestInit = {}) => {
-      const headers = new Headers(init.headers);
-      headers.set("Authorization", `Bearer ${work.token}`);
+    const { n } = work;
+    const limited = (init: Ask) => {
       const signals = [signal, AbortSignal.timeout(fileWait)];
       if (init.signal) signals.push(init.signal);
+      return { ...init, signal: AbortSignal.any(signals) };
+    };
+    if (n !== undefined)
+      return (path: string, init: Ask = {}) =>
+        leases.ask(n, path, limited(init));
+    const { container } = ctx;
+    if (!container) throw new Over();
+    const port = container.getTcpPort(8080);
+    return async (path: string, init: Ask = {}) => {
+      const headers = new Headers(init.headers);
+      headers.set("Authorization", `Bearer ${work.token}`);
       return port.fetch(`http://hone.internal${path}`, {
-        ...init,
+        ...(await opened(limited(init))),
         headers,
         redirect: "error",
-        signal: AbortSignal.any(signals),
       });
     };
   }
@@ -323,9 +406,8 @@ export class BodyWork {
     path: string,
     key: string,
   ) {
-    const file = await within<R2ObjectBody | null>(
-      this.on().env.HONE_FILM.get(key),
-    );
+    const bucket = this.on().env.HONE_FILM;
+    const file = await within<R2ObjectBody | null>(bucket.get(key));
     if (!file) throw new Error("The film lost a file");
     await this.accepted(
       fetch(path, {
@@ -334,7 +416,7 @@ export class BodyWork {
           "Content-Length": String(file.size),
           "Content-Type": "application/octet-stream",
         },
-        body: file.body,
+        body: stored(bucket, key, file),
       }),
     );
   }
@@ -407,10 +489,11 @@ export class BodyWork {
     if (
       await handWeights(
         env.HONE_WEIGHTS,
-        async (path, init) => fetch(path, await opened(init)),
+        fetch,
         work.weights,
         () => this.keep(work),
         liveWeights("bodies"),
+        work.own,
       )
     )
       return this.next(work);
@@ -468,6 +551,8 @@ export class BodyWork {
     if (at === "done") {
       work.stage = "name";
       work.seconds = this.seconds(work);
+      // Nothing that goes wrong from here on is the place's.
+      delete work.own;
     } else work.at = at;
     await this.next(work);
   }

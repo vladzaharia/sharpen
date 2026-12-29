@@ -6,7 +6,13 @@ import type { Env } from "../../../env";
 import { sha256Hex } from "../../../sha256";
 import { asksVersion } from "../asks";
 import { filmProtocol } from "../budget-pricing";
-import { type Ask, type Lease, type Leases, stored } from "../places/lease";
+import {
+  type Ask,
+  gone,
+  type Lease,
+  type Leases,
+  stored,
+} from "../places/lease";
 import {
   manifestBytes,
   replayPartLimit,
@@ -52,8 +58,6 @@ const patience = 6;
 const maxBegins = 3;
 const piecesAStep = 4;
 const rowBytes = 1024 ** 2;
-/** A place not heard of for this long, three of its asks, is not there. */
-const gone = 90 * second;
 /** The place still calls after the end, and hears a word instead of nothing. */
 const keptFor = 15 * 60 * second;
 
@@ -196,8 +200,7 @@ export class AgainWork {
   async yield(): Promise<boolean | undefined> {
     const { leases, ctx, env } = this.on();
     const work = this.stored();
-    const lease = leases.last();
-    const seen = lease?.seen ?? lease?.handed;
+    const there = leases.there(env.HONE_PACKAGE);
     leases.drop("own", true);
     // The last step needs no machine.
     if (work && !work.end && work.stage !== "switch") {
@@ -206,11 +209,7 @@ export class AgainWork {
     }
     if (work && work.stage !== "gone")
       await ctx.storage.setAlarm(Date.now() + 1);
-    return seen === undefined
-      ? undefined
-      : !lease?.paused &&
-          lease?.package === env.HONE_PACKAGE &&
-          Date.now() - seen <= gone;
+    return there;
   }
 
   /** True: this object reads a film again, and the alarm was for it. */

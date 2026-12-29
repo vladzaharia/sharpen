@@ -1,11 +1,9 @@
 import type { Dispatch } from "../jobs";
 import type { WorkState } from "./doors";
-import { leaves, limits, offerWait } from "./lease";
+import { gone, leaves, limits, offerWait } from "./lease";
 import type { StopWord } from "./report";
 
 const minute = 60_000;
-/** A place that has not asked for this long, three asks, is not there. */
-const gone = 90_000;
 /** A question that says what the last one said is stored again only after this long. */
 const storeAgain = 20_000;
 /** How long ago a stored time was. One ahead of now, after the clock jumped back, counts as none. */
@@ -26,7 +24,7 @@ export type Choice =
   | { place: "wait" };
 type Job = Pick<Dispatch, "request" | "previous" | "startsAt" | "endsAt">;
 export type Choosing = {
-  choose(token: string, job: Job, deadline: number): Choice;
+  choose(token: string, job: Job, deadline: number): Choice | Promise<Choice>;
   free(token: string): void;
 };
 
@@ -42,6 +40,8 @@ type Heard = {
   asked?: { at: number; free: boolean; package: string };
   paused?: boolean;
   refused?: boolean;
+  /** Its courier hands over a record, so it may make the skeletons of new film. */
+  records?: boolean;
   /** When `own` was let go and has not asked since. */
   freed?: number;
 };
@@ -112,11 +112,16 @@ export class Places {
         : heard,
     );
   }
-  /** Under `none`, and to a courier that is too old, no job goes. `night` has `own` while no job does. */
+  /** Under `none`, and to a courier that is too old, no job goes. `other`, skeletons or a film of the night, has `own`
+   * while no job does. */
   work(
-    { state, package: has }: { state: WorkState; package: string | null },
+    {
+      state,
+      package: has,
+      records = false,
+    }: { state: WorkState; package: string | null; records?: boolean },
     refused = false,
-    night?: string,
+    other?: string,
   ) {
     // A place with another package cannot take a job, so none is kept for it.
     // To a job a spare place is free: it gives back what it does for the store.
@@ -125,7 +130,7 @@ export class Places {
       (state === "free" || state === "spare") &&
       has === this.#package;
     const job = this.holder();
-    const holder = job ?? night;
+    const holder = job ?? other;
     // A lease goes only to `free`: a spare place has its work to stop first.
     const runner = state === "free" && free && holder;
     const now = Date.now();
@@ -140,6 +145,7 @@ export class Places {
       !same ||
       last.paused !== paused ||
       last.refused !== refused ||
+      !!last.records !== records ||
       last.freed !== undefined
     )
       this.#hear({
@@ -148,11 +154,12 @@ export class Places {
         }),
         paused,
         refused,
+        records,
       });
     return {
       package: this.#package,
       ...(runner ? { runner } : holder && { holder }),
-      ...(!job && night && { night: true as const }),
+      ...(!job && other && { other: true as const }),
     };
   }
   choose(token: string, job: Job, deadline: number): Choice {
@@ -169,36 +176,17 @@ export class Places {
     const chosen = this.#chosen();
     let mine = chosen[token];
     if (!mine) {
-      const holder = Object.values(chosen).find(({ own }) => own);
       // Whether the container could still read the film after `own` failed to, `left` from now.
-      const inTime = (left: number) =>
-        now + left + offerWait + limits.own.read + atContainer <= deadline;
-      const heard = this.#heard();
-      const may =
-        leaves(job) &&
-        !heard.paused &&
-        !heard.refused &&
-        this.#storage.kv.get<StopWord>("word") !== "none";
-      if (may && holder) {
-        const left = holder.film * ownPace - (now - holder.since);
-        if (
-          left <= longestWait &&
-          left >= -longestOverrun &&
-          inTime(Math.max(0, left))
-        )
-          return this.#wait(now);
-      }
-      const own = may && !holder && this.#there(heard) && inTime(0);
-      // Let go a moment ago: it has had no time to ask.
-      if (
-        !own &&
-        may &&
-        !holder &&
-        heard.freed !== undefined &&
-        since(heard.freed, now) <= gone &&
-        inTime(0)
-      )
-        return this.#wait(now);
+      const place = leaves(job)
+        ? this.#place(
+            chosen,
+            (left) =>
+              now + left + offerWait + limits.own.read + atContainer <=
+              deadline,
+          )
+        : "container";
+      if (place === "wait") return this.#wait(now);
+      const own = place === "own";
       mine = {
         own,
         until: deadline,
@@ -210,6 +198,40 @@ export class Places {
     return mine.own
       ? { place: "own", package: this.#package }
       : { place: "container" };
+  }
+  /** The skeletons of a new film, by a review's rule. Their time begins anew in the container, so `own` is never too late. */
+  bodies(): Choice["place"] {
+    if (!this.records()) return "container";
+    const place = this.#place(this.#chosen(), () => true);
+    return place === "wait" ? this.#wait(Date.now()).place : place;
+  }
+  records() {
+    return !!this.#heard().records;
+  }
+  #place(chosen: Chosen, inTime: (left: number) => boolean): Choice["place"] {
+    const now = Date.now();
+    const heard = this.#heard();
+    if (
+      heard.paused ||
+      heard.refused ||
+      this.#storage.kv.get<StopWord>("word") === "none"
+    )
+      return "container";
+    const holder = Object.values(chosen).find(({ own }) => own);
+    if (holder) {
+      const left = holder.film * ownPace - (now - holder.since);
+      return left <= longestWait &&
+        left >= -longestOverrun &&
+        inTime(Math.max(0, left))
+        ? "wait"
+        : "container";
+    }
+    if (!inTime(0)) return "container";
+    if (this.#there(heard)) return "own";
+    // Let go a moment ago: it has had no time to ask.
+    return heard.freed !== undefined && since(heard.freed, now) <= gone
+      ? "wait"
+      : "container";
   }
   #wait(now: number): Choice {
     this.#storage.kv.put("waited", now);

@@ -88,7 +88,7 @@ export class Ratings extends WorkerEntrypoint<Env> {
 }
 
 /**
- * What the app calls to hand in the numbers both teams of a saved league game dressed. It names its own games, and
+ * What the app calls to hand in the season's numbers of both teams of a saved league game. It names its own games, and
  * learns of those alone whether their numbers are missing here. Every public method can be called, so there is no
  * other one.
  */
