@@ -478,8 +478,7 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
     await hubHeading(page, "Hone+");
     if (!staff) {
       await visitHone(page, "Reviews");
-      await page.getByRole("button", { name: "Open ice" }).waitFor();
-      await page.getByText(/No film\s*yet/).waitFor();
+      await page.getByText("No film of you yet", { exact: true }).waitFor();
       const position = page.getByRole("group", { name: "Position" });
       const skater = position.getByRole("button", { name: "Skater" });
       await skater.waitFor();
@@ -562,7 +561,7 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
       ]);
       onlyFilmOf(reads, going.replay, attending.replay);
       await position.getByRole("button", { name: "Goalie" }).click();
-      await page.getByText(/No film\s*yet/).waitFor();
+      await page.getByText("No film of you yet", { exact: true }).waitFor();
       assert.equal(await overall.count(), 0);
       // The roster changed during this visit; the account is read on the next one.
       await page.reload();
