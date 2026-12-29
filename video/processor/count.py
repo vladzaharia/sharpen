@@ -14,10 +14,11 @@ import os
 import sys
 import tarfile
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from io import BufferedIOBase
 from pathlib import Path
-from threading import Thread
+from threading import Event, Thread
 from typing import TYPE_CHECKING, NamedTuple
 
 import cv2 as cv
@@ -39,6 +40,9 @@ _BATCH = 8  # What the exported file takes at once.
 _SIZE = (112, 128, 3)  # A cut of the set.
 _SEEN = 0.2  # `SEEN` of the teaching's `certainty`.
 _WRONG = 0.05
+_DEADLINE = 30 * 60.0  # A count takes minutes.
+_GRACE = 30.0  # For the runtime to stop, then the process ends.
+_ROOM = 4 << 30  # What the count may take on top of what the process holds: it takes under 1 GB.
 
 
 class Named(NamedTuple):
@@ -109,10 +113,12 @@ def certainty(c: NDArray[np.float32]) -> tuple[NDArray, NDArray]:
 
 def reach(sure: NDArray, right: NDArray) -> float:
     """The largest share of the cuts answered while at most 5 of 100 answers are wrong: the
-    teaching's `reach`, each cut counted once.
+    teaching's `reach`, each cut counted once. It differs for equal certainties only: among
+    those the wrong answers come first, not the first in the set, so that a network which is
+    equally sure of all of them gets nothing for the set's order.
     """
     w = np.ones(len(sure))
-    o = np.argsort(-sure, kind="stable")
+    o = np.lexsort((right, -sure))  # By certainty, then wrong before right.
     o = o[sure[o] > 0]
     n = np.cumsum(w[o])
     bad = np.cumsum(w[o] * ~right[o])
@@ -120,11 +126,84 @@ def reach(sure: NDArray, right: NDArray) -> float:
     return float(n[ok[-1]] / w.sum()) if len(ok) else 0.0
 
 
-def share(network: bytes, held: Cuts, go_on: Callable[[], None] = lambda: None) -> float:
-    """In percent, with two digits. `go_on` raises where the counting must end."""
+def _size() -> int:
+    """The address space of this process now, on Linux."""
+    return int(Path("/proc/self/statm").read_text().split()[0]) * os.sysconf("SC_PAGE_SIZE")
+
+
+@contextmanager
+def _limited() -> Iterator[None]:
+    """On Linux, no more memory than the process holds now and `_ROOM`. Others have no such
+    limit that holds.
+    """
+    if sys.platform != "linux":
+        yield
+        return
+    import resource
+
+    soft, hard = resource.getrlimit(resource.RLIMIT_AS)
+    most = _size() + _ROOM
+    for had in (soft, hard):
+        if had != resource.RLIM_INFINITY:
+            most = min(most, had)
+    resource.setrlimit(resource.RLIMIT_AS, (most, hard))
+    try:
+        yield
+    finally:
+        resource.setrlimit(resource.RLIMIT_AS, (soft, hard))
+
+
+@contextmanager
+def _watched(closing: Callable[[], bool], stop: Callable[[], None]) -> Iterator[Event]:
+    """Calls `stop` at the deadline or on closing. A step that does not end then, which the
+    runtime cannot break off, ends with the process. The event says that it was stopped.
+    """
+    done, stopped = Event(), Event()
+
+    def watch() -> None:
+        end = time.monotonic() + _DEADLINE
+        while not done.wait(0.1):
+            if closing() or time.monotonic() >= end:
+                stopped.set()
+                stop()
+                if not done.wait(_GRACE):
+                    print("count_failed stuck", file=sys.stderr, flush=True)
+                    os._exit(1)
+                return
+
+    watcher = Thread(target=watch, daemon=True)
+    watcher.start()
+    try:
+        yield stopped
+    finally:
+        done.set()
+        watcher.join()
+
+
+def share(network: bytes, held: Cuts, closing: Callable[[], bool] = lambda: False) -> float:
+    """In percent, with two digits. Ends with "stopped" at the deadline or on closing."""
     os.environ["ORT_DISABLE_TELEMETRY"] = "1"
     import onnxruntime as ort
 
+    run = ort.RunOptions()
+
+    def stop() -> None:
+        run.terminate = True
+
+    with _limited(), _watched(closing, stop) as stopped:
+        try:
+            chances = _chances(ort, run, network, held, stopped)
+        except Exception:
+            if stopped.is_set():
+                raise VisionError("stopped") from None
+            raise
+    number, sure = certainty(chances)
+    y = held.y
+    return round(100 * reach(sure, number == np.where(y >= 100, y - 100, y)), 2)
+
+
+def _chances(ort, run, network: bytes, held: Cuts, stopped: Event) -> NDArray[np.float32]:
+    """What the network answers for every cut."""
     options = ort.SessionOptions()
     options.intra_op_num_threads = chip.cpus()
     session = ort.InferenceSession(network, options, providers=["CPUExecutionProvider"])
@@ -132,7 +211,7 @@ def share(network: bytes, held: Cuts, go_on: Callable[[], None] = lambda: None) 
     chances = np.empty((len(y), 101), np.float32)
     x = np.zeros((_BATCH, 3, *_SIZE[:2]), np.float32)
     for first in range(0, len(y), _BATCH):
-        go_on()
+        require(not stopped.is_set(), "stopped")
         n = min(_BATCH, len(y) - first)
         for k in range(n):
             saved = data[at[first + k] : at[first + k + 1]]
@@ -140,9 +219,10 @@ def share(network: bytes, held: Cuts, go_on: Callable[[], None] = lambda: None) 
             require(picture is not None and picture.shape == _SIZE, "invalid_set")
             x[k] = picture.transpose(2, 0, 1)
         # The file takes eight: what stands behind the last cut is not read.
-        chances[first : first + n] = session.run(None, {"input": x})[0][:n]
-    number, sure = certainty(chances)
-    return round(100 * reach(sure, number == np.where(y >= 100, y - 100, y)), 2)
+        said = session.run(None, {"input": x}, run)[0]
+        require(said.shape == (_BATCH, 101), "failed")
+        chances[first : first + n] = said[:n]
+    return chances
 
 
 class CountJob:
@@ -223,7 +303,7 @@ class CountJob:
     def _run(self, network: bytes, cuts: int) -> None:
         began = time.monotonic()
         try:
-            found = share(network, opened(self.file, cuts), self._go_on)
+            found = share(network, opened(self.file, cuts), self._closing)
             status = {"state": "done", "share": found, "cuts": cuts}
             said = f"count_done cuts={cuts} share={found}"
         except Exception as error:  # noqa: BLE001 - its words can name a file
@@ -235,6 +315,5 @@ class CountJob:
         seconds = round(time.monotonic() - began)
         print(f"{said} seconds={seconds}", file=sys.stderr, flush=True)
 
-    def _go_on(self) -> None:
-        if self.server.closing:
-            raise VisionError("stopped")
+    def _closing(self) -> bool:
+        return self.server.closing

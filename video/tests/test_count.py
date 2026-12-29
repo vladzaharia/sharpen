@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import json
+import resource
 import sys
 import tempfile
 import time
@@ -13,23 +14,26 @@ from hashlib import sha256
 from http.client import HTTPConnection
 from io import StringIO
 from pathlib import Path
-from threading import Thread
+from threading import Event, Thread
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import patch
 
 import cv2 as cv
 import numpy as np
 import onnxruntime as ort
-from processor import count
+from processor import count, weights
 from processor.server import Server
-from tiny_onnx import FLOAT, graph, info, node, opset, tensor, whole, wholes
+from tiny_onnx import FLOAT, INT64, field, graph, info, node, opset, subgraph, tensor, whole, wholes
 from tiny_onnx import model as onnx_model
+from vision.media import VisionError
 
 VIDEO = Path(__file__).parents[1]
 sys.path.insert(0, str(VIDEO / "teach"))
 import open_set
 
 TOKEN = "a-run"
+BOOL = 9
 CUTS = 403  # Not a whole number of eights.
 
 
@@ -49,6 +53,38 @@ def reader(cuts: int = 8, op: str = "Softmax", domain: str | None = None) -> byt
         [tensor("w", FLOAT, [3, 101], weights.tolist())],
     )
     return onnx_model(body, 8, 17)
+
+
+def looping(turns: int) -> bytes:
+    """A reader with a standard `Loop` of so many turns in front of its `Softmax`."""
+    flag = info("c", BOOL, [])
+    body = graph(
+        "b",
+        [node("Identity", ["c"], ["c2"]), node("Add", ["v", "v"], ["v2"])],
+        [info("i", INT64, []), flag, info("v", FLOAT, [8, 101])],
+        [info("c2", BOOL, []), info("v2", FLOAT, [8, 101])],
+    )
+    nodes = [
+        node("ReduceMean", ["input"], ["m"], wholes("axes", [2, 3]), whole("keepdims", 0)),
+        node("MatMul", ["m", "w"], ["s"]),
+        node("Loop", ["turns", "", "s"], ["t"], subgraph("body", body)),
+        node("Softmax", ["t"], ["chance"]),
+    ]
+    held = [tensor("w", FLOAT, [3, 101], [0.0] * 303), tensor("turns", INT64, [], [turns])]
+    ends = [info("input", FLOAT, [8, 3, 112, 128])], [info("chance", FLOAT, [8, 101])]
+    return onnx_model(graph("g", nodes, *ends, held), 8, 17)
+
+
+def twice() -> bytes:
+    """A reader that declares eight answers and gives sixteen."""
+    nodes = [
+        node("ReduceMean", ["input"], ["m"], wholes("axes", [2, 3]), whole("keepdims", 0)),
+        node("MatMul", ["m", "w"], ["s"]),
+        node("Concat", ["s", "s"], ["chance"], whole("axis", 0)),
+    ]
+    held = [tensor("w", FLOAT, [3, 101], [0.0] * 303)]
+    ends = [info("input", FLOAT, [8, 3, 112, 128])], [info("chance", FLOAT, [8, 101])]
+    return onnx_model(graph("g", nodes, *ends, held), 8, 17)
 
 
 def drawn(folder: Path) -> None:
@@ -221,13 +257,75 @@ class Counting(unittest.TestCase):
                 self.assertEqual(self.network(data), (400, {"error": why}))
                 self.assertEqual(self.order(data, self.tar), (400, {"error": "network"}))
 
+    def test_a_network_with_a_loop_or_a_huge_tensor_is_not_taken(self) -> None:
+        # A real one: the runtime runs it, as many turns as it says.
+        session = ort.InferenceSession(looping(3), providers=["CPUExecutionProvider"])
+        x = np.zeros((8, 3, 112, 128), np.float32)
+        self.assertEqual(session.run(None, {"input": x})[0].shape, (8, 101))
+        huge = tensor("h", FLOAT, [1 << 20, 1 << 20], [])
+        for data, why in (
+            (looping(1 << 62), "operator"),
+            (reader(op="Tile"), "operator"),
+            (reader() + field(7, field(5, huge)), "size"),
+        ):
+            with self.subTest(why=why):
+                self.assertEqual(self.network(data), (400, {"error": why}))
+        for part in weights.PARTS:
+            if not weights.is_board(part):
+                with self.assertRaisesRegex(weights.Refused, "operator"):
+                    data = looping(3)
+                    weights.check(data, len(data), sha256(data).hexdigest(), part)
+
+    def endless(self) -> count.Cuts:
+        return count.opened(self.folder / "open-set.tar", CUTS)
+
+    def test_a_count_that_never_ends_is_stopped_at_its_deadline_and_on_closing(self) -> None:
+        for deadline, closing in ((0.3, lambda: False), (60.0, lambda: True)):
+            with (
+                self.subTest(deadline=deadline),
+                patch.object(count, "_DEADLINE", deadline),
+                patch.object(count.os, "_exit") as ends,
+                self.assertRaisesRegex(VisionError, "stopped"),
+            ):
+                count.share(looping(1 << 62), self.endless(), closing)
+            ends.assert_not_called()
+
+    def test_a_step_that_cannot_be_broken_off_ends_the_process(self) -> None:
+        ended = Event()
+        with (
+            patch.object(count, "_DEADLINE", 0.1),
+            patch.object(count, "_GRACE", 0.1),
+            patch.object(count.os, "_exit", lambda code: ended.set()),
+            redirect_stderr(StringIO()),
+            count._watched(lambda: False, lambda: None),
+        ):
+            self.assertTrue(ended.wait(30))
+
+    def test_on_linux_the_count_has_a_memory_limit(self) -> None:
+        none = resource.RLIM_INFINITY
+        with (
+            patch.object(count.sys, "platform", "linux"),
+            patch.object(count, "_size", lambda: 1000),
+            patch.object(resource, "getrlimit", lambda _: (none, none)),
+            patch.object(resource, "setrlimit") as limit,
+        ):
+            count.share(reader(), self.endless())
+        self.assertEqual(
+            [c.args[1] for c in limit.call_args_list], [(1000 + count._ROOM, none), (none, none)]
+        )
+
+    def test_equal_certainties_earn_nothing_for_their_order(self) -> None:
+        right = np.arange(100) < 50
+        self.assertEqual(count.reach(np.ones(100), right), 0.0)
+        self.assertEqual(count.reach(np.ones(100), np.arange(100) >= 4), 1.0)
+
     def test_a_set_or_network_that_cannot_be_counted_gives_one_word(self) -> None:
-        unknown = reader(op="Nothing")
+        unsure = twice()
         broken = self.tar[: len(self.tar) // 2]
         for network, held, cuts, code in (
             (reader(), self.tar, CUTS + 1, "cuts"),
             (reader(), broken, CUTS, "invalid_set"),
-            (unknown, self.tar, CUTS, "failed"),
+            (unsure, self.tar, CUTS, "failed"),
         ):
             with self.subTest(code=code):
                 self.setUp()
