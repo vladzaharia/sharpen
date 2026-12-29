@@ -160,7 +160,9 @@
   .hone-library__duo > .button {
     flex: 1 1 auto;
     min-block-size: 56px;
-    min-inline-size: max-content;
+    /* Its words stay on one line while they fit: a row wraps first, and large
+       text on a narrow phone wraps the words inside the page. */
+    max-inline-size: 100%;
   }
   .hone-library__duo > .button:first-child {
     flex-grow: 2.4;
