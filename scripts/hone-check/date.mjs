@@ -278,10 +278,8 @@ export async function oneDate(t, traffic, { staff }) {
   await until(async () => (await reel.boundingBox())?.y === top?.y);
   // A goal found on the film opens the replay at its second.
   await goals
-    .getByRole("listitem")
-    .filter({ has: page.getByRole("img", { name: "Watch" }) })
+    .getByRole("button", { name: /^Watch / })
     .first()
-    .getByRole("button")
     .click();
   await page.waitForURL(/section=replays/);
   assert.equal(new URL(page.url()).searchParams.get("replay"), "12");
