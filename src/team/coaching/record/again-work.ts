@@ -525,7 +525,7 @@ export class AgainWork {
           this.coordinator().netsRan(job.made, {
             nets,
             ...(doubted
-              ? { refused: doubted.map((n) => n.part) }
+              ? { refused: doubted.map((n) => n.part), inferred: true }
               : { said: head.nets, refused: weights?.refused }),
           }),
         ),

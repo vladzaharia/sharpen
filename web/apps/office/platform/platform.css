@@ -50,6 +50,7 @@
     gap: 24px;
   }
   .office-platform .platform-section h2,
+  .office-platform .platform-section h3,
   .office-platform .platform-head h2 {
     margin: 0;
   }
@@ -87,6 +88,26 @@
     display: block;
     font-weight: 400;
     white-space: pre-wrap;
+  }
+  .office-platform .platform-quote {
+    display: block;
+    margin-top: 6px;
+    padding-left: 12px;
+    color: var(--muted);
+  }
+  /* What was pressed, on what and by whom; the day at the right end. */
+  .office-platform .platform-said {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .office-platform .platform-said > :last-child {
+    flex: none;
+  }
+  .office-platform .platform-note {
+    margin: 0;
+    color: var(--muted);
   }
   .office-platform .platform-more {
     display: flex;
@@ -508,6 +529,11 @@
   /* Rows stand on the page's own edges, not inset in a plate of their own. */
   .office-platform {
     --list-inset: 0px;
+  }
+  /* An idea opens, so its tint and focus ring reach past the words, which stay on the page's edge. */
+  .office-platform .platform-ideas .list-rows {
+    --list-inset: var(--space-sm);
+    margin-inline: calc(-1 * var(--space-sm));
   }
   .office-platform .staff-records.staff-records {
     padding-inline: 0;

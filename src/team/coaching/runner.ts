@@ -46,12 +46,13 @@ import {
   opened,
   stored,
 } from "./places/lease";
-import type { LiveNet } from "./places/networks";
+import type { LiveNet, ModelFile } from "./places/networks";
 import type { AgainJob } from "./record/again";
 import { AgainWork } from "./record/again-work";
 import type { BodyJob } from "./record/bodies";
 import { BodyWork } from "./record/body-work";
 import type { NumberRow } from "./record/carry";
+import { CountWork } from "./record/count-work";
 import { type Head, jobHead } from "./record/form";
 import { keepRink, keptRink } from "./record/rinks";
 import {
@@ -575,11 +576,18 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
   startBody(job: BodyJob): Promise<void> {
     return this.bodies.start(job);
   }
-  yieldBody(): Promise<void> {
+  async yieldBody(): Promise<void> {
+    // First: ending the bodies' container also ends the count's.
+    await this.counting.yield();
     return this.bodies.yield();
   }
   stopBody(): Promise<void> {
     return this.bodies.stop();
+  }
+  /** A number reader is counted in an object of its own as well. */
+  private counting = new CountWork(() => ({ ctx: this.ctx, env: this.env }));
+  startCount(file: ModelFile, release: string): Promise<void> {
+    return this.counting.start(file, release);
   }
   /** A film that is read again at night has an object for each try. */
   private nightly = new AgainWork(() => ({
@@ -1052,7 +1060,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
         this.coordinator().netsRan(run.token, {
           nets,
           ...(doubted
-            ? { refused: doubted.map((n) => n.part) }
+            ? { refused: doubted.map((n) => n.part), inferred: true }
             : {
                 said: jobHead(record)?.nets,
                 refused: run.weights?.refused,
@@ -1690,8 +1698,12 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
       // A pause has its own limit.
       if (this.leases.current()?.paused) delete run.mute;
       else run.mute ??= Date.now();
-      if (Date.now() - (run.mute ?? Date.now()) >= muteWait)
+      if (Date.now() - (run.mute ?? Date.now()) >= muteWait) {
+        // A line that is gone is no fault of the program.
+        const seen = this.leases.current()?.seen;
+        if (seen && Date.now() - seen > 60 * SECOND) this.leases.end("silent");
         return this.leave(run);
+      }
     }
     if (!result) {
       if (run.away || run.launched || Date.now() - (run.started ?? 0) < 90000)
@@ -2415,6 +2427,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
   }
   async alarm(): Promise<void> {
     if (await this.bodies.alarm()) return;
+    if (await this.counting.alarm()) return;
     if (await this.saving.alarm()) return;
     if (await this.nightly.alarm()) return;
     this.dropWaiting(true);

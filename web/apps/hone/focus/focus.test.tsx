@@ -163,6 +163,7 @@ function render(
       busy={busy}
       save={action}
       jump={action}
+      start={action}
       go={action}
       choose={action}
       onBack={action}
@@ -373,7 +374,8 @@ describe("Film focus", () => {
     expect(html).toContain("During reported shift 4");
     expect(html).toContain("In net");
     expect(html).toContain("Watch 0:00");
-    expect(html).toContain(`Start ${drill.title}`);
+    expect(html).toContain(drill.title);
+    expect(html).toContain("Start drill");
     expect(html).toContain(`TrainAway, ${move.title}`);
     expect(html).not.toMatch(/Reviewed |unclear|Follow-up|Private practice/);
     expect(render(data(), true)).not.toContain("reported shift");

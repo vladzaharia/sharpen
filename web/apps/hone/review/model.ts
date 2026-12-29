@@ -110,6 +110,7 @@ export type ReviewProps = {
     drill: number,
     detail: string | undefined,
     from: ReviewReturn,
+    run?: true,
   ) => void;
   clip: (id: string, signal: AbortSignal) => Promise<Blob>;
   dispute: (request: Dispute) => Promise<boolean>;
@@ -206,7 +207,8 @@ export type Surface = Pick<
   visit?: (target: Visit) => void;
   replay?: (visit: PlayerReplay) => void;
   learn?: (detail: string) => void;
-  practice: (drill: number, detail?: string) => void;
+  /** Opens a drill; with `run` it starts at once. */
+  practice: (drill: number, detail?: string, run?: true) => void;
   /** Takes a drill into the plan and opens it. */
   work?: { disabled: boolean; add: (choice: DrillChoice) => void };
   open: (page: Page) => void;
@@ -344,21 +346,31 @@ export function shownSkating(data: HoneData, id: string) {
   return report?.state === "no_film" && scout(data, id) ? undefined : report;
 }
 
-/** Every club there is a report of: by its habits, or by how it skates. */
+/** What the division's scores say of one club. */
+export const strengthOf = (data: HoneData, id: string) =>
+  data.evidence?.strength?.teams.find((t) => t.id === id);
+
+/** Every club there is a report of: by its habits, by how it skates, or by its scores. */
 export function clubs(data: HoneData) {
   const scouts = data.evidence?.scouts ?? [];
-  const alone = (data.evidence?.skating ?? []).flatMap((s) => {
-    if (scouts.some((side) => side.id === s.id)) return [];
-    // Without figures the report has no name; the schedule does.
-    const name =
-      s.state === "figures"
-        ? s.name
-        : [data.next, data.last].find((g) => g?.opponent === s.id)?.title;
-    return name ? [{ id: s.id, name, side: undefined }] : [];
-  });
+  // Without film figures the report has no name; the schedule does.
+  const scheduled = (id: string) =>
+    [data.next, data.last].find((g) => g?.opponent === id)?.title;
+  const alone = new Map(
+    (data.evidence?.skating ?? []).map((s) => [
+      s.id,
+      s.state === "figures" ? s.name : scheduled(s.id),
+    ]),
+  );
+  for (const { id } of data.evidence?.strength?.teams ?? [])
+    if (!alone.get(id)) alone.set(id, scheduled(id));
   return [
     ...scouts.map((side) => ({ id: side.id, name: side.name, side })),
-    ...alone,
+    ...[...alone].flatMap(([id, name]) =>
+      !name || scouts.some((side) => side.id === id)
+        ? []
+        : [{ id, name, side: undefined }],
+    ),
   ];
 }
 

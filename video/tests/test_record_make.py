@@ -8,8 +8,8 @@ import json
 import shutil
 import tempfile
 import unittest
-from collections.abc import Callable
-from contextlib import redirect_stderr
+from collections.abc import Callable, Collection
+from contextlib import nullcontext, redirect_stderr
 from math import pi
 from pathlib import Path
 from typing import Any
@@ -23,7 +23,7 @@ from test_record_puck import judge
 from vision.board import _nothing
 from vision.record import build as record_build
 from vision.record import form
-from vision.record.build import build
+from vision.record.build import Reads, build
 from vision.record.carry import carry
 from vision.record.form import Look, check_head, record_file, unpack
 from vision.record.judge import open_record
@@ -444,6 +444,49 @@ class FormTests(unittest.TestCase):
             75 * 60 * record_build._PUCK + record_build._AFTER_PUCK, record_build.PUCK_SECONDS
         )
 
+    def test_only_a_fault_of_the_judge_itself_marks_it_failed(self) -> None:
+        looks = _draw({1: _skater(1, 0)}, _times(20))
+        ticks = [[0, 0, 90, 1, spots, round(at * 1e6)] for at, spots in looks]
+        index = {"version": 1, "seconds": 20, "parts": [{"start": 0, "seconds": 20}]}
+        _, u, v = looks[0][1][0][:3]
+        finder = Finder([(0.0, 20.0)], [(k / 10, u + 4 * k, v + 20, 0.95) for k in range(200)])
+        broken = mock.Mock(**{"return_value.run.side_effect": RuntimeError})
+        off_ice = mock.Mock(side_effect=ValueError("puck_one_finder"))
+        late = mock.Mock(side_effect=TimeoutError)
+
+        def says(spoil: Callable[[np.ndarray], None]) -> mock.Mock:
+            def run(_: None, fed: dict[str, np.ndarray]) -> list[np.ndarray]:
+                out = fed["s"].copy()
+                spoil(out)
+                return [out]
+
+            return mock.Mock(**{"return_value.run.side_effect": run})
+
+        no_number = says(lambda out: out.fill(np.nan))
+        one_no_number = says(lambda out: out.put(0, np.nan))
+        for fault, net, patch, failed in (
+            ("unopened", b"x", None, ["puck-judge"]),
+            ("cannot answer", judge(), ("onnxruntime.InferenceSession", broken), ["puck-judge"]),
+            ("no numbers", judge(), ("onnxruntime.InferenceSession", no_number), ["puck-judge"]),
+            ("one no number", judge(), ("onnxruntime.InferenceSession", one_no_number), ["puck-judge"]),
+            ("off the ice", judge(), ("vision.record.build._puck", off_ice), []),
+            ("out of time", judge(), ("vision.record.build._puck", late), []),
+        ):
+            with (
+                self.subTest(fault=fault),
+                tempfile.TemporaryDirectory() as temp,
+                redirect_stderr(io.StringIO()) as log,
+                mock.patch(*patch) if patch else nullcontext(),
+                mock.patch.object(weights, "failed") as told,
+            ):
+                folder = Path(temp)
+                (folder / "0.json").write_text(json.dumps(ticks))
+                of = {"map": "drawn.1", "rules": "1"}
+                seen = Sightings(finder, finder, net)
+                build(index, folder, _rink(), of, {}, {}, sightings=seen)
+                self.assertEqual(log.getvalue(), "record_no_puck\n")
+                self.assertEqual([call.args[0] for call in told.call_args_list], failed)
+
     def test_an_order_of_the_released_networks_adds_their_names_to_the_head_and_nothing_else(
         self,
     ) -> None:
@@ -616,7 +659,12 @@ class FormTests(unittest.TestCase):
         self.assertLess(row[4], 90)
 
     def _two_teams(
-        self, named: int, league: bool = True, unnamed: bool = True
+        self,
+        named: int,
+        league: bool = True,
+        unnamed: bool = True,
+        reads: Reads | None = None,
+        closed: Collection[int] = (),
     ) -> tuple[Any, dict[str, Any], set[int], str]:
         """A film of a white team and a black one, with every so many of the black one's looks
         named: its head, its rows, the paths in black, and the log. Two lines of five a side,
@@ -660,7 +708,9 @@ class FormTests(unittest.TestCase):
                 (folder / f"{n}.json").write_text(json.dumps(ticks))
             of = {"map": "drawn.1", "rules": "1"}
             with mock.patch.object(record_build, "clock", wraps=record_build.clock) as clock:
-                head, _ = build(index, folder, _rink(), of, {}, {}, worn=worn, league=league)
+                head, _ = build(
+                    index, folder, _rink(), of, {}, reads or {}, closed, worn=worn, league=league
+                )
             self.assertIs(clock.call_args.args[3], league)  # The longest period is a league's.
             read = {}
             for name in ("paths", "shifts"):
@@ -688,6 +738,12 @@ class FormTests(unittest.TestCase):
         self.assertEqual(head["sides"], {"a": 1, "b": 5})
         told = {row[0]: row[3] for row in read["paths"]}
         self.assertEqual(told, {path: "b" if path in dark else "a" for path in told})
+
+    def test_the_numbers_of_the_forgotten_do_not_tell_the_teams(self) -> None:
+        his, theirs = [(5.0, 7, 0.96)] * 3, [(5.0, 8, 0.96)] * 3
+        with mock.patch.object(record_build, "told_paths", wraps=record_build.told_paths) as told:
+            self._two_teams(named=1000, reads={1: his, 2: theirs}, closed={1})
+        self.assertEqual(told.call_args.args[3], {2: theirs})
 
     def test_only_a_leagues_game_has_its_teams_told_by_their_cloth(self) -> None:
         """Any other film has the record it has by the names alone, file names and all."""

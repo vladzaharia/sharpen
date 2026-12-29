@@ -280,6 +280,43 @@ describe("the films that are read again", () => {
     await only();
   });
 
+  const before = { places: 1, puck: 1, answers: 1, skeletons: 1 };
+  const givenUp = (id: string) =>
+    db((sql) =>
+      sql.exec(
+        "INSERT INTO hone_bodies(team_id,film,state,tries,next_at) VALUES ('t',?,'without',3,0)",
+        film(id),
+      ),
+    );
+  const skeletons = (id: string) =>
+    db((sql) =>
+      sql
+        .exec("SELECT state,tries FROM hone_bodies WHERE film=?", film(id))
+        .one(),
+    );
+
+  it("send a film four times as wide as high to the job of its bodies alone", async () => {
+    await game("wide", { index: { view: [180, 45] }, versions: before });
+    await givenUp("wide");
+    expect(await tick()).toEqual([]);
+    expect(await skeletons("wide")).toEqual({ state: "waiting", tries: 0 });
+    expect(await row("wide")).toMatchObject({ state: "rests" });
+  });
+
+  it.each([
+    ["twice as wide as high", { versions: { ...versionsNow(), skeletons: 1 } }],
+    [
+      "four times as wide, with its skeletons of today",
+      { index: { view: [180, 45] }, versions: versionsNow() },
+    ],
+  ])("leave the bodies of a film %s as they were", async (_, over) => {
+    await game("first", over);
+    await givenUp("first");
+    expect(await tick()).toEqual([]);
+    expect(await skeletons("first")).toEqual({ state: "without", tries: 3 });
+    expect(await row("first")).toMatchObject({ state: "rests" });
+  });
+
   it("give their place in a short rest of the night to a shorter one", async () => {
     await game("long", { ago: 1, seconds: 80 * 60 });
     await game("short", { ago: 3, seconds: 30 * 60 });
@@ -558,6 +595,31 @@ describe("a list that is not whole", () => {
     expect(log).toHaveBeenCalledWith(
       JSON.stringify({ event: "film_networks_released" }),
     );
+  });
+
+  it("is remembered only while the film waits for another try", async () => {
+    await game("first");
+    await keeps([judge]);
+    await end(await only(), "failed");
+    expect((await row("first"))?.run).toBe(
+      JSON.stringify({ had: [`puck-judge:${other}`] }),
+    );
+    vi.setSystemTime(one + day);
+    await end(await only(), "never");
+    expect(await row("first")).toMatchObject({ state: "rests", run: null });
+  });
+
+  it("stays in the third try when the earlier ones never had it", async () => {
+    await game("first");
+    for (let night = 1; night <= 2; night++) {
+      await end(await only(), "failed");
+      vi.setSystemTime(one + night * day);
+    }
+    // One still on trial does not begin the count of tries anew.
+    const fresh = { ...judge, settled: false };
+    await keeps([fresh]);
+    const last = await only();
+    expect([last.nets, last.doubted]).toEqual([[fresh], undefined]);
   });
 });
 

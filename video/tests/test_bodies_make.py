@@ -383,6 +383,11 @@ class Sticks(unittest.TestCase):
 
 
 class Game(unittest.TestCase):
+    def test_a_map_of_a_flatter_film_is_put_on_the_canvas(self) -> None:
+        with game(1, known=[], drawn=[RINK.onto(RINK.picture[1] // 2)]) as bodies:
+            with game(1) as usual:
+                self.assertEqual(bodies.camera, usual.camera)
+
     def test_the_files_hold_who_was_seen_and_nobody_closed(self) -> None:
         files, truth = told(1)
         with game(1) as bodies:

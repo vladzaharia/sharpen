@@ -3,9 +3,13 @@
 import { Temporal } from "@js-temporal/polyfill";
 import type { Core } from "../../core/module";
 import { DEFAULT_TIMEZONE } from "../../zones";
+import { resolvedOpponent } from "../coaching/identity";
 import { disabledFactors } from "../coaching/preferences";
 import { signalRevision } from "../coaching/signals";
 import { onGameMerged } from "../league/game-merged";
+import { resolvedDivision } from "../opponent-division";
+import { MIN_GAMES } from "../strength/model";
+import { divisionFigures, examineSeason, teamStrength } from "../strength/read";
 import type { DraftInput, DraftLookup } from "./build";
 import { readDivisionPrior, readEvidence, seatOf } from "./evidence";
 import { filmPreferences, type ReplayExample, withFilm } from "./film";
@@ -462,9 +466,32 @@ const awaiting = `FROM games g WHERE g.status = 'scheduled' AND g.kind IN ('game
   AND NOT EXISTS (SELECT 1 FROM lineup_checks c WHERE c.game_id = g.id
     AND (c.starts_at = g.starts_at OR c.counted_at IS NOT NULL))`;
 
+/** What the opponent gives up against its division's usual; 1 while strength is silent. */
+function opponentFactor(
+  sql: Core["storage"]["sql"],
+  game: { id: string; team_id: string },
+) {
+  const found = resolvedDivision(sql, resolvedOpponent(sql, game));
+  if (!found) return 1;
+  const { season, division, opponentRef } = found;
+  const exam = examineSeason(sql, season);
+  const { speaking, teams } = teamStrength(sql, season, division, exam);
+  if (
+    !speaking ||
+    exam.goalsAgainst.silenced ||
+    (teams.get(opponentRef)?.games ?? 0) < MIN_GAMES
+  )
+    return 1;
+  const given = divisionFigures(sql, season, division, exam).get(
+    opponentRef,
+  )?.goalsAgainst;
+  if (!given?.usual) return 1;
+  return Math.max(0.6, Math.min(1.6, given.pulled / given.usual));
+}
+
 /** Writes down, before the game, what is forecast for each dressed skater. */
 function forecast(
-  sql: Sql,
+  sql: Core["storage"]["sql"],
   game: { id: string; team_id: string; starts_at: number },
   now: number,
 ) {
@@ -499,6 +526,7 @@ function forecast(
         )
         .toArray();
   sql.exec("DELETE FROM lineup_forecasts WHERE game_id = ?", game.id);
+  const factor = predict ? opponentFactor(sql, game) : 1;
   if (predict)
     for (const { person_id: personId, slot } of dressed) {
       const type = slot ? seatOf(slot).type : null;
@@ -516,8 +544,8 @@ function forecast(
         game.id,
         game.team_id,
         personId,
-        mean,
-        rated,
+        mean * factor,
+        rated * factor,
       );
     }
   markForecast(sql, game, now);

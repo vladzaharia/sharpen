@@ -53,6 +53,7 @@ from .paths import paths, ways
 from .press import press
 from .press import read as read_press
 from .puck import People, Places, both_had, find, minutes, only_in_play, worth_showing
+from .search import JudgeError
 from .sheet import TeamSheet, dressed, off_sheet
 from .shifts import shifts
 from .sides import settle
@@ -247,7 +248,8 @@ def build(
     length, width = rink.sheet.length, rink.sheet.width
     found, cloth, first = ways(places, hints, length, width), worn or {}, looks
     if league:
-        told = told_paths(first, found, cloth)
+        own = {ident: some for ident, some in reads.items() if ident not in closed}
+        told = told_paths(first, found, cloth, own)
     else:
         cloth = with_names(cloth)
         told = Told(first, cloth, *paths(first, found), False, ())
@@ -396,8 +398,9 @@ def build(
             add("puck", puck, after | made_from, seen=seen)
             files = {n: unpack("puck", data, head) for n, data in enumerate(packed["puck"])}
             check_parts({"paths": written["paths"], "puck": files}, head)
-        except Exception:  # noqa: BLE001 - the record stands without it, and so does the review
-            weights.failed("puck-judge")
+        except Exception as error:  # noqa: BLE001 - the record stands without it, and so does the review
+            if isinstance(error, JudgeError):
+                weights.failed("puck-judge")
             parts.pop("puck", None)
             packed.pop("puck", None)
             print("record_no_puck", file=sys.stderr)

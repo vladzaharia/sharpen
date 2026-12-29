@@ -264,6 +264,14 @@ export function stridePlaces(
           "focus",
           "camera",
         ].map(hone);
+      // A goalie's own reviews are reviews, not the goalie's ice time.
+      reviews?.also?.push(
+        link(playerPaths.hone, {
+          team: trainingTeam,
+          section: "goalies",
+          detail: "findings",
+        }),
+      );
       add(
         "training",
         signFor("coaching"),
@@ -297,6 +305,7 @@ export function stridePlaces(
         "log",
         "shared",
         "development",
+        "path",
         "skate",
         "#",
         ...(plus ? ["goalies"] : []),

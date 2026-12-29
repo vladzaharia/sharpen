@@ -237,6 +237,10 @@ export function rallyPlaces(
           "video",
           "camera",
         ].map(hone);
+      // A goalie's own reviews are reviews, not the goalie's ice time.
+      reviews?.also?.push(
+        link(view("hone"), { section: "goalies", detail: "findings" }),
+      );
       add(
         "training",
         signFor("coaching"),
@@ -279,6 +283,7 @@ export function rallyPlaces(
           "log",
           "shared",
           "development",
+          "path",
           "skate",
           "#",
         ].map(hone);
@@ -289,6 +294,12 @@ export function rallyPlaces(
         hone("goalies"),
         "goalie drills crease",
       );
+      // Their list of drills is this place, not everybody's.
+      const net = entries.at(-1);
+      if (net)
+        net.also = [
+          link(view("hone"), { section: "library", detail: "goalie" }),
+        ];
       add(
         "training",
         signFor("credits"),

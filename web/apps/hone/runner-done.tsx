@@ -93,30 +93,34 @@ export function RunnerDone({
       >
         <p className="hone-library__spent">{finished} min</p>
         <Poster as="h1" lines={posterLines(name)} cap={0.14} />
-        <div className="hone-drills hone-library__did">
-          <ol
-            className="hone-drills__row"
-            aria-label="Drills"
-            data-whole
-            style={{ "--across": Math.min(drills.length, 3) } as CSSProperties}
-          >
-            {drills.map(({ i, x }, at) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: what was done never changes.
-              <li key={`${i} ${at}`}>
-                <div>
-                  <DrillStill drill={x} />
-                  <Check aria-hidden />
-                </div>
-                {x.title !== name && (
-                  <>
-                    <p className="hone-drills__name">{x.title}</p>
-                    <small>{x.minutes} min</small>
-                  </>
-                )}
-              </li>
-            ))}
-          </ol>
-        </div>
+        {drills.length > 0 && (
+          <div className="hone-drills hone-library__did">
+            <ol
+              className="hone-drills__row"
+              aria-label="Drills"
+              data-whole
+              style={
+                { "--across": Math.min(drills.length, 3) } as CSSProperties
+              }
+            >
+              {drills.map(({ i, x }, at) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: what was done never changes.
+                <li key={`${i} ${at}`}>
+                  <div>
+                    <DrillStill drill={x} />
+                    <Check aria-hidden />
+                  </div>
+                  {x.title !== name && (
+                    <>
+                      <p className="hone-drills__name">{x.title}</p>
+                      <small>{x.minutes} min</small>
+                    </>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
         {entry && <HowFields how={how} />}
         {noting && <PlanNoteField of={note} />}
         <div className="hone-library__foot hone-runner__foot">

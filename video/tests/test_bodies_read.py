@@ -153,7 +153,20 @@ class Pieces(unittest.TestCase):
         self.assertEqual((raised.exception.code, raised.exception.input_index), (word, 5))
 
     def test_each_look_is_cut_from_its_own_picture(self) -> None:
-        made = list(cuts(0, 40.0, self.film, ticks(), {3, 4}, SIZE))
+        self.assert_each_look(self.film)
+
+    def test_a_picture_twice_as_flat_is_cut_from_the_same_places_of_the_canvas(self) -> None:
+        flat = Path(self.folder.name) / "flat.mp4"
+        subprocess.run(
+            ["ffmpeg", "-v", "error", "-y", "-i", str(self.film)]
+            + ["-vf", f"scale={WIDE}:{HIGH // 2}", "-qp", "0", str(flat)],
+            check=True,
+            timeout=60,
+        )
+        self.assert_each_look(flat)
+
+    def assert_each_look(self, film: Path) -> None:
+        made = list(cuts(0, 40.0, film, ticks(), {3, 4}, SIZE))
         self.assertEqual([c.path for c in made], [3, 4] * 10)
         self.assertEqual([round(c.at, 3) for c in made[::2]], [40.009 + i / 5 for i in range(10)])
         for i, one in enumerate(made[::2]):
@@ -180,7 +193,7 @@ class Pieces(unittest.TestCase):
     def test_a_cut_out_from_a_part_is_the_one_from_the_whole_picture(self) -> None:
         picture = np.random.default_rng(4).integers(0, 256, (HIGH, WIDE, 3), np.uint8)
         for box in ([1, 20, 70, 30, 60], [1, 930, 630, 60, 230], [1, 345, 270, 90, 170]):
-            window = cut._window(box, 1, (WIDE, HIGH), SIZE)
+            window = cut._window(box, (1, 1), (WIDE, HIGH), SIZE)
             whole = picture
             if window.sigma:
                 whole = cv.GaussianBlur(picture, (0, 0), window.sigma)

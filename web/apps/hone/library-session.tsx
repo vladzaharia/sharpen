@@ -99,6 +99,7 @@ export function SessionPage({
               // biome-ignore lint/suspicious/noArrayIndexKey: a drill may stand twice in one session, and the order never changes.
               key={`${i} ${at}`}
               className="hone-library__deep"
+              data-current={(playing && at === chosen) || undefined}
               style={{ "--m": x.minutes, "--at": at } as CSSProperties}
             >
               <DrillStill drill={x} />

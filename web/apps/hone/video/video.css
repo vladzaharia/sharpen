@@ -106,23 +106,60 @@
   :is(.hone-video, .hv-form, .hv-side) .hv-history .list-rows {
     margin-inline: calc(-1 * var(--space-sm));
   }
-  :is(.hone-video, .hv-form, .hv-side) .hv-history .list-row__action {
-    margin-inline-start: auto;
+  /* A state stands at the row's end, before the menus, at every width. */
+  :is(.hone-video, .hv-form, .hv-side) .hv-past .list-rows > ul {
+    /* The states take little from the names: the longest one folds. */
+    grid-template-columns: minmax(0, 1fr) fit-content(8rem) var(
+        --control-height
+      );
   }
-  /* At the side of a wide page the outcomes stand in one column. */
-  :is(.hone-video, .hv-form, .hv-side)[data-beside] .hv-past .list-rows > ul {
-    grid-template-columns: minmax(0, 1fr) auto max-content;
-  }
-  :is(.hone-video, .hv-form, .hv-side)[data-beside] .hv-past .list-row__end {
+  :is(.hone-video, .hv-form, .hv-side) .hv-past .list-row__end {
+    display: flex;
     grid-row: 1;
     grid-column: 2;
+    justify-content: flex-end;
     margin-block-start: 0;
+  }
+  :is(.hone-video, .hv-form, .hv-side) .hv-past .list-row__last {
+    grid-column: 3;
+  }
+  @container list-rows (min-width: 18.01rem) {
+    /* A row without a menu gives its state the very end. */
+    :is(.hone-video, .hv-form, .hv-side)
+      .hv-past
+      .list-row:not(:has(.list-row__last button))
+      .list-row__end {
+      grid-column: 2 / -1;
+    }
+    :is(.hone-video, .hv-form, .hv-side) .hv-past .hv-running {
+      flex-wrap: nowrap;
+      white-space: nowrap;
+    }
+  }
+  /* Large text leaves a narrow list no room beside the name. */
+  @container list-rows (max-width: 18rem) {
+    :is(.hone-video, .hv-form, .hv-side) .hv-past .list-rows > ul {
+      grid-template-columns: minmax(0, 1fr) 0 var(--control-height);
+    }
+    :is(.hone-video, .hv-form, .hv-side) .hv-past .list-row__end {
+      grid-row: 2;
+      grid-column: 1 / -1;
+    }
+    :is(.hone-video, .hv-form, .hv-side)
+      .hv-past
+      .list-row__end:not(:has(> :not(:empty))) {
+      display: none;
+    }
   }
   :is(.hone-video, .hv-form, .hv-side) .hv-running {
     display: inline-flex;
     flex-wrap: wrap;
+    justify-content: flex-end;
     align-items: center;
     gap: var(--space-xs);
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
   }
   :is(.hone-video, .hv-form, .hv-side) input[type="color"] {
     cursor: pointer;
@@ -152,13 +189,13 @@
     }
   }
   .hv-relay .hv-mark {
-    transform: translateX(58px);
+    transform: translateX(200px);
   }
   .hv-relay .hv-letters {
     opacity: 0;
   }
   .hv-relay .hv-cross {
-    transform: translate(165px, 40px);
+    transform: translate(307px, 40px);
     fill: var(--accent);
   }
   @media (prefers-reduced-motion: no-preference) {
@@ -213,7 +250,7 @@
       }
       90%,
       100% {
-        transform: translateX(58px);
+        transform: translateX(200px);
       }
     }
     @keyframes hv-blade {
@@ -268,7 +305,7 @@
       }
       91%,
       100% {
-        transform: translate(165px, 40px);
+        transform: translate(307px, 40px);
         fill: var(--accent);
       }
     }

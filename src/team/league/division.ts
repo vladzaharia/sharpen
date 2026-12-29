@@ -1,5 +1,6 @@
 import type { Core } from "../../core/module";
 import { mondayOf } from "../../local-time";
+import { logStrength } from "../strength/read";
 import { ACTIVE_FROM, activeWhere, teamZone } from "./active";
 import { visibleDivisionPlayer } from "./division-rows";
 import { DAY_S, leagueDate, type Planner, resolver } from "./plan";
@@ -81,6 +82,7 @@ export type DivisionResult = {
   awayRef: string;
   homeScore: number;
   awayScore: number;
+  localStart: string | null;
 };
 
 /** The stored skaters of a division, or of one team in it, leaving out anyone who asked to be forgotten. */
@@ -116,20 +118,6 @@ export function divisionTeamPlayers(
       )
       .toArray(),
   };
-}
-
-/** The final games stored for a division. */
-export function divisionResults(
-  sql: Sql,
-  season: DivisionSeason,
-  divisionRef: string,
-): DivisionResult[] {
-  return sql
-    .exec<DivisionResult>(
-      `SELECT game_ref AS gameRef, home_ref AS homeRef, away_ref AS awayRef, home_score AS homeScore, away_score AS awayScore FROM division_results WHERE ${WHERE_DIVISION} ORDER BY game_ref`,
-      ...ofSeason(season, divisionRef),
-    )
-    .toArray();
 }
 
 /** A season a read may still store into: a team links it and it is not archived. A response that comes after is dropped. */
@@ -185,6 +173,7 @@ export function finishDivisionRead(sql: Sql, payload: JobPayload, now: number) {
     ...keyOf(payload),
     now,
   );
+  logStrength(sql, payload);
   return true;
 }
 

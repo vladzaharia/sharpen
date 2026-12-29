@@ -574,6 +574,8 @@ import { blockList, changeBlock } from "./team/blocks";
 import { opponentLogoPath } from "./team/card";
 import { autoFilmWake, runAutoFilm } from "./team/coaching/auto-film";
 import { type TapsRead, tapsPress } from "./team/coaching/discord-taps";
+import { feedbackNight } from "./team/coaching/feedback-ideas";
+import { feedbackWake } from "./team/coaching/feedback-read";
 import { forgetFilm, samePerson } from "./team/coaching/forget";
 import { iceCatalog, iceChange } from "./team/coaching/ice-service";
 import { suggestSweater } from "./team/coaching/ice-source";
@@ -687,6 +689,7 @@ import { lineupSettings } from "./team/smartmatch/method";
 import { currentSeason } from "./team/stats";
 import { passOver } from "./team/sub-asks";
 import { tellClash } from "./team/sub-messages";
+import { poolWhoComes } from "./team/who-comes/directory";
 import { teamMemberIds } from "./team/whos-in";
 import "./team/suspension-refresh";
 import {
@@ -1813,6 +1816,12 @@ export class Workshop extends DurableObject<Env> {
     if (!isSnowflake(guildId)) throw new InputError("Choose a Discord server.");
     recordSummary(this.ctx.storage, guildId, cleanSummary(summary), Date.now());
   }
+  /** Directory side: a server's sums of who came, replaced; answers with the total of all other servers'. */
+  platformWhoComes(guildId: string, body: unknown) {
+    this.directoryOnly();
+    if (!isSnowflake(guildId)) throw new InputError("Choose a Discord server.");
+    return poolWhoComes(this.ctx.storage.sql, guildId, body, Date.now());
+  }
   /** Directory side: an operator's write, audited. */
   recordPlatformAction(entry: {
     operatorId: string;
@@ -2089,7 +2098,7 @@ export class Workshop extends DurableObject<Env> {
   platformRatings(after: RatingsAfter | null) {
     const { storage } = this.ctx;
     if (teamBroken({ storage })) throw new Error("Unavailable");
-    return ratingsForOperator(storage.sql, after);
+    return ratingsForOperator(storage, after, Math.floor(Date.now() / 1000));
   }
   platformCredits(page: ReportPage) {
     const { storage } = this.ctx;
@@ -8353,7 +8362,7 @@ export class Workshop extends DurableObject<Env> {
         if (
           error instanceof DiscordError &&
           error.status === 403 &&
-          !/:gdedit:|^undone:|^final:edit:/.test(notice.id)
+          !/:gdedit:|^undone:|^final:edit:|^answers:/.test(notice.id)
         )
           sql.exec(
             "INSERT INTO dm_channels (user_id, blocked_at, checked_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET blocked_at = excluded.blocked_at, checked_at = excluded.checked_at",
@@ -13322,7 +13331,9 @@ export class Workshop extends DurableObject<Env> {
       !teamBroken({ storage: this.ctx.storage })
     ) {
       const off = halted(this.ctx.storage.kv) || !!this.teamOff();
-      await ratingsDay(this.ctx.storage, this.env, serverId, { halted: off });
+      await ratingsDay(this.ctx.storage, this.env, serverId, {
+        halted: off,
+      });
     }
     // Paused and departed servers do no module ticks.
     if (halted(this.ctx.storage.kv)) {
@@ -13361,6 +13372,28 @@ export class Workshop extends DurableObject<Env> {
       (await savedSheetsDay(this.leagueCore()))
     )
       await this.schedule();
+    // After everything: the model can take minutes, and the server may have been paused meanwhile.
+    if (
+      serverId &&
+      !this.review &&
+      !halted(this.ctx.storage.kv) &&
+      !this.teamOff() &&
+      !teamBroken({ storage: this.ctx.storage }) &&
+      (await feedbackNight(
+        this.ctx.storage,
+        this.env.AI as unknown as Parameters<typeof feedbackNight>[1],
+        Math.floor(Date.now() / 1000),
+        async (within) => {
+          await this.schedule();
+          // `schedule` puts what is overdue 100 ms ahead.
+          return (
+            ((await this.ctx.storage.getAlarm()) ?? Infinity) <=
+            Date.now() + Math.max(within, 100)
+          );
+        },
+      ))
+    )
+      await this.schedule();
   }
   /** What goes to the learning store by itself. */
   private ratingsDue(now: number, halted: boolean): number[] {
@@ -13369,6 +13402,7 @@ export class Workshop extends DurableObject<Env> {
     return [
       ...ratingsWake(this.ctx.storage, this.env, now, halted),
       ...(halted ? [] : savedSheetsWake(this.ctx.storage, this.env, now)),
+      ...(halted || !this.env.AI ? [] : feedbackWake(this.ctx.storage, now)),
     ];
   }
   /** The sharpening tick's series step: at most 10 due series, each in its own transaction. */

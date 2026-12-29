@@ -34,7 +34,7 @@ import { askGoals } from "./found-goals";
 import { isHighlightId } from "./game-log";
 import { Player } from "./player";
 import { readingOf } from "./readings";
-import { type Heading, NoFilm } from "./room";
+import { GoneFilm, type Heading, NoFilm } from "./room";
 import { askAgain, refused } from "./route-load";
 import type { ReviewFrame } from "./stops";
 import { type Jump, ranges, validIndex, type Window } from "./timeline";
@@ -234,6 +234,8 @@ export function Viewer(props: ViewProps) {
   }, [load, id, history, clip, error, resumeHighlight, netId]);
   if (missing === id && props.fallback) return props.fallback;
   const { heading } = props;
+  const status = (error?.error as { status?: number } | undefined)?.status;
+  if (status === 404) return <GoneFilm heading={heading} session={history} />;
   if (error && heading)
     return (
       <NoFilm view="failed" heading={heading}>
@@ -258,9 +260,11 @@ export function Viewer(props: ViewProps) {
               "Couldn’t load the replay"
             : "Film needs a signal"}
         </p>
-        <button type="button" className="button" onClick={retry}>
-          Try again
-        </button>
+        {status !== 403 && (
+          <button type="button" className="button" onClick={retry}>
+            Try again
+          </button>
+        )}
       </NoFilm>
     );
   if (

@@ -346,8 +346,12 @@ function Workspace(props: ReviewProps & { allowed: boolean; scope: string }) {
             ? [
                 {
                   name: team === "recordings" ? "Team film" : REVIEWS,
+                  // The team's reviews are drawn here too: opened as a page of this place they
+                  // start at their top.
                   go: () =>
-                    visit({ page: "findings", filters: { subject: team } }),
+                    team === "team"
+                      ? open({ name: "team" })
+                      : visit({ page: "findings", filters: { subject: team } }),
                 },
               ]
             : []),
@@ -375,7 +379,7 @@ function Workspace(props: ReviewProps & { allowed: boolean; scope: string }) {
     visit,
     replay: visit,
     learn: visit ? (detail) => visit({ page: "focus", detail }) : undefined,
-    practice: (drill, detail) => practice(drill, detail, leave()),
+    practice: (drill, detail, run) => practice(drill, detail, leave(), run),
     work: visit && {
       disabled: !!(props.busy || props.offline),
       add(choice) {

@@ -59,6 +59,8 @@ import { Answer, TaughtAnswer } from "../replay/answer";
 import { type AnswerWords, answerWords } from "../replay/answer-words";
 import { stamps } from "../replay/clock";
 import { AngleContext } from "../replay/context";
+import { readOptions } from "../runner-options";
+import { wakeWhistle } from "../runner-whistle";
 import { coachingSetup, drillFor } from "../training-choice";
 import { Band, type Head, MINE, Rink, TEAM } from "./band";
 import { clipsOf, Games, type Seen, useRecorded } from "./clips";
@@ -313,7 +315,7 @@ function Gone({ surface, subject }: { surface: Surface; subject: Subject }) {
     <Quiet
       head={headOf(subject)}
       surface={surface}
-      lines={["Observation", "unavailable"]}
+      lines={["Play", "unavailable"]}
       act={{
         label: own ? REVIEWS : TEAM.title,
         sign: own ? FilmSign : Users,
@@ -536,7 +538,8 @@ function Room({
 
   const go = () => {
     stopPlayback();
-    practice(drill, setup?.detail ?? coachingSetup(drill));
+    if (readOptions().whistle) void wakeWhistle();
+    practice(drill, setup?.detail ?? coachingSetup(drill), true);
   };
   const ways: Way[] = [
     ...(!absent && card && learn

@@ -225,8 +225,9 @@ async function depth(ctx, desk) {
       .getByRole("heading", { name: "Scouting", exact: true })
       .waitFor();
     await report
-      .getByRole("button", { name: "Northshore Opponents", exact: true })
+      .getByRole("button", { name: "Opponents", exact: true })
       .waitFor();
+    await report.getByText("Northshore", { exact: true }).first().waitFor();
     assert.equal(
       new URL(ctx.page.url()).searchParams.get("detail"),
       keyOf("hogs"),
@@ -293,7 +294,7 @@ async function openDesk(ctx, desk) {
     .getByRole("heading", { name: "Scouting", exact: true })
     .waitFor();
   await noPrices(page);
-  await button(scouting, "Northshore Opponents").click();
+  await button(scouting, "Opponents").click();
   await button(page, "Northshore vs Ice Owls").click();
   await scouting.getByRole("heading", { name: "Game review" }).waitFor();
   const sample = scouting.getByRole("button", {

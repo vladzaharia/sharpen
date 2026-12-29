@@ -336,7 +336,7 @@ function Purse({ credits: { balance, kinds } }: { credits: TeamCredits }) {
             <div key={feature}>
               <dt>
                 {features[feature].name}
-                {["game", "basic", "deep"].includes(feature) && (
+                {["game", "scrimmage", "basic", "deep"].includes(feature) && (
                   <small>
                     {count} {count === 1 ? "game" : "games"}
                   </small>

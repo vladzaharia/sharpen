@@ -1,0 +1,310 @@
+{
+  "plusTraining": {
+    "sent": "Tue Jan 15, 12:00 PM",
+    "lines": [
+      "### Wed 12:00 PM: Guard the far outlet, 6 minutes",
+      "2 skaters, beginner",
+      "{{e:hone_plus}} **From Monday:** 5 clips",
+      "{{e:game}} Wolves"
+    ],
+    "rows": [
+      [
+        {
+          "label": "Reviews",
+          "style": 1
+        },
+        {
+          "label": "{{e:drill}} Open it",
+          "style": 5
+        }
+      ],
+      [
+        {
+          "label": "More from Hone+",
+          "style": 0
+        }
+      ],
+      [
+        {
+          "label": "Privacy",
+          "style": 5
+        }
+      ],
+      [
+        {
+          "label": "Next",
+          "style": 2
+        },
+        {
+          "label": "Calendar",
+          "style": 2
+        },
+        {
+          "label": "Everything",
+          "style": 2
+        }
+      ]
+    ]
+  },
+  "plusReview": {
+    "sent": "Tue Jan 15, 12:00 PM",
+    "lines": [
+      "### Your first touch got away from you",
+      "Scan inside, then show your blade away from pressure"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:helpful}} Helpful",
+          "style": 2
+        },
+        {
+          "label": "{{e:not_helpful}} Not helpful",
+          "style": 2
+        }
+      ],
+      [
+        {
+          "label": "{{e:hone_plus}} Watch clip",
+          "style": 5
+        },
+        {
+          "label": "Not my number",
+          "style": 2
+        }
+      ],
+      [
+        {
+          "label": "Pick a clip",
+          "style": 0
+        }
+      ],
+      [
+        {
+          "label": "More",
+          "style": 0
+        }
+      ],
+      [
+        {
+          "label": "{{e:back}} Back",
+          "style": 2
+        },
+        {
+          "label": "Next",
+          "style": 2
+        }
+      ]
+    ]
+  },
+  "plusFocus": {
+    "sent": "Tue Jan 15, 12:00 PM",
+    "lines": [
+      "### My focus",
+      "Ice Owls",
+      "{{e:game}} Wolves, Wed Jan 16, 12:00 PM",
+      "**Outlet support**, Reviews",
+      "Check the second forechecker. Show your blade where their stick can’t block the pass.",
+      "**Counted** The receiver gets into a clear passing lane before the first pass.",
+      "**Example** Wolves, Mon Jan 14, 12:00 PM, Improve 0:55 and Repeat 0:45, 1 of 2 retrievals",
+      "Only you see it",
+      "**Low outlet**, 3 skaters",
+      "Call your lane before pickup and show your blade when open.",
+      "**Single-leg hinge**: Reach forward with level hips, like gathering a pass. Slide your back toes for balance."
+    ],
+    "rows": [
+      [
+        {
+          "label": "Pick a focus",
+          "style": 0
+        }
+      ],
+      [
+        {
+          "label": "Set my focus",
+          "style": 1
+        }
+      ],
+      [
+        {
+          "label": "OnIce",
+          "style": 2
+        },
+        {
+          "label": "TrainAway",
+          "style": 2
+        },
+        {
+          "label": "OnIce session",
+          "style": 2
+        },
+        {
+          "label": "Workout",
+          "style": 2
+        }
+      ],
+      [
+        {
+          "label": "{{e:game_day}} Game prep",
+          "style": 2
+        },
+        {
+          "label": "Hone+",
+          "style": 2
+        }
+      ],
+      [
+        {
+          "label": "All examples",
+          "style": 5
+        },
+        {
+          "label": "Animated lesson",
+          "style": 5
+        },
+        {
+          "label": "Movement demo",
+          "style": 5
+        }
+      ],
+      [
+        {
+          "label": "Open game",
+          "style": 5
+        }
+      ]
+    ]
+  },
+  "plusGroup": {
+    "sent": "Tue Jan 15, 12:00 PM",
+    "lines": [
+      "### Group ice",
+      "Ice Owls",
+      "{{e:game}} Wolves, Wed Jan 16, 12:00 PM",
+      "No session planned"
+    ],
+    "rows": [
+      [
+        {
+          "label": "Practice sessions",
+          "style": 0
+        }
+      ],
+      [
+        {
+          "label": "More sessions",
+          "style": 0
+        }
+      ],
+      [
+        {
+          "label": "OnIce",
+          "style": 2
+        },
+        {
+          "label": "Goalies",
+          "style": 2
+        }
+      ],
+      [
+        {
+          "label": "{{e:game_day}} Game focus",
+          "style": 2
+        },
+        {
+          "label": "{{e:stats}} Coaching",
+          "style": 2
+        }
+      ],
+      [
+        {
+          "label": "All drills",
+          "style": 2
+        },
+        {
+          "label": "Saved drills",
+          "style": 2
+        },
+        {
+          "label": "Games and practices",
+          "style": 2
+        },
+        {
+          "label": "Group plan",
+          "style": 2
+        }
+      ],
+      [
+        {
+          "label": "{{e:history}} Credits",
+          "style": 2
+        }
+      ],
+      [
+        {
+          "label": "Shared plans",
+          "style": 2
+        },
+        {
+          "label": "Open ice",
+          "style": 2
+        }
+      ],
+      [
+        {
+          "label": "Bench cues",
+          "style": 2
+        },
+        {
+          "label": "Reviews",
+          "style": 2
+        },
+        {
+          "label": "Scouting",
+          "style": 2
+        },
+        {
+          "label": "Who’s in",
+          "style": 2
+        }
+      ],
+      [
+        {
+          "label": "Hone+",
+          "style": 2
+        }
+      ],
+      [
+        {
+          "label": "{{e:game_day}} Reviewed clips",
+          "style": 5
+        }
+      ]
+    ]
+  },
+  "plusIce": {
+    "sent": "Sun Dec 20, 9:45 PM",
+    "lines": [
+      "### Request a review?",
+      "Ice Owls",
+      "{{e:rink}} Kraken Community Iceplex, Rink 2",
+      "Stick and Puck, Sun Dec 20, 8:10 PM to 8:30 PM",
+      "6 credits, Your credits",
+      "20 min of video, up to 144 clips",
+      "The whole team can watch the recording and see the shared review.",
+      "Only you, Captains and Alternates see it"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:cancel}} Cancel",
+          "style": 2
+        },
+        {
+          "label": "{{e:request}} Request review",
+          "style": 1
+        }
+      ]
+    ]
+  }
+}

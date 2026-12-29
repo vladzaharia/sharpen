@@ -9,6 +9,7 @@ import {
   monthDay,
 } from "./core/game-clock.ts";
 import type { Timing } from "./team/availability";
+import type { Theme } from "./team/coaching/feedback-read";
 import type { BookId } from "./team/rules/books/books";
 
 /** The captain app's label on Discord links and in the tour. */
@@ -1537,6 +1538,7 @@ export const OPEN_ICE = "Open ice";
 export const SCRIMMAGES = "Scrimmages";
 export const REVIEWED_CLIPS = "Reviewed clips";
 export const GAME_REPLAYS = "Game replays";
+export const GAME_FILM = "Game film";
 export const GAME_PREP = "Game prep";
 export const OPPONENT_BRIEF = "Opponent brief";
 export const PLAYER_COACHING = "Player coaching";
@@ -2281,6 +2283,9 @@ export const NOTE_NEXT = "Note for next time";
 export const NOTE_OFFLINE = "No signal. Try again.";
 
 /** A Captain's game in Discord. */
+/** How many will come to a game: the Captain's message and the ask for a skater. */
+export const willComeWords = (will: number, day?: string) =>
+  `About ${will} will come${day ? ` ${day}` : ""}`;
 export const captainWords = {
   otherNames: (count: number) => `The next ${count} names`,
   firstNames: (count: number) => `The first ${count} names`,
@@ -2643,8 +2648,62 @@ export const SCOUT_FIGURES = {
   faceoffs: "Faceoffs taken",
 } as const;
 
+/** How strong a team is and what it does well or badly, from the division's scores. */
+export const STRENGTH = {
+  heading: "Strengths and weaknesses",
+  stronger: "Stronger so far",
+  even: "About even",
+  weaker: "Weaker so far",
+  margins: (theirs: string, ours: string) =>
+    `${theirs} goals a game, ours ${ours}`,
+  goals: (n: string) => `${n} a game`,
+  minutes: (n: string) => `${n} min a game`,
+  usual: (n: string) => `usual ${n}`,
+  rows: {
+    goalsFor: {
+      high: { they: "They score a lot", we: "We score a lot" },
+      low: { they: "They score little", we: "We score little" },
+    },
+    goalsAgainst: {
+      high: { they: "They give up goals", we: "We give up goals" },
+      low: { they: "Hard to score on", we: "Hard to score on" },
+    },
+    penaltyMinutes: {
+      high: { they: "They take penalties", we: "We take penalties" },
+      low: { they: "They stay out of the box", we: "We stay out of the box" },
+    },
+  },
+} as const;
+
 /** The platform's page of what people rate about Hone+. */
 export const RATINGS_HEADING = "Ratings";
+export const RATING_TOPICS: Record<Theme, string> = {
+  wrong_person: "Wrong player",
+  wrong_fact: "Wrong facts",
+  wrong_side: "Wrong side",
+  wrong_moment: "Wrong moment",
+  unclear: "Unclear",
+  known: "Already known",
+  repeated: "Repeated",
+  level: "Wrong level",
+  setting: "Not possible for them",
+  disagree: "Disagreed",
+  missing: "Something missing",
+  tone: "Harsh tone",
+  helpful: "Helpful",
+  other: "Not about the advice",
+};
+/** The chip for comments that no topic was given to yet. */
+export const NOT_READ = "Not read";
+export const notReadSince = (day: string) => `Not read since ${day}`;
+export const notShown = (count: number) =>
+  `${count.toLocaleString("en-US")} not shown`;
+export const IDEA_VERDICTS = {
+  help: "Would help",
+  not: "Would not help",
+  unsure: "Unsure",
+} as const;
+export const IDEAS_NOTE = "A model’s opinion, not tested";
 /** Why a thumb went down, on the thumbs and on the operator's page. */
 export const RATING_REASONS = {
   notMe: "Not me",

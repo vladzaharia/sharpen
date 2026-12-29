@@ -140,6 +140,14 @@ describe("static and access pages", () => {
   });
 });
 
+describe("who will come", () => {
+  it("says what is counted to estimate it", () => {
+    expect(privacy).toContain(
+      "To estimate how many will come to a game, we count how many who answered In, Maybe or Out came, over all teams, without names.",
+    );
+  });
+});
+
 describe("demo account sign-in", () => {
   it("discloses the separate sample team, credential check and lifetime", () => {
     expect(privacy).toContain("private sample team");

@@ -12,17 +12,30 @@ const mapBytes = 16 * 1024;
 const fileOf = ({ venue, surface }: Sheet) =>
   `rinks/${sha256Hex(new TextEncoder().encode(JSON.stringify([venue, surface])))}.json`;
 
-/** Without one the program draws the sheet afresh, so no film waits or fails for it. */
-export async function keptRink(bucket: R2Bucket, sheet?: Sheet) {
-  if (!sheet) return;
+/** Whether a kept map is the one a record's rink was named by: another drawing of the sheet has another name. */
+export function isMapOf(
+  map: string | undefined,
+  rink: { id: string; version: number },
+) {
   try {
-    const file = await within(bucket.get(fileOf(sheet)));
-    if (file && file.size > mapBytes) await file.body.cancel();
-    else return (file && (await within(file.text()))) || undefined;
+    const drawn = JSON.parse(map ?? "null");
+    return drawn?.sheet_id === rink.id && drawn?.version === rink.version;
   } catch {
-    return;
+    return false;
   }
 }
+
+/** It throws when the store does not answer: that is no word that there is no map. */
+export async function readRink(bucket: R2Bucket, sheet?: Sheet) {
+  if (!sheet) return;
+  const file = await within(bucket.get(fileOf(sheet)));
+  if (file && file.size > mapBytes) await file.body.cancel();
+  else return (file && (await within(file.text()))) || undefined;
+}
+
+/** Without one the program draws the sheet afresh, so no film waits or fails for it. */
+export const keptRink = (bucket: R2Bucket, sheet?: Sheet) =>
+  readRink(bucket, sheet).catch(() => undefined);
 
 /** Only a program that drew a map names one: a kept map that fits is not written again. */
 export async function keepRink(
