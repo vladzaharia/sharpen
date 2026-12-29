@@ -131,3 +131,23 @@ it("keeps every number on the rink and clear of the puck during a full play", ()
     }
   }
 });
+
+it("draws a drill close, with room for every mark of both its ways", () => {
+  for (const { show, avoid } of [
+    ...Object.values(motion),
+    ...Object.values(variants),
+  ]) {
+    const { box } = layout(show, true, [avoid]);
+    expect(box, show.asset).toEqual(layout(avoid, true, [show]).box);
+    const margin = box.unit * 30;
+    for (const scene of [show, avoid]) {
+      const { actors } = layout(scene, false);
+      for (const [, x, y] of actors.flatMap(({ frames }) => frames)) {
+        expect(x - box.x, show.asset).toBeGreaterThan(margin);
+        expect(box.x + box.width - x, show.asset).toBeGreaterThan(margin);
+        expect(y - box.y, show.asset).toBeGreaterThan(margin);
+        expect(box.y + box.height - y, show.asset).toBeGreaterThan(margin);
+      }
+    }
+  }
+});

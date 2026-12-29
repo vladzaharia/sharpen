@@ -631,6 +631,20 @@ async function visit(
       request: null,
     });
   }
+  // Rally's All dates reads the team's results from Stride's games, which the empty
+  // Rally does not answer. None here: the team has played nothing.
+  if (app === "rally")
+    await page.route(
+      (url) => url.origin === origin && url.pathname === "/api/player/games",
+      (route) =>
+        route.fulfill({
+          json: {
+            csrf: "csrf",
+            ...gamesPayload("results", PINNED_NOW, honeRead.team),
+            games: [],
+          },
+        }),
+    );
   if (goals)
     await page.route(
       (url) =>

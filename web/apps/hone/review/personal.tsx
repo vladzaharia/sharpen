@@ -1,5 +1,4 @@
 import {
-  ArrowRight,
   ChartColumn,
   CirclePlay,
   Clapperboard,
@@ -21,7 +20,6 @@ import {
   SelectField,
 } from "../../../../packages/ui/src";
 import { ALL_DATES, TRAINING_TITLES } from "../../../../src/copy";
-import { spacingReview } from "../../../../src/team/coaching/position-review";
 import { decisionExample } from "../../../../src/team/coaching/practice-reads";
 import { count, unitOf } from "../../../../src/team/coaching/reads";
 import {
@@ -35,7 +33,6 @@ import {
 import {
   linkedSession,
   reviewColor,
-  skatingReview,
 } from "../../../../src/team/coaching/skating-review";
 import {
   type Finding,
@@ -55,7 +52,7 @@ import { RinkPlace } from "../../../rinks/place";
 import { plural, stamp } from "../../../team/format";
 import { clubDates, clubDay } from "../club-zone";
 import { opportunityFor } from "../learning";
-import { PlayerSpacing } from "../observations";
+import { ALL_FILM } from "../one/names";
 import { coachingSetup, drillFor } from "../training-choice";
 import { MINE } from "./band";
 import { Cues, SendClip } from "./clip-send";
@@ -81,9 +78,8 @@ import {
 } from "./model";
 import { myOpenIce, overallParts } from "./overall";
 import styles from "./personal.css?url";
-import { Quiet, Range, type Way } from "./players";
+import { Quiet, Range, type Way } from "./quiet";
 import { ScrimmageFilm } from "./scrimmage-film";
-import { ReviewShifts, SkatingAdvice, skatingChoice } from "./skating";
 
 function PersonalStyles() {
   return styles ? (
@@ -419,7 +415,7 @@ export function PlayerReview({
   const back = {
     label: "Players",
     sign: Users,
-    go: () => open({ name: "players" }),
+    go: () => surface.visit?.({ page: "players" }),
   };
   /** A Captain's page of a player without a clear read. */
   const quiet = (rows: Also[], act?: Way) => (
@@ -563,7 +559,7 @@ export function PlayerReview({
           also={present([
             !gone && ice,
             replays !== undefined && {
-              name: "Game replays",
+              name: ALL_FILM,
               sign: Clapperboard,
               fact: plural(replays, "game"),
               go: () => visit?.({ page: "replays" }),
@@ -591,19 +587,6 @@ export function PlayerReview({
     isRisk(f.key) ? f.hits > 0 : f.hits < f.seen;
   const official = review ? review.official : recent?.official;
   const session = review && linkedSession(surface, review);
-  const skating =
-    session && review && !focus
-      ? skatingChoice(skatingReview(surface, [review]), surface)
-      : undefined;
-  const spacing = session && review && spacingReview(surface, [review]);
-  const chart =
-    session &&
-    review &&
-    !focus &&
-    visit &&
-    session.skaters.some(
-      (p) => p.number === review.number && p.shiftStarts.length,
-    );
   const onReport =
     !staff && (!!review || findings.length > 0) && report(date.id);
   const jersey = reviewJersey([date], all, reviews, self?.number);
@@ -627,43 +610,6 @@ export function PlayerReview({
         sign: CirclePlay,
         go: watchReplay.go,
       },
-    session &&
-      visit &&
-      destination &&
-      surface.replay && {
-        name: "Shift chart",
-        sign: ArrowRight,
-        go: () =>
-          visit({
-            page: "scrimmages",
-            game: session.date,
-            detail: String(review?.number),
-            followMine: !staff,
-          }),
-      },
-    (skating || spacing || chart) && {
-      name: "Skating",
-      sign: Waypoints,
-      fact: skating && plural(skating.matches.length, "shift"),
-      body: (
-        <>
-          {skating && (
-            <SkatingAdvice dated skating={skating} surface={surface} />
-          )}
-          {spacing && (
-            <PlayerSpacing dated report={spacing} surface={surface} />
-          )}
-          {chart && review && (
-            <ReviewShifts
-              session={session}
-              number={review.number}
-              examples={skating?.examples ?? []}
-              surface={surface}
-            />
-          )}
-        </>
-      ),
-    },
     {
       name: "Numbers",
       sign: ChartColumn,
@@ -682,12 +628,7 @@ export function PlayerReview({
             <GameRink data={data} game={date.id} />
           </div>
           {review && facts && (
-            <Measured
-              key={review.gameId}
-              review={review}
-              facts={facts}
-              chart={!!chart}
-            />
+            <Measured key={review.gameId} review={review} facts={facts} />
           )}
           <Official line={official ?? null} />
           {review && facts && (
@@ -709,15 +650,13 @@ export function PlayerReview({
       body: (
         <>
           {!staff && <GameCues surface={surface} game={date.id} />}
-          {!skating && (
-            <Coaching
-              surface={surface}
-              subject={subject}
-              focus={focus}
-              review={review}
-              game={date.id}
-            />
-          )}
+          <Coaching
+            surface={surface}
+            subject={subject}
+            focus={focus}
+            review={review}
+            game={date.id}
+          />
           <Findings
             title="Keep doing"
             subject={subject}

@@ -1,5 +1,4 @@
 import { type ReactNode, useContext } from "react";
-import { Button, Plate } from "../../../../packages/ui/src";
 import type { Metric } from "../../../../src/team/coaching/topics";
 import { PaneContext } from "../../../shell/frame";
 import { Touches } from "../../../shell/side";
@@ -11,74 +10,33 @@ import type { Head, Paint } from "./band";
 import css from "./bench.css?url";
 import type { Surface } from "./model";
 
-/** Everybody who is in a drill, by number. */
-export type Unit = {
-  drill: NonNullable<ReturnType<typeof drillFor>>;
-  who: { id: string; name: string; number?: string }[];
-};
-
 /** The drills a page without film has beside it. */
 const FIRST: Metric[] = ["onTime", "touch", "press1"];
-export const firstDrills = (): Unit[] =>
-  FIRST.flatMap((key) => {
-    const drill = drillFor(key);
-    return drill ? [{ drill, who: [] }] : [];
-  });
 
-/** Drills under one another, each with its ice and who it is for. */
-export function Units({
-  title,
-  units,
-  practice,
-  children,
-}: {
-  title: string;
-  units: Unit[];
-  practice: Surface["practice"];
-  children?: ReactNode;
-}) {
+/** The first drills under one another, each with its ice. */
+export function Units({ practice }: { practice: Surface["practice"] }) {
   return (
-    <section className="hone-bench__units" aria-label={title}>
+    <section className="hone-bench__units" aria-label="Drills">
       <FilmStyles href={css} />
-      <h2>{title}</h2>
-      {units.map(({ drill, who }) => {
-        const { title: name, minutes } = drill.x;
-        const words = (
-          <>
-            <DrillStill drill={drill.x} />
-            <span className="hone-bench__units-top">
-              <b>{name}</b> <small>{minutes} min</small>
-            </span>
-          </>
-        );
-        const go = () => practice(drill.i, drill.detail);
-        return who.length ? (
-          <div
-            className="hone-bench__units-one"
-            key={`${drill.i}-${drill.detail}`}
-          >
-            {words}
-            <div className="hone-bench__units-who">
-              {who.map((p) => (
-                <Plate key={p.id} number={p.number} label={p.name} size={34} />
-              ))}
-              <Button onClick={go}>
-                Open drill<span className="sr-only">, {name}</span>
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <button
-            type="button"
-            className="hone-bench__units-one"
-            key={`${drill.i}-${drill.detail}`}
-            onClick={go}
-          >
-            {words}
-          </button>
+      <h2>Drills</h2>
+      {FIRST.map((key) => {
+        const drill = drillFor(key);
+        return (
+          drill && (
+            <button
+              type="button"
+              className="hone-bench__units-one"
+              key={key}
+              onClick={() => practice(drill.i, drill.detail)}
+            >
+              <DrillStill drill={drill.x} />
+              <span className="hone-bench__units-top">
+                <b>{drill.x.title}</b> <small>{drill.x.minutes} min</small>
+              </span>
+            </button>
+          )
         );
       })}
-      {children}
     </section>
   );
 }

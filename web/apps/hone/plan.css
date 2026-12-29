@@ -174,6 +174,24 @@
       font-size: calc(2.5 * var(--display-rem));
     }
   }
+  /* Beside its page the plan is as narrow as on a phone, however wide the window. */
+  .hone-plan[data-plan] .hone-plan__row > .hone-library__row {
+    min-block-size: 84px;
+    gap: 12px;
+  }
+  .hone-plan[data-plan] .hone-plan__rows .ui-reorder__row {
+    column-gap: 4px;
+  }
+  .hone-plan[data-plan] .hone-plan__row .hone-library__small {
+    --w: 96px;
+    block-size: 68px;
+  }
+  .hone-plan[data-plan] .hone-plan__row .hone-library__name b {
+    font-size: 1.1875rem;
+  }
+  .hone-plan[data-plan] .hone-plan__rows em {
+    font-size: calc(2 * var(--display-rem));
+  }
   .hone-plan .hone-library__foot[data-two] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -614,5 +632,42 @@
     display: grid;
     gap: 8px;
     justify-items: start;
+  }
+}
+
+@layer screens {
+  /* The plan and the shared sessions in a sheet or a pane, not on a page of their own. */
+  .hone-plan[data-plan] {
+    display: grid;
+    gap: 12px;
+    align-content: start;
+    min-block-size: 0;
+  }
+  .hone-plan__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 12px;
+  }
+  .hone-plan__head h2 {
+    margin: 0;
+    font: 850 1.5rem / 1 var(--heading);
+    font-stretch: 78%;
+    overflow-wrap: anywhere;
+  }
+  .hone-plan__used,
+  .hone-plan__spare {
+    color: var(--muted);
+    font: 750 1rem / 1.2 var(--heading);
+    font-stretch: 82%;
+    font-variant-numeric: tabular-nums;
+  }
+  .hone-plan__spare {
+    margin: -6px 0 0;
+  }
+  .hone-plan .hone-plan__none {
+    margin: 0;
+    color: var(--muted);
   }
 }

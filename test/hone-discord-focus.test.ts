@@ -210,7 +210,7 @@ async function handle(i: Interaction) {
   // The same choice under the name the Hone+ home gives it.
   const now = (name: string) =>
     ({
-      Coaching: "Team review",
+      "What to do": "Team review",
       TrainAway: "Off the ice",
       Training: "Hone+",
     })[name];
@@ -648,25 +648,25 @@ describe("Game focus in Discord", () => {
 });
 
 describe("Discord coaching recordings", () => {
-  it("opens goalie findings from Full coaching and keeps the skater route", async () => {
+  it("opens goalie findings from Full review and keeps the skater route", async () => {
     await db((sql) => {
       sql.exec("UPDATE hone_numbers SET goalie=1 WHERE number=9");
       sql.exec("UPDATE hone_reads SET metric='goalieSet' WHERE jersey=9");
     });
-    const skater = await click((await click(personal)).id("Coaching"));
-    link(skater, "Full coaching", "coaching");
+    const skater = await click((await click(personal)).id("What to do"));
+    link(skater, "Full review", "coaching");
     const goalies = await click(
       (await drillsOf(await click(personal, peer), peer)).id("Goalies"),
       peer,
     );
-    const goalie = await click(goalies.id("Goalie coaching"), peer);
+    const goalie = await click(goalies.id("What to do"), peer);
     expect(goalie.text).toContain(topics.goalieSet.name);
-    link(goalie, "Full coaching", "goalies", "findings");
+    link(goalie, "Full review", "goalies", "findings");
     const bench = await click(group, captain);
-    const team = await click(bench.id("Coaching"), captain);
-    link(team, "Full coaching", "coaching", undefined, true);
+    const team = await click(bench.id("What to do"), captain);
+    link(team, "Full review", "coaching", undefined, true);
     const net = await click(bench.id("Goalies"), captain);
-    const reports = await click(net.id("Goalie coaching"), captain);
+    const reports = await click(net.id("What to do"), captain);
     const keeper = reports
       .options("Pick a report")
       .find((o) => o.label.includes("Player t-d"));
@@ -678,7 +678,7 @@ describe("Discord coaching recordings", () => {
     );
     expect(individual.text).toContain(topics.goalieSet.name);
     expect(individual.has("Game focus")).toBe(false);
-    link(individual, "Full coaching", "goalies", "findings", true);
+    link(individual, "Full review", "goalies", "findings", true);
   });
 
   async function earlierRecording() {
@@ -695,7 +695,7 @@ describe("Discord coaching recordings", () => {
 
   async function footage(id: string, staff: boolean, game = "early-2") {
     const hub = await click(staff ? group : personal, id);
-    const report = await click(hub.id("Coaching"), id);
+    const report = await click(hub.id("What to do"), id);
     const dates = report.options("Footage");
     expect(dates.map((o) => o.value)).toEqual([
       "all",
@@ -750,7 +750,7 @@ describe("Discord coaching recordings", () => {
 
   it("lets a player study the team recording separately from their private finding on that date", async () => {
     await earlierRecording();
-    const report = await click((await click(personal)).id("Coaching"));
+    const report = await click((await click(personal)).id("What to do"));
     const team = report
       .options("Pick a report")
       .find((o) => o.value === keyOf({ kind: "team" }));

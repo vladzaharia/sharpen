@@ -224,9 +224,7 @@ async function depth(ctx, desk) {
     await report
       .getByRole("heading", { name: "Scouting", exact: true })
       .waitFor();
-    await report
-      .getByRole("button", { name: "Opponents", exact: true })
-      .waitFor();
+    await report.getByRole("radio", { name: "Habits", exact: true }).waitFor();
     await report.getByText("Northshore", { exact: true }).first().waitFor();
     assert.equal(
       new URL(ctx.page.url()).searchParams.get("detail"),
@@ -288,15 +286,20 @@ async function kit(page, name, expected) {
 /** @param {Context} ctx @param {Desk} desk */
 async function openDesk(ctx, desk) {
   const { page, origin } = ctx;
-  await button(page, "Scouting").click();
+  await visitHone(page, "Scouting");
   const scouting = page.locator(".hone-prep");
   await scouting
     .getByRole("heading", { name: "Scouting", exact: true })
     .waitFor();
   await noPrices(page);
-  await button(scouting, "Opponents").click();
-  await button(page, "Northshore vs Ice Owls").click();
-  await scouting.getByRole("heading", { name: "Game review" }).waitFor();
+  await scouting.getByRole("radio", { name: "Habits", exact: true }).check({
+    force: true,
+  });
+  await scouting
+    .getByRole("list", { name: "By game" })
+    .locator("li", { hasText: "Against us" })
+    .getByRole("button")
+    .click();
   const sample = scouting.getByRole("button", {
     name: /^Inside pressure/,
     pressed: true,
@@ -313,6 +316,7 @@ async function openDesk(ctx, desk) {
     await button(page, "Back").click();
   else await visitHone(page, "Overview");
   assert.equal(desk.reads, 0, "Saved reports are read-only");
+  await visitHone(page, "Reviews");
   await button(page, "Manage film").click();
   const video = page.locator(".hone-video, .hv-side");
   await video.getByText(asSaid("Video analysis is unavailable.")).waitFor();

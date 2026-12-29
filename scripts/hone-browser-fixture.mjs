@@ -55,7 +55,7 @@ const { changeRiver } = await import("../src/team/coaching/rivers.ts");
 const rink = fileURLToPath(
   new URL("./fixtures/breakout.webm", import.meta.url),
 );
-/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, skating?:boolean, scouting?:boolean, figures?:NonNullable<NonNullable<import("../src/team/coaching/view").HoneData["evidence"]>["skating"]>, strength?: import("../src/team/strength/shown").Strengths, openIce?:boolean, legacyLogs?:boolean, learning?:boolean, goalie?:boolean, starter?:boolean, progress?:boolean, jerseyFrames?: boolean, underway?: boolean, clipless?: boolean, ends?: boolean, record?: boolean | number, found?: boolean, rates?: boolean, done?: string[], focus?: string, behind?: boolean, sends?: boolean | import("../src/team/coaching/clip-drawing").Drawing, scenario?: "day" | "final" | "quiet-ice"}} Scenario */
+/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, skating?:boolean, scouting?:boolean, figures?:NonNullable<NonNullable<import("../src/team/coaching/view").HoneData["evidence"]>["skating"]>, strength?: import("../src/team/strength/shown").Strengths, openIce?:boolean, legacyLogs?:boolean, learning?:boolean, goalie?:boolean, starter?:boolean, progress?:boolean, jerseyFrames?: boolean, underway?: boolean, clipless?: boolean, clipped?: boolean, ends?: boolean, record?: boolean | number, found?: boolean, rates?: boolean, done?: string[], focus?: string, behind?: boolean, sends?: boolean | import("../src/team/coaching/clip-drawing").Drawing, scenario?: "day" | "final" | "quiet-ice"}} Scenario */
 /** @typedef {Awaited<ReturnType<typeof import("./gameday-harness.mjs").open>>} Harness */
 /** @typedef {import("../src/team/coaching/view").HoneData & {guildId:string, csrf:string}} Hub */
 /** @typedef {import("../src/team/coaching/practice-api").PracticeChange} Change */
@@ -660,6 +660,7 @@ export async function mockHone(
     jerseyFrames,
     underway,
     clipless,
+    clipped,
     drawn: draw,
     record,
     found,
@@ -967,8 +968,42 @@ export async function mockHone(
       const earlier = data.scrimmages?.sessions[2];
       const first = data.scrimmages?.sessions[5];
       assert.ok(earlier && first);
+      // A scrimmage someone went through: three habits with a clip each.
+      const seen = /** @type {const} */ ([
+        ["onTime", 40, false],
+        ["touch", 145, true],
+        ["support", 268, false],
+      ]);
       data.evidence = {
-        personal: [],
+        personal: clipped
+          ? seen.map(([key, at, matched]) => ({
+              key,
+              hits: matched ? 3 : 1,
+              seen: 4,
+              unclear: 0,
+              games: [
+                {
+                  id: `scrimmage-${s.date}`,
+                  title: "Scrimmage",
+                  session: "scrimmage",
+                  at: s.startsAt,
+                  hits: matched ? 3 : 1,
+                  seen: 4,
+                  unclear: 0,
+                  clips: [
+                    {
+                      id: `ice-${key}`,
+                      at,
+                      angle: "rink",
+                      matched,
+                      score: 91,
+                      replay: { start: at - 4, end: at + 4 },
+                    },
+                  ],
+                },
+              ],
+            }))
+          : [],
         team: [],
         players: [],
         scouts: [],

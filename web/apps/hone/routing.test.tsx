@@ -3,11 +3,19 @@ import { StrictMode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { PracticeState } from "../../../src/team/coaching/practice-api";
+import { keyOf } from "../../../src/team/coaching/report-key";
+import type { HoneData } from "../../../src/team/coaching/view";
 import { activity, drills, groupFit } from "../../../src/training/practice";
 import { StageContext } from "../../shell/stage";
 import { drillDestination } from "./bookmark";
-import { honeEntry, honeHistory, type Visit } from "./data";
-import { honeSearch, reviewTarget, viewPosition } from "./links";
+import {
+  firstSession,
+  honeEntry,
+  honeHistory,
+  opened,
+  type Visit,
+} from "./data";
+import { dated, honeSearch, reviewTarget, viewPosition } from "./links";
 import { Practice } from "./practice";
 import { ReviewSurface } from "./review";
 import {
@@ -16,6 +24,7 @@ import {
   returnPage,
   reviewScope,
 } from "./review/model";
+import { inReviews } from "./reviews/model";
 import type { Desk } from "./video/api";
 import { Fixtures } from "./video/fixtures";
 
@@ -131,6 +140,84 @@ describe("Hone navigation", () => {
       expect(viewPosition({ page: "replays", game }, data)).toBeUndefined();
   });
 
+  it("opens the page of a date for a league game, and no other", () => {
+    const own = (visit: Visit) => expect(dated(visit)).toBe(visit);
+    expect(dated({ page: "coaching", filters: { game: "g1" } })).toEqual({
+      page: "date",
+      game: "g1",
+      half: "do",
+    });
+    expect(
+      dated({ page: "goalies", detail: "findings", filters: { game: "g1" } }),
+    ).toEqual({ page: "date", game: "g1", role: "goalie" });
+    expect(dated({ page: "team", game: "g1", detail: "touch" })).toEqual({
+      page: "date",
+      game: "g1",
+      detail: "touch",
+      filters: { subject: "team" },
+    });
+    own({ page: "findings", filters: { subject: "team", topic: "touch" } });
+    expect(
+      dated({ page: "review", game: "scrimmage-2026-12-05", move: "wide" }),
+    ).toEqual({ page: "date", game: "scrimmage-2026-12-05", move: "wide" });
+    expect(
+      dated({
+        page: "coaching",
+        filters: { game: "scrimmage-2026-12-05", spacing: "6".repeat(16) },
+      }),
+    ).toEqual({
+      page: "date",
+      game: "scrimmage-2026-12-05",
+      half: "do",
+      filters: { spacing: "6".repeat(16) },
+    });
+    own({ page: "scrimmages", game: "2026-12-05", at: 0 });
+    own({ page: "scrimmages" });
+    expect(dated({ page: "review", game: "scrimmage-2026-12-05" })).toEqual({
+      page: "date",
+      game: "scrimmage-2026-12-05",
+    });
+    own({ page: "review", move: "wide" });
+    expect(
+      dated({ page: "scrimmages", game: "2026-12-05", detail: "8" }),
+    ).toEqual({ page: "date", game: "scrimmage-2026-12-05", player: "8" });
+    own({ page: "watch", filters: { subject: "scout-hogs", game: "g1" } });
+    own({ page: "scouting", game: "g1" });
+    own({ page: "replays", game: "g1" });
+  });
+
+  it("opens the first session with the asked jersey when no date is chosen", () => {
+    const sessions = [
+      { date: "2026-12-12", skaters: [{ number: 9 }] },
+      { date: "2026-12-05", skaters: [{ number: 8 }] },
+    ];
+    const data = { scrimmages: { sessions } } as unknown as HoneData;
+    expect(firstSession(data, "8")).toBe("2026-12-05");
+    expect(firstSession(data, "77")).toBe("2026-12-12");
+    expect(firstSession(data)).toBe("2026-12-12");
+    expect(firstSession({ scrimmages: undefined })).toBeUndefined();
+  });
+
+  it("returns from a lesson to the same second of a scrimmage", () => {
+    const film: Visit = {
+      page: "scrimmages",
+      game: "2026-12-05",
+      detail: "8",
+      at: 0,
+      playerView: true,
+    };
+    const fromReplay = { game: "2026-12-05", at: 41.5, shift: 2 };
+    const [back] = honeHistory([film], {
+      page: "focus",
+      detail: "lane",
+      fromReplay,
+    });
+    if (!back) throw new Error("No way back");
+    expect(back).toEqual({ ...film, at: 41.5, bookmark: fromReplay });
+    // It stays the film, not the page of its date.
+    expect(dated(back)).toBe(back);
+  });
+
   it("shares a skate plan without starting a timer for the recipient", () => {
     expect(honeEntry(honeSearch({ page: "skate" }))).toEqual({ page: "plan" });
   });
@@ -146,12 +233,29 @@ describe("Hone navigation", () => {
       {
         page: "goalies",
         detail: "findings",
-        filters: { subject: "player-one", game: "g1" },
+        filters: { subject: `player-${keyOf("one")}` },
+      },
+      {
+        page: "date",
+        game: "g1",
+        detail: "touch",
+        half: "do",
+        filters: { subject: "team" },
       },
       { page: "prep", phase: 0, detail: "onTime" },
       { page: "prep", phase: 2 },
       { page: "scrimmages", game: "2026-12-05", detail: "0", at: 0 },
-      { page: "scrimmages", game: "2026-12-05", detail: "" },
+      {
+        page: "date",
+        game: "scrimmage-2026-12-05",
+        player: "0",
+        lesson: "l1",
+      },
+      {
+        page: "date",
+        game: "scrimmage-2026-12-05",
+        player: "all",
+      },
       { page: "replays", game: "game-one", playerView: true, at: 49.25 },
       { page: "video", game: "game-two" },
       { page: "video", detail: "scouting" },
@@ -160,10 +264,15 @@ describe("Hone navigation", () => {
       { page: "camera", detail: "f".repeat(32) },
       {
         page: "watch",
-        filters: { subject: "team", game: "g2", topic: "touch" },
+        filters: { subject: "team", topic: "touch" },
       },
-      { page: "review", player: "p1", game: "g3" },
-      { page: "review", game: "scrimmage-2026-12-05", move: "wide" },
+      { page: "review", player: keyOf("p1") },
+      {
+        page: "date",
+        game: "scrimmage-2026-12-05",
+        move: "wide",
+        filters: { spacing: "6".repeat(16) },
+      },
       {
         page: "review",
         filters: { spacing: "6".repeat(16), teamNote: "7".repeat(16) },
@@ -171,7 +280,7 @@ describe("Hone navigation", () => {
       { page: "team", filters: { teamNote: "b".repeat(16) } },
       {
         page: "coaching",
-        filters: { game: "g2", subject: "personal", spacing: "a".repeat(16) },
+        filters: { subject: "personal", spacing: "a".repeat(16) },
       },
     ];
     for (const visit of visits) {
@@ -183,6 +292,32 @@ describe("Hone navigation", () => {
         visit,
       );
     }
+  });
+
+  it("writes a player into an address by a key, never by the id", () => {
+    const id = "100000000000000042";
+    const subject = `player-${id}`;
+    const visits: Visit[] = [
+      { page: "players", player: id },
+      { page: "review", player: id },
+      { page: "date", game: "g1", filters: { subject } },
+      { page: "findings", filters: { subject } },
+      { page: "coaching", detail: "goalie", filters: { subject, game: "g1" } },
+      { page: "goalies", detail: "findings", filters: { subject } },
+    ];
+    for (const visit of visits) {
+      const search = honeSearch(visit);
+      expect(JSON.stringify(search)).not.toContain(id);
+      expect(search.player ?? search.subject?.slice(7)).toBe(keyOf(id));
+      // Written again, it is the same address.
+      expect(honeSearch(honeEntry(search))).toMatchObject(
+        honeSearch(dated(visit)),
+      );
+    }
+    for (const player of ["8", "0", "all"])
+      expect(honeSearch({ page: "date", game: "g1", player }).player).toBe(
+        player,
+      );
   });
 
   it("sends only catalog positions and valid groups through sign-in", () => {
@@ -466,7 +601,13 @@ describe("Hone navigation", () => {
     expect(drill.at(-1)).toEqual({ page: 0 });
     const back = honeHistory(drill, "back");
     expect(honeHistory(drill, "back")).toEqual(back);
-    expect(back).toEqual([{ page: "players", player: "one", game: "last" }]);
+    expect(back).toEqual([
+      {
+        page: "date",
+        game: "last",
+        filters: { subject: `player-${keyOf("one")}` },
+      },
+    ]);
     const hub = honeHistory(back, "back");
     for (const page of ["scouting", "players", "team", "review"] as const)
       expect(honeHistory(hub, page)).toEqual([{ page }]);
@@ -667,7 +808,7 @@ describe("Back from a review drill", () => {
     const page = returnPage({ name: "review", player: other.id, game: old.id });
     const resume: ReviewReturn = {
       scope: reviewScope(staff),
-      history: [{ page: { name: "players" }, top: 50 }],
+      history: [{ page: { name: "team" }, top: 50 }],
       current: { page, top: 90 },
     };
     const html = render({ ...staff, resume });
@@ -698,7 +839,7 @@ describe("Back from a review drill", () => {
       scope: reviewScope(staff),
       history: [
         { page: { name: "team", game: recent.id }, top: 24 },
-        { page: { name: "players" }, top: 50 },
+        { page: { name: "team" }, top: 50 },
         { page: returnPage(player), top: 90, focus: 3 },
       ],
       current: { page, top: 112 },
@@ -774,4 +915,308 @@ it("opens the exact ice session or jersey clip while keeping viewer identity sep
   ]) {
     expect(iceSelection(game, bad)?.selected).toBeUndefined();
   }
+});
+
+/** Every row of the plan for Hone+ in fewer places. An address is read the
+ * same in Stride and Rally, with and without Hone+: which of the two, and
+ * which plan, is asked by the page, not here. `later` is where the row leads
+ * once that place is live; a release changes its rows' `now` and `later`. */
+describe("every old Hone address", () => {
+  const opponent = JSON.stringify(["sharks"]);
+  const key = "a".repeat(16);
+  const session = "b".repeat(32);
+  const rows: [address: string, now: Visit, later: string][] = [
+    ["", { page: "hub" }, "Overview"],
+    ["section=hub", { page: "hub" }, "Overview"],
+    [
+      "section=findings&detail=skater",
+      { page: "findings", detail: "skater" },
+      "Reviews, same subject, habit and date; role kept",
+    ],
+    [
+      "section=findings&subject=team&game=g1&topic=touch&role=goalie",
+      {
+        page: "date",
+        role: "goalie",
+        game: "g1",
+        detail: "touch",
+        filters: { subject: "team" },
+      },
+      "Reviews, same subject, habit and date; role kept",
+    ],
+    [
+      "section=goalies&detail=findings",
+      { page: "goalies", detail: "findings" },
+      "Reviews, goalie",
+    ],
+    [
+      "section=review&game=g1&role=skater&move=wide",
+      { page: "date", role: "skater", game: "g1", move: "wide" },
+      "Reviews, same subject and date; Rally: Team or Players side",
+    ],
+    [
+      `section=review&spacing=${key}`,
+      {
+        page: "review",
+        game: undefined,
+        player: undefined,
+        filters: { spacing: key },
+      },
+      "Reviews, same subject and date",
+    ],
+    [
+      "section=players&player=p1&game=g1",
+      {
+        page: "date",
+        game: "g1",
+        filters: { subject: `player-${keyOf("p1")}` },
+      },
+      "Reviews, same player and date; Rally: Players side",
+    ],
+    [
+      `section=team&game=g1&detail=touch&teamNote=${key}`,
+      {
+        page: "date",
+        game: "g1",
+        filters: { subject: "team", teamNote: key },
+        detail: "touch",
+      },
+      "Reviews, same habit and date; Rally: Team side",
+    ],
+    [
+      "section=coaching&detail=touch&subject=personal&topic=touch",
+      {
+        page: "coaching",
+        detail: "touch",
+        filters: { subject: "personal", game: undefined, topic: "touch" },
+      },
+      "Reviews, What to do, same habit",
+    ],
+    [
+      "section=watch&detail=skater",
+      { page: "watch", detail: "skater" },
+      "Reviews, that habit's clips",
+    ],
+    [
+      "section=watch&detail=touch&subject=team&game=g1",
+      {
+        page: "date",
+        game: "g1",
+        detail: "touch",
+        filters: { subject: "team" },
+      },
+      "Reviews, that date's clips of the habit",
+    ],
+    [
+      "section=film&subject=personal&detail=touch&game=g1",
+      {
+        page: "date",
+        game: "g1",
+        detail: "touch",
+        filters: { subject: "personal" },
+      },
+      "The date with that clip on top",
+    ],
+    [
+      "section=example&game=c1&detail=touch",
+      { page: "example", game: "c1", detail: "touch" },
+      "The clip by itself",
+    ],
+    [
+      "section=scrimmages&game=2026-12-05&detail=7.1&lesson=l1",
+      {
+        page: "date",
+        game: "scrimmage-2026-12-05",
+        player: "7",
+        lesson: "l1",
+      },
+      "That date, sweater and resource kept",
+    ],
+    [
+      "section=scrimmages",
+      { page: "scrimmages", game: undefined, detail: undefined },
+      "Reviews, film list, chip Scrimmages",
+    ],
+    [
+      "section=scrimmages&game=2026-12-05&replay=37",
+      { page: "scrimmages", game: "2026-12-05", detail: undefined, at: 37 },
+      "The replay room",
+    ],
+    [
+      "section=replays&game=g1&replay=0",
+      { page: "replays", game: "g1", detail: undefined, at: 0 },
+      "The replay room",
+    ],
+    [
+      "section=replays&game=g1&replay=49.25&perspective=player&detail=7.1",
+      {
+        page: "replays",
+        game: "g1",
+        detail: "7.1",
+        playerView: true,
+        at: 49.25,
+      },
+      "The replay room",
+    ],
+    [
+      "section=replays&game=g1&role=skater",
+      { page: "replays", role: "skater", game: "g1", detail: undefined },
+      "The replay room",
+    ],
+    [
+      "section=replays",
+      { page: "replays", game: undefined, detail: undefined },
+      "Reviews, film list, chip Games",
+    ],
+    [
+      "section=prep",
+      { page: "prep" },
+      "Rally: Scouting, Brief of the next opponent; Stride: Game prep",
+    ],
+    [
+      "section=prep&phase=before",
+      { page: "prep", phase: 0 },
+      "Rally: Scouting, Brief of the next opponent; Stride: Game prep",
+    ],
+    [
+      "section=prep&phase=bench",
+      { page: "prep", phase: 1 },
+      "Rally: Bench cues over Scouting; Stride: Game prep",
+    ],
+    [
+      "section=prep&phase=after",
+      { page: "prep", phase: 2 },
+      "Rally: Reviews, Team, the last game; Stride: Game prep",
+    ],
+    [
+      `section=scouting&detail=${encodeURIComponent(opponent)}`,
+      { page: "scouting", detail: `${keyOf(opponent)}.habits` },
+      "Scouting, Habits of that opponent",
+    ],
+    [
+      `section=scouting&detail=${key}`,
+      { page: "scouting", game: undefined, detail: key },
+      "Scouting, Brief of that opponent",
+    ],
+    [
+      `section=scouting&detail=${key}.touch&game=g1`,
+      { page: "scouting", game: "g1", detail: `${key}.touch` },
+      "Scouting, Habits of that opponent",
+    ],
+    [
+      `section=scouting&detail=${key}.habits`,
+      { page: "scouting", game: undefined, detail: `${key}.habits` },
+      "Scouting, Habits of that opponent",
+    ],
+    [
+      `section=matchups&detail=${key}&game=g1`,
+      { page: "matchups", game: "g1", detail: key },
+      "Scouting, Lines",
+    ],
+    [
+      "section=goalies",
+      { page: "goalies", detail: undefined },
+      "OnIce Training, chip Goalie",
+    ],
+    ["section=library", { page: "library" }, "OnIce Training, Drills"],
+    [
+      "section=library&detail=goalie",
+      { page: "library", detail: "goalie" },
+      "OnIce Training, Drills",
+    ],
+    [
+      "section=library#catch-release/2s",
+      { page: 6, detail: "2s" },
+      "As today: the drill",
+    ],
+    ["section=basics", { page: "basics" }, "OnIce Training, Drills"],
+    [
+      "section=path",
+      { page: "path", detail: undefined },
+      "OnIce Training, Skills",
+    ],
+    [
+      "section=path&detail=edges",
+      { page: "path", detail: "edges" },
+      "As today: the skill's page",
+    ],
+    [
+      "section=development",
+      { page: "development" },
+      "OnIce Training, Skill plan",
+    ],
+    ["section=log", { page: "log" }, "OnIce Training, Log"],
+    ["section=plan", { page: "plan" }, "OnIce Training, My plan open"],
+    [
+      "section=plan&role=goalie",
+      { page: "plan", role: "goalie" },
+      "OnIce Training, My plan open",
+    ],
+    ["section=shared", { page: "shared" }, "OnIce Training, Shared plans open"],
+    [
+      "section=focus&detail=drill&game=g1",
+      { page: "focus", detail: "drill", game: "g1" },
+      "As today",
+    ],
+    [
+      `section=ice&detail=${session}`,
+      { page: "ice", detail: session },
+      "As today",
+    ],
+    [
+      `section=camera&detail=${session}`,
+      { page: "camera", detail: session },
+      "As today",
+    ],
+    ["section=camera&game=g1", { page: "camera", game: "g1" }, "As today"],
+    ["section=video&game=g1", { page: "video", game: "g1" }, "As today"],
+    [
+      "section=video&detail=scouting",
+      { page: "video", detail: "scouting" },
+      "As today",
+    ],
+    ["section=privacy", { page: "privacy" }, "As today"],
+    [
+      "section=sessions&detail=0",
+      { page: "sessions", detail: "0" },
+      "As today",
+    ],
+    [
+      "section=onice&detail=skills",
+      { page: "onice", detail: "skills" },
+      "As today",
+    ],
+    [
+      "section=away&detail=exercises&role=goalie",
+      { page: "away", detail: "exercises", role: "goalie" },
+      "As today",
+    ],
+    ["section=6&detail=2s", { page: 6, detail: "2s" }, "As today"],
+    ["section=constructor", { page: "hub" }, "Overview"],
+  ];
+
+  it.each(rows)("reads %s", (address, now) => {
+    const url = new URL(`https://sharpen.example/?${address}`);
+    expect(
+      honeEntry(Object.fromEntries(url.searchParams), url.hash),
+    ).toStrictEqual(now);
+  });
+});
+
+it("keeps the numbers, the follow-up and the dates through a reload", () => {
+  const filters = { subject: "team", topic: "support" };
+  for (const visit of [
+    opened("numbers", { page: "team", detail: "support" }),
+    opened("numbers", { page: "findings", filters }),
+    opened("follow-up", { page: "coaching", filters }),
+    opened("dates", { page: "findings", filters }),
+  ])
+    for (const staff of [false, true]) {
+      const again = honeEntry(honeSearch(visit));
+      expect(again.inside).toBe(visit.inside);
+      expect(inReviews(again, staff).page).toBe(visit.page);
+    }
+  // An address of old has no mark and leads on.
+  const old = honeEntry({ section: "coaching", view: "anything" });
+  expect(inReviews(old, false).page).toBe("reviews");
 });

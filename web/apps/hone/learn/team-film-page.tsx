@@ -25,9 +25,9 @@ import { CompareObservations } from "../observations";
 import { useHonePages } from "../pages";
 import prep from "../prep.css?url";
 import { BareIce } from "../prep-rink";
-import { Games } from "../prep-scout";
 import { replayClock } from "../replay/clock";
 import { useOrigin } from "../return";
+import { GamePicker } from "../review/personal";
 import { TeamLesson } from "../team-lesson";
 import { Dates, type FilmProps, Replays } from "./recordings";
 import styles from "./recordings.css?url";
@@ -80,7 +80,7 @@ export function TeamFilm({
             }
             games={
               sessions.length > 1 && (
-                <Games
+                <GamePicker
                   games={sessions.map((s) => ({
                     id: scrimmageKey(s.date),
                     title: s.opponent,

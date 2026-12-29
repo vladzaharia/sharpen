@@ -8,7 +8,12 @@ import { webkit } from "./browsers.mjs";
 import { dealer, takeShard } from "./ci/deal.mjs";
 import { browser, open, origin, sizes } from "./gameday-harness.mjs";
 import { mockHone } from "./hone-browser-fixture.mjs";
-import { scrimmages } from "./hone-check/date.mjs";
+import {
+  bareDate,
+  clippedDate,
+  oneDate,
+  scrimmages,
+} from "./hone-check/date.mjs";
 import {
   button,
   capture,
@@ -68,7 +73,6 @@ import { checkTaps } from "./hone-taps-check.mjs";
 import {
   checkAway,
   checkCoaching,
-  checkDraft,
   checkNet,
   checkPlan,
   checkProgress,
@@ -203,6 +207,26 @@ async function runChecks() {
     await check(size, { tier: "plus", drawn: true, found: true }, leagueGoals);
   await check(sizes[0], { tier: "plus", legacyLogs: true }, savedInRally);
   await check(sizes[0], { tier: "plus", rates: true }, thumbsOnAPlay);
+  for (const size of [sizes[0], sizes[2]])
+    for (const staff of [false, true])
+      await check(
+        size,
+        { tier: "plus", rates: true, staff, sends: staff, found: true },
+        oneDate,
+      );
+  await check(sizes[0], { tier: "plus" }, bareDate);
+  for (const size of [sizes[0], sizes[2] ?? sizes[1]])
+    await check(
+      size,
+      {
+        tier: "plus",
+        drawn: true,
+        archive: true,
+        learning: true,
+        clipped: true,
+      },
+      clippedDate,
+    );
   await parts.run("Hone Stride watch", () => checkWatch(false));
   await parts.run("Hone Rally watch", () => checkWatch(true));
   for (const staff of [false, true]) {
@@ -338,7 +362,6 @@ async function checkTraining() {
     await check(size, { tier: "plus", staff, goalie: true }, checkNet(capture));
     await check(size, { tier: "plus" }, checkAway(capture));
     await check(size, { tier: "plus", staff: true }, teamPractice);
-    await check(size, { tier: "plus", staff: true }, checkDraft(capture));
   }
   for (const staff of [false, true]) {
     for (const theme of /** @type {const} */ (["team-light", "team-dark"])) {
@@ -388,6 +411,7 @@ async function checkTraining() {
   await check(sizes[0], { staff: true }, savedSession);
   await check(sizes[0], {}, checkSessions);
   await check(sizes[1], { staff: true, tier: "plus" }, checkSessions);
+  await check(sizes[0], { staff: true }, checkSessions);
   await check(sizes[0], { tier: "plus" }, checkSharing(capture));
   await check(sizes[2], { staff: true }, checkSharing(capture));
   await check(sizes[0], { tier: "plus" }, checkKeyboard(capture));

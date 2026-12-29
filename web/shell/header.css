@@ -386,4 +386,13 @@
       --focus: var(--on-accent);
     }
   }
+  /* Beside a date's field the bell and the number stand over the black column. */
+  @media (min-width: 75em) {
+    .shell-header:where(:root:has(.hone-date__aside) *)
+      .shell-header__side--right.shell-header__side--right {
+      --ink: var(--snow);
+      --block: var(--ground);
+      --focus: var(--ink);
+    }
+  }
 }

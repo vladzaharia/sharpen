@@ -187,8 +187,12 @@ export function DrillReel({
   bleed,
   plays,
   three,
+  turned,
+  calls = true,
 }: Frame & {
   scene: Scene;
+  /** The other way of the same drill: both are drawn in one cut. */
+  turned?: Scene;
   /** From `usePlayback(scene, slow)`; the ruler and the steps share it. */
   playback: ReturnType<typeof usePlayback>;
   /** The whole way of the skater and the puck. */
@@ -197,6 +201,8 @@ export function DrillReel({
   wrong?: boolean;
   /** Plays once by itself when it is in view. */
   plays?: boolean;
+  /** Writes what they call out on the ice. A small picture has no room for it. */
+  calls?: boolean;
   /** Only the full drill viewer supplies a reviewed pair. */
   three?: { other: Scene; onShown(shown: boolean): void; failure(): void };
 }) {
@@ -208,8 +214,16 @@ export function DrillReel({
     [scene, kit, wrong, other],
   );
   const guides = !!path || (time === 0 && !playing);
+  const near = useMemo(() => (turned ? [turned] : []), [turned]);
   const rink = (
-    <Rink scene={scene} time={time} path={guides} calls wrong={wrong} />
+    <Rink
+      scene={scene}
+      time={time}
+      path={guides}
+      calls={calls}
+      wrong={wrong}
+      near={near}
+    />
   );
   const still = useReducedMotion();
   const began = useRef<Scene>(undefined);

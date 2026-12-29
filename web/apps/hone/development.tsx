@@ -1,4 +1,4 @@
-import { ArrowRight, ChevronLeft } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import {
   type ReactNode,
   type RefObject,
@@ -6,15 +6,14 @@ import {
   useRef,
   useState,
 } from "react";
-import { Action, Actions, Foot, IconButton } from "../../../packages/ui/src";
+import { Action, Actions, Foot } from "../../../packages/ui/src";
 import { SKILL_PLAN } from "../../../src/copy";
 import { trainingPosition } from "../../../src/team/coaching/practice-reads";
 import { exercise } from "../../../src/training/away/session";
 import { goaliePace } from "../../../src/training/summary";
 import { PageBack } from "../../shell/back";
-import { useRemembered } from "../../shell/memory";
-import { Place } from "../../shell/place";
 import { Task, Touches } from "../../shell/side";
+import { Styles } from "../../shell/styles";
 import { MovingStage } from "./away/moving";
 import { plusPaint } from "./film";
 import { FilmStyles } from "./film/styles";
@@ -27,9 +26,11 @@ import {
   StepWords,
 } from "./learn/step";
 import { iceStyle } from "./lesson/ice";
-import { PlusMark } from "./mark";
+import { Head } from "./one/head";
+import practice from "./practice/practice.css?url";
 import { useWide } from "./replay/use-wide";
 import { type Steps, stepsOf, useKept } from "./river/moves";
+import { useOpenStreams } from "./river/open";
 import { River } from "./river/river";
 import workouts from "./workouts/workouts.css?url";
 
@@ -47,7 +48,6 @@ export function SkillPlan({
   const role = trainingPosition(data, false);
   const steps = stepsOf(props, role);
   const { kept, finish, leave } = useKept(steps);
-  const [pressed, press] = useState<string>();
   // The next step was chosen at the side, which starts over with it.
   const follow = useRef(false);
   // Theirs stands open on arrival. Later nothing opens or closes by itself.
@@ -55,7 +55,16 @@ export function SkillPlan({
     const here = steps.find(steps.current)?.stream.id;
     return here ? [here] : [];
   });
-  const [open, setOpen] = useRemembered(`hone.river.${role}`, first);
+  const [open, setOpen] = useOpenStreams(role, first);
+  // Beside the river stands the next step of the stream they came for.
+  const [pressed, press] = useState(() =>
+    wide && open.length === 1
+      ? steps.streams.find(
+          ({ id, steps: rows }) =>
+            id === open[0] && !rows.some((r) => r.step.id === steps.current),
+        )?.next?.id
+      : undefined,
+  );
   const shown = kept ?? pressed ?? (wide ? steps.current : undefined);
   const at = steps.find(shown);
   const close = () => press(undefined);
@@ -71,29 +80,21 @@ export function SkillPlan({
   );
   const number = (data.next ?? data.last)?.unit.find((u) => u.self)?.number;
   return (
-    <div ref={root} tabIndex={-1} className="hone-river__page" style={iceStyle}>
-      <Place
+    <div
+      ref={root}
+      tabIndex={-1}
+      className="hone-practice--page hone-river__page"
+      style={iceStyle}
+    >
+      <Styles href={practice} />
+      <PageBack onBack={onBack} disabled={busy} />
+      <Head
         id="hone.development"
         title={SKILL_PLAN}
-        paint="black"
-        low
-        wide
-        sign={<PlusMark label="Hone+" />}
-        fact={steps.total ? `${steps.total} done` : undefined}
-        way={
-          <>
-            <PageBack onBack={onBack} disabled={busy} />
-            <IconButton
-              label="Back"
-              variant="quiet"
-              disabled={busy}
-              onClick={onBack}
-            >
-              <ChevronLeft size={22} aria-hidden />
-            </IconButton>
-          </>
-        }
-      >
+        tone="todo"
+        end={steps.total ? `${steps.total} done` : undefined}
+      />
+      <div className="hone-river__under">
         <River
           streams={steps.streams}
           current={steps.current}
@@ -118,7 +119,7 @@ export function SkillPlan({
             </Action>
           </Actions>
         </Foot>
-      </Place>
+      </div>
       {at &&
         (wide ? (
           <Touches

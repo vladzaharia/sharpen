@@ -10,6 +10,7 @@ import { Sweater } from "../../../../packages/ui/src";
 import type { SweaterColors } from "../../../../packages/ui/src/ice";
 import { move } from "../../../../packages/ui/src/motion";
 import { RinkLines } from "../../../../packages/ui/src/rink-lines";
+import { lightIce } from "../lesson/ice";
 import type { PlayClock } from "./answer-clock";
 import {
   type Board,
@@ -18,6 +19,7 @@ import {
   lengthOf,
   lineOf,
   playOf,
+  type Role,
 } from "./answer-ice";
 import type { AnswerWords } from "./answer-words";
 
@@ -26,6 +28,14 @@ const plain = {
   ours: undefined,
   theirs: { primary: "#f3f7f8", secondary: "#5d6a72" },
 };
+/** On light ice the sweaters are those of the drills. */
+const light = {
+  acts: { primary: "#16e4c6", secondary: "#064957" },
+  ours: { primary: "#164e76", secondary: "#92d9f8" },
+  theirs: { primary: "#fff5ef", secondary: "#ae3249" },
+};
+const lightOf = ({ acts, ours }: Role) =>
+  light[!ours ? "theirs" : acts ? "acts" : "ours"];
 
 /** The lines of a rink 200 feet long, or turned to look out of a net. */
 function Ice({ board }: { board: Board }) {
@@ -139,6 +149,7 @@ export function AnswerRink({
   ours,
   theirs = plain.theirs,
   small,
+  whole,
 }: {
   play: Pick<Drawn, "scene" | "numbers">;
   /** Moves the drawing. */
@@ -148,6 +159,8 @@ export function AnswerRink({
   ours?: SweaterColors;
   theirs?: SweaterColors;
   small?: boolean;
+  /** Light ice over the whole picture, as every drill has it. */
+  whole?: boolean;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const [frame, setFrame] = useState<Board["frame"]>();
@@ -168,6 +181,7 @@ export function AnswerRink({
         height,
         tan: tan || 0,
         small,
+        whole,
         leans: matchMedia("(min-width: 1100px)").matches && width >= 480,
       });
     };
@@ -175,7 +189,7 @@ export function AnswerRink({
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [small]);
+  }, [small, whole]);
 
   useLayoutEffect(() => {
     const element = root.current;
@@ -198,7 +212,13 @@ export function AnswerRink({
       ref={root}
       className="hone-answer__rink"
       data-small={small || undefined}
-      style={{ "--man": `${board?.size ?? 0}px` } as CSSProperties}
+      data-whole={whole || undefined}
+      style={
+        {
+          "--man": `${board?.size ?? 0}px`,
+          ...(whole ? lightIce : undefined),
+        } as CSSProperties
+      }
       aria-hidden
     >
       {board && (
@@ -239,7 +259,7 @@ export function AnswerRink({
               style={{ "--scale": role.scale } as CSSProperties}
             >
               <Sweater
-                colors={role.ours ? ours : theirs}
+                colors={whole ? lightOf(role) : role.ours ? ours : theirs}
                 number={
                   small && !role.acts
                     ? undefined

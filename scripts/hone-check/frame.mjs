@@ -12,7 +12,6 @@ import {
   addExercise,
   drillLibrary,
   drillRow,
-  filmPlace,
   hubHeading,
   inMore,
   setDone,
@@ -29,7 +28,6 @@ import {
 } from "../hone-replay-check.mjs";
 import { dates, gameId } from "../hone-replay-fixture.mjs";
 import { scrimmagePage } from "../hone-scrimmage-page.mjs";
-import { unfold } from "../hone-training-check.mjs";
 import {
   installPhone,
   phoneAgenda,
@@ -178,14 +176,20 @@ export async function enter(t, options, traffic) {
     assert.equal(replayUrl.searchParams.get("game"), dates[0]);
     assert.equal(replayUrl.searchParams.get("replay"), "0");
     await film.click();
+    // Without a date it is the list of them, and a row opens its own.
+    await heading(page, "Reviews");
+    await page
+      .getByRole("list", { name: "Film", exact: true })
+      .getByRole("button", { name: /Scrimmage/ })
+      .first()
+      .click();
     await scrimmagePage(page).shows(dates[0], "0");
     await page.goto(playerUrl(origin));
     // That page has its film in it. What is read from here on is the hub's own.
     if (traffic) traffic.replays.length = 0;
     await review.click();
-    await heading(page, "Reviews");
-    await unfold(page, "Skating");
-    await heading(page, "Shifts");
+    await scrimmagePage(page).shows(dates[0], "0");
+    await scrimmagePage(page).shifts.waitFor();
     assert.equal(
       new URL(page.url()).searchParams.get("game"),
       `scrimmage-${dates[0]}`,
@@ -253,11 +257,10 @@ export async function enter(t, options, traffic) {
     assert.deepEqual(await links.allTextContents(), [
       "Overview",
       "Reviews",
-      "Coaching",
       ...(staff ? ["Scouting"] : []),
       "Open ice",
       ...(staff
-        ? ["OnIce Training", "Goalie training", "Team credits"]
+        ? ["OnIce Training", "Team credits"]
         : ["OnIce Training", "TrainAway Training", "Credits"]),
     ]);
     assert.equal(await list.getByRole("switch").count(), 0);
@@ -268,7 +271,16 @@ export async function enter(t, options, traffic) {
       });
   }
   const hub = page.locator(".hone-home");
-  await hub.getByRole("heading", { name, level: 1, exact: true }).waitFor();
+  await hub
+    .getByRole("heading", {
+      name: plus ? "Overview" : name,
+      level: 1,
+      exact: true,
+    })
+    .waitFor();
+  // With Hone+ the home is one page, not a stack of blocks.
+  if (plus)
+    return checkOverview(t, hub, { lit: phone ? link : overview, primary });
   if (staff) {
     assert.equal(
       await page
@@ -310,16 +322,6 @@ export async function enter(t, options, traffic) {
     .evaluateAll((blocks) =>
       blocks.map((block) => block.getAttribute("data-job")),
     );
-  if (options.starter && !staff) {
-    // One step stands open, and the drills under it.
-    const step = hub.locator('[data-job="step"]');
-    await step.getByRole("button", { name: /\d min$/ }).waitFor();
-    await step.getByRole("button", { name: "Skill plan" }).waitFor();
-    assert.deepEqual(jobs, ["step", "drill"]);
-    assert.equal(await button(page, "Reviews").count(), 0);
-    assert.equal(await button(page, "Manage film").count(), 0);
-    return;
-  }
   // The drill's own action, behind its strip where the film leads.
   const strip = drill.locator("button.ui-strip__press");
   const shut = (await strip.count())
@@ -333,22 +335,7 @@ export async function enter(t, options, traffic) {
     );
     return field && getComputedStyle(field).backgroundColor === color;
   }, rgb(colors["--theme-paint"]));
-  if (options.skating) {
-    // With no play of their own to watch, the review is one of the doors of Film and reviews.
-    await drill
-      .getByRole("button", {
-        name: /^Start drill/,
-      })
-      .waitFor();
-    await page
-      .locator(".hone-home__tools")
-      .getByRole("button", { name: "Film and reviews", exact: true })
-      .click();
-    const place = filmPlace(page);
-    await place.getByRole("button", { name: "Reviews", exact: true }).waitFor();
-    await page.keyboard.press("Escape");
-    await place.waitFor({ state: "hidden" });
-  } else if (!options.archive || options.learning)
+  if (!options.archive || options.learning)
     await drill
       .getByRole("button", {
         name:
@@ -372,36 +359,30 @@ export async function enter(t, options, traffic) {
     await lead.click();
     await lead.and(page.locator('[aria-expanded="true"]')).waitFor();
   }
-  if (plus) {
-    assert.equal(await button(page, "Video").count(), 0);
-    if (options.archive)
-      assert.equal(await button(page, "Reviewed clips").count(), 0);
-  } else {
-    // Without Hone+ every other place is behind the drill's Library.
-    await button(page, "Drills").click();
-    const library = drillLibrary(page);
-    await library
-      .getByRole("button", { name: "OnIce Training", exact: true })
-      .waitFor();
-    await library
-      .getByRole("button", { name: "Goalie drills", exact: true })
-      .waitFor();
-    for (const label of [
-      "Reviews",
-      "Player coaching",
-      "Scouting",
-      "Manage film",
-      "Head to head",
-      "Game replays",
-      "Workouts",
-    ])
-      assert.equal(
-        await library.getByRole("button", { name: label, exact: true }).count(),
-        0,
-      );
-    await page.keyboard.press("Escape");
-    await library.waitFor({ state: "hidden" });
-  }
+  // Without Hone+ every other place is behind the drill's Library.
+  await button(page, "Drills").click();
+  const library = drillLibrary(page);
+  await library
+    .getByRole("button", { name: "OnIce Training", exact: true })
+    .waitFor();
+  await library
+    .getByRole("button", { name: "Goalie drills", exact: true })
+    .waitFor();
+  for (const label of [
+    "Reviews",
+    "Player reviews",
+    "Scouting",
+    "Manage film",
+    "Head to head",
+    "Game replays",
+    "Workouts",
+  ])
+    assert.equal(
+      await library.getByRole("button", { name: label, exact: true }).count(),
+      0,
+    );
+  await page.keyboard.press("Escape");
+  await library.waitFor({ state: "hidden" });
   // The place you are in is marked without the team's color, which would stand beside
   // Hone's: the bar puts its cut under it, and the side writes its row heavier.
   if (phone) {
@@ -445,20 +426,41 @@ export async function enter(t, options, traffic) {
   );
   // What leads the stack, and its action above the fixed bar on a phone.
   await page.evaluate(() => document.fonts.ready);
-  // An archive of scrimmages brings no game replays, so no clips stand over the drill.
-  if (options.archive) {
-    assert.ok(jobs.includes("scrimmages"));
-    assert.equal(jobs.includes("clips"), false);
-    assert.equal(jobs[0], staff ? "drill" : "step");
-  } else assert.equal(jobs[0], plus ? "clips" : "drill");
-  if (plus && t.size[0] === "phone") {
-    const lead = hub.locator("[data-job]").first();
-    // One clip with no drill of its own leaves only the film to act on.
-    const action = lead
-      .locator(".hone-home__duo .button")
-      .or(lead.getByRole("button", { name: "Play", exact: true }))
-      .or(lead.locator(".hone-step__go .button--primary"))
-      .last();
+  assert.equal(jobs[0], "drill");
+  if (!staff)
+    assert.equal(
+      await page
+        .getByRole("button", {
+          name: /^(Player reviews|Scouting|Manage film|Game film|Head to head)$/,
+        })
+        .count(),
+      0,
+    );
+  assert.equal(await page.locator(".hone-plus, .hone-footer").count(), 0);
+}
+
+/** The Overview: the team paint, its own place lit, one thing to do on the first screen.
+ * @param {Harness} t @param {import("playwright").Locator} hub
+ * @param {{lit: import("playwright").Locator, primary: string | undefined}} shown */
+async function checkOverview({ page, size }, hub, { lit, primary }) {
+  assert.equal(new URL(page.url()).searchParams.get("team"), "t1");
+  assert.equal(await lit.getAttribute("aria-current"), "page");
+  assert.equal(
+    await page.evaluate(() =>
+      getComputedStyle(document.documentElement)
+        .getPropertyValue("--primary")
+        .trim(),
+    ),
+    primary,
+    "Hone+ team paint",
+  );
+  // What leads the page, and on a phone its action above the fixed bar.
+  const action = hub
+    .getByRole("button", { name: /^(Start|Skill plan$|Drills$)/ })
+    .first();
+  await action.waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  if (size[0] === "phone") {
     const box = await action.boundingBox();
     const bar = await page.locator(".shell-bar").boundingBox();
     assert.ok(
@@ -466,27 +468,16 @@ export async function enter(t, options, traffic) {
       "The coaching action should be visible without scrolling",
     );
   }
-  if (!staff || !plus) {
-    assert.equal(
-      await page
-        .getByRole("button", {
-          name: /^(Player coaching|Scouting|Manage film|Game film|Head to head)$/,
-        })
-        .count(),
-      0,
-    );
-  }
-  if (!plus)
-    assert.equal(await page.locator(".hone-plus, .hone-footer").count(), 0);
+  assert.equal(await button(page, "Manage film").count(), 0);
 }
 
-/** The home is a stack: a job that is not open shows its name alone.
- * @param {Page} page @param {"prep" | "scrimmages"} job */
-export async function openJob(page, job) {
-  const press = page.locator(`.hone-home [data-job="${job}"] .ui-strip__press`);
-  await press.waitFor();
-  if ((await press.getAttribute("aria-expanded")) !== "true")
-    await press.click();
+/** The list of all film, under Reviews, one entry for each date.
+ * @param {Page} page */
+export async function filmDates(page) {
+  await visitHone(page, "Reviews");
+  return page
+    .getByRole("list", { name: "Film", exact: true })
+    .getByRole("listitem");
 }
 
 /** @param {Harness} t @param {Traffic} traffic @param {Scenario} options */
@@ -766,13 +757,20 @@ export async function recordPlayer(t) {
   assert.deepEqual(asked, ["names", "mate 9", "mate 23"]);
 }
 
-/** The ice beside the clips on the home. A phone has no room for it and reads
- * nothing; a desktop reads the parts of its clip and no more.
+/** The play from above beside the clip on the page of its date. A phone has no
+ * room for it and reads nothing; a desktop reads the parts of its clip and no
+ * more, and the place keeps its size whatever comes.
  * @param {Harness} t @param {Traffic} traffic */
 export async function clipIce(t, traffic) {
   const { page } = t;
-  await page.locator('.hone-home [data-job="clips"]').waitFor();
-  const ice = page.locator(".hone-home__ice");
+  // The Overview draws no ice. A clip stands on the page of its date, which the
+  // large clip of "New" opens.
+  await page
+    .locator(".hone-overview")
+    .getByRole("button", { name: /^Lane covered / })
+    .click();
+  await page.getByText("Clip 1 of 2").waitFor();
+  const ice = page.locator(".hone-date__aside .hone-home__ice");
   if (t.size[0] === "phone") {
     assert.equal(await ice.count(), 0);
     assert.deepEqual(traffic.replays, [], "A phone reads no replay");
@@ -783,6 +781,7 @@ export async function clipIce(t, traffic) {
     .first()
     .waitFor();
   await page.getByRole("img", { name: /^On the ice at / }).waitFor();
+  const place = await ice.boundingBox();
   const maps = traffic.replays.filter((read) => read.kind === "map");
   // The first clip runs from 88 to 98 seconds.
   assert.deepEqual(maps.map((read) => read.part).sort(), [8, 9]);
@@ -796,6 +795,7 @@ export async function clipIce(t, traffic) {
   await t.context.setOffline(true);
   await page.getByRole("button", { name: "Next clip", exact: true }).click();
   await ice.locator(".hone-drills__still").waitFor();
+  assert.deepEqual(await ice.boundingBox(), place, "The place keeps its size");
   await t.context.setOffline(false);
   // Where nobody was seen, the picture of the drill has the place.
   await page.route(
@@ -805,6 +805,10 @@ export async function clipIce(t, traffic) {
   await page.reload();
   await ice.locator(".hone-drills__still").waitFor();
   assert.equal(await ice.getAttribute("data-map"), null);
+  assert.deepEqual(await ice.boundingBox(), place, "The place keeps its size");
+  // A narrow window has no second column, so the place goes with it.
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await ice.waitFor({ state: "detached" });
 }
 
 /** @param {"iOS"|"Android"} platform @param {boolean} staff */
@@ -975,7 +979,8 @@ export async function checkWatch(staff) {
     await installPhone(page, origin, "iOS", agenda, true, true);
     if (staff) {
       await page.goto(url());
-      await visitHone(page, "Goalie training");
+      await visitHone(page, "OnIce Training");
+      await button(page, "Goalie").click();
     } else {
       // Existing goalie drill links still work without changing the saved view.
       await page.goto(`${playerUrl(origin, "/hone")}&team=t1&section=goalies`);
@@ -1180,11 +1185,8 @@ export async function checkWatch(staff) {
  * moves nothing. @param {Harness} t */
 export async function whichWay(t) {
   const { page } = t;
-  await openJob(page, "scrimmages");
-  await page
-    .getByRole("button", { name: /^View all/ })
-    .first()
-    .click();
+  const film = await filmDates(page);
+  await film.first().getByRole("button").click();
   await button(page, "Watch replay").first().click();
   await page
     .getByRole("navigation", { name: "Ways to watch" })
@@ -1273,8 +1275,7 @@ export async function shiftControls(t) {
       },
       [from, to],
     );
-  await scrimmagePage(page).plays("Watch shift 2", 210);
-  await named("Watch replay").click();
+  await scrimmagePage(page).moment("Shift 2").click();
   await named("Skate line").click();
   await at(2);
   await clock(210, 298);

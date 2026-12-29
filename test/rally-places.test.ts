@@ -27,7 +27,8 @@ describe("Rally's places", () => {
       "Overview",
       "Settings",
     ]);
-    expect(names(rallyPlaces(now, "plus"))).toContain("Goalie training");
+    // With Hone+ the goalies stand within OnIce Training.
+    expect(names(rallyPlaces(now, "plus"))).not.toContain("Goalie training");
     expect(names(rallyPlaces(now, undefined))).not.toContain("Overview");
     expect(names(rallyPlaces({ ...now, team: undefined }, "plus"))).toEqual([
       "Calendar",
@@ -50,7 +51,7 @@ describe("Rally's places", () => {
       expect(at(section), section).toBe("Reviews");
     for (const section of ["scouting", "prep", "matchups"])
       expect(at(section), section).toBe("Scouting");
-    expect(at("goalies")).toBe("Goalie training");
+    expect(at("goalies")).toBe("OnIce Training");
     expect(at("goalies&detail=findings")).toBe("Reviews");
   });
 

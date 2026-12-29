@@ -1,6 +1,6 @@
 @layer tokens, base, components, layout, features, print;
 @layer features {
-  .hone-review :is(.hr-bio, .hr-overview) {
+  .hone-review .hr-bio {
     grid-column: 1 / -1;
     row-gap: var(--space-sm);
   }
@@ -20,15 +20,8 @@
       flex-basis: 50%;
     }
   }
-  .hr-shift-moves .button {
-    padding-inline: var(--space-sm);
-    color: var(--accent);
-  }
   .hone-review .hr-bio {
     align-items: center;
-  }
-  .hone-review .hr-overview > :only-child {
-    grid-column: 1 / -1;
   }
   .hone-review .hr-name {
     display: flex;

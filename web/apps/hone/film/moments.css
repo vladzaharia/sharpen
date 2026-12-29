@@ -153,4 +153,9 @@
       outline: 2px solid Highlight;
     }
   }
+  @media (prefers-reduced-motion: reduce) {
+    .hone-moments__row b::before {
+      transition: none;
+    }
+  }
 }

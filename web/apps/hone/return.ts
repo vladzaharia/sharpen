@@ -18,7 +18,12 @@ export function saveOrigin(pane: HTMLElement | null): Origin {
         : undefined,
   };
 }
-export function restoreOrigin(content: HTMLElement | null, origin?: Origin) {
+/** `start` is what a page without a return position stands at. */
+export function restoreOrigin(
+  content: HTMLElement | null,
+  origin?: Origin,
+  start?: string,
+) {
   if (!content) return;
   scrollerOf(content)?.scrollTo(0, origin?.top ?? 0);
   const target =
@@ -29,9 +34,14 @@ export function restoreOrigin(content: HTMLElement | null, origin?: Origin) {
       ])
       .find((el) => name(el) === origin.focus);
   (target || content).focus({ preventScroll: true });
+  if (!origin && start)
+    content.querySelector(start)?.scrollIntoView({ block: "start" });
 }
-export function useOrigin(origin?: Origin) {
+export function useOrigin(origin?: Origin, start?: string) {
   const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => restoreOrigin(ref.current, origin), [origin]);
+  useLayoutEffect(
+    () => restoreOrigin(ref.current, origin, start),
+    [origin, start],
+  );
   return ref;
 }

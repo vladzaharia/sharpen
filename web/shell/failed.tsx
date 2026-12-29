@@ -31,7 +31,7 @@ export const refusal = (error: unknown) =>
 
 /** A short sentence in the two lines of a headline, as even as its words allow. */
 function headline(said: string): readonly [string, string] | undefined {
-  if (said.length > 36 || !said.includes(" ")) return;
+  if (said.length > 40 || !said.includes(" ")) return;
   const gaps = [...said.matchAll(/ /g)].map(({ index }) => index);
   const middle = (said.length - 1) / 2;
   const at = gaps.reduce((best, gap) =>

@@ -4,9 +4,55 @@ import { assertToastClear } from "../browser-media.mjs";
 /** Words a lineup panel never shows: a level, tier, rating, band, seat reason or score. Read from the lineup's own panels, never the page body. */
 const hidden = /\b(levels?|tiers?|ratings?|bands?|reasons?|scores?)\b/i;
 
+/** Hone+'s reasons for a drafted lineup, with one swap it offers. */
+const advice = {
+  revision: 3,
+  evidenceVersion: 10,
+  open: 2,
+  locked: 1,
+  skaters: 6,
+  goalies: 1,
+  lines: [
+    {
+      slot: "L1C",
+      filled: 3,
+      locked: 0,
+      vacancies: [],
+      first: 3,
+      sharedIce: true,
+    },
+    {
+      slot: "L2C",
+      filled: 1,
+      locked: 0,
+      vacancies: ["L2W1", "L2W2"],
+      first: 1,
+    },
+    {
+      slot: "P1L",
+      filled: 2,
+      locked: 1,
+      vacancies: [],
+      first: 2,
+      familiar: true,
+    },
+    { slot: "G1", filled: 1, locked: 0, vacancies: [] },
+  ],
+  alternative: { from: "L1C", to: "L2C" },
+  matchup: { pressure: "two", games: 2, attempts: 3, reviewedOnly: true },
+  highlights: ["6 play where they prefer"],
+  comparison: {
+    gains: ["Scoring is more evenly distributed"],
+    costs: ["Less experience together"],
+    caution: "Removing one game changes the comparison",
+  },
+  tradeoffs: ["Compare centers on line 1 and line 2"],
+};
+
 /** Lineup and Wrap-up. */
 export async function run(h, size) {
-  const { open, shot, noOverflow, url, now, lineupGame, alert, layer } = h;
+  const { open, shot, noOverflow, url, now, lineupGame, alert, layer, slots } =
+    h;
   // A player's sweater on the ice, by name.
   const sweater = (t, name) =>
     t.page
@@ -527,6 +573,73 @@ export async function run(h, size) {
       hidden,
     );
     await noOverflow(t, "lineup without method");
+    await t.context.close();
+  }
+  // Hone+'s reasons for the drafted lines stand with the lineup's setup. A swap it shows is noted once and moves nothing until confirmed.
+  {
+    const team = lineupGame().team;
+    const t = await open(size, (s) => {
+      s.games = [
+        lineupGame({
+          team: { ...team, hone: "plus" },
+          draftInsights: advice,
+          roster: {
+            state: "draft",
+            revision: advice.revision,
+            slots: [
+              ...slots,
+              {
+                slot: "L2C",
+                personId: "p7",
+                line: 2,
+                position: "C",
+                locked: false,
+              },
+              ...["L2W1", "L2W2"].map((slot) => ({
+                slot,
+                personId: null,
+                line: 2,
+                position: "W",
+                locked: false,
+              })),
+            ],
+          },
+        }),
+      ];
+    });
+    const { page } = t;
+    await page.goto(`${url("/g1")}&team=t1&tab=lineup`);
+    await page.getByRole("button", { name: "Lineup setup" }).click();
+    await page.getByRole("button", { name: /^Why these lines/ }).click();
+    assert.equal(new URL(page.url()).searchParams.get("tab"), "lineup");
+    const sheet = layer(t, "Why these lines");
+    await sheet.getByText("Hollander", { exact: true }).waitFor();
+    await sheet.getByText(/shared ice in multiple sessions/).waitFor();
+    await sheet.getByText("Less experience together").waitFor();
+    await sheet.getByText("Scouting only").waitFor();
+    assert.doesNotMatch((await sheet.textContent()) ?? "", /rating/);
+    await noOverflow(t, "why these lines");
+    await shot(t, "lineup-why");
+    await sheet.getByRole("button", { name: "Swap players" }).click();
+    const confirm = page.getByRole("dialog", {
+      name: "Swap Hollander and Reilly?",
+    });
+    await confirm.getByRole("button", { name: "Cancel" }).click();
+    await sheet.getByRole("button", { name: "Swap players" }).waitFor();
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "hidden" });
+    assert.deepEqual(
+      t.writes.map(({ opId, ...write }) => write),
+      [
+        {
+          action: "roster-advice-seen",
+          gameId: "g1",
+          evidenceVersion: advice.evidenceVersion,
+          expectedRevision: advice.revision,
+        },
+      ],
+    );
+    assert.deepEqual(t.errors, []);
     await t.context.close();
   }
   // What belongs to this game stands together; the game's name in the head is the way to another.

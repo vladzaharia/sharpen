@@ -56,29 +56,9 @@
   .hone-clips__keys {
     margin: -10px calc(var(--pad-r) * -1) 0 calc(var(--pad) * -1);
   }
-  /* The words stand under their topic. */
+  /* A shorter headline stands under its topic, not on the switch. */
   .hone-clips .hone-answer__says > * {
-    grid-template-rows: auto auto;
-    align-content: start;
-  }
-  /* The switch stands right under the title, the line that explains after it.
-     Both answers share the three rows, so the switch keeps its place. */
-  .hone-clips .hone-answer:has(> .hone-answer__switch) {
-    > .hone-answer__says {
-      display: contents;
-    }
-    > .hone-answer__says > * {
-      grid-area: 1 / 1 / span 3;
-      grid-template-rows: subgrid;
-      row-gap: inherit;
-      align-items: start;
-    }
-    > .hone-answer__says > * > .hone-answer__line {
-      grid-row: 3;
-    }
-    > .hone-answer__switch {
-      grid-area: 2 / 1;
-    }
+    align-items: start;
   }
   /* The ruler under the film plays it: one play button and one timeline. */
   .hone-clips__film .hone-reel__play,

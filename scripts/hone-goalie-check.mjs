@@ -5,7 +5,7 @@ import { closeAccount, openAccount } from "./account-controls.mjs";
 import { assertTouchLink } from "./browser-media.mjs";
 import { origin } from "./gameday-harness.mjs";
 import { teamKits } from "./hone-browser-fixture.mjs";
-import { openDoor, openGoalie, setGoalie, visitHone } from "./hone-menu.mjs";
+import { openGoalie, setGoalie, visitHone } from "./hone-menu.mjs";
 import {
   angleIs,
   chooseAngle,
@@ -38,10 +38,12 @@ export function checkGoalie(capture) {
     /** @param {string} name */
     const stream = (name) =>
       page.locator(".hone-river").getByRole("heading", { name });
-    // The skill plan stands behind the home's drill library.
+    // The skill plan has no menu entry: its address leads to it.
     const skillPlan = async () => {
       await visitHone(page, "Overview");
-      await openDoor(page, "Skill plan");
+      const plan = new URL(page.url());
+      plan.searchParams.set("section", "development");
+      await page.goto(plan.href);
     };
     if (!staff) {
       assert.equal(
@@ -64,11 +66,9 @@ export function checkGoalie(capture) {
       await visitHone(page, "Overview");
       await page.locator(".hone-home").waitFor();
       assert.equal(await add.count(), 0);
-      assert.equal(await button("Reviews").count(), 0);
       await skillPlan();
       await stream("Stance and recovery").waitFor();
       assert.equal(await add.count(), 0);
-      assert.equal(await button("Reviews").count(), 0);
       assert.notEqual(await skill.textContent(), skater);
       if (t.size[0] === "desktop") {
         await visitHone(page, "TrainAway Training");
@@ -114,8 +114,8 @@ export function checkGoalie(capture) {
       assert.equal(await page.getByText("Latest scrimmage").count(), 0);
       await capture(t, "goalie-home");
       await visitHone(page, "Reviews");
-      await page.getByText(/No film\s*yet/).waitFor();
-      await heading("Next step");
+      await page.getByText("No film of you yet", { exact: true }).waitFor();
+      await page.getByText("Start drill").waitFor();
       assert.equal(await add.count(), 0);
       await capture(t, "start-findings");
       await setGoalie(page, false);
@@ -160,7 +160,10 @@ export function checkGoalie(capture) {
     }
     assert.equal(await add.count(), 0);
     if (staff) {
-      await openDoor(page, "Manage film");
+      await visitHone(page, "Reviews");
+      await button("Manage film")
+        .or(page.getByRole("link", { name: "Manage film", exact: true }))
+        .click();
       await page.locator(".hv-fixtures .ui-strip").first().waitFor();
     } else {
       await visitHone(page, "Open ice");
@@ -256,9 +259,9 @@ export function checkGoalie(capture) {
     await page.getByText("Reviewed", { exact: true }).waitFor();
     await capture(t, `${id}-reviewed`);
     await button("Open review").click();
-    await heading("Reviews");
+    await page.waitForURL(/section=(reviews|team)&/);
     await capture(t, `${id}-game`);
-    await button("Skill: Set at release").waitFor();
+    await page.getByText("Set at release, 1 of 2", { exact: true }).waitFor();
     assert.equal(await page.locator(".hr-overall").count(), 0);
     assert.equal(
       new URL(page.url()).searchParams.get("game"),
@@ -267,13 +270,15 @@ export function checkGoalie(capture) {
         : `ice-goalie-${"b".repeat(32)}`,
     );
     assert.deepEqual(traffic.clips, []);
-    await page
-      .getByRole("button", { name: /^Improve, [^,]+, 0:37$/ })
-      .first()
-      .click();
+    const clips = page.getByRole("list", { name: "Clips", exact: true });
+    const listed = clips
+      .getByRole("listitem")
+      .filter({ hasText: "0:37" })
+      .filter({ hasText: "Improve" });
+    await listed.getByRole("button", { name: "Still moving" }).click();
     // The clip's own frame shows the goalie's camera. The large player has the angles.
     await page
-      .locator(".hone-finding .hone-clip")
+      .locator(".hone-date .hone-clip")
       .getByRole("button", { name: "Full screen" })
       .click();
     const movie = page.getByLabel("Behind the net", { exact: true });
@@ -309,7 +314,7 @@ export function checkGoalie(capture) {
       );
     });
     near(await seconds(page), 35.25);
-    assert.deepEqual(traffic.clips, ["first", "first", "first"]);
+    assert.deepEqual(traffic.clips, ["first", "first"]);
     // The goalie view hides the rink film. A press on the clip still plays it.
     await movie.click();
     await page.waitForFunction(() => {
@@ -367,7 +372,7 @@ export function checkGoalie(capture) {
       await pausedFrame(dragged + 1);
       assert.equal(await watch.evaluate((stop) => stop()), false);
       await watch.dispose();
-      assert.deepEqual(traffic.clips, ["first", "first", "first"]);
+      assert.deepEqual(traffic.clips, ["first", "first"]);
       await chooseSpeed(page, "¼×");
       const playback = page.getByRole("group", {
         name: "Playback",
@@ -505,7 +510,8 @@ export function checkHeld(capture) {
       }),
     );
     if (staff) {
-      await openDoor(page, "Manage film");
+      await visitHone(page, "Reviews");
+      await button("Manage film").click();
       const row = page.getByText("Gaffney, in goal", { exact: true });
       // A wide window has the history open beside the page; a narrow one opens it.
       const history = page.getByRole("button", { name: /Analysis history/ });

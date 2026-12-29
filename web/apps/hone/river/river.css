@@ -2,6 +2,12 @@
   .hone-river__page {
     outline: none;
   }
+  /* It lies close under the head, whose foot climbs as it does. */
+  .hone-river__under {
+    min-inline-size: 0;
+    margin-block-start: calc(100cqi * var(--tan) * -1);
+    padding-inline: var(--pad) var(--pad-r);
+  }
   .hone-river {
     --run: 460ms;
     container-type: inline-size;

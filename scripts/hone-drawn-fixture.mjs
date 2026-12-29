@@ -126,27 +126,43 @@ export const drawn = {
       game.myColor = 2;
     }
     for (const session of data.scrimmages?.sessions ?? []) {
-      session.goals = [4, 12, 17, 27, 37, 46].map((at, i) => ({
+      session.goals = [22, 140, 205, 268, 342, 398].map((at, i) => ({
         at,
         forTeam: i !== 1 && i !== 3,
       }));
+      const before = session.myNumber;
       session.myNumber = 8;
       session.myColor = 2;
       const me =
         session.skaters?.find((s) => s.number === 8) ?? session.skaters?.[0];
-      if (me) {
-        me.number = 8;
-        me.shiftStarts = [2, 30, 70, 120];
-        me.shiftSeconds = [22, 18, 25, 20];
-        // The totals are those of the shifts above and of the goals in them.
-        Object.assign(me, {
-          shifts: 4,
-          seconds: 85,
-          longest: 25,
-          goalsFor: 4,
-          goalsAgainst: 1,
-        });
-      }
+      if (!me) continue;
+      // The totals are those of the shifts and of the goals in them.
+      const played = {
+        number: 8,
+        shifts: 4,
+        seconds: 218,
+        longest: 62,
+        goalsFor: 3,
+        goalsAgainst: 0,
+      };
+      Object.assign(me, played, {
+        shiftStarts: [2, 75, 190, 320],
+        shiftSeconds: [58, 47, 62, 51],
+      });
+      for (const { games } of data.evidence?.personal ?? [])
+        for (const { id, clips } of games)
+          if (id === `scrimmage-${session.date}`)
+            for (const clip of clips) clip.print = { number: 8, color: 2 };
+      // The review and the film speak of the same sweater and the same shifts.
+      for (const review of data.reviews ?? [])
+        if (review.gameId === `scrimmage-${session.date}`)
+          Object.assign(review, played);
+      for (const route of [
+        ...(session.routes ?? []),
+        ...(session.positions ?? []),
+      ])
+        if (route.number === before)
+          Object.assign(route, { number: 8, color: 2 });
     }
   },
 };

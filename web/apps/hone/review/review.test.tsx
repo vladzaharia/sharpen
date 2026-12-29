@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { briefing, goalieCounters } from "../../../../src/team/coaching/reads";
+import { keyOf } from "../../../../src/team/coaching/report-key";
 import {
   type Finding,
   type Metric,
@@ -12,8 +13,6 @@ import type { HoneData, HoneGame } from "../../../../src/team/coaching/view";
 import { filmDrill, filmPlan } from "../../../../src/team/film-plan";
 import { motion } from "../../../../src/training/motion";
 import { summaries } from "../../../../src/training/summary";
-import { get } from "../../../client";
-import { honeQuery } from "../data";
 import { filmLink, honeEntry, honeSearch, reviewLink } from "../links";
 import { Film } from "./finding";
 import { ReviewSurface } from "./index";
@@ -31,10 +30,6 @@ import {
 } from "./model";
 import { reportLink } from "./report-model";
 
-vi.mock("../../../client", async (original) => ({
-  ...(await original<object>()),
-  get: vi.fn(async () => ({})),
-}));
 vi.mock("../../../offline/signal", async (original) => ({
   ...(await original<typeof import("../../../offline/signal")>()),
   useSignal: () => ({ on: true }),
@@ -232,6 +227,15 @@ describe("coaching review", () => {
       id: "",
     });
   });
+  it("opens the player whose key a link holds, and nobody for another key", () => {
+    for (const start of ["review", "players"] as const) {
+      const open = (player: string) =>
+        render({ start, player, staff: true, move: "wide" });
+      expect(open(keyOf(other.id))).toBe(open(other.id));
+      expect(open(keyOf(other.id))).toContain(other.name);
+      expect(open(keyOf("gone"))).not.toMatch(/Skater [AB]/);
+    }
+  });
   it("keeps two #0 sweaters separate in the staff list and each authorized review", () => {
     const d = data();
     if (!d.evidence) throw Error();
@@ -260,12 +264,6 @@ describe("coaching review", () => {
       game: game.id,
       staff: true,
     } as const;
-    const list = render(staff);
-    expect(list.match(/, Jersey 0, /g)).toHaveLength(2);
-    const rows = list.split("</li>");
-    expect(rows[0]).toMatch(/You.*Blue/);
-    expect(rows[1]).toMatch(/Skater B.*Red/);
-    expect(list).not.toMatch(/Jersey (17|33)/);
     const theirs = render({ ...staff, player: red.id });
     expect(theirs).toContain('aria-label="Jersey 0"');
     expect(theirs).toContain("Red");
@@ -607,24 +605,5 @@ describe("coaching review", () => {
       expect(motion[topic.scheme]?.avoid).toBeDefined();
       expect(summaries[topic.drill]?.title).toBeTruthy();
     }
-  });
-});
-
-describe("Player coaching opened by a player", () => {
-  it("says it is the Captains' and reads nothing of the team's findings", async () => {
-    const html = render({ start: "players", openVisit: vi.fn() });
-    expect(html).toContain("For Captains");
-    for (const way of ["Reviews", "Reviewed clips", "Drills"])
-      expect(html).toContain(`>${way}<`);
-    expect(html).not.toContain(topics.touch.name);
-    expect(html).not.toContain(other.name);
-    expect(clip).not.toHaveBeenCalled();
-    const query = honeQuery("guild", "club", false);
-    await (query.queryFn as (c: object) => Promise<unknown>)({
-      signal: new AbortController().signal,
-    });
-    expect(vi.mocked(get).mock.calls.map(([url]) => url)).toEqual([
-      "/api/player/hone",
-    ]);
   });
 });

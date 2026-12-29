@@ -8,6 +8,16 @@ export const iceColor = "#e6f2f7";
 export const iceStyle = { "--hone-ice": iceColor } as CSSProperties;
 const red = "#c96070";
 const blue = "#4485c3";
+const crease = "#88c9ee";
+/** The same light ice for a drawing that takes its colors from the page. */
+export const lightIce = {
+  "--sheet": iceColor,
+  "--mark": "#04182e",
+  "--route": "#006c7a",
+  "--rink-red": red,
+  "--rink-blue": blue,
+  "--crease": crease,
+} as CSSProperties;
 
 function EndZone({ width, mini }: { width: number; mini: boolean }) {
   const unit = width / 500;
@@ -29,7 +39,7 @@ function EndZone({ width, mini }: { width: number; mini: boolean }) {
       ))}
       <path
         d="M11 38.5H15.5Q17.2 39.8 17.2 42.5T15.5 46.5H11Z"
-        fill="#88c9ee"
+        fill={crease}
         stroke="#ca4357"
         strokeWidth={Math.max(unit * 1.75, 0.15)}
       />

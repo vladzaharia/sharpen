@@ -11,7 +11,7 @@ import { CLIPS, MINE } from "../review/band";
 import { SkillDrill } from "../review/drill";
 import type { ReviewProps } from "../review/model";
 import { NoFilm } from "./coaching";
-import { SkillDetail } from "./ice";
+import { SkillDetail, SkillPage } from "./ice";
 import style from "./learn.css?url";
 import { CoachingPage, reportScope } from "./reports";
 import { TeamFilm } from "./team-film-page";
@@ -126,6 +126,8 @@ export function Learn({
         }
       />
     );
+  if (page === "path" && plus && skill)
+    return <SkillPage {...props} skill={skill} />;
   const title = {
     goalies: REVIEWS,
     development: SKILL_PLAN,

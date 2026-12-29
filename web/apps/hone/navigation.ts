@@ -8,7 +8,7 @@ import { useCallback, useRef } from "react";
 import { useCurrentPage } from "../../use-current-page";
 import { scopedSearch } from "../../workspace";
 import { honeEntry, honeHistory, type Visit } from "./data";
-import { honeSearch, reviewTarget } from "./links";
+import { dated, honeSearch, reviewTarget } from "./links";
 import type { Inner, Move, Nested } from "./pages";
 import { type Origin, saveOrigin } from "./return";
 
@@ -29,6 +29,19 @@ export function ownEntries(held: Held, who?: string) {
     held.entries.clear();
   }
   return held.entries;
+}
+
+/** A choice made in place replaces the entry of the same page. It keeps the
+ * very same return position, so the page is not restored a second time. */
+export function chosenInPlace(
+  from: Entry,
+  visit: Visit,
+  target: Visit,
+  mode: Move,
+): Entry {
+  return mode === "replace" && target.page === visit.page
+    ? { visit: target, origin: from.origin }
+    : { visit: target };
 }
 
 /** A drill started from outside training, until the page that runs it opens.
@@ -67,8 +80,13 @@ export function useHoneHistory(guild: string, team: string, who?: string) {
 
   function move(target: Visit, next: Entry, from: Entry, mode: Move = "push") {
     if (!isCurrent()) return;
-    const destination = reviewTarget(from.visit, target);
-    if (next.visit === target) next = { ...next, visit: destination };
+    const destination = dated(reviewTarget(from.visit, target));
+    // Another page than the asked one starts without that page's own state.
+    if (destination.page !== target.page) next = { visit: destination };
+    else if (next.visit === target) next = { ...next, visit: destination };
+    // A date chosen on a page with tabs is a page of its own: Back returns there.
+    if (mode === "tab" && destination.page === "date" && visit.page !== "date")
+      mode = "push";
     const replace = mode === "replace";
     const cache = entries;
     const id = crypto.randomUUID();
@@ -91,7 +109,8 @@ export function useHoneHistory(guild: string, team: string, who?: string) {
   }
 
   function select(target: Visit, mode: "tab" | "replace" = "tab") {
-    move(target, { visit: target }, { ...entry, visit }, mode);
+    const from = { ...entry, visit };
+    move(target, chosenInPlace(from, visit, target, mode), from, mode);
   }
 
   function navigate(

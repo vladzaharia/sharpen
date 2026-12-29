@@ -275,10 +275,7 @@ function skillMenu(c: Training, goalie: boolean) {
       ...groups,
       ...sessionMenu(c, undefined, goalie, goalie ? "_n" : "_k"),
       some(
-        plus &&
-          press("coachhome", c.id("coaching", goalie ? "g" : ""), {
-            label: goalie ? "Goalie coaching" : undefined,
-          }),
+        plus && press("coachhome", c.id("coaching", goalie ? "g" : "")),
         plus && !c.staff && press("trainaway", c.id("away", group)),
         plus && !c.staff && press("skillplan", c.id("develop", group)),
         press("library", c.id("library", goalie ? "g" : "s")),
@@ -379,7 +376,7 @@ function reports(c: Training, action: string) {
         empty: true,
       });
     return panel(c, {
-      title: goalie ? "Goalie coaching" : "Coaching",
+      title: "What to do",
       lines: [
         reports
           ? counted(reports, "scrimmage")
@@ -511,17 +508,17 @@ function reports(c: Training, action: string) {
   }
   if (all.length > 1) rows.push(...reportMenu(c, all, prefix, target));
   return panel(c, {
-    title: goalie ? "Goalie coaching" : "Coaching",
+    title: "What to do",
     lines,
     body: [
       ...rows,
       some(
         ...c.switchReviews(),
         Boolean(clipSources(c.data, c.staff).length) &&
-          press("reviewedclips", address(c.open("Reviewed clips", "watch"))),
+          press("reviewedclips", address(c.allFilm())),
         press(
           "fullcoaching",
-          address(c.open("Full coaching", goalie ? "goalies" : "coaching")),
+          address(c.open("Full review", goalie ? "goalies" : "coaching")),
         ),
       ),
     ],

@@ -12,8 +12,10 @@
     font: 800 1.0625rem / 1 var(--heading);
   }
   .hone-clip-send__sheet {
+    --send-gap: 18px;
     display: grid;
-    gap: 18px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--send-gap);
   }
   .hone-clip-send__still {
     position: relative;
@@ -41,22 +43,38 @@
     color: #fff;
     font: 800 0.9375rem / 1 var(--heading);
   }
-  .hone-clip-send__ways {
+  /* Under the picture, where its tools stand. */
+  .hone-clip-send__draw {
     display: flex;
     gap: 8px;
-    flex-basis: 100%;
+    align-items: center;
+    justify-content: center;
+    min-block-size: 48px;
+    margin-block-start: calc(var(--send-gap) * -1);
+    padding: 0 12px;
+    border: 0;
+    background: var(--black);
+    color: var(--film-ink);
+    font: 800 1.0625rem / 1.1 var(--heading);
+    cursor: pointer;
   }
-  .hone-clip-send__ways > :last-child {
-    flex: 1;
+  .hone-clip-send__draw:disabled {
+    opacity: 1;
+    color: color-mix(in srgb, var(--snow) 55%, var(--black));
+    cursor: default;
+  }
+  .hone-clip-send__draw:focus-visible {
+    outline: 2px solid var(--focus, currentColor);
+    outline-offset: -4px;
   }
   /* The player's other clips, in one row that scrolls. */
   .hone-clip-send__clips {
     display: grid;
-    grid-auto-columns: minmax(108px, 30%);
+    grid-auto-columns: calc(50% - 6px);
     grid-auto-flow: column;
-    gap: 8px;
+    gap: 12px;
     min-inline-size: 0;
-    margin: -8px 0 0;
+    margin: 0 -3px;
     padding: 3px;
     border: 0;
     overflow-x: auto;
@@ -77,7 +95,6 @@
     display: block;
     aspect-ratio: 16 / 9;
     overflow: clip;
-    opacity: 0.55;
   }
   .hone-clip-send__clips label > span:first-of-type > * {
     position: absolute;
@@ -101,14 +118,14 @@
   }
   .hone-clip-send__clips label > span:last-child {
     display: flex;
-    gap: 4px;
+    gap: 5px;
     align-items: center;
+    min-block-size: 24px;
+    font-size: 1rem;
     overflow-wrap: anywhere;
   }
-  .hone-clip-send__clips input:checked + span {
-    opacity: 1;
-    outline: 3px solid var(--film-ink, currentColor);
-    outline-offset: 0;
+  .hone-clip-send__clips input:checked ~ span:last-child > b {
+    box-shadow: 0 3px currentColor;
   }
   .hone-clip-send__clips label:has(:focus-visible) {
     outline: 2px solid var(--focus, currentColor);
@@ -127,6 +144,21 @@
   }
   .hone-clip-send__sees svg {
     vertical-align: -3px;
+  }
+  /* On a phone held sideways the whole picture stands beside its tools. */
+  @media (max-height: 30em) and (min-width: 40em) {
+    .hone-clip-send__sheet {
+      grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+      gap: 12px 16px;
+      align-items: start;
+    }
+    .hone-clip-send__sheet > .hone-clip-send__still {
+      grid-row: 1 / span 9;
+      margin: 0;
+    }
+    .hone-clip-send__sheet > .hone-clip-send__draw {
+      margin: 0;
+    }
   }
   .hone-clip-send__players {
     display: grid;

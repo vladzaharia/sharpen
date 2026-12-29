@@ -1,8 +1,5 @@
 @layer tokens, base, components, layout, features, print;
 @layer features {
-  .hone-learn .hp-heading > .hone-options {
-    flex: 1 0 min(100%, 17rem);
-  }
   .hl-skill,
   .hl-session {
     display: grid;
@@ -35,25 +32,13 @@
     flex: 1;
     max-inline-size: 26rem;
   }
-  .hl-heading > div > .hone-meta {
-    display: block;
-    margin-block-start: var(--space-xs);
-  }
   /* Reserve room for a faceoff time in the date picker, including the
      unfiltered state so picking a game never moves the controls. */
-  .hl-session .hone-exercise {
-    padding-block-end: 0;
-  }
   .hone-learn .hp-actions .button {
     padding-inline: var(--space-sm);
   }
   .hone-learn .hp-actions > .button:only-child {
     flex-grow: 0;
     flex-basis: auto;
-  }
-  @container practice (inline-size >= 42rem) {
-    .hone-learn .hp-heading > .hone-options {
-      max-inline-size: 22rem;
-    }
   }
 }

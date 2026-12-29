@@ -165,12 +165,7 @@ function Lesson({
       <div className="hone-prep__words" tabIndex={-1}>
         {head}
         {wide && line}
-        <Poster
-          as="h2"
-          lines={
-            card.title.length < 18 ? [card.title] : posterLines(card.title)
-          }
-        />
+        <Poster as="h2" lines={posterLines(card.title)} />
         <div className="hone-team-lesson__turn">
           <span>
             {replayClock(jump.at)}
