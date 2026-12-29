@@ -1,5 +1,4 @@
 import {
-  History,
   Play,
   Plus,
   Share2,
@@ -60,7 +59,6 @@ export function PlanPanel({
   start,
   library,
   shared,
-  log,
   steps,
 }: {
   name: string;
@@ -80,13 +78,10 @@ export function PlanPanel({
   start: (skate: Skate) => void;
   library: () => void;
   shared: () => void;
-  /** Left out on the log itself. */
-  log?: () => void;
   steps?: boolean;
 }) {
   const { plan, busy } = actions;
   const { setup, drills: ids, participants } = plan;
-  const { staff } = editor;
   const empty = !ids.length;
   const used = planned(ids);
   const timed = validTime(setup.minutes);
@@ -281,11 +276,6 @@ export function PlanPanel({
           <Action sign={<Users />} disabled={busy} onClick={shared}>
             {SHARED_PLANS}
           </Action>
-          {!staff && log && (
-            <Action sign={<History />} disabled={busy} onClick={log}>
-              Training log
-            </Action>
-          )}
         </Actions>
       </div>
       {noted}

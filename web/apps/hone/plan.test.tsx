@@ -112,7 +112,6 @@ function render(e: Editor, dirty = false) {
       start={noop}
       library={noop}
       shared={noop}
-      log={noop}
     />,
   );
 }

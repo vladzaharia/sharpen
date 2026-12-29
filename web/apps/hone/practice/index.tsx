@@ -668,11 +668,7 @@ function Workspace(props: Props) {
     const leave = () =>
       pages?.previous?.practice ? back() : go("sessions", "replace");
     const panel = (titled: boolean) => (
-      <PlanPanel
-        {...planning}
-        titled={titled}
-        log={tab === "log" ? undefined : () => go("log")}
-      />
+      <PlanPanel {...planning} titled={titled} />
     );
     return (
       <>
