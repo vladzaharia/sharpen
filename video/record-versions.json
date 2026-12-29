@@ -1,12 +1,11 @@
 {
-  "made": "bad88e40c3bb9b76:2,1,1,1",
-  "no": "Joined, the raises follow.",
+  "made": "bad88e40c3bb9b76:2,1,1,2",
   "places": [
     {
       "gain": "What main made on December 27, 2026"
     },
     {
-      "gain": "Both teams told in league games, also in cloth without a color name: on five exam games read whole and counted once, players' time with a side is 86 to 89 of 100, before 0 in two of them and 70 to 78 in three; five against five holds in all five, and 89 to 97 of 100 skaters stand in their own half at faceoffs. Films from Olympic View gain places, and league films of a known rink gain the scoreboard's part."
+      "gain": "Both teams told in league games, by cloth and by the numbers each side wears; films from Olympic View gain places, and league films of a known rink gain the scoreboard's part."
     }
   ],
   "puck": [
@@ -22,6 +21,10 @@
   "skeletons": [
     {
       "gain": "What main made on December 27, 2026"
+    },
+    {
+      "gain": "Skeletons for stored 4:1 films: there for 85.3 and 87.3 of 100 of players' time on 398905 and 398908, on the player in 99 and 98 of 100 looks",
+      "shape": "4:1"
     }
   ]
 }
