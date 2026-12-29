@@ -280,6 +280,8 @@ class Counting(unittest.TestCase):
         return count.opened(self.folder / "open-set.tar", CUTS)
 
     def test_a_count_that_never_ends_is_stopped_at_its_deadline_and_on_closing(self) -> None:
+        # Before the app gives up (`answerWait`, 20 minutes), with time to ask for the status.
+        self.assertLess(count._DEADLINE + count._GRACE, 19 * 60)
         for deadline, closing in ((0.3, lambda: False), (60.0, lambda: True)):
             with (
                 self.subTest(deadline=deadline),

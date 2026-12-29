@@ -40,7 +40,7 @@ _BATCH = 8  # What the exported file takes at once.
 _SIZE = (112, 128, 3)  # A cut of the set.
 _SEEN = 0.2  # `SEEN` of the teaching's `certainty`.
 _WRONG = 0.05
-_DEADLINE = 30 * 60.0  # A count takes minutes.
+_DEADLINE = 15 * 60.0  # A count takes minutes. The app gives up after 20 and is to hear the end.
 _GRACE = 30.0  # For the runtime to stop, then the process ends.
 _ROOM = 4 << 30  # What the count may take on top of what the process holds: it takes under 1 GB.
 
