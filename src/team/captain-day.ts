@@ -251,7 +251,7 @@ function goalieItem(
   };
 }
 
-/** Skaters who have neither answered In nor Out. */
+/** Skaters who have not answered. */
 function skatersSilent(core: Core, game: Game) {
   const { sql } = core.storage;
   const kinds = teamPlayerKinds(sql, game.team_id);
