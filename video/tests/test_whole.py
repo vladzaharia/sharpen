@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import subprocess
 import tarfile
 import tempfile
 import unittest
@@ -105,16 +106,27 @@ class OrderTests(unittest.TestCase):
         self.assertTrue(usage.committed)
 
     def test_three_pieces_are_joined_as_one_film(self) -> None:
-        step = 25
-        # What the first two run over the next piece's start; below zero, they stop short of it.
-        for over in (0.04, 5, 20, -5):
-            with self.subTest(over=over), tempfile.TemporaryDirectory() as folder:
+        # A piece starts on a key picture, so the one before it has one there too: every 32nd of
+        # these, as 16 s is. Cut anywhere else, reordered pictures would cross the seam.
+        step = 16
+        # What the first two run over the next piece's start (below zero, they stop short of it),
+        # how many pictures are reordered, and where on its own clock a piece's first one is.
+        # A piece cut from a league game has two reordered and begins at 0.101 s.
+        cases = [(over, 2, 0.101) for over in (0.04, 5, 20, -5)]
+        cases += [(0, 0, 0.05), (0, 0, 0.1)]
+        for over, reordered, start in cases:
+            with self.subTest(over=over, start=start), tempfile.TemporaryDirectory() as folder:
                 raw = Path(folder)
                 lengths = (step + over, step + over, step)
                 paths = [raw / f"whole-{n}" for n in range(3)]
                 for path, seconds in zip(paths, lengths, strict=True):
-                    drawn(path.with_suffix(".mp4"), seconds=seconds)
-                    path.with_suffix(".mp4").rename(path)
+                    whole = path.with_suffix(".mp4")
+                    drawn(whole, seconds=seconds, reordered=reordered)
+                    later = ["ffmpeg", "-nostdin", "-v", "error", "-i", str(whole), "-map", "0:v:0"]
+                    later += ["-c", "copy"]
+                    later += ["-output_ts_offset", str(start), "-f", "mp4", str(path)]
+                    subprocess.run(later, check=True)
+                    whole.unlink()
                 gate = Mock()
                 gate.whole.side_effect = paths.__getitem__
                 pieces = [

@@ -268,7 +268,9 @@ def _given(job: Record, raw: Path, gate: RecordingGate | None, usage: Usage) -> 
                 film = probe(0, source, panorama=True, ordered=True)
                 require(
                     abs(film.duration_ms - piece["seconds"] * 1000) <= 1000
-                    and abs(film.container_start) <= 0.1  # The join puts it where the list says.
+                    # The cameras' film has reordered pictures, so a cut piece begins about
+                    # 0.1 s after zero: the delay its second picture is shown with.
+                    and abs(film.container_start) <= 0.25
                     and film.codec == "h264"
                     and film.panorama is not None,
                     "whole_broken",
@@ -277,6 +279,7 @@ def _given(job: Record, raw: Path, gate: RecordingGate | None, usage: Usage) -> 
             require(len(sizes) == 1, "whole_broken")
             join(parts, path, 0)
         except VisionError:
+            path.unlink(missing_ok=True)  # What it wrote is not the disk's to lack.
             full = shutil.disk_usage(path.parent).free < need
             raise JobError("whole_disk" if full else "whole_broken") from None
         for part, _ in parts:
