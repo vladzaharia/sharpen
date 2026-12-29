@@ -27,7 +27,7 @@ import {
 import { ratingsForOperator } from "../src/team/coaching/ratings-operator";
 import { teamModule } from "../src/team/module";
 import { admin, deliveryMessage, workshop } from "./helpers";
-import { outbound } from "./setup";
+import { expectLogs, outbound } from "./setup";
 import { seedTeam } from "./smartmatch-golden";
 import { useTeamModule } from "./team-stub";
 
@@ -487,6 +487,33 @@ describe("comments read at night", () => {
     expect((await marked()).map((row) => row.state)).toEqual(
       Array(4).fill("aside"),
     );
+  });
+
+  it("counts a lone thrower where no ideas are asked for, but not while the model is away", async () => {
+    await seed(["zzmarker"]);
+    vi.spyOn(console, "log");
+    expectLogs("feedback_probe_failed");
+    run.mockRejectedValue(new Error("away"));
+    await night(now);
+    expect((await rows())[0]).toMatchObject({ tries: 0 });
+    expect(asked()).toEqual(["reading", "probe"]);
+    run.mockImplementation(async (_, input) => {
+      if ((input as Input).response_format.json_schema.name === "reading")
+        throw new Error("bad");
+      return reply('{"ok":true}');
+    });
+    for (let day = 1; day <= 3; day++) await night(now + day * 86_400);
+    await night(now + 4 * 86_400);
+    expect((await rows())[0]).toMatchObject({ state: "aside", tries: 3 });
+  });
+
+  it("asks for the alarm anew only where the night was begun or put off", async () => {
+    await seed(["one"]);
+    vi.spyOn(console, "log");
+    expect(await night(now, async () => true)).toBe(true);
+    expect(await night(now + 60)).toBe(false);
+    expect(await night(now + 3600)).toBe(true);
+    expect(await night(now + 3660)).toBe(false);
   });
 
   it("says since when after two nights that gave way, and gives way then only to what is due", async () => {

@@ -378,7 +378,8 @@ const hasRatings = (sql: Sql) =>
 /**
  * Whether the night begins now: once in 20 hours. Its key is set before anything, so that the alarm it sets itself is
  * not what it gives way to. Something due within `busy` milliseconds puts it off by an hour, and after a day of that
- * only what is already due does. A day on which it was put off counts as one without a reading.
+ * only what is already due does. A day on which it was put off counts as one without a reading. Null where it is not
+ * yet time and nothing was touched.
  */
 export async function nightBegins(
   { sql, kv }: Storage,
@@ -386,7 +387,7 @@ export async function nightBegins(
   busy: number,
   due: (within: number) => Promise<boolean>,
 ) {
-  if ((kv.get<number>(AGAIN_AT) ?? 0) > now || !hasRatings(sql)) return false;
+  if ((kv.get<number>(AGAIN_AT) ?? 0) > now || !hasRatings(sql)) return null;
   kv.put(AGAIN_AT, now + NIGHT);
   const way = kv.get<Way>(WAY);
   if (!(await due(way && now - way.since >= NIGHT ? 0 : busy))) {

@@ -213,9 +213,18 @@ export async function feedbackIdeas(storage: Storage, ai: Ai, now: number) {
   return answered;
 }
 
+/** Whether the model answers at all: the request holds nothing of anybody. */
+const answers = async (ai: Ai) =>
+  typeof (await askModel(ai, "Set ok to true.", "{}", "probe", {
+    type: "object",
+    properties: { ok: { type: "boolean" } },
+    required: ["ok"],
+    additionalProperties: false,
+  })) === "string";
+
 /**
  * The night's reading and then the ideas. The alarm runs it last, and gives way to what is `due`: a slow model holds
- * back nothing else. True when the night was looked at, and the alarm's time is to be set anew.
+ * back nothing else. True when the night was begun or put off, and the alarm's time is to be set anew.
  */
 export async function feedbackNight(
   storage: Storage,
@@ -224,7 +233,8 @@ export async function feedbackNight(
   due: (within: number) => Promise<boolean> = async () => false,
 ) {
   if (!ai) return false;
-  if (!(await nightBegins(storage, now, BUSY, due))) return true;
+  const begins = await nightBegins(storage, now, BUSY, due);
+  if (!begins) return begins === false;
   // Never the message: it can quote an answer. What fails waits a night.
   const failed = (event: string) => (error: unknown) => {
     console.error(
@@ -242,7 +252,12 @@ export async function feedbackNight(
     const answered = await feedbackIdeas(storage, ai, now).catch(
       failed("feedback_ideas_failed"),
     );
-    if (answered) count?.();
+    // Every comment threw and no ideas were had: a request that carries nothing shows whether the model is there.
+    if (
+      count &&
+      (answered || (await answers(ai).catch(failed("feedback_probe_failed"))))
+    )
+      count();
   }
   return true;
 }
