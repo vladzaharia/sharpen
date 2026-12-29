@@ -7,6 +7,7 @@ import { runGameMerged } from "../src/team/league/game-merged";
 import "../src/team/module";
 import { seedRules } from "../src/team/rules/store";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
+import { saveGameSettings } from "../src/team/settings";
 import { examOf, proven, teamSilent } from "../src/team/who-comes/exam";
 import {
   capped,
@@ -286,6 +287,23 @@ describe("the records", () => {
       w.sql.exec("DELETE FROM availability WHERE person_id = 'p11'");
       w.tick(dayAfter(0));
       expect(teamRow(w).kinds).toEqual({ in: [8, 8], none: [1, 0] });
+    }));
+
+  it("leaves out somebody who waited for a place then answered Out", () =>
+    inServer((w) => {
+      saveGameSettings(w.sql, "t", { max_skaters: 10 });
+      w.game("g0", starts(0));
+      for (const [j, person] of PEOPLE.entries()) {
+        w.answer("g0", person, starts(0) - 6 * DAY + j);
+        w.mark("g0", person, j < 10 ? "here" : "no_show", starts(0) + HOUR);
+      }
+      // p11 still waits; p10 gave up the wait the day before.
+      w.sql.exec(
+        "UPDATE availability SET wait_seq = 1 WHERE person_id = 'p11'",
+      );
+      w.answer("g0", "p10", starts(0) - DAY, "out");
+      w.tick(dayAfter(0));
+      expect(teamRow(w).kinds).toEqual({ in: [10, 10] });
     }));
 
   it("keeps an unlinked player in a playoff, and drops a linked one short of games", () =>

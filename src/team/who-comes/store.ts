@@ -147,14 +147,17 @@ function records(sql: Sql, teamId: string) {
   /** Answers that still stand, and those of them that wait for a place. */
   const held = new Set<string>();
   const waiting = new Set<string>();
+  /** Answers that stand at Maybe or Out: whatever place they waited for is forgotten. */
+  const left = new Set<string>();
   for (const row of sql
     .exec<{
       game_id: string;
       person_id: string;
+      status: string;
       guest: number;
       wait_seq: number | null;
     }>(
-      `SELECT a.game_id, a.person_id, a.guest, a.wait_seq FROM availability a JOIN games g ON g.id = a.game_id
+      `SELECT a.game_id, a.person_id, a.status, a.guest, a.wait_seq FROM availability a JOIN games g ON g.id = a.game_id
        WHERE g.team_id = ?`,
       teamId,
     )
@@ -162,6 +165,7 @@ function records(sql: Sql, teamId: string) {
     const at = key(row.game_id, row.person_id);
     held.add(at);
     if (row.wait_seq !== null) waiting.add(at);
+    if (row.status !== "in") left.add(at);
     if (!row.guest) continue;
     guests.add(at);
     // Somebody from outside counts only in the games they answered.
@@ -191,6 +195,8 @@ function records(sql: Sql, teamId: string) {
     subs,
     held,
     waiting,
+    left,
+    most: maximums(sql, teamId).skaters,
     suspended,
     goalie,
   };
@@ -219,6 +225,8 @@ type Seat = { personId: string; kind: Kind };
 function crowdThen(data: Records, game: Game, at: number): Seat[] {
   const quiet = quietAt(data, at, game.id);
   const out: Seat[] = [];
+  /** When each In that stood at `at` was first given, without a Maybe or Out since. */
+  const began = new Map<string, number>();
   for (const [personId, first] of data.since) {
     const found = key(game.id, personId);
     if (first > at || data.goalie(game.id, personId)) continue;
@@ -244,9 +252,25 @@ function crowdThen(data: Records, game: Game, at: number): Seat[] {
       continue;
     // A waitlisted In does not come.
     if ((kind === "in" || kind === "sub") && data.waiting.has(found)) continue;
+    if (kind === "in" || kind === "sub") {
+      const log = data.answers.get(found)?.filter((one) => one.at <= at) ?? [];
+      const since = log[log.findLastIndex((one) => one.status !== "in") + 1];
+      if (since) began.set(personId, since.at);
+    }
     out.push({ personId, kind });
   }
-  return out;
+  const { most } = data;
+  if (most === null) return out;
+  // Somebody who has since left kept no mark of a wait: they waited if the places were taken before their In.
+  return out.filter(({ personId, kind }) => {
+    const mine = began.get(personId);
+    return (
+      kind !== "in" ||
+      mine === undefined ||
+      !data.left.has(key(game.id, personId)) ||
+      [...began.values()].filter((other) => other < mine).length < most
+    );
+  });
 }
 
 /** The sheet of the team's side of a game: its dressed skaters and whether the whole of it is in. */
