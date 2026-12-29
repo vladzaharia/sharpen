@@ -29,7 +29,7 @@ export function useTeamText(accept = "Accept and share") {
       viewer.profile.discord_id,
       isReviewGuild(guild) ? guild : null,
     );
-    return `terms.2026-12-27.${scope}`;
+    return `terms.2026-12-28.${scope}`;
   }
   function allow(...fields: string[]) {
     clearToasts(receipt);

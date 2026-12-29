@@ -290,8 +290,9 @@ describe("Skip games", () => {
     await seed();
     const base = nowSeconds() + 2 * DAY;
     const a = await game(base);
-    const b = await game(base + DAY);
-    const kept = await game(base + 2 * DAY);
+    // Hours apart: one message stands as the reminder of each.
+    const b = await game(base + 3600);
+    const kept = await game(base + 2 * 3600);
     const reply = (await workshop().handle(
       modalSubmit("tm:me:-:away-submit", [a, b]),
     )) as unknown as { type: number };

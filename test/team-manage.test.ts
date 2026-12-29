@@ -348,6 +348,21 @@ describe("Nudge Now", () => {
     expect(await nudges()).toHaveLength(1);
   });
 
+  it("neither offers nor names a player whose reminders are not all on", async () => {
+    await seed();
+    const id = await game();
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE profiles SET reminders = 'gameday' WHERE person_id = 'pl'",
+      ),
+    );
+    const tab = text(await send(click(`tm:game:${id}:answers`)));
+    expect(tab).not.toContain("nudge-send");
+    const sent = text(await send(click(`tm:game:${id}:nudge-send`)));
+    expect(sent).not.toContain("is reminded");
+    expect(await nudges()).toEqual([]);
+  });
+
   it("before the season starts the button stays disabled with its label, and a press says why", async () => {
     await seed();
     const id = await game();

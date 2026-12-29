@@ -29,11 +29,13 @@ import {
   forgetUnsent,
   gameDayDueAt,
   gameDayNoticeId,
+  lastNudges,
   lineupNoticeId,
   noticeReady,
   noticeWakes,
   nudgeDueAt,
   nudgeNoticeId,
+  nudgeReach,
   planNotices,
   prunePicks,
   queueAnsweredFor,
@@ -2614,15 +2616,16 @@ describe("games to answer, all in one message", () => {
     );
     await runDurableObjectAlarm(workshop());
   };
-  /** Noon in Los Angeles, four games starting a day apart, only the player without an answer being asked. */
-  const fourGames = async () => {
+  /** Noon in Los Angeles, four games starting `apart` days apart, only the player without an answer being asked. */
+  const fourGames = async (apart = 1) => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2030-01-01T20:00:00Z"));
     await seed();
     for (const p of [pb, pc, pd]) await level(p.id, "essentials");
     const ids: string[] = [];
-    for (let day = 1; day <= 4; day++)
-      ids.push(await game(nowSeconds() + day * 86_400));
+    // The first is a day out, so it is due at once.
+    for (let n = 0; n < 4; n++)
+      ids.push(await game(nowSeconds() + (1 + n * apart) * 86_400));
     discord();
     return ids;
   };
@@ -2638,6 +2641,31 @@ describe("games to answer, all in one message", () => {
     vi.setSystemTime(new Date(Date.now() + 86_400_000));
     await tick();
     expect(posts()).toHaveLength(1);
+  });
+
+  it("still reminds for a listed game when that game falls due", async () => {
+    await fourGames(7);
+    await plan();
+    await tick();
+    expect(posts()).toHaveLength(1);
+    expect(posts()[0]?.body).toContain("4 games to answer");
+    // The second game, eight days out at first, is now two days out.
+    vi.setSystemTime(new Date(Date.now() + 6 * 86_400_000));
+    await plan();
+    await tick();
+    expect(posts()).toHaveLength(2);
+    expect(posts()[1]?.body).toContain("3 games to answer");
+    await plan();
+    await tick();
+    expect(posts()).toHaveLength(2);
+  });
+
+  it("sends no listed game once the team's reminder is turned off", async () => {
+    await fourGames(7);
+    await plan();
+    await inServer((_, sql) => saveGameSettings(sql, "t1", { nudge: false }));
+    await tick();
+    expect(posts()).toHaveLength(0);
   });
 
   it("edits the message when a game is answered elsewhere, then says all answered", async () => {
@@ -2693,6 +2721,111 @@ describe("games to answer, all in one message", () => {
     await plan();
     await tick();
     expect(posts()).toHaveLength(0);
+  });
+});
+
+describe("a game's own reminder", () => {
+  const DAY = 86_400;
+  /** When the reminder for `GAME` is due: two days before, noon in Los Angeles. */
+  const DUE = GAME - 2 * DAY;
+  /** Who was asked: the reminders queued since the last look. */
+  const asked = () =>
+    inServer((_, sql) =>
+      sql
+        .exec<{ id: string }>(
+          "DELETE FROM notices WHERE id LIKE '%:nudge:%' RETURNING id",
+        )
+        .toArray()
+        .map((row) => row.id)
+        .sort(),
+    );
+  const both = (g: string, startsAt: number) =>
+    [nudgeId(g, startsAt, pa), nudgeId(g, startsAt, pb)].sort();
+  const reach = (g: string, now: number) =>
+    inServer((_, sql) => nudgeReach(sql, g, now).sort());
+  const reminded = (g: string) =>
+    inServer((_, sql) => [...lastNudges(sql, g).keys()].sort());
+  const remind = (g: string, now: number) =>
+    inServer((core) => queueNudge(core, g, "pc", undefined, now).queued);
+  const unanswered = async (...starts: number[]) => {
+    await seed();
+    const ids: string[] = [];
+    for (const startsAt of starts) {
+      const g = await game(startsAt);
+      await answerAll(g);
+      ids.push(g);
+    }
+    return ids;
+  };
+
+  it("is the shared message for games due within a day, once", async () => {
+    const [g = ""] = await unanswered(GAME, GAME + DAY, GAME + 2 * DAY + 1);
+    await plan(DUE);
+    expect(await asked()).toEqual(both(g, GAME));
+    await plan(DUE);
+    await evictDurableObject(workshop());
+    // The second game falls due: its reminder was the shared message.
+    await plan(DUE + DAY);
+    expect(await asked()).toEqual([]);
+    // The third was listed more than a day before it was due.
+    await plan(DUE + 2 * DAY + 1);
+    expect(await asked()).toHaveLength(2);
+  });
+
+  it("is not doubled by quiet hours that hold the second game back", async () => {
+    // Half past nine and half past eleven at night in Los Angeles.
+    const first = utc("2030-01-04T05:30:00Z");
+    const [g = ""] = await unanswered(first, first + 2 * 3600);
+    await plan(first - 2 * DAY);
+    expect(await asked()).toEqual(both(g, first));
+    await plan(utc("2030-01-02T16:00:00Z"));
+    expect(await asked()).toEqual([]);
+  });
+
+  it("is not doubled by quiet hours that bring the second game forward", async () => {
+    // 11 pm, then 7:30 the next morning, reminded two hours before.
+    const first = utc("2030-01-04T07:00:00Z");
+    const [g = ""] = await unanswered(first, utc("2030-01-04T15:30:00Z"));
+    await inServer((_, sql) =>
+      saveGameSettings(sql, "t1", { nudge_minutes: 120 }),
+    );
+    await plan(first - 2 * 3600);
+    expect(await asked()).toEqual(both(g, first));
+    // Due half past five in the morning, so half past nine the evening before.
+    await plan(utc("2030-01-04T05:30:00Z"));
+    expect(await asked()).toEqual([]);
+  });
+
+  it("stays open to a Captain for a game that was only listed", async () => {
+    const later = GAME + 7 * DAY;
+    const [first = "", g = ""] = await unanswered(GAME, later);
+    await plan(DUE);
+    await asked();
+    expect(await reach(first, DUE)).toEqual([]);
+    expect(await reminded(first)).toEqual([pa.id, pb.id]);
+    expect(await remind(first, DUE)).toBe(0);
+    expect(await reach(g, DUE)).toEqual([pa.id, pb.id]);
+    expect(await reminded(g)).toEqual([]);
+    // In the same second as the listing.
+    expect(await remind(g, DUE)).toBe(2);
+    expect(await asked()).toEqual(both(g, later));
+    expect(await reach(g, DUE)).toEqual([]);
+    expect(await reminded(g)).toEqual([pa.id, pb.id]);
+    expect(await remind(g, DUE)).toBe(0);
+    await plan(later - 2 * DAY);
+    expect(await asked()).toEqual([]);
+  });
+
+  it("counts for the Captain once the schedule has sent it", async () => {
+    const later = GAME + 7 * DAY;
+    const [, g = ""] = await unanswered(GAME, later);
+    await plan(DUE);
+    await asked();
+    await plan(later - 2 * DAY);
+    expect(await asked()).toEqual(both(g, later));
+    expect(await reach(g, later - 2 * DAY)).toEqual([]);
+    expect(await reminded(g)).toEqual([pa.id, pb.id]);
+    expect(await remind(g, later - 2 * DAY)).toBe(0);
   });
 });
 

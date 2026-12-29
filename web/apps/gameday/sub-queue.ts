@@ -62,6 +62,8 @@ export type AskLine = {
 };
 export type SubsRead = ListView & {
   now: number;
+  /** How many are expected to come, for a Captain where it differs from the In count. */
+  will?: number | null;
   game?: { startsAt: number; scheduled: boolean } | null;
   addable: Mate[];
   candidates: { skater: Candidate[]; goalie: Candidate[] };

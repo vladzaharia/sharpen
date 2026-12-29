@@ -348,6 +348,16 @@ export const PLACES: Record<string, Place> = {
       "game_id team_id starts_at at counted_at skaters miss_mean miss_rated source format",
   },
 
+  // How many came to games: numbers of a game or a team, and sums over teams.
+  who_comes_looks: {
+    kind: "other",
+    plain: "game_id team_id look at will ins average came",
+  },
+  who_comes: {
+    kind: "other",
+    plain: "team_id format counted_at counts silent",
+  },
+
   // Suspensions and penalties.
   suspensions: {
     kind: "suspensions",
@@ -1212,6 +1222,8 @@ export const PLACES: Record<string, Place> = {
       "guild_id icon installed_at removed_at suspended_at last_seen_gen last_activity_at summary updated_at deleted_at deletion_waiting_at deletion_hold_at",
   },
   platform_sync: { kind: "other", plain: "gen started_at finished_at" },
+  // Sums of answers and of who came, per server.
+  platform_who_comes: { kind: "other", plain: "guild_id at body" },
 
   // What is kept of a removed person, and of the removal.
   removed_salt: { kind: "other", plain: "id salt" },

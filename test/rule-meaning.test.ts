@@ -34,8 +34,13 @@ beforeAll(() => {
 });
 afterAll(() => restore());
 
-const words = (base64: string) =>
-  new Int16Array(Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)).buffer);
+const words = (base64: string) => {
+  // A loop, as in the app: Uint8Array.from with a callback takes most of a second for the books.
+  const text = atob(base64);
+  const bytes = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+  return new Int16Array(bytes.buffer);
+};
 const rule = (key: string, title: string, body: string) => ({
   key,
   topic: "conduct" as const,
@@ -99,32 +104,46 @@ const stockRules = () =>
   });
 
 describe("search by meaning", () => {
-  // Four parts: one alone takes several seconds on a busy machine.
-  it.each([
-    ["the league's book", false, 0],
-    ["the league's book", false, 1],
-    ["USA Hockey's book", true, 0],
-    ["USA Hockey's book", true, 1],
-  ])(
-    "asks the model the examined prompt, to the letter: %s, usah %s, half %i",
-    async (_, usah, half) => {
-      const entries = await inSql((sql, storage) => {
+  describe("asks the model the examined prompt, to the letter", () => {
+    const readBooks = async () => {
+      const { league, usah } = await inSql((sql, storage) => {
         seedRules(storage);
         const sets = boundSets(sql);
-        return listRules(
-          sql,
-          usah ? { ...sets, league: null } : sets,
-          "reference",
-        );
+        return {
+          league: listRules(sql, sets, "reference"),
+          usah: listRules(sql, { ...sets, league: null }, "reference"),
+        };
       });
-      const vectors = await Promise.all(
-        entries.map(async (e) =>
-          words((stock as Record<string, string>)[await ruleHash(e)] as string),
-        ),
-      );
-      const asked = used.filter((one) => !!one.usah === usah);
+      const withVectors = async (entries: typeof league) =>
+        [
+          entries,
+          await Promise.all(
+            entries.map(async (e) =>
+              words(
+                (stock as Record<string, string>)[await ruleHash(e)] as string,
+              ),
+            ),
+          ),
+        ] as const;
+      return {
+        league: await withVectors(league),
+        usah: await withVectors(usah),
+      };
+    };
+    let books: Awaited<ReturnType<typeof readBooks>>;
+    beforeAll(async () => {
+      books = await readBooks();
+    });
+
+    it("for 100 questions", () => expect(used).toHaveLength(100));
+
+    // Every question ranks a whole book, so a test holds ten of them.
+    it.each(
+      Array.from({ length: Math.ceil(used.length / 10) }, (_, at) => at * 10),
+    )("from question %i on", async (from) => {
       const unequal: string[] = [];
-      for (const one of asked.filter((_, i) => i % 2 === half)) {
+      for (const one of used.slice(from, from + 10)) {
+        const [entries, vectors] = books[one.usah ? "usah" : "league"];
         const listed = rankByMeaning(entries, one.q, vectors, [
           ...words(one.vector),
         ]).slice(0, 20);
@@ -137,11 +156,9 @@ describe("search by meaning", () => {
           .join("");
         if (hex !== one.prompt) unequal.push(one.q);
       }
-      expect(used).toHaveLength(100);
-      expect(asked.length).toBeGreaterThan(1);
       expect(unequal).toEqual([]);
-    },
-  );
+    });
+  });
 
   it("takes only listed keys, at most three", () => {
     const listed = [...own, rule("skates", "Skates", "Sharp.")];
