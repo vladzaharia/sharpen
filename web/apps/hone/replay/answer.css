@@ -391,9 +391,6 @@
   }
 
   @media (min-width: 768px) {
-    .hone-answer__switch {
-      --slab-height: 56px;
-    }
     .hone-answer__line {
       font-size: 1.0625rem;
     }

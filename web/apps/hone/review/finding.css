@@ -174,9 +174,6 @@
   .hone-finding__tell[data-man] .ui-poster {
     inline-size: calc(100% - var(--man) - 6px);
   }
-  .hone-finding__tell .hone-answer__switch {
-    --slab-height: 50px;
-  }
   /* The name and its headline stay together: the room kept for the longer
    * side of the switch lies below the shorter one. */
   .hone-finding__tell .hone-answer__says > * {
@@ -488,9 +485,6 @@
     .hone-finding__words {
       gap: 16px;
       padding-block-start: 30px;
-    }
-    .hone-finding__tell .hone-answer__switch {
-      --slab-height: 56px;
     }
     .hone-finding.hone-frame .ui-stack__body {
       padding-block-end: 0;
