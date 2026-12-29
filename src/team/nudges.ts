@@ -278,6 +278,17 @@ export function nudgeReach(
 ): string[] {
   const game = findGame(sql, gameId);
   if (!game || !live(game, now) || !gameSeasonStarted(sql, gameId)) return [];
+  return nudgeTargets(sql, gameId, actorId);
+}
+
+/** The same people whether or not the season has started. */
+export function nudgeTargets(
+  sql: Sql,
+  gameId: string,
+  actorId?: string,
+): string[] {
+  const game = findGame(sql, gameId);
+  if (!game) return [];
   const limited = contactLimits(sql, actorId).people;
   return recipients(sql, game, "nudge")
     .map(({ who }) => who.personId)
@@ -425,9 +436,9 @@ function alsoAsked(
       ? [game]
       : [];
   });
-  return [first, ...more]
-    .sort((a, b) => a.starts_at - b.starts_at)
-    .slice(0, MOST_ASKED);
+  const byStart = (a: Game, b: Game) => a.starts_at - b.starts_at;
+  // The game that fell due always stays: its row is what stops it falling due again.
+  return [first, ...more.sort(byStart).slice(0, MOST_ASKED - 1)].sort(byStart);
 }
 
 /** The games-to-answer message as it stands: a game stays until it is answered, and an answered one is a line. */

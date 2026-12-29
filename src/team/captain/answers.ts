@@ -41,10 +41,11 @@ import type { TeamContext, TeamHandler } from "../discord";
 import { AnswerAnywayError, eligibility, suspendedAmong } from "../eligibility";
 import { captainSeat, standing } from "../game-discord";
 import { removable } from "../manual-player";
-import { lastNudges, nudgeable, queueNudge } from "../nudges";
+import { lastNudges, nudgeable, nudgeTargets, queueNudge } from "../nudges";
 import { phoneFor } from "../phone";
 import { personOf } from "../positions";
 import { gameSeasonStarted } from "../posts";
+import { levelSends, reminderLevel } from "../reminders";
 import { rulebooksOn } from "../rules/books/team";
 import { seasonKey } from "../rules/resolve";
 import { boundSets, listRules, rulesReady } from "../rules/store";
@@ -122,11 +123,16 @@ function remindable(context: TeamContext, game: CardGame, silent: string[]) {
   );
   const deaf = (id: string) => limited.has(id) || closed.has(id);
   const reached = new Set(nudgeable(sql, game.id, game.team_id));
-  const sent = lastNudges(sql, game.id);
+  const targets = new Set(nudgeTargets(sql, game.id, context.actor.id));
   const others = silent.filter((id) => id !== self);
   return {
-    ready: others.filter((id) => reached.has(id) && !deaf(id) && !sent.has(id)),
-    unreachable: others.filter((id) => !reached.has(id) || deaf(id)),
+    ready: others.filter((id) => targets.has(id)),
+    unreachable: others.filter(
+      (id) =>
+        !reached.has(id) ||
+        deaf(id) ||
+        !levelSends(reminderLevel(sql, id), "nudge"),
+    ),
   };
 }
 

@@ -33,7 +33,7 @@ import type { TeamHandler } from "./discord";
 import { type Duty, gameDuties, nextUp, setDuty } from "./duties";
 import { openEligibility } from "./eligibility-open";
 import { onGameMerged } from "./league/game-merged";
-import { lastNudges, nudgeable, queueNudge } from "./nudges";
+import { lastNudges, nudgeable, nudgeReach, queueNudge } from "./nudges";
 import { personOf, teamPlayerKinds } from "./positions";
 import { quietTimes } from "./posts";
 import { effectiveRank, type RankRoles } from "./ranks";
@@ -330,7 +330,7 @@ function openThings(
     // For days handed over, a duty nobody has counts in every game.
     if (!near && !away) continue;
     const day = dayName(game, now);
-    const waiting = near ? unanswered(core, game, row.made_at) : [];
+    const waiting = near ? nudgeReach(sql, game.id, now, discordId) : [];
     if (waiting.length) {
       const names = waiting.map((id) => first(core, id));
       // Past three the names do not fit a title, so they read under it.
@@ -759,22 +759,23 @@ function question(
     const sought = items.find((item) => item.key === "skater|short");
     if (sought) sought.places = short.minimum - short.count;
     const silent = unanswered(core, game, row.made_at);
+    const reach = nudgeReach(core.storage.sql, game.id, now, discordId);
     let remind: ReturnType<typeof press> | undefined;
-    if (silent.length) {
+    if (reach.length) {
       const made: Item = {
         key: "remind|short",
         game,
         head: "",
         say: "",
         action: "remind",
-        people: silent,
+        people: reach,
       };
       items.push(made);
       remind = press("remind", to("list-remind", mark(made)), {
         label:
-          silent.length <= 2
-            ? `Remind ${list(silent.map((id) => firstOnButton(core, id)))}`
-            : `Remind ${silent.length}`,
+          reach.length <= 2
+            ? `Remind ${list(reach.map((id) => firstOnButton(core, id)))}`
+            : `Remind ${reach.length}`,
         look: "plain",
       });
     }

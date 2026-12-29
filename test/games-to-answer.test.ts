@@ -23,6 +23,7 @@ import {
   planNotices,
   prunePicks,
 } from "../src/team/nudges";
+import { saveGameSettings } from "../src/team/settings";
 import { guildId, interaction, nextId, workshop } from "./helpers";
 import { allowNoControl, expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
@@ -447,6 +448,43 @@ describe("an older message whose games a newer one takes", () => {
     await deliver();
     return { older, newer: await messageOf("g2"), at };
   }
+
+  it("asks once when five sooner games of another team crowd the due one", async () => {
+    await inServer((_, sql) => {
+      saveGameSettings(sql, "t1", { nudge_minutes: 3 * 1440 });
+      saveGameSettings(sql, "t2", { nudge_minutes: 1440 });
+    });
+    await game("a1", "t1", now() + 3 * DAY);
+    await answer("a1", "other", "out");
+    for (let n = 0; n < 5; n++)
+      await game(`b${n}`, "t2", now() + 2 * DAY + 3600 + n * 4 * 3600);
+    for (let tick = 0; tick < 6; tick++) {
+      await deliver();
+      later(60);
+    }
+    const [sent, ...more] = sends();
+    expect(more).toEqual([]);
+    expect(sent?.body).toContain("ga:a1:");
+  });
+
+  it("keeps reminding a person after Discord refuses an edit of the older one", async () => {
+    await twoMessages();
+    outbound.mockImplementation(async (_, init) =>
+      init?.method === "PATCH"
+        ? Response.json({ message: "x", code: 50001 }, { status: 403 })
+        : Response.json({ id: nextId() }),
+    );
+    later(30);
+    await deliver();
+    expect(await edits()).toEqual([]);
+    expect(
+      await inServer((_, sql) =>
+        sql
+          .exec("SELECT user_id FROM dm_channels WHERE blocked_at IS NOT NULL")
+          .toArray(),
+      ),
+    ).toEqual([]);
+  });
 
   it("edits the older one without a sound, and it keeps the game still its own", async () => {
     const { older, newer } = await twoMessages();
