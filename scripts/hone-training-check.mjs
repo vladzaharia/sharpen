@@ -351,13 +351,31 @@ export function checkProgress(capture) {
   return async function progress(t, traffic, { staff, goalie }) {
     const { page } = t;
     const { heading, button } = controls(t);
-    await visitHone(page, "Reviews");
-    if (staff) await controls(t).audience(/Hollander/);
-    else await numbers(page);
+    const home = "Hone+";
+    const title = "Reviews";
+    const back = controls(t).back;
+    await visitHone(page, title);
+    await heading(title);
     const summary = page.getByRole("region", { name: "Overall review" });
     const advice = page.locator(".hr-advice");
+    const period = page.getByRole("group", { name: "Game", exact: true });
+    const every = period.getByRole("button", {
+      name: "All dates",
+      exact: true,
+    });
+    // A player opens their own numbers from Reviews. A captain finds the
+    // player under Players, and every date of theirs behind Compare dates.
+    if (staff) {
+      await button("Players").click();
+      await page.getByRole("button", { name: /You/ }).first().click();
+      await button("Compare dates").click();
+    } else await numbers(page);
     /** The figures and the advice stand in two folded parts beside the result. */
     const overall = async () => {
+      await period
+        .getByRole("button", { pressed: true })
+        .filter({ hasText: "All dates" })
+        .waitFor();
       await unfold(page, "Numbers");
       await summary.waitFor();
       await unfold(page, "Follow-up");
@@ -402,45 +420,56 @@ export function checkProgress(capture) {
           .map((n) => n.textContent),
       );
     assert.deepEqual(wrapped, []);
-    const period = page.getByRole("group", { name: "Game", exact: true });
-    const chosen = period.getByRole("button", { pressed: true });
-    const every = period.getByRole("button", {
-      name: "All dates",
-      exact: true,
-    });
-    const rate = page.locator(".hone-frame__rate");
-    const wolves = page.locator(".hone-frame__plot-who", { hasText: "Wolves" });
+    // A game chosen here is the page of its date.
+    const wolves = async () => {
+      await page.getByRole("heading", { name: /, Wolves$/ }).waitFor();
+      const at = new URL(page.url()).searchParams;
+      assert.equal(at.get("section"), "reviews");
+      assert.equal(at.get("game"), "round-5");
+      await page
+        .getByText(
+          goalie ? "Set at release, 2 of 5" : "On-time entries, 2 of 5",
+        )
+        .first()
+        .waitFor();
+    };
     await button("Choose a game").click();
     await page.getByRole("menuitem", { name: /Wolves/ }).click();
-    await wolves.waitFor();
-    await unfold(page, "Numbers");
-    assert.equal(
-      await page.getByRole("heading", { name: "Video estimates" }).count(),
-      staff ? 0 : 1,
-    );
+    await wolves();
     assert.equal(await summary.count(), 0);
-    assert.match((await rate.textContent()) ?? "", /2 of 5/);
-    assert.equal(await button("Watch clip").count(), 0);
+    // A captain holds the three latest reports; a player's own reach back.
+    const onIce = page.getByRole("heading", { name: "On the ice", exact: true });
+    assert.equal(await onIce.count(), staff ? 0 : 1);
+    assert.equal(
+      await page.getByRole("button", { name: /^Watch (?!replay$)/ }).count(),
+      0,
+    );
     await capture(t, goalie ? "dated-goalie" : "dated-skater");
-    await every.click();
+    await back(title);
     await overall();
     assert.equal(await advice.textContent(), notes);
     if (staff) {
       await controls(t).audience(/Ice Owls/);
-      await heading("Reviews");
-      assert.equal(await summary.count(), 0);
+      await heading(title);
+      await summary.waitFor({ state: "detached" });
       await controls(t).audience(/Hollander/);
       await overall();
-      await chosen.filter({ hasText: "All dates" }).waitFor();
     }
     await unfold(page, "Numbers");
     await dates.getByRole("button").last().click();
-    await wolves.waitFor();
-    assert.equal(await page.locator(".hone-frame__plot-who").count(), 1);
-    await every.click();
+    await wolves();
+    await back(title);
     await overall();
-    if (!staff) await controls(t).back("Reviews");
-    await controls(t).back("Hone+");
+    await every.waitFor();
+    // Out again: the player's page and Players for a captain, then Reviews.
+    await back(title);
+    if (staff) {
+      await button("Compare dates").waitFor();
+      await button("Back").click();
+      await button("Players").waitFor();
+      assert.equal(await summary.count(), 0);
+    }
+    await back(home);
     assert.deepEqual(
       traffic.replays.filter((read) => read.kind === "movie"),
       [],
