@@ -571,6 +571,12 @@ class JudgeTests(MadeUpLine):
         self.assertFalse(old.exists())
         self.assertEqual(follow.judge(), self.second)
 
+    def test_a_silent_server_ends_the_fetch_by_itself(self) -> None:
+        with patch.object(follow.subprocess, "run", wraps=follow.subprocess.run) as ran:
+            follow.fetch()
+        (words,) = [call.args[0] for call in ran.call_args_list if "fetch" in call.args[0]]
+        self.assertIn("-c http.lowSpeedLimit=1 -c http.lowSpeedTime=60", " ".join(words))
+
     def test_the_folders_are_the_ones_the_set_up_packs(self) -> None:
         packs = re.search(r'source\.tar" "\$1" (.*?)\n    tar ', SETUP.read_text(), re.DOTALL)
         assert packs
