@@ -147,14 +147,21 @@ function records(sql: Sql, teamId: string) {
   /** Answers that still stand, and those of them that wait for a place. */
   const held = new Set<string>();
   const waiting = new Set<string>();
+  /** Answers that stand at Maybe or Out: whatever place they waited for is forgotten. */
+  const left = new Set<string>();
+  /** Games where the records show a wait: an answer waiting, or moved up. */
+  const queued = new Set<string>();
   for (const row of sql
     .exec<{
       game_id: string;
       person_id: string;
+      status: string;
       guest: number;
       wait_seq: number | null;
+      moved_up_at: number | null;
     }>(
-      `SELECT a.game_id, a.person_id, a.guest, a.wait_seq FROM availability a JOIN games g ON g.id = a.game_id
+      `SELECT a.game_id, a.person_id, a.status, a.guest, a.wait_seq, a.moved_up_at
+       FROM availability a JOIN games g ON g.id = a.game_id
        WHERE g.team_id = ?`,
       teamId,
     )
@@ -162,6 +169,9 @@ function records(sql: Sql, teamId: string) {
     const at = key(row.game_id, row.person_id);
     held.add(at);
     if (row.wait_seq !== null) waiting.add(at);
+    if (row.status !== "in") left.add(at);
+    if (row.wait_seq !== null || row.moved_up_at !== null)
+      queued.add(row.game_id);
     if (!row.guest) continue;
     guests.add(at);
     // Somebody from outside counts only in the games they answered.
@@ -191,6 +201,9 @@ function records(sql: Sql, teamId: string) {
     subs,
     held,
     waiting,
+    left,
+    queued,
+    most: maximums(sql, teamId).skaters,
     suspended,
     goalie,
   };
@@ -219,6 +232,8 @@ type Seat = { personId: string; kind: Kind };
 function crowdThen(data: Records, game: Game, at: number): Seat[] {
   const quiet = quietAt(data, at, game.id);
   const out: Seat[] = [];
+  /** When each In that stood at `at` was first given, without a Maybe or Out since. */
+  const began = new Map<string, number>();
   for (const [personId, first] of data.since) {
     const found = key(game.id, personId);
     if (first > at || data.goalie(game.id, personId)) continue;
@@ -244,9 +259,25 @@ function crowdThen(data: Records, game: Game, at: number): Seat[] {
       continue;
     // A waitlisted In does not come.
     if ((kind === "in" || kind === "sub") && data.waiting.has(found)) continue;
+    if (kind === "in" || kind === "sub") {
+      const log = data.answers.get(found)?.filter((one) => one.at <= at) ?? [];
+      const since = log[log.findLastIndex((one) => one.status !== "in") + 1];
+      if (since) began.set(personId, since.at);
+    }
     out.push({ personId, kind });
   }
-  return out;
+  const { most } = data;
+  if (most === null || !data.queued.has(game.id)) return out;
+  // Somebody who has since left kept no mark of a wait: they waited if the places were taken before their In.
+  return out.filter(({ personId, kind }) => {
+    const mine = began.get(personId);
+    return (
+      kind !== "in" ||
+      mine === undefined ||
+      !data.left.has(key(game.id, personId)) ||
+      [...began.values()].filter((other) => other < mine).length < most
+    );
+  });
 }
 
 /** The sheet of the team's side of a game: its dressed skaters and whether the whole of it is in. */
@@ -584,7 +615,42 @@ function estimate(
   const ids = crowd.map((seat) => seat.personId);
   const out = suspendedAmong(sql, game.id, ids);
   if (game.kind === "playoff") {
-    // Games are counted from the league's sheets, so only a linked player can be short of them.
+    // Games are counted from the league's sheets, so only a linked player can be short of them,
+    // and nobody is while the regular season has no sheet of the team's.
+    const sheets = sql
+      .exec(
+        `SELECT 1 FROM games g
+         JOIN game_player_stats s ON s.provider = g.provider AND s.league_ref = g.league_ref AND s.game_ref = g.game_ref
+         JOIN team_league_links l ON l.team_id = g.team_id AND l.provider = g.provider AND l.league_ref = g.league_ref
+           AND l.league_team_ref = s.league_team_ref
+         WHERE g.team_id = ?1 AND g.provider = ?2 AND g.league_ref = ?3 AND g.kind = 'game' AND g.status = 'final'
+           AND g.season_ref = COALESCE((SELECT regular_ref FROM league_seasons
+             WHERE provider = ?2 AND league_ref = ?3 AND season_ref = ?4), ?4)
+         LIMIT 1`,
+        game.team_id,
+        game.provider,
+        game.league_ref,
+        game.season_ref,
+      )
+      .toArray().length;
+    // Games of that season with no sheet of the team's and no roll call: anyone may have played in them.
+    const uncounted = sql
+      .exec<{ games: number }>(
+        `SELECT COUNT(*) AS games FROM games g
+         WHERE g.team_id = ?1 AND g.provider = ?2 AND g.league_ref = ?3 AND g.kind = 'game'
+           AND g.status IN ('scheduled','final') AND g.archived_at IS NULL AND g.roll_call_confirmed_at IS NULL
+           AND g.season_ref = COALESCE((SELECT regular_ref FROM league_seasons
+             WHERE provider = ?2 AND league_ref = ?3 AND season_ref = ?4), ?4)
+           AND NOT EXISTS (SELECT 1 FROM game_player_stats s JOIN team_league_links l
+             ON l.team_id = g.team_id AND l.provider = g.provider AND l.league_ref = g.league_ref
+             AND l.league_team_ref = s.league_team_ref
+             WHERE s.provider = g.provider AND s.league_ref = g.league_ref AND s.game_ref = g.game_ref)`,
+        game.team_id,
+        game.provider,
+        game.league_ref,
+        game.season_ref,
+      )
+      .one().games;
     const linked = new Set(
       sql
         .exec<{ person_id: string }>(
@@ -603,7 +669,13 @@ function estimate(
       game.local_date,
       seasonKey(game),
     ) ?? [])
-      if (counter !== "exempt" && linked.has(personId)) out.add(personId);
+      if (
+        sheets &&
+        counter !== "exempt" &&
+        counter.games + uncounted < counter.minimum &&
+        linked.has(personId)
+      )
+        out.add(personId);
   }
   const counted = crowd.filter((seat) => !out.has(seat.personId));
   const row = rowOf(sql, game.team_id);
