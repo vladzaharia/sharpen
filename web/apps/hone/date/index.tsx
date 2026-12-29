@@ -133,6 +133,7 @@ import {
   skaterOf,
   TeamFacts,
 } from "./scrimmage";
+import { playerReads, readOf, Skating, teamReads } from "./skating";
 
 type Props = {
   data: HubData;
@@ -194,6 +195,10 @@ export function DatePage(props: Props) {
         player: visit.player,
         resource: visit.resource,
         lesson: visit.lesson,
+        ...(!more.filters && {
+          move: visit.move,
+          filters: { ...visit.filters, subject: subjectKey(subject) },
+        }),
       }),
       ...more,
     });
@@ -446,6 +451,25 @@ export function DatePage(props: Props) {
         )?.card.id
       : visit.resource;
   const spent = model.review ?? own;
+  // A player's reads belong to the jersey of their review, never to another.
+  const reads =
+    subject.kind === "team"
+      ? session
+        ? teamReads(session)
+        : []
+      : model.review && !done && model.review.number === skater?.number
+        ? playerReads({ data, staff }, model.review)
+        : [];
+  const [lastRead, setRead] = useState<string>();
+  const read = readOf(
+    reads,
+    {
+      move: visit.move,
+      spacing: visit.filters?.spacing,
+      teamNote: visit.filters?.teamNote,
+    },
+    lastRead,
+  );
   // Without a clip the goals and the shifts are the picture of the date.
   const league = !session && !model.sides && date && (
     <Game
@@ -803,6 +827,20 @@ export function DatePage(props: Props) {
           </Jersey>
         )}
         {league && cloneElement(league, { part: clip ? "all" : "lists" })}
+        {read && (
+          <Skating
+            {...{ reads, read, busy }}
+            choose={({ id, pick: { move, ...note } }) => {
+              setRead(id);
+              here({
+                move,
+                filters: { subject: subjectKey(subject), ...note },
+              });
+            }}
+            watch={leave}
+            practice={(page, detail) => leave({ page, detail })}
+          />
+        )}
         {!beside && rest}
       </div>
       {choosing && (

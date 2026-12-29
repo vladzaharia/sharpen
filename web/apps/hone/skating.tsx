@@ -40,7 +40,7 @@ export function skatingVisit({
   };
 }
 
-function SkateLine({ route }: SkatingExample) {
+export function SkateLine({ route }: SkatingExample) {
   const line = route.line?.map(
     ([x, y]) => [(1000 + x) / 10, (425 - y) / 10] as const,
   );

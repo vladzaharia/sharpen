@@ -24,7 +24,7 @@ import { replayClock } from "./replay/clock";
 import type { Surface } from "./review/model";
 import { skatingVisit } from "./skating";
 
-type Moment = {
+export type Moment = {
   id: string;
   kind: Scene;
   read: string;
@@ -66,7 +66,7 @@ export function teamMoments(session: Scrimmage, number?: number): Moment[] {
 
 // Fit both measured paths and keep the closest rink markings in view.
 // A leader connects a displaced sweater to its exact endpoint in traffic.
-function SpacingMap({ route }: { route: ShiftObservation }) {
+export function SpacingMap({ route }: { route: ShiftObservation }) {
   const path = (points: ShiftObservation["line"]) =>
     points.map(([x, y]) => [(x + 1000) / 10, (425 - y) / 10] as const);
   const line = path(route.line),

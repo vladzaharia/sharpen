@@ -18,6 +18,7 @@ import { stepList } from "../../../../src/team/coaching/steps";
 import type { Finding } from "../../../../src/team/coaching/topics";
 import { filmDrill, filmPlan } from "../../../../src/team/film-plan";
 import { PaneContext } from "../../../shell/frame";
+import { playerReads, readOf, teamReads } from "../date/skating";
 import { positionMoments, teamMoments } from "../observations";
 import { reviewedRoute } from "../replay/route-open";
 import { ReviewSurface } from "../review";
@@ -397,9 +398,17 @@ describe("Findings and coaching from team film", () => {
     expect(html(p)).toContain("Your positioning");
     p.filters = { subject: "personal", game: scrimmageKey(older.date) };
     const dated = html(p);
-    expect(dated).toContain("Pressure at the boards");
+    // The page of a date reads the paths, one second at a time.
+    expect(dated).not.toMatch(/Your positioning|across 2 scrimmages/);
     expect(dated).toContain("An opponent stays near the crease.");
-    expect(dated).not.toMatch(/turn away from the circle|across 2 scrimmages/);
+    const reads = playerReads({ data: p.data, staff: false }, recap(older));
+    expect(reads.map((r) => [r.title, r.shift, r.at])).toEqual([
+      ["Pressure at the boards", 1, 12],
+    ]);
+    expect(teamReads(older).map((r) => r.at)).toEqual([7, 35]);
+    const spacing = reads[0]?.id;
+    expect(readOf(reads, { spacing })).toBe(reads[0]);
+    expect(readOf(reads, { spacing: "gone" })).toBe(reads[0]);
     p.page = "coaching";
     const practice = html(p);
     expect(practice).toContain("#0 and opponent");

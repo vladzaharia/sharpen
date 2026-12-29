@@ -65,16 +65,14 @@ function scrimmageDate({ game, detail, ...visit }: Visit): Visit {
 }
 
 /** A visit that names a date opens the page of that date, whatever page it was
- * made for. Another club and a visit without a date keep their own, and so
- * does the review of a scrimmage: its skating is read only there. */
+ * made for. Another club and a visit without a date keep their own. */
 export function dated(visit: Visit): Visit {
   const { page, example, film, filters, detail, player, move } = visit;
-  if (move || filters?.spacing || filters?.teamNote) return visit;
   const game = example?.game ?? visit.game ?? filters?.game;
   if (!game) return visit;
   if (page === "scrimmages" && visit.at === undefined)
     return scrimmageDate(visit);
-  if (game.startsWith("scrimmage-")) return visit;
+  const { spacing, teamNote } = filters ?? {};
   const open = (subject?: string, habit?: string, half?: "do"): Visit =>
     subject && !ownSubject.test(subject)
       ? visit
@@ -82,7 +80,14 @@ export function dated(visit: Visit): Visit {
           page: "date",
           game,
           ...(isMetric(habit) && { detail: habit }),
-          ...(subject && { filters: { subject } }),
+          ...((subject || spacing || teamNote) && {
+            filters: {
+              ...(subject && { subject }),
+              ...(spacing && { spacing }),
+              ...(teamNote && { teamNote }),
+            },
+          }),
+          ...(move && { move }),
           ...(half && { half }),
           ...(visit.role && { role: visit.role }),
           ...(visit.watch && { watch: visit.watch }),
@@ -305,20 +310,23 @@ const plain =
  * the name. A drill's number is the one address without a row. */
 const addresses: Record<string, Address> = {
   // One date of one subject. The clip on top stays on the page that chose it.
-  reviews: (search) =>
-    search.game
-      ? {
-          page: "date",
-          game: search.game,
-          ...(isMetric(search.detail) && { detail: search.detail }),
-          ...(search.subject && { filters: { subject: search.subject } }),
-          ...(search.half === "do" && { half: "do" }),
-          ...(search.player &&
-            /^(\d{1,3}|all)$/.test(search.player) && { player: search.player }),
-          ...(search.lesson && { lesson: search.lesson }),
-          ...position(search),
-        }
-      : { page: "findings", ...position(search) },
+  reviews: (search) => {
+    if (!search.game) return { page: "findings", ...position(search) };
+    const { subject } = search;
+    const filters = { ...(subject && { subject }), ...chosen(search) };
+    return {
+      page: "date",
+      game: search.game,
+      ...(isMetric(search.detail) && { detail: search.detail }),
+      ...(Object.keys(filters).length > 0 && { filters }),
+      ...skating(search),
+      ...(search.half === "do" && { half: "do" }),
+      ...(search.player &&
+        /^(\d{1,3}|all)$/.test(search.player) && { player: search.player }),
+      ...(search.lesson && { lesson: search.lesson }),
+      ...position(search),
+    };
+  },
   findings: listed("findings"),
   goalies: listed("goalies"),
   coaching: listed("coaching"),

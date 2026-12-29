@@ -20,10 +20,6 @@
       flex-basis: 50%;
     }
   }
-  .hr-shift-moves .button {
-    padding-inline: var(--space-sm);
-    color: var(--accent);
-  }
   .hone-review .hr-bio {
     align-items: center;
   }
