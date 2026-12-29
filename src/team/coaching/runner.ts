@@ -46,12 +46,13 @@ import {
   opened,
   stored,
 } from "./places/lease";
-import type { LiveNet } from "./places/networks";
+import type { LiveNet, ModelFile } from "./places/networks";
 import type { AgainJob } from "./record/again";
 import { AgainWork } from "./record/again-work";
 import type { BodyJob } from "./record/bodies";
 import { BodyWork } from "./record/body-work";
 import type { NumberRow } from "./record/carry";
+import { CountWork } from "./record/count-work";
 import { type Head, jobHead } from "./record/form";
 import { keepRink, keptRink } from "./record/rinks";
 import {
@@ -573,11 +574,18 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
   startBody(job: BodyJob): Promise<void> {
     return this.bodies.start(job);
   }
-  yieldBody(): Promise<void> {
+  async yieldBody(): Promise<void> {
+    // First: ending the bodies' container also ends the count's.
+    await this.counting.yield();
     return this.bodies.yield();
   }
   stopBody(): Promise<void> {
     return this.bodies.stop();
+  }
+  /** A number reader is counted in an object of its own as well. */
+  private counting = new CountWork(() => ({ ctx: this.ctx, env: this.env }));
+  startCount(file: ModelFile): Promise<void> {
+    return this.counting.start(file);
   }
   /** A film that is read again at night has an object for each try. */
   private nightly = new AgainWork(() => ({
@@ -2392,6 +2400,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
   }
   async alarm(): Promise<void> {
     if (await this.bodies.alarm()) return;
+    if (await this.counting.alarm()) return;
     if (await this.saving.alarm()) return;
     if (await this.nightly.alarm()) return;
     this.dropWaiting(true);

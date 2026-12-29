@@ -90,8 +90,9 @@ type Lease = {
   since?: number;
 };
 type Waiting = { recording: boolean; seen: number };
-/** The one body job of the installation. It takes a place only while no review needs it. */
-type Body = { token: string; until: number };
+/** The one body job of the installation. It takes a place only while no review needs it. The count of a number reader
+ * holds the same one, and gives way to every review. */
+type Body = { token: string; until: number; count?: true };
 /** The one run that saves film. It takes a place and the sign-in, and only while no review needs them. */
 type Save = Body;
 /** The one film that is read again at night. It takes no processor, only `own` while no job wants anything. `seen` is its
@@ -171,9 +172,17 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
   learned() {
     return this.notes.learned();
   }
-  /** Each hour: which networks are live. */
-  wake() {
-    return this.notes.networks();
+  /** Each hour: which networks are live, and whether a number reader waits to be counted. */
+  async wake() {
+    await this.notes.networks();
+    const file = this.env.HONE_PROCESSING === "on" && this.notes.toCount();
+    if (file) await this.env.HONE_RUNNERS.getByName("count").startCount(file);
+  }
+  counted(sha256: string, result: { share: number; cuts: number }) {
+    this.notes.counted(sha256, result);
+  }
+  countFailed(sha256: string, token: string) {
+    this.notes.countFailed(sha256, token);
   }
   netsNow() {
     return this.notes.netsNow();
@@ -385,11 +394,13 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
     if (placed === "save" && save) return this.askSave(save);
     if (placed !== true) return false;
     const body = this.body();
-    return body && Object.keys(this.leases()).length >= processorSlots
+    return body &&
+      (body.count || Object.keys(this.leases()).length >= processorSlots)
       ? this.evict(body)
       : true;
   }
-  private async evict({ token, until }: Body) {
+  private async evict(body: Body) {
+    const { token, until } = body;
     const { kv } = this.ctx.storage;
     const runners = this.env.HONE_RUNNERS;
     const mine = () => kv.get<Body>("body")?.token === token;
@@ -402,7 +413,7 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
       // The review asks again. A runner that never answers holds it for a minute.
       if (mine())
         kv.put<Body>("body", {
-          token,
+          ...body,
           until: Math.min(until, Date.now() + 60000),
         });
       return false;
@@ -433,6 +444,15 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
       return false;
     // Outlive a stopped runner and its container, as a review's place does.
     kv.put<Body>("body", { token, until: until + 120000 });
+    return true;
+  }
+  /** The count of a number reader: only while no review has a place or waits for one. */
+  enterCount(token: string, until: number) {
+    if (Object.keys(this.leases()).length || !this.enterBody(token, until))
+      return false;
+    const { kv } = this.ctx.storage;
+    const body = this.body();
+    if (body) kv.put<Body>("body", { ...body, count: true });
     return true;
   }
   leaveBody(token: string) {

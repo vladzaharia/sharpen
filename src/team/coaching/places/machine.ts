@@ -1,3 +1,4 @@
+import openSet from "../../../../video/open-set.json";
 import manifest from "../../../../video/weights.json";
 import type { FilmWorkLine } from "../../../core/platform";
 import { platformOperators } from "../../../core/platform-operators";
@@ -37,6 +38,10 @@ const givenUp = 24 * hour;
 const untaught = 7 * 24 * hour;
 /** For the learning store's answer: nothing waits long for it. */
 const storeWait = 1000;
+/** A count asked for that has not come by then is told. */
+const uncountedAfter = 72 * hour;
+/** So many tries of one hash may fail; then it is not counted again, and that is told at once. */
+const countTries = 3;
 
 const messages = {
   walls: "Film walls do not hold. Games go elsewhere.",
@@ -80,6 +85,8 @@ export type Learned = {
         part?: Part;
         side?: "teach" | "choose" | "exam" | "trial";
       }
+    /** A number reader has waited three days for its count. The app says this, not the store. */
+    | { what: "uncounted" }
     /** Game records whose summary could not be read for five nights. */
     | { what: "heads"; missing: number }
   )[];
@@ -116,6 +123,10 @@ const failedTwice = 2;
 /** Jobs heard of: one said again counts once. */
 const heardKept = 50;
 type Failed = Word["failed"][number];
+type Counted = NonNullable<Word["counted"]>;
+/** The count the store asks for, and since when. */
+type Asked = ModelFile & { since: number };
+type Tries = { failed: number; token: string };
 
 const only = (v: unknown, keys: string[]): v is Record<string, unknown> =>
   typeof v === "object" &&
@@ -282,11 +293,20 @@ export class MachineNotes {
   }
   /** What the store says, or what it last said where it is slow or down. */
   async learned(): Promise<Learned | undefined> {
-    return (
-      (await this.#ask()) ??
-      this.#storage.kv.get<Learned>("learned") ??
-      undefined
-    );
+    const said =
+      (await this.#ask()) ?? this.#storage.kv.get<Learned>("learned");
+    const asked = this.#uncounted();
+    const overdue = asked && Date.now() - asked.since >= uncountedAfter;
+    const wanted = [asked, this.#releasedUncounted()];
+    if (!overdue && !wanted.some((file) => file && this.#spent(file.sha256)))
+      return said;
+    const { night = null, exceptions = [], stuck = null, why } = said ?? {};
+    return {
+      night,
+      stuck,
+      ...(why && { why }),
+      exceptions: [...exceptions, { what: "uncounted" }],
+    };
   }
   /** Nothing where no store is bound, or it does not answer in time. A late answer is still kept. */
   async #ask(): Promise<Learned | undefined> {
@@ -314,18 +334,86 @@ export class MachineNotes {
       v: 1,
       word: this.netsWord(),
       failed: this.#failed().slice(-4),
-      counted: null,
+      counted: this.#storage.kv.get<Counted>("counted") ?? null,
     };
     try {
       const asked = Promise.resolve(
         this.#env.HONE_LEARNING?.networks(said),
       ).then((answer) => {
-        if (checked(answer)) this.#storage.kv.put("networks", answer);
+        if (!checked(answer)) return;
+        this.#storage.kv.put("networks", answer);
+        this.#askedFor((answer as Answer).count);
       });
       await within(asked, AbortSignal.timeout(storeWait));
     } catch {
       console.error(JSON.stringify({ event: "film_networks_failed" }));
     }
+  }
+  /** Another network asked for: the last count is no longer said, and its three days begin. */
+  #askedFor(count: unknown) {
+    const { kv } = this.#storage;
+    if (!only(count, ["sha256", "bytes"]) || !modelFile(count, maxNetwork)) {
+      kv.delete("count-asked");
+      return;
+    }
+    const { sha256, bytes } = count;
+    if (kv.get<Asked>("count-asked")?.sha256 === sha256) return;
+    kv.put<Asked>("count-asked", { sha256, bytes, since: Date.now() });
+    if (kv.get<Counted>("counted")?.sha256 !== sha256) kv.delete("counted");
+  }
+  #uncounted() {
+    const asked = this.#storage.kv.get<Asked>("count-asked");
+    return asked?.sha256 === this.#storage.kv.get<Counted>("counted")?.sha256
+      ? undefined
+      : asked;
+  }
+  /** The released number reader, and the mark of the release it was counted in. */
+  #released() {
+    const sha256 = manifest.numbers.live;
+    const { versions } = manifest.numbers;
+    const { bytes } = (versions as Record<string, { bytes: number }>)[
+      sha256
+    ] as { bytes: number };
+    const release = `${sha256}:${openSet.sha256}:${this.#env.HONE_PACKAGE}`;
+    return { file: { sha256, bytes }, release };
+  }
+  #releasedUncounted(): ModelFile | undefined {
+    const { file, release } = this.#released();
+    const done = this.#storage.kv.get<{ release: string }>("counted-released");
+    return done?.release === release ? undefined : file;
+  }
+  #tries(sha256: string) {
+    return this.#storage.kv.get<Tries>(`count-tries:${sha256}`);
+  }
+  #spent(sha256: string) {
+    return (this.#tries(sha256)?.failed ?? 0) >= countTries;
+  }
+  /** A try told twice counts once. */
+  countFailed(sha256: string, token: string) {
+    const before = this.#tries(sha256);
+    if (before?.token === token) return;
+    this.#storage.kv.put<Tries>(`count-tries:${sha256}`, {
+      failed: (before?.failed ?? 0) + 1,
+      token,
+    });
+  }
+  /** What is to be counted now: what the store asks for, else the released reader once after a release. */
+  toCount(): ModelFile | undefined {
+    const asked = this.#uncounted();
+    if (asked && !this.#spent(asked.sha256))
+      return { sha256: asked.sha256, bytes: asked.bytes };
+    const released = this.#releasedUncounted();
+    return released && !this.#spent(released.sha256) ? released : undefined;
+  }
+  counted(sha256: string, { share, cuts }: { share: number; cuts: number }) {
+    if (cuts !== openSet.cuts) return;
+    const { kv } = this.#storage;
+    const found: Counted = { sha256, share, cuts };
+    const { file, release } = this.#released();
+    if (sha256 === file.sha256)
+      kv.put("counted-released", { release, ...found });
+    if (kv.get<Asked>("count-asked")?.sha256 === sha256)
+      kv.put<Counted>("counted", found);
   }
   /** The list a new job takes. A part without a row runs the released network. */
   netsNow(): LiveNet[] {
