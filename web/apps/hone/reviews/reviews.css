@@ -385,6 +385,32 @@
       margin-block-start: 32px;
     }
   }
+  /* The picture gives way first. Where that is not enough it stands under the
+     button, which stays on the first screen. */
+  @media (max-height: 820px) {
+    .hone-reviews .hone-date__poster {
+      min-block-size: 52px;
+    }
+    .hone-reviews .hone-date__poster .ui-poster {
+      --tall: 0.08;
+    }
+    .hone-reviews__do {
+      order: -1;
+    }
+    .hone-reviews__reel {
+      margin-block-start: 0;
+    }
+  }
+  @media (max-height: 880px) {
+    @container shell-main (min-width: 48em) and (max-width: 55.99em) {
+      .hone-reviews__do {
+        order: -1;
+      }
+      .hone-reviews__reel {
+        margin-block-start: 0;
+      }
+    }
+  }
   @media (max-height: 500px) {
     .hone-reviews .hone-date__poster {
       min-block-size: 0;
