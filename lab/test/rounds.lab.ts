@@ -135,6 +135,8 @@ describe("a round of teaching", () => {
     });
     await second();
     await second();
+    // A pass in another night leaves no night without a step behind.
+    vi.setSystemTime(NOW + DAY);
     const last = await turn(
       {
         state: "passed",
@@ -152,6 +154,7 @@ describe("a round of teaching", () => {
     const onnx = await sha(CANDIDATE);
     expect(await round()).toMatchObject({
       state: "passed",
+      still: 0,
       onnx,
       taught_on: JSON.stringify(TEACH),
       counted: JSON.stringify({
