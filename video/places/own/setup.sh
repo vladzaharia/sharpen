@@ -625,7 +625,9 @@ git_here() {
 
 fetch_code() {
     git_here init -q --bare --template=
-    git_here -c fetch.fsckObjects=true fetch -q --no-tags "$REPOSITORY" "$BRANCH" || die "The code could not be fetched."
+    # Killed by `within`, git leaves its helper with a silent server, and the helper may hold the set-up's lock.
+    git_here -c fetch.fsckObjects=true -c http.lowSpeedLimit=1 -c http.lowSpeedTime=60 \
+        fetch -q --no-tags "$REPOSITORY" "$BRANCH" || die "The code could not be fetched."
     git_here merge-base --is-ancestor "$1" FETCH_HEAD || die "The commit is not on $BRANCH."
     before=$(installed)
     if [ -n "$before" ] && [ "$before" != "$1" ] && git_here merge-base --is-ancestor "$1" "$before"; then

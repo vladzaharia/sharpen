@@ -94,6 +94,15 @@ const underWay = (state: string | null) =>
 const sheetKey = (job: string) => `hone-scout:numbers:${job}`;
 type Asked = { job: string; provider: string; gameRef: string }[];
 
+/** A reading that is over waits for no page: its job leaves every mark. */
+function unmark(kv: SyncKvStorage, job: string) {
+  for (const [key, asked] of [...kv.list<Asked>({ prefix: sheetAskKey("") })]) {
+    const rest = asked.filter((a) => a.job !== job);
+    if (!rest.length) kv.delete(key);
+    else if (rest.length < asked.length) kv.put(key, rest);
+  }
+}
+
 function note(
   sql: Sql,
   teamId: string,
@@ -217,6 +226,7 @@ async function finish(core: Core, guildId: string, row: Read, now: number) {
       now,
       row.job,
     );
+    unmark(kv, row.job);
     console.log(
       JSON.stringify({
         event: "hone_scout",
@@ -346,8 +356,13 @@ export function autoScoutResponse(core: Core, response: FeedResponse) {
   const { kv } = core.storage;
   const key = sheetAskKey(response.key);
   const asked = kv.get<Asked>(key);
-  if (!asked || response.status !== 200 || response.refused) return;
+  if (!asked) return;
+  // A page that is missing or refused for good ends the ask. After any other failure it is asked for again.
+  const over =
+    response.refused === "disallowed" || [404, 410].includes(response.status);
+  if (!over && (response.status !== 200 || response.refused)) return;
   kv.delete(key);
+  if (over) return;
   for (const { job, provider, gameRef } of asked) {
     // A settled reading has no more use for them, and nothing would remove them.
     const open = core.storage.sql

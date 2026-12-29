@@ -1164,6 +1164,12 @@ class FollowTests(MadeUpMac):
         self.assertEqual(said.count(" pip "), 1)
         self.assertIn("--target", said)
 
+    def test_a_silent_server_ends_the_fetch_by_itself(self) -> None:
+        # `within` kills git alone: its helper would go on, and could hold the set-up's lock.
+        self.done("install", ONE)
+        (fetch,) = [call for call in self.calls() if " fetch -q " in call]
+        self.assertIn("-c http.lowSpeedLimit=1 -c http.lowSpeedTime=60", fetch)
+
     def test_one_set_up_at_a_time(self) -> None:
         self.following()
         before = self.machine()

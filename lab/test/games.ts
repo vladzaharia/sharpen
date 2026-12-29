@@ -146,7 +146,7 @@ export const begins = (more: object = {}) =>
     ...more,
   });
 /** Nobody has entered the network of the puck in these tests. */
-export const NO_PUCK = { what: "failed", part: "puck", bar: null };
+export const NO_PUCK = { what: "empty", part: "puck" };
 export async function ready(sides: Record<string, object> = {}) {
   for (const [n, game] of [...TEACH, CHOOSE, ...EXAM].entries())
     await read(game, `2026-12-0${n + 1}`, sides[game]);

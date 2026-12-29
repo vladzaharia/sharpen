@@ -226,6 +226,9 @@ def git(*words: str, signers: str = SIGNERS, limit: float = GIT_LIMIT) -> tuple[
         "fetch.fsckObjects=true",
         "maintenance.auto=false",
         "gc.auto=0",
+        # A silent server: git's helper ends by itself, also where git was killed.
+        "http.lowSpeedLimit=1",
+        "http.lowSpeedTime=60",
         # Another kind of signature than ours is never asked about.
         "gpg.program=/usr/bin/false",
         "gpg.x509.program=/usr/bin/false",

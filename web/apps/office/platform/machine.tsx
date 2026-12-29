@@ -140,6 +140,8 @@ function exception(one: Exception) {
       return one.trial
         ? because(`${PART[one.part]}: trial failed`, one.bar && WORSE[one.bar])
         : because(`${PART[one.part]}: exam failed`, one.bar && MISSED[one.bar]);
+    case "empty":
+      return `${PART[one.part]}: nothing to start from`;
     case "form":
       return `${PART[one.part]}: no graphics form for ${nights(one.nights)}`;
     case "teaching":
@@ -168,10 +170,11 @@ export const besideLines = (all: Learned["beside"], part: Part) =>
         : `${stage} ${count(done)} of ${count(of)} games`,
     );
 
-const WHY: Record<NonNullable<Learned["why"]>, string> = {
+export const WHY: Record<NonNullable<Learned["why"]>, string> = {
   no_film: "Nothing to read",
   no_time: "No time left",
   resting: "Films failed three times",
+  no_map: "Only films without a rink map",
 };
 
 /** "Last night" only when it is; an older one by its day. */
