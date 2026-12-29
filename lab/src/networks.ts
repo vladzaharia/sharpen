@@ -87,6 +87,7 @@ export const isEnough = ({
 /** Why a round that passed its trial does not go live yet, by the first thing that is missing. */
 export type Missing =
   | "trial"
+  | "floor"
   | "size"
   | "form"
   | "count"
@@ -116,6 +117,7 @@ export function missingOf(
     lastSwitch,
     watched,
     unmarked,
+    gone,
   }: {
     said: Said | null;
     /** Of this part. */
@@ -124,9 +126,12 @@ export function missingOf(
     watched: boolean;
     /** Its network never saw a game that was taken out. */
     unmarked: boolean;
+    /** A release or a way back took what it was tried against. */
+    gone: boolean;
   },
 ): Missing | null {
   if (round.state !== "trial" || round.yes_at === null) return "trial";
+  if (gone) return "floor";
   if (!round.onnx_bytes || round.onnx_bytes > maxNetwork) return "size";
   if (round.part === "numbers") {
     const { form, form_bytes, form_at } = round;

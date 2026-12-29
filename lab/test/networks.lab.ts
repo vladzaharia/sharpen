@@ -338,7 +338,13 @@ describe("what a switch waits for", () => {
     count_set: openSet.sha256,
     yes_at: NOW,
   };
-  const all = { said, lastSwitch: null, watched: false, unmarked: true };
+  const all = {
+    said,
+    lastSwitch: null,
+    watched: false,
+    unmarked: true,
+    gone: false,
+  };
 
   it("is named by the first thing that is missing", () => {
     const missing = (more: object = {}, facts: object = {}) =>
@@ -357,6 +363,7 @@ describe("what a switch waits for", () => {
     expect(missing({}, { said: { ...said, at: NOW - DAY - 1 } })).toBe("app");
     expect(missing({}, { said: { ...said, word: "released" } })).toBe("word");
     expect(missing({}, { unmarked: false })).toBe("taken_out");
+    expect(missing({}, { gone: true })).toBe("floor");
     // The judge of the puck has no form and no count.
     expect(missing({ part: "puck", form_at: null, share: null })).toBeNull();
   });

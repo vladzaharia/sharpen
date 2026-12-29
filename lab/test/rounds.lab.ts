@@ -1090,6 +1090,42 @@ describe("an exception in a part", () => {
     expect(await rows("broken")).toEqual([]);
   });
 
+  it("is told no more once it has not come again for two days, and counts from one after that", async () => {
+    await torn();
+    await turn({ state: "nothing" });
+    for (const n of [1, 2]) {
+      vi.setSystemTime(NOW + n * DAY);
+      await idle();
+    }
+    const broken = { what: "broken", part: "puck", nights: 3 };
+    await sql(
+      `UPDATE rounds SET state = 'closed', ended = 1 WHERE part = 'puck'`,
+    );
+    vi.setSystemTime(NOW + 4 * DAY);
+    expect((await learned()).exceptions).toContainEqual(broken);
+    vi.setSystemTime(NOW + 5 * DAY);
+    expect((await learned()).exceptions).not.toContainEqual(broken);
+    await sql(
+      `UPDATE rounds SET state = 'open', ended = NULL WHERE part = 'puck'`,
+    );
+    await idle();
+    expect(await rows("broken")).toMatchObject([{ what: "step", days: 1 }]);
+  });
+
+  it.each(["told", "beside", "stale"])(
+    "ends no round where only %s broke off for fourteen days",
+    async (what) => {
+      await turn({ state: "goes on" }, { "state-1": "one" });
+      await sql(
+        `INSERT INTO broken (part, what, day, days) VALUES ('numbers', ?, '2036-01-10', 14)`,
+        what,
+      );
+      vi.setSystemTime(NOW + DAY);
+      await turn({ state: "goes on" }, { "state-2": "two" });
+      expect(await round()).toMatchObject({ state: "open", word: null });
+    },
+  );
+
   it("leaves no turn behind when an answer cannot be taken in", async () => {
     const program = new Teacher();
     const courier = await taken(program);
@@ -1104,6 +1140,10 @@ describe("an exception in a part", () => {
   it("is named at once where nothing else can be told of its part", async () => {
     await passed();
     await sql(`UPDATE rounds SET state = 'failed', counted = '{'`);
+    // Those of last week are over, also when it is this step that throws again.
+    await sql(
+      `INSERT INTO broken (part, what, day, days) VALUES ('numbers', 'told', '2036-01-03', 7)`,
+    );
     expect((await learned()).exceptions).toEqual([
       { what: "broken", part: "numbers", nights: 1 },
       NO_PUCK,
