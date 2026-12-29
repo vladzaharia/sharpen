@@ -508,7 +508,7 @@ export function ratingsWake(
   return due ? [Math.max(now + 100, storage.kv.get<number>(NEXT) ?? 0)] : [];
 }
 
-/** Once a day from the alarm: the server's own choice, then the store. True when the day's run was one that sends. */
+/** Once a day from the alarm: the server's own choice, then the store. */
 export async function ratingsDay(
   storage: Storage,
   env: SendEnv,
@@ -533,5 +533,4 @@ export async function ratingsDay(
       }),
     );
   }
-  return !halted;
 }
