@@ -8,6 +8,7 @@ import os
 import tempfile
 import threading
 import unittest
+import zipfile
 from collections.abc import Callable
 from contextlib import closing, redirect_stderr
 from hashlib import sha256
@@ -184,6 +185,31 @@ class ChipTests(unittest.TestCase):
         self.assertEqual(self.model.return_value.read.call_count, 2)
         self.assertEqual(self.off(), 1)
         self.processors.assert_called_once_with()
+
+    def test_a_form_that_is_not_packed_as_a_form_is_never_unpacked(self) -> None:
+        def packed(names: list[str], how: int = zipfile.ZIP_STORED) -> bytes:
+            out = io.BytesIO()
+            with zipfile.ZipFile(out, "w", how) as archive:
+                for name in names:
+                    archive.writestr(name, b"weights")
+            return out.getvalue()
+
+        cases = {
+            "members": packed([f"{n}" for n in range(chip._MEMBERS + 1)]),
+            "size": packed(["a", "b"]),
+            "deflated": packed(["a"], zipfile.ZIP_DEFLATED),
+        }
+        for name, data in cases.items():
+            with (
+                self.subTest(name),
+                patch.object(chip, "_graphics", return_value=True),
+                patch.object(chip, "_objc"),
+                patch.object(chip, "_UNPACKED", 13),  # Two of these members are 14 bytes.
+                patch.object(zipfile.ZipFile, "extractall") as unpacked,
+                self.assertRaises(chip._Failed),
+            ):
+                _OPENS(_FORM, data)
+            unpacked.assert_not_called()
 
     def test_here_several_are_made_at_a_time_and_given_in_order(self) -> None:
         second = threading.Event()
