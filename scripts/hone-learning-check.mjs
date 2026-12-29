@@ -275,10 +275,10 @@ export function checkLearning(capture) {
     const screen = page.locator(".hone-film-focus");
     // Under the film, and beside the page where there is room.
     const side = page.locator(".hone-frame__side");
-    // One of the actions under the film on the coaching page. A player has no
-    // Coaching page in the menu: it is Follow-up of Reviews.
-    await visitHone(page, staff ? "Coaching" : "Reviews");
-    if (!staff) await button("Follow-up").click();
+    // Under the film of a habit: for a player on Follow-up of Reviews, for a
+    // Captain on What to do of the team's Reviews.
+    await visitHone(page, "Reviews");
+    await button(staff ? "What to do" : "Follow-up").click();
     const entry = button(focus);
     await entry.waitFor();
     await capture(t, `${name}-hub`);
@@ -429,7 +429,7 @@ export function checkLearning(capture) {
     await heading(focus);
     await screen.getByRole("heading", { name: "Pass", exact: true }).waitFor();
     await button("Back").click();
-    await heading("What to practice");
+    await heading(staff ? "Reviews" : "What to practice");
     await visitHone(page, "Overview");
     await hubHeading(page, "Hone+");
     if (staff) {

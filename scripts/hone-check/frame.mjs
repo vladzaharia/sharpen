@@ -257,7 +257,7 @@ export async function enter(t, options, traffic) {
     assert.deepEqual(await links.allTextContents(), [
       "Overview",
       "Reviews",
-      ...(staff ? ["Coaching", "Scouting"] : []),
+      ...(staff ? ["Scouting"] : []),
       "Open ice",
       ...(staff
         ? ["OnIce Training", "Team credits"]
