@@ -522,6 +522,9 @@ refused_deletion() {
     NOTE="said 'left: word', then removed all"
 }
 
+# Asked without a signal: while sudo reads its rules it is root's alone, and a signal is refused.
+still_runs() { ps -p "$1" >/dev/null; }
+
 # What a power cut leaves: every process of the set-up and of what it started gone at once.
 power_lost() { # the set-up's word
     sudo pkill -9 -f "[s]etup.sh $1" || true
@@ -540,7 +543,7 @@ cut_after_swap() {
     (cd / && exec sudo sh "$TMP/setup.sh" update "$THREE") </dev/null >"$SAID" 2>&1 &
     run=$!
     until [ "$(installed 2>/dev/null)" = "$THREE" ]; do
-        kill -0 "$run"
+        still_runs "$run"
         [ "$left" -gt 0 ]
         sleep 0.2
         left=$((left - 1))
@@ -666,7 +669,7 @@ cut_run() {
     (cd / && exec sudo sh "$TMP/setup.sh" install "$THREE") </dev/null >"$SAID" 2>&1 &
     run=$!
     until sudo test -e "/opt/hone/new/$LABEL.trial.plist"; do
-        kill -0 "$run"
+        still_runs "$run"
         [ "$left" -gt 0 ]
         sleep 1
         left=$((left - 1))
