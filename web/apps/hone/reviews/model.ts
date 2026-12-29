@@ -37,16 +37,6 @@ export type HabitDate = {
 
 const SCRIMMAGE = "scrimmage-";
 
-/** A date opens its own page. A scrimmage still has one apart. */
-export const openDate = (
-  subject: DateSubject,
-  game: string,
-  more?: Pick<Visit, "detail" | "half" | "role">,
-): Visit =>
-  game.startsWith(SCRIMMAGE)
-    ? { page: "scrimmages", game: game.slice(SCRIMMAGE.length) }
-    : dateVisit(subject, game, more);
-
 export const reviewsVisit = (
   subject: DateSubject,
   more: Pick<Visit, "detail" | "half" | "role" | "list"> = {},
@@ -74,7 +64,7 @@ export function reviewsModel(data: HoneData, subject: DateSubject) {
       ...row,
       session: row.id.startsWith(SCRIMMAGE) ? "scrimmage" : row.session,
       list: row.id.startsWith(SCRIMMAGE) ? "scrimmages" : "games",
-      open: openDate(subject, row.id),
+      open: dateVisit(subject, row.id),
     });
   };
   for (const listing of data.replays ?? []) {

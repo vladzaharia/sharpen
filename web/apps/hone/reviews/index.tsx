@@ -61,7 +61,12 @@ import { opponentTeam } from "../../player/shared";
 import { clubDay } from "../club-zone";
 import type { HubData, Visit } from "../data";
 import date from "../date/date.css?url";
-import { type DateSubject, subjectKey, subjectOf } from "../date/model";
+import {
+  type DateSubject,
+  dateVisit,
+  subjectKey,
+  subjectOf,
+} from "../date/model";
 import { DrillStill } from "../film";
 import { FilmStyles } from "../film/styles";
 import type { HomeProps } from "../hub";
@@ -76,6 +81,7 @@ import { HalfSwitch } from "../one/half";
 import { Head } from "../one/head";
 import { Marks, Rail } from "../one/marks";
 import { Row, Rows, Verdict } from "../one/row";
+import { SkillWay } from "../one/skill";
 import { Start } from "../one/start";
 import { askPlan } from "../practice/asked";
 import { canSave, draftOf, samePlan, toggleDrill } from "../practice/session";
@@ -93,7 +99,6 @@ import {
   type FilmDate,
   habitDates,
   type List,
-  openDate,
   reviewsModel,
   reviewsVisit,
 } from "./model";
@@ -279,7 +284,7 @@ export function Reviews(props: Props) {
                   own={own}
                   open={(game) =>
                     leave(
-                      openDate(subject, game, {
+                      dateVisit(subject, game, {
                         detail: habit,
                         role: visit.role,
                       }),
@@ -440,7 +445,7 @@ export function Reviews(props: Props) {
             const whose = subjectOf(data, staff, next.subject);
             if (next.subject.startsWith("scout-"))
               leave({ page: "watch", filters: { subject: next.subject } });
-            else if (next.game) leave(openDate(whose, next.game));
+            else if (next.game) leave(dateVisit(whose, next.game));
             else if (whose.kind === "player")
               leave({ page: "players", player: keyOf(whose.id) });
             else change(reviewsVisit(whose));
@@ -694,7 +699,6 @@ function Drill({
     );
   const drill = setupOf(setup);
   const plan = planned(props, setup);
-  const skill = relatedSkill(setup.i, !!drill.detail?.endsWith("g"));
   const focus = card && (() => leave({ page: "focus", detail: card.id }));
   return (
     <div className="hone-reviews__drill">
@@ -762,17 +766,11 @@ function Drill({
               },
         ]}
       />
-      {skill && (
-        <button
-          type="button"
-          className="hone-reviews__skill"
-          onClick={() => leave({ page: "path", detail: skill.id })}
-        >
-          <Waypoints aria-hidden />
-          {skill.title}
-          <ChevronRight aria-hidden />
-        </button>
-      )}
+      <SkillWay
+        drill={setup.i}
+        goalie={!!drill.detail?.endsWith("g")}
+        leave={leave}
+      />
     </div>
   );
 }

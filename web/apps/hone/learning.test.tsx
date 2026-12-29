@@ -496,13 +496,13 @@ describe("Learning visits and Back", () => {
   it("restores jersey zero and the first shift without losing the dated scrimmage list", () => {
     const game = "2030-01-06";
     const list = honeEntry({ section: "scrimmages", game, detail: "0" });
-    const replay = honeHistory([list], {
+    const film: Visit = {
       page: "scrimmages",
       game,
       detail: "0",
       playerView: true,
-      at: 0,
-    });
+    };
+    const replay = honeHistory([list], { ...film, at: 0 });
     const mark = {
       game,
       at: 7.000003,
@@ -520,7 +520,7 @@ describe("Learning visits and Back", () => {
     const back = honeHistory(honeHistory(nested, "back"), "back");
     expect(back).toStrictEqual([
       list,
-      { ...list, playerView: true, at: mark.at, bookmark: mark },
+      { ...film, at: mark.at, bookmark: mark },
     ]);
     expect(honeHistory(back, "back")).toStrictEqual([list]);
   });
