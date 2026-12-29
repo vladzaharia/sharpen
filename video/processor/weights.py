@@ -308,6 +308,8 @@ def take(
     try:
         folder.mkdir(mode=0o700, exist_ok=True)
         data = body.read(size)
+        if len(data) != size:  # The line's fault, not the file's.
+            return 503, "cut"
         if not form:
             check(data, size, digest, name)
         elif sha256(data).hexdigest() != digest:
@@ -321,9 +323,12 @@ def take(
             (folder / f"{name}.{bound}.form.json").write_text(json.dumps(note))
         else:
             (folder / f"{name}.json").write_text(json.dumps({"file": file, **note}))
-    except (OSError, Refused) as error:
+    except Refused as error:
         part.unlink(missing_ok=True)
-        return 400, str(error) if isinstance(error, Refused) else "disk"
+        return 400, str(error)
+    except OSError:
+        part.unlink(missing_ok=True)
+        return 500, "disk"
     return 204, None
 
 

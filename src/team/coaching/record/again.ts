@@ -54,7 +54,12 @@ const netsAtNight = 2 * 60 * 60_000;
 
 const standing = (settled: Settled, part: TaughtPart) =>
   settled[part] ?? { sha256: manifest[part].live, since: 0 };
-function lastSettled(before: Settled = {}, nets: LiveNet[]): Settled {
+/** A part the list leaves out stays as it was, unless the word is "released". */
+function lastSettled(
+  before: Settled = {},
+  nets: LiveNet[],
+  released: boolean,
+): Settled {
   return Object.fromEntries(
     taught.map((part) => {
       const row = nets.find((n) => n.part === part);
@@ -64,7 +69,7 @@ function lastSettled(before: Settled = {}, nets: LiveNet[]): Settled {
         part,
         row
           ? { sha256: row.net.sha256, since: row.since }
-          : { sha256: manifest[part].live, since: 0 },
+          : standing(released ? {} : before, part),
       ];
     }),
   );
@@ -143,6 +148,8 @@ export type AgainJob = Again & {
   rink: { venue: string; surface: string };
   /** Its networks, frozen with the order. None: the released ones. */
   nets?: LiveNet[];
+  /** The ones the earlier tries broke with, left out of this last one. */
+  doubted?: LiveNet[];
 };
 /** Why a try ended without a new record. `stopped` is no failure of the film; `busy`, a machine that gave a film back
  * after it began reading, is none until the film has come back too often. */
@@ -403,6 +410,7 @@ export async function deliverAgain(core: Core) {
   if (!guild || !env) return;
   let nets: LiveNet[] | undefined;
   let settled: Settled = {};
+  let listed = true;
   for (let n = 0; n < looks; n++) {
     const now = Date.now();
     const seconds = Math.floor(now / 1000);
@@ -422,12 +430,15 @@ export async function deliverAgain(core: Core) {
     if (!nets) {
       const before = storage.kv.get<Settled>("again-nets");
       try {
-        nets = await env.HONE_COORDINATOR.getByName("installation").netsNow();
-        settled = lastSettled(before, nets);
+        const installation = env.HONE_COORDINATOR.getByName("installation");
+        const released = (await installation.netsWord()) === "released";
+        nets = await installation.netsNow();
+        settled = lastSettled(before, nets, released);
         storage.kv.put("again-nets", settled);
       } catch {
         // No list: the released networks, and what was held against stays.
         nets = [];
+        listed = false;
         settled = before ?? {};
       }
     }
@@ -466,6 +477,8 @@ export async function deliverAgain(core: Core) {
       if (!ready) wait(nextNight(now));
       else if (!read) wait(at + later);
       else if (!order || !found) put(sql, next, "rests", {}, versions);
+      // Without a list, reading a film again for its network is reading for nothing.
+      else if (found.forNets && !listed) wait(at + later);
       else if (
         !fitsNight(found.seconds, Date.now(), night.until) ||
         (found.forNets && spent + takes > netsAtNight)
@@ -477,6 +490,13 @@ export async function deliverAgain(core: Core) {
             until: night.until,
             ms: spent + takes,
           });
+        // The last try goes without the learned networks: if it finishes, they were why the others did not.
+        const doubted =
+          tries >= maxTries - 1
+            ? (nets ?? []).filter((n) => n.net.sha256 !== n.floor)
+            : [];
+        if (doubted.length)
+          console.log(JSON.stringify({ event: "film_networks_released" }));
         const run: AgainJob = {
           guildId: guild,
           teamId: team_id,
@@ -485,7 +505,7 @@ export async function deliverAgain(core: Core) {
           until: night.until,
           seconds: found.seconds,
           ...order,
-          nets,
+          ...(doubted.length ? { nets: [], doubted } : { nets }),
         };
         put(sql, next, "running", { at: at + resend, tries, run }, versions);
         return run;

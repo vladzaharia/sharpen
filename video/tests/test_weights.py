@@ -173,6 +173,16 @@ class HandoverTests(unittest.TestCase):
         self.assertEqual(weights.ran(), {"finder": digest(GOOD), "puck-b": digest(GOOD)})
         self.assertEqual((self.server.size, self.server.staging), (0, set()))
 
+    def test_a_cut_body_and_a_full_disk_are_not_the_files_fault(self) -> None:
+        def take(sent: bytes) -> tuple[int, str | None]:
+            return weights.take(
+                self.server.root, io.BytesIO(sent), len(GOOD), digest(GOOD), "finder", "a.onnx"
+            )
+
+        self.assertEqual(take(GOOD[:-1]), (503, "cut"))
+        with patch.object(Path, "write_bytes", side_effect=OSError(28, "full")):
+            self.assertEqual(take(GOOD), (500, "disk"))
+
     def test_a_wrong_file_is_not_kept_and_a_changed_one_is_not_given(self) -> None:
         bad = model("com.example")
         for data, want, part, file in (

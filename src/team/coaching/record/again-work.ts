@@ -516,14 +516,17 @@ export class AgainWork {
     return this.next({ ...work, stage: "take", step: firstStep });
   }
   private async tellNets({ job, weights }: Work, head: Head) {
-    if (!job.nets?.length) return;
+    const { doubted } = job;
+    const nets = doubted ?? job.nets;
+    if (!nets?.length) return;
     try {
       await within(
         Promise.resolve(
           this.coordinator().netsRan(job.made, {
-            nets: job.nets,
-            said: head.nets,
-            refused: weights?.refused,
+            nets,
+            ...(doubted
+              ? { refused: doubted.map((n) => n.part) }
+              : { said: head.nets, refused: weights?.refused }),
           }),
         ),
         AbortSignal.timeout(callWait),

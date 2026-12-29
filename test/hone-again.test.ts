@@ -467,6 +467,85 @@ describe("films and the networks", () => {
   });
 });
 
+describe("a list that is not whole", () => {
+  const other = "a".repeat(64);
+  const installation = () =>
+    real.HONE_COORDINATOR.getByName("installation") as DurableObjectStub;
+  const keeps = (networks: object[], word = "itself") =>
+    runInDurableObject(installation(), (_, { storage }) => {
+      storage.kv.put("networks-word", word);
+      storage.kv.put("networks", { v: 1, count: null, networks });
+    });
+  const judge = {
+    part: "puck-judge" as const,
+    floor: manifest["puck-judge"].live,
+    net: { sha256: other, bytes: 5 },
+    since: 1,
+    settled: true,
+  };
+  afterEach(() =>
+    runInDurableObject(installation(), (_, { storage }) => storage.deleteAll()),
+  );
+  const made = () =>
+    game("made", {
+      versions: versionsNow(),
+      nets: { "puck-judge": other },
+    });
+
+  it("leaves a part it does not name as it was, but not under released", async () => {
+    await made();
+    await keeps([judge]);
+    expect(await tick()).toEqual([]);
+    await keeps([]);
+    pass(day);
+    await db((sql) => sql.exec("DELETE FROM hone_again"));
+    expect(await tick()).toEqual([]);
+    await keeps([judge], "released");
+    pass(day);
+    await db((sql) => sql.exec("DELETE FROM hone_again"));
+    expect((await only()).film).toBe(film("made"));
+  });
+
+  it("starts no film for its network alone when there is no list", async () => {
+    await made();
+    await keeps([judge]);
+    expect(await tick()).toEqual([]);
+    pass(day);
+    await db((sql) => sql.exec("DELETE FROM hone_again"));
+    // What was held against last: another network than the film's.
+    await db((_, { storage }) =>
+      storage.kv.put("again-nets", {
+        "puck-judge": { sha256: "c".repeat(64), since: 2 },
+      }),
+    );
+    expect(
+      await tick({
+        HONE_COORDINATOR: {
+          getByName: () => ({
+            netsWord: () => Promise.reject(new Error("down")),
+          }),
+        } as unknown as Env["HONE_COORDINATOR"],
+      }),
+    ).toEqual([]);
+  });
+
+  it("is left out of the third try, which remembers what it left out", async () => {
+    await game("first");
+    await keeps([judge]);
+    for (let night = 1; night <= 2; night++) {
+      const job = await only();
+      expect(job.nets).toEqual([judge]);
+      await end(job, "failed");
+      vi.setSystemTime(one + night * day);
+    }
+    const last = await only();
+    expect([last.nets, last.doubted]).toEqual([[], [judge]]);
+    expect(log).toHaveBeenCalledWith(
+      JSON.stringify({ event: "film_networks_released" }),
+    );
+  });
+});
+
 describe("the end of a try", () => {
   it("rests after three nights that failed, until another raise", async () => {
     await game("first");

@@ -36,6 +36,8 @@ export type Handover = {
   tried: string[];
   /** Names as in `tried`: the film program refused the file, or the bucket lacks it. */
   refused?: string[];
+  /** The networks that came over. Only their forms follow. */
+  arrived?: string[];
 };
 
 /** The released networks, with those of the job's list in their place. */
@@ -166,7 +168,12 @@ export async function handWeights(
   // On the way to a place of our own the files may take what the job has to spare.
   const left = (own ? state.spent : state.until) - Date.now();
   const all = files(list, floor, state.refused ?? [], own);
-  const next = all.find((w) => !state.tried.includes(sent(w)));
+  // The program knows no form whose network is not there.
+  const next = all.find(
+    (w) =>
+      !state.tried.includes(sent(w)) &&
+      (!isForm(w) || state.arrived?.includes(sent(w).replace(".coreml", ""))),
+  );
   if (!bucket || !next || left <= 0) return false;
   state.tried.push(sent(next));
   await save();
@@ -181,6 +188,10 @@ export async function handWeights(
     came = await send(bucket, fetch, next, AbortSignal.timeout(time));
   } catch {
     // The film program checks what it was given. Nothing here depends on it.
+  }
+  if (came === "arrived") {
+    state.arrived = [...(state.arrived ?? []), sent(next)];
+    await save();
   }
   if (came === "refused") {
     state.refused = [...(state.refused ?? []), sent(next)];

@@ -932,6 +932,40 @@ describe("a night with one film", () => {
     );
   });
 
+  it.each(["its own", "left out of the last try"])(
+    "counts a network %s when the film is done",
+    async (which) => {
+      const h = await night();
+      const judge = {
+        part: "puck-judge" as const,
+        floor: manifest["puck-judge"].live,
+        net: { sha256: "a".repeat(64), bytes: 1 },
+        since: 1,
+        settled: true,
+      };
+      await runInDurableObject(coordinator(), (_, { storage }) =>
+        storage.kv.put("networks", { v: 1, count: null, networks: [judge] }),
+      );
+      await h.begin();
+      // Its own is refused: the bucket has none. Left out, it is not even asked for.
+      if (which !== "its own")
+        await runInDurableObject(h.stub, (_, { storage }) => {
+          const work = storage.kv.get<{ job: AgainJob }>("again");
+          if (!work) throw new Error("No work");
+          work.job.nets = [];
+          work.job.doubted = [judge];
+          storage.kv.put("again", work);
+        });
+      await h.until("forgotten");
+      await runInDurableObject(coordinator(), (_, { storage }) => {
+        expect(storage.kv.get("networks-failed")).toEqual([
+          { part: "puck-judge", sha256: judge.net.sha256, inRow: 1 },
+        ]);
+        return storage.deleteAll();
+      });
+    },
+  );
+
   it("buys nothing, spends nothing and tells nobody", async () => {
     const h = await night();
     const before = { server: await tables(), coordinator: await kept() };

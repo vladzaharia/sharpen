@@ -9481,6 +9481,63 @@ describe("Hone+ growing film index", () => {
     await finishes(h);
   });
 
+  it.each([
+    ["did not arrive", 1],
+    ["broke a job the released ones then finished", 1],
+    ["and the released ones both broke a job", 0],
+  ])("counts a network that %s", async (what, times) => {
+    const coordinator = (env as Env).HONE_COORDINATOR.getByName("installation");
+    const judge = {
+      part: "puck-judge",
+      floor: released["puck-judge"].live,
+      net: { sha256: "a".repeat(64), bytes: 1 },
+      since: 1,
+      settled: true,
+    };
+    await runInDurableObject(coordinator, (_, { storage }) =>
+      storage.kv.put("networks", { v: 1, count: null, networks: [judge] }),
+    );
+    const h = await setup();
+    const store = weightStore();
+    h.host.weights = {
+      get: async (key: string) =>
+        key === judge.net.sha256
+          ? what === "did not arrive"
+            ? null
+            : { size: 1, body: new Response("x").body }
+          : store.bucket.get(key),
+    } as unknown as R2Bucket;
+    // One step for each file the program is handed, then the job.
+    await h.start();
+    for (let i = 0; i < 20 && !h.posts().length; i++) await h.step();
+    expect(h.posts()).toHaveLength(1);
+    h.host.status = reading(1);
+    await h.step();
+    await h.step();
+    if (what === "did not arrive") {
+      h.host.status = reading(2);
+      await h.step();
+      await h.step();
+      await finishes(h);
+    } else {
+      await lose(h);
+      if (times) {
+        for (let i = 0; i < 20 && h.posts().length < 2; i++) await h.step();
+        await hand(h, 1);
+        await finishes(h);
+      } else {
+        h.container.running = false;
+        for (let i = 0; i < 3 && !(await h.snapshot()).closed; i++)
+          await h.step();
+        expect(await h.job()).toMatchObject({ state: "failed" });
+      }
+    }
+    await runInDurableObject(coordinator, (_, { storage }) => {
+      expect(storage.kv.get("networks-failed") ?? []).toHaveLength(times);
+      return storage.deleteAll();
+    });
+  });
+
   it("does not begin again to buy the rest while sign-in is held", async () => {
     expectLogs("livebarn_sign_in_refused");
     const coordinator = (env as Env).HONE_COORDINATOR.getByName("installation");

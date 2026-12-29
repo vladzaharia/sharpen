@@ -226,6 +226,8 @@ type Run = {
   weights?: Handover;
   /** The job's networks, frozen when it was made. None: the released ones. */
   nets?: LiveNet[];
+  /** The ones a try broke with, left out of the last one. */
+  doubted?: LiveNet[];
   received: number;
   stored: string[];
   // Clips whose stills were written, and whether to stop trying for them.
@@ -1039,23 +1041,30 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
       return found;
     }
   }
-  /** A finished review goes out with its game's record if that is in time, and
-   * without it otherwise. The record never decides whether it goes out. */
   /** How the job's networks did, for the failures in a row. It never holds up the review. */
-  private async tellNets(run: Run, record: unknown) {
-    if (!run.nets?.length) return;
+  private async tellNets(run: Run, record: unknown, finished: boolean) {
+    // Networks a try broke with count once the released ones finished the film, and not if they failed too.
+    const doubted = finished ? run.doubted : undefined;
+    const nets = doubted ?? run.nets;
+    if (!nets?.length) return;
     try {
       await this.answered(
         this.coordinator().netsRan(run.token, {
-          nets: run.nets,
-          said: jobHead(record)?.nets,
-          refused: run.weights?.refused,
+          nets,
+          ...(doubted
+            ? { refused: doubted.map((n) => n.part) }
+            : {
+                said: jobHead(record)?.nets,
+                refused: run.weights?.refused,
+              }),
         }),
       );
     } catch {
       console.error(JSON.stringify({ event: "film_networks_failed" }));
     }
   }
+  /** A finished review goes out with its game's record if that is in time, and
+   * without it otherwise. The record never decides whether it goes out. */
   private async publish(
     run: Run,
     review: Update,
@@ -1068,7 +1077,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
       recording && (iceRink(recording) ?? recording),
       result.rink,
     );
-    await this.tellNets(run, result.record);
+    await this.tellNets(run, result.record, review.action === "complete");
     this.open();
     // A reading without plays has no replay to wait for, and keeps no number.
     const only = job?.request.recordOnly && review.action === "complete";
@@ -1203,6 +1212,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
     delete run.launched;
     delete run.stands;
     delete run.reads;
+    this.doubt(run);
     // A container still up is not started again: its wait for an answer begins now.
     if (this.ctx.container?.running) run.started = Date.now();
     else delete run.started;
@@ -1210,6 +1220,16 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
     delete run.unanswered;
     await this.next(run, 1);
     return true;
+  }
+  /** The next try is the last: it takes the released networks in place of the ones the broken try was given. */
+  private doubt(run: Run) {
+    const doubted = run.nets?.filter(
+      (n) => n.net.sha256 !== n.floor && run.weights?.arrived?.includes(n.part),
+    );
+    if (!doubted?.length) return;
+    run.doubted = doubted;
+    run.nets = [];
+    console.log(JSON.stringify({ event: "film_networks_released" }));
   }
   /** Where a new film program gets its film: the half hours named here from R2, and
    * the rest, or with nothing named everything, from the recording. A place that is
@@ -1470,6 +1490,7 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
       ),
     );
     if (!freed) return this.again(run);
+    const broke = this.leases.last()?.ended?.why === "program";
     const prefix = archivePrefix(job.guildId, job.teamId, job.id, true);
     const film = new Set(keysForMaster(prefix, run.master));
     const left = [...run.stored, ...keysForReplay(prefix, run.replay)].filter(
@@ -1487,6 +1508,8 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
           { deadline: run.deadline ?? 0 },
           () => {
             this.open();
+            // A container that stood by has its files already.
+            if (broke && !up && run.launched) this.doubt(run);
             this.anew(run);
             run.left = [...new Set([...(run.left ?? []), ...left])];
             if (!up && run.master?.published) {

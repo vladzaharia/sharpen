@@ -116,13 +116,37 @@ describe("the list of networks a job takes", () => {
     ]);
   });
 
-  it("counts no failed puck part against the judge", async () => {
+  it("counts a judge that failed, and never one that had nothing to read", async () => {
     await asks(answer(judge));
-    for (const job of ["1", "2", "3"])
-      await coordinator().netsRan(job, {
+    const ran = (job: string, part: "failed" | "nothing") =>
+      coordinator().netsRan(job, {
         nets: [judge],
-        said: { "puck-judge": "failed" },
+        said: { "puck-judge": part },
       });
+    for (const job of ["1", "2", "3"]) await ran(job, "nothing");
+    expect(await coordinator().netsNow()).toEqual([judge]);
+    await ran("4", "failed");
+    await ran("5", "failed");
+    expect(await coordinator().netsNow()).toEqual([]);
+  });
+
+  it("drops an answer of the store that comes after a later one", async () => {
+    await runInDurableObject(coordinator(), async (instance) => {
+      let late = (_: unknown) => {};
+      let asked = 0;
+      (instance as unknown as Inside).env.HONE_LEARNING = {
+        networks: () =>
+          asked++
+            ? Promise.resolve(answer(judge))
+            : new Promise((done) => {
+                late = done;
+              }),
+      } as unknown as Env["HONE_LEARNING"];
+      const first = instance.wake();
+      await instance.wake();
+      late(answer(numbers, judge));
+      await first;
+    });
     expect(await coordinator().netsNow()).toEqual([judge]);
   });
 
@@ -203,9 +227,7 @@ describe("a network the film program refuses", () => {
       path === "/weights/new" ? 503 : 204,
     );
     expect(refused).toBeUndefined();
-    expect(sent).toEqual([
-      ["/weights/new", null],
-      ["/weights/form", "new"],
-    ]);
+    // No form follows a network that is not there.
+    expect(sent).toEqual([["/weights/new", null]]);
   });
 });

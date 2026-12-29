@@ -302,6 +302,8 @@ export class MachineNotes {
       console.error(JSON.stringify({ event: "film_learning_failed" }));
     }
   }
+  #netsAsked = 0;
+  #netsKept = 0;
   netsWord(): Word["word"] {
     return this.#storage.kv.get<Word["word"]>("networks-word") ?? "itself";
   }
@@ -316,11 +318,15 @@ export class MachineNotes {
       failed: this.#failed().slice(-4),
       counted: null,
     };
+    const turn = ++this.#netsAsked;
     try {
       const asked = Promise.resolve(
         this.#env.HONE_LEARNING?.networks(said),
       ).then((answer) => {
-        if (checked(answer)) this.#storage.kv.put("networks", answer);
+        // A late answer never takes the place of one asked for after it.
+        if (!checked(answer) || turn < this.#netsKept) return;
+        this.#netsKept = turn;
+        this.#storage.kv.put("networks", answer);
       });
       await within(asked, AbortSignal.timeout(storeWait));
     } catch {
@@ -348,9 +354,9 @@ export class MachineNotes {
     let failed = this.#failed();
     let tell = false;
     for (const { part, net } of nets) {
-      // The head's "failed" for the judge may be another step of the puck, so only a refusal counts against it.
+      // The program says "failed" for the judge only where there was a puck to judge.
       const no =
-        (part === "numbers" && said?.[part] === "failed") ||
+        said?.[part] === "failed" ||
         refused.some((name) => name.split(".")[0] === part);
       if (!no && said?.[part] !== net.sha256) continue;
       const before = failed.find(

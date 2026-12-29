@@ -271,7 +271,9 @@ class Numbers:
         except (cv.error, ValueError, TimeoutError):
             # A model's file never ends a review. Today's reader goes on.
             print("numbers_failed", file=sys.stderr)
-            weights.failed("numbers")
+            # The first look is another network's: it says nothing of this one.
+            if net is self._second:
+                weights.failed("numbers")
             self._miss()
             self.failed, self._queue = True, []
             return None
