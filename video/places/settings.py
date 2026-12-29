@@ -86,3 +86,6 @@ SIGNAL_AGAIN = 5  # Between two sendings of pause or go.
 # The courier writes the second one from the app's answers.
 APP_STOP = OWN / "stop-app" / "word"
 STOP_FILES = (OWN / "stop-here" / "word", APP_STOP)
+# Root's: locked while an update waits or runs, and how the last one by itself ended.
+UPDATING = OWN / "updating"
+UPDATE_SAID = OWN / "follow" / "said"

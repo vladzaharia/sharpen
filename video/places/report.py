@@ -24,10 +24,13 @@ WORDS = {
         "unclean",
         "port",
         "stopped",
+        "update",
         "unknown",
     ),
     "heat": ("cool", "hot", "unknown"),
     "ended": ("app", "walls", "busy", "program", "stopped", "stuck", "silent"),
+    # Only a failure is said: how an update by itself ended.
+    "update": ("walls", "failed", "foreign"),
 }
 FLAGS = ("left",)
 LAST = {"film": (0, 600), "took": (0, 600), "others": (0, 1024)}
@@ -54,7 +57,9 @@ def allowed(said: object) -> bool:
     if not _fits(said, NUMBERS, words):
         return False
     assert isinstance(said, dict)
-    if set(said) != {*NUMBERS, *words, *FLAGS, "last"}:
+    if set(said) - {"update"} != {*NUMBERS, *words, *FLAGS, "last"}:
+        return False
+    if "update" in said and said["update"] not in WORDS["update"]:
         return False
     if any(type(said[name]) is not bool for name in FLAGS):
         return False

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import contextlib
 import errno
+import fcntl
 import gzip
 import hashlib
 import io
@@ -619,6 +620,22 @@ class Leased(Case):
 
 class Jobs(Leased):
     """Whole jobs, from the ask to the end."""
+
+    def test_a_job_handed_out_as_an_update_begins_goes_back(self) -> None:
+        mark = self.courier.updating = self.home.parent / "updating"
+        mark.touch()
+        route = self.app.route
+        with mark.open() as held:
+
+            def locks_then_hands_out(seen):
+                fcntl.flock(held, fcntl.LOCK_EX)
+                return route(seen)
+
+            self.app.route = locks_then_hands_out
+            self.assertEqual(self.courier.ask(), settings.ASK_EVERY)
+        self.assertEqual(self.ends(), ["busy"])
+        self.assertEqual(self.walls.programs, [])
+        self.assert_clean()
 
     def test_a_job_until_the_lease_is_gone(self) -> None:
         self.courier.shorts = 2
@@ -1780,6 +1797,37 @@ class Refusals(Case):
         self.assertFalse(any(report.allowed(bad) for bad in said["bad"]))
         self.free.found = {"why": "a name", "disk": 10**9, "memory": -1, "heat": "cool"}
         self.assertTrue(report.allowed(self.courier.report("none")))
+
+    def test_only_a_failed_update_is_told(self) -> None:
+        said = self.home.parent / "said"
+        self.courier.update_said = said
+        self.assertNotIn("update", self.courier.report("none"))
+        for word in ("walls", "failed", "foreign"):
+            said.write_text(f"{word} {'a' * 40} 1 1\n")
+            told = self.courier.report("none")
+            self.assertEqual(told["update"], word)
+            self.assertTrue(report.allowed(told))
+        for text in (b"updated a 1 0\n", b"waits a 1 0\n", b"", b"\xff walls", b"walls" * 100):
+            said.write_bytes(text)
+            self.assertNotIn("update", self.courier.report("none"))
+
+    def test_nothing_new_is_taken_while_an_update_waits(self) -> None:
+        self.install()
+        mark = self.courier.updating = self.home.parent / "updating"
+        self.app.route = lambda seen: (204, {"X-Package": VALUES["package"]}, b"")
+
+        def told() -> tuple[str, str]:
+            self.courier.ask()
+            said = json.loads(self.app.seen[-1][3])
+            return said["state"], said["report"]["why"]
+
+        self.assertEqual(told(), ("free", "none"))
+        mark.touch()
+        self.assertEqual(told(), ("free", "none"))
+        with mark.open() as held:
+            fcntl.flock(held, fcntl.LOCK_EX)
+            self.assertEqual(told(), ("busy", "update"))
+        self.assertEqual(told(), ("free", "none"))
 
     def test_the_apps_stop_word_is_written(self) -> None:
         kept = self.home.parent / "stop-app" / "word"
