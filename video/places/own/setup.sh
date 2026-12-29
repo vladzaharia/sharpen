@@ -628,6 +628,9 @@ fetch_code() {
     git_here merge-base --is-ancestor "$1" FETCH_HEAD || die "The commit is not on $BRANCH."
     before=$(installed)
     if [ -n "$before" ] && [ "$before" != "$1" ] && git_here merge-base --is-ancestor "$1" "$before"; then
+        # Within the hour the updater would install the newer one again.
+        [ -n "$FOLLOWED" ] || ! has follow ||
+            die "This commit is older than what is installed, and the releases are followed. First: follow off"
         echo "warning: this commit is older than what was installed"
     fi
     mkdir "$NEW/source"
@@ -841,33 +844,36 @@ sys.exit(1 if ctypes.CDLL(None).renamex_np(here, there, 2) else 0)  # RENAME_SWA
 }
 
 # The rule for sudo that was there before the update, put back whole. Where there is no copy,
-# the rule in place was never changed.
+# the rule in place was never changed. An empty one checks too, and is none.
 rule_back() {
     [ -f "$NEW/sudoers.before" ] || return 0
+    [ -s "$NEW/sudoers.before" ] || return 1
     visudo -c -q -f "$NEW/sudoers.before" && mv -f "$NEW/sudoers.before" "$ROOT$SUDOERS"
 }
 
 # A commit marked `untried` is never started (`courier.plist`); `old` names the one that had passed
 # and lies in `new/live`. A run that was cut off leaves them, and the next one puts that one back.
+# A courier that could not be started then, or by the run before, is started now.
 recover() {
-    [ -f "$RECORD" ] && grep -q -e '^untried:' -e '^old:' "$RECORD" || return 0
+    [ -f "$RECORD" ] || return 0
     if has "untried:$(installed)" && [ -f "$NEW/live/commit" ] && has "old:$(cat "$NEW/live/commit")"; then
         stop_ours
         swap "$NEW/live" "$NEW/live" "$LIVE" || die "What was there before could not be put back: the courier stays off."
-        supplies
         echo "The last update did not finish: what was there before is back."
     fi
-    # The code from before is in use: its rule belongs to it.
+    # The code from before is in use: its packages and its rule belong to it.
     if has "old:$(installed)"; then
+        supplies
         rule_back || die "The rule for sudo from before could not be put back."
     fi
     # shellcheck disable=SC2013 # Each line is one word.
     for line in $(grep -e '^untried:' -e '^old:' "$RECORD"); do
         [ "$line" = "untried:$(installed)" ] || forget "$line"
     done
-    STOPPED=1
-    restart
+    rm -rf "$NEW"
     STOPPED=
+    [ -n "$(installed)" ] && ! has "untried:$(installed)" && has_key || return 0
+    launchctl print "system/$LABEL" >/dev/null 2>&1 || (start_courier) || true
 }
 
 free_number() {
@@ -1082,7 +1088,8 @@ trial() {
     esac
     case $ended:$said in
     0:*walls_held*) ;;
-    *) fault "$WALLS" "The walls did not hold around this code." ;;
+    *walls_failed*) fault "$WALLS" "The walls did not hold around this code." ;;
+    *) fault "$CHECKS" "The trial of the walls did not come to its end." ;;
     esac
 }
 
@@ -1162,7 +1169,7 @@ swap_back() {
     forget "old:$before"
     forget "untried:$newer"
     rm -rf "$NEW"
-    restart
+    (restart) # One that is refused does not change how this ends: `recover` starts it.
     exit "${FAULT:-1}"
 }
 
@@ -1196,13 +1203,17 @@ update() { # commit, "followed" when nobody typed it
     swap "$LIVE" "$NEW/live" "$LIVE" || die "The new code could not be put in place."
     supplies
     # The new set-up's rule for sudo, with the one before at hand for a failed trial.
-    [ ! -f "$ROOT$SUDOERS" ] || cp -p "$ROOT$SUDOERS" "$NEW/sudoers.before"
+    if [ -f "$ROOT$SUDOERS" ]; then
+        cp -p "$ROOT$SUDOERS" "$NEW/sudoers.copy"
+        sync
+        mv -f "$NEW/sudoers.copy" "$NEW/sudoers.before"
+    fi
     sudo_rule
     logs_and_words
     trial
     forget "untried:$newer"
-    forget "old:$before"
     ! has_key || start_courier
+    forget "old:$before"
     # What is deleted now is the old code: a signal from here on must not put it back.
     trap - EXIT INT TERM HUP
     ! has follow || swap "$LIVE" "$NEW/follow" "$ROOT$FOLLOW/programs"
@@ -1272,6 +1283,8 @@ follow_on() { # the file with the public key
     "$LIVE/python/bin/python3" -I -B "$LIVE/video/places/own/follow.py" holds </dev/null ||
         die "What is installed is not by this key, or it cannot be told."
     stop_daemon "$FOLLOW_LABEL" "$FOLLOW_SECONDS" || die "The updater does not end."
+    # From here on its clear ends are waited for.
+    [ -f "$own/clear" ] || date +%s >"$own/clear"
     mv -f "$own/signers.new" "$own/signers"
     rm -rf "$own/programs"
     follow_programs "$LIVE" "$own/programs"

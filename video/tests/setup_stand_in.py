@@ -97,7 +97,9 @@ def answer(name: str, words: list[str], state: dict, top: Path) -> int:
                 return 5
             state["loaded"].append(label)
             if label.endswith(".trial"):
-                said = "walls_held" if state["walls"] else "walls_failed read"
+                said = state["walls"] or "walls_failed read"
+                if said is True:
+                    said = "walls_held"
                 if not state["chip"]:
                     said = f"chip_not_used\n{said}"
                 Path(root, "var/log/hone-courier/trial.log").write_text(said + "\n")
@@ -111,7 +113,7 @@ def answer(name: str, words: list[str], state: dict, top: Path) -> int:
                     del state["ending"][label]
                     state["loaded"].remove(label)
                 return 0
-            print(f"\tlast exit code = {0 if state['walls'] else 1}")
+            print(f"\tlast exit code = {0 if state['walls'] is True else 1}")
         case ["launchctl", "bootout", label]:
             label = label.split("/")[1]
             if label not in state["loaded"]:

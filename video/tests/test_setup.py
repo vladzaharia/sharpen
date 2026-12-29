@@ -909,7 +909,8 @@ class FollowTests(MadeUpMac):
 
     KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI" + "B" * 43
     OTHER = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI" + "C" * 43
-    LABEL = "here.sharpen.hone-courier.follow"
+    COURIER = "here.sharpen.hone-courier"
+    LABEL = f"{COURIER}.follow"
 
     def setUp(self) -> None:
         super().setUp()
@@ -924,6 +925,12 @@ class FollowTests(MadeUpMac):
     def by_itself(self, commit: str = TWO) -> subprocess.CompletedProcess[str]:
         return self.run_script("update", commit, "followed", user=None)
 
+    def recovers(self) -> subprocess.CompletedProcess[str]:
+        """What launchd has the set-up do before each run of the updater."""
+        done = self.run_script("recover", user=None)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        return done
+
     def test_on_writes_the_pin_and_off_takes_all_of_it_away(self) -> None:
         self.installed()
         before = self.machine()
@@ -936,9 +943,13 @@ class FollowTests(MadeUpMac):
         )
         self.assertIn(self.LABEL, self.state()["loaded"])
         self.assertIn("it follows the releases: yes", self.done("look"))
+        # Two days without a clear end are counted from here on, and not anew by a second `on`.
+        self.assertRegex((own / "clear").read_text(), "^[0-9]{10}\n$")
+        (own / "clear").write_text("1\n")
         on = self.machine()
         self.done("follow", "on", str(self.pin))
         self.assertEqual(self.machine(), on)
+        self.assertEqual((own / "clear").read_text(), "1\n")
         self.done("follow", "off")
         self.assertEqual(self.machine(), before)
         self.assertIn("it follows the releases: no", self.done("look"))
@@ -1051,6 +1062,9 @@ class FollowTests(MadeUpMac):
 
         self.tell(walls=False)
         ends(follow_ends("walls"))
+        for said in ("walls_untried", "walls_slow"):  # Nothing was found open.
+            self.tell(walls=said)
+            ends(follow_ends("failed"))
         self.tell(walls=True, fail="otool -L")
         ends(1)
         for updater, status in (
@@ -1117,6 +1131,94 @@ class FollowTests(MadeUpMac):
         self.whole(ONE, old)
         self.assertIn("here.sharpen.hone-courier", self.state()["loaded"])
         self.assertEqual(self.done("recover"), "")
+
+    def test_a_courier_that_could_not_be_started_is_started_by_the_next(self) -> None:
+        self.following()
+        _, old = self.newer()
+        start = f"bootstrap system {self.root}/Library/LaunchDaemons/{self.COURIER}.plist"
+        for held, status in ((False, follow_ends("walls")), (True, 1)):
+            with self.subTest(held=held):
+                self.tell(stuck=start, walls=held)
+                self.assertEqual(self.by_itself().returncode, status)
+                self.whole(ONE, old)
+                for _ in range(2):
+                    self.assertIn("could not be started", self.recovers().stderr)
+                    self.assertNotIn(self.COURIER, self.state()["loaded"])
+                self.tell(stuck=None)
+                self.recovers()
+                self.assertIn(self.COURIER, self.state()["loaded"])
+                self.assertEqual(self.recovers().stdout, "")
+
+    def test_the_starter_starts_a_missing_courier_and_no_other(self) -> None:
+        self.done("install", ONE)
+        self.recovers()
+        self.assertEqual(self.state()["loaded"], [])  # Without a key there is no work for it.
+        self.done("key")
+        self.done("key", "use")
+        record = self.root / "opt/hone/record"
+        clean = record.read_text()
+        self.tell(loaded=[])
+        record.write_text(clean + f"untried:{ONE}\n")
+        self.recovers()
+        self.assertEqual(self.state()["loaded"], [])
+        record.write_text(clean)
+        left = self.root / "opt/hone/new"
+        (left / "live").mkdir(parents=True)
+        self.recovers()
+        self.assertEqual(self.state()["loaded"], [self.COURIER])
+        self.assertFalse(left.exists())
+
+    def test_a_cut_while_it_puts_back_is_put_back_by_the_next(self) -> None:
+        self.installed()
+        _, old = self.newer()
+        listed = self.top / "tree/video/places/own/requirements.txt"
+        before = listed.read_text()
+        listed.write_text(before + "# newer\n")
+        needs = self.root / "Users/Shared/hone-courier/home/.hone-courier/needs.txt"
+        self.tell(cut="trial.plist")
+        self.assertLess(self.run_script("update", TWO).returncode, 0)
+        self.assertNotEqual(needs.read_text(), before)
+        self.tell(cut="needs.txt")
+        self.assertNotEqual(self.run_script("recover", user=None).returncode, 0)
+        self.recovers()
+        self.whole(ONE, old)
+        self.assertEqual(needs.read_text(), before)
+        self.assertEqual(self.state()["loaded"], [self.COURIER])
+
+    def test_a_rule_that_was_half_copied_never_becomes_the_rule(self) -> None:
+        self.installed()
+        self.newer()
+        (rule,) = (self.root / "etc/sudoers.d").iterdir()
+        before = rule.read_text()
+        stub = self.top / "stubs/cp"
+        stub.write_text(
+            '#!/bin/sh\ncase "$*" in *etc/sudoers.d/*) ;; *) exec /bin/cp "$@" ;; esac\n'
+            'for to; do :; done\n: >"$to"\nkill -9 $PPID\n'
+        )
+        stub.chmod(0o755)
+        self.assertLess(self.run_script("update", TWO).returncode, 0)
+        stub.unlink()
+        self.recovers()
+        self.assertEqual(rule.read_text(), before)
+
+        # However it came to be empty: no rule at all would pass for a good one.
+        self.tell(cut="trial.plist")
+        self.assertLess(self.run_script("update", TWO).returncode, 0)
+        kept = self.root / "opt/hone/new/sudoers.before"
+        kept.chmod(0o600)
+        kept.write_text("")
+        done = self.run_script("recover", user=None)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("could not be put back", done.stderr)
+        self.assertEqual(rule.read_text(), before)
+
+    def test_who_follows_the_releases_is_not_set_back_by_hand(self) -> None:
+        self.installed()
+        self.done("update", TWO)
+        self.done("follow", "on", str(self.pin))
+        self.changed_nothing(self.machine(), "First: follow off", "update", ONE)
+        self.done("follow", "off")
+        self.done("update", ONE)
 
     def test_a_full_disk_never_empties_the_record(self) -> None:
         self.installed()
