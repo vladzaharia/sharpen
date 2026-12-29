@@ -189,12 +189,11 @@ function known(app: Product, path: string, search: URLSearchParams) {
 }
 
 /** The color of the head that comes. */
-export type WaitPaint = "accent" | "teal" | "black";
+export type WaitPaint = "accent" | "teal" | "steel" | "black";
 type Head = [name: string, paint: WaitPaint];
 
 const onice: Head = [TRAINING_TITLES.onice, "accent"];
 const goalie: Head = [GOALIE_TRAINING, "accent"];
-const reviews: Head = [REVIEWS, "teal"];
 
 /** The head of a section of the training page, from its address alone. `staff` is Rally, where the
  * captains are, `plain` a team without Hone+, whose goalies have a page of their own. A section
@@ -207,6 +206,7 @@ function headOf(
   const of = (key: string) => search.get(key) ?? "";
   const net = of("role") === "goalie" || of("detail") === "goalie";
   const ice = plain && (net || of("section") === "goalies") ? goalie : onice;
+  const reviews: Head = [REVIEWS, of("half") === "do" ? "teal" : "steel"];
   const heads: Record<string, Head> = {
     onice: ice,
     sessions: onice,
@@ -220,22 +220,32 @@ function headOf(
     away: [TRAINING_TITLES.away, "teal"],
     development: [SKILL_PLAN, plain ? "black" : "teal"],
     path: plain ? [SKILL_PLAN, "black"] : onice,
-    coaching: reviews,
+    reviews,
+    coaching: [REVIEWS, "teal"],
     focus: [staff ? GAME_FOCUS : MY_FOCUS, "teal"],
     ice: [OPEN_ICE, "teal"],
-    // With a time in its address the film itself opens.
-    scrimmages: of("replay") ? [GAME_FILM, "black"] : [SCRIMMAGES, "teal"],
-    watch: [REVIEWED_CLIPS, "teal"],
-    replays: [GAME_FILM, "black"],
+    // With a time in its address the film itself opens, else the list of it under Reviews.
+    scrimmages: of("replay")
+      ? [GAME_FILM, "black"]
+      : of("detail")
+        ? [SCRIMMAGES, "teal"]
+        : reviews,
+    replays: of("replay") ? [GAME_FILM, "black"] : reviews,
+    // Only an opponent's clips have a page of their own.
+    watch: /^(scout|club)-/.test(of("subject"))
+      ? [REVIEWED_CLIPS, "teal"]
+      : reviews,
     prep: [staff ? SCOUTING : GAME_PREP, "teal"],
     findings: reviews,
     review: reviews,
+    example: reviews,
     film: reviews,
     team: reviews,
     players: reviews,
     scouting: [SCOUTING, "teal"],
     matchups: [SCOUTING, "teal"],
     video: [MANAGE_FILM, "black"],
+    camera: ["Behind the net", "teal"],
   };
   // Captains have no log, workouts or skill plan of their own.
   if (staff && ["log", "away", "development"].includes(of("section"))) return;

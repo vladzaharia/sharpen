@@ -190,13 +190,23 @@
   :root[data-training="training"] .first-frame__plus,
   :root:not([data-training])
     .first-frame:not(
-      :has(.pending__slab:is([data-paint="teal"], [data-paint="black"]))
+      :has(
+        .pending__slab:is(
+          [data-paint="teal"],
+          [data-paint="steel"],
+          [data-paint="black"]
+        )
+      )
     )
     .first-frame__plus,
   :root[data-training="plus"] .first-frame__training:has(+ .first-frame__plus),
   :root:not([data-training])
     .first-frame:has(
-      .pending__slab:is([data-paint="teal"], [data-paint="black"])
+      .pending__slab:is(
+        [data-paint="teal"],
+        [data-paint="steel"],
+        [data-paint="black"]
+      )
     )
     .first-frame__training:has(+ .first-frame__plus) {
     display: none !important;

@@ -22,6 +22,7 @@ import {
   SKILL_PLAN,
   TRAINING_TITLES,
 } from "../../../src/copy";
+import type { WaitPaint } from "../../../src/shell/place-names";
 import { PageBack } from "../../shell/back";
 import { Failed, useFailedPaint } from "../../shell/failed";
 import { useTop } from "../../shell/stage";
@@ -36,12 +37,12 @@ type Head = {
   name: string;
   what: string;
   /** The head's color where it is read. */
-  paint: "accent" | "teal" | "black";
+  paint: WaitPaint;
 };
 
 /** What each page is called and what it was reading. */
 function headOf(
-  { page, detail }: Visit,
+  { page, detail, half }: Visit,
   staff: boolean,
   product: string,
 ): Head {
@@ -53,6 +54,7 @@ function headOf(
   ): Head => ({ sign, name, what, paint });
   const plus = (name: string, what: string, paint: Head["paint"] = "teal") =>
     at(<PlusMark />, name, what, paint);
+  const reviews = plus(REVIEWS, "reviews", half ? "teal" : "steel");
   if (typeof page === "number") return at(<Route />, DRILLS, "the drill");
   const words =
     detail === "skills"
@@ -67,7 +69,7 @@ function headOf(
       return at(<Layers />, TRAINING_TITLES.onice, words);
     case "goalies":
       return detail === "findings"
-        ? plus(REVIEWS, "reviews")
+        ? reviews
         : product === HONE_PLUS
           ? at(<Layers />, TRAINING_TITLES.onice, words)
           : at(trainingSign(GOALIE_TRAINING), GOALIE_TRAINING, words);
@@ -120,13 +122,14 @@ function headOf(
         staff ? SCOUTING : GAME_PREP,
         staff ? "scouting" : "game prep",
       );
+    case "reviews":
     case "date":
     case "coaching":
     case "findings":
     case "review":
     case "team":
     case "players":
-      return plus(REVIEWS, "reviews");
+      return reviews;
     case "scouting":
     case "matchups":
       return plus(SCOUTING, "scouting");

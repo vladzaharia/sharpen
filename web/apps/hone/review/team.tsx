@@ -299,7 +299,7 @@ export function Team({
         go: () => open({ name: "scouting" }),
       },
     direct && {
-      name: "Head to head",
+      name: "Lines",
       sign: Swords,
       fact: direct.name,
       go: () => open({ name: "match", id: direct.id, game }),

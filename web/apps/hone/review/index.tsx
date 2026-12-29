@@ -305,7 +305,7 @@ function Workspace(props: ReviewProps & { allowed: boolean; scope: string }) {
         ...(reports?.goalies && visit
           ? [
               {
-                name: "Goalie coaching",
+                name: "What to do",
                 coaching: true,
                 go: () =>
                   visit({
