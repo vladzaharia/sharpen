@@ -271,10 +271,11 @@ async function one(entry, order) {
       refused.add(`${response.status()} ${pathname}`);
   });
   const where = [];
-  const picture = () =>
-    process.env.NO_FLASH_SHOTS &&
+  /** Every page where NO_FLASH_SHOTS asks for it, and on GitHub each one that is red. */
+  const picture = (folder = process.env.NO_FLASH_SHOTS) =>
+    folder &&
     page.screenshot({
-      path: `${process.env.NO_FLASH_SHOTS}/${entry.name.replace(/\W+/g, "-")}-${order}-${entry.width}.png`,
+      path: `${folder}/${entry.name.replace(/\W+/g, "-")}-${order}-${entry.width}.png`,
     });
   let reads;
   try {
@@ -306,8 +307,10 @@ async function one(entry, order) {
         faults.push(`address: ${address} -> ${now.address}`);
       for (const text of await page.evaluate(() => window.hiddenAgain))
         faults.push(`hidden again: "${text.slice(0, 60)}"`);
-      if (faults.length) await picture();
-      if (faults.length)
+      if (faults.length) {
+        await picture(
+          process.env.NO_FLASH_SHOTS ?? process.env.SHARPEN_SCREENSHOTS,
+        );
         return {
           faults,
           decided,
@@ -315,6 +318,7 @@ async function one(entry, order) {
           refused,
           errors,
         };
+      }
       seen = [...seen, ...came];
       if (seen.length) address ??= now.address;
     }

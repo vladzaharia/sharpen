@@ -194,12 +194,12 @@
   .hone-home__side .hone-home__others .hone-drills__row :is(button, a)::after {
     inset: 0;
   }
-  @media (max-height: 999px) {
+  @media (max-height: 1159px) {
     .hone-home__side .hone-home__others li:nth-child(n + 3) {
       display: none;
     }
   }
-  @media (min-height: 1000px) {
+  @media (min-height: 1160px) {
     .hone-home__side .hone-home__others .hone-drills {
       --frame: clamp(112px, (100dvh - 566px) / 3, 280px);
     }
