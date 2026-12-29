@@ -36,20 +36,10 @@
   .hone-hub:focus {
     outline: none;
   }
-  .hone-meta {
-    color: var(--muted);
-    font-size: var(--text-sm);
-    font-variant-numeric: tabular-nums;
-  }
   .hone-score {
     color: var(--ink);
     font-size: var(--text-lg);
     font-variant-numeric: tabular-nums;
-  }
-  .hone-focus {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-sm);
   }
   .hone-rink-map {
     block-size: auto;
@@ -92,31 +82,5 @@
   .gd-home:has(.hone-root),
   .hone-root {
     display: contents;
-  }
-  /* Rally and Stride share the same workspace. Keep the full width for film. */
-  @container hone-hub (min-width: 46rem) {
-    /* A taller list of film links should leave the extra space below Practice. */
-  }
-
-  .hone-exercise {
-    display: grid;
-    align-items: center;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-sm);
-  }
-  .hone-exercise {
-    grid-template-columns: min(30%, 9rem) minmax(0, 1fr);
-    gap: var(--space);
-    padding-block: var(--space-sm);
-    border-block-start: 1px solid var(--line);
-  }
-  .hone-exercise h2 {
-    line-height: var(--leading-tight);
-    margin-block-end: var(--space-xs);
-  }
-  @container hone-hub (inline-size < 17rem) {
-    .hone-exercise .hone-rink-map {
-      max-inline-size: 100%;
-    }
   }
 }
