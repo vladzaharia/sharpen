@@ -632,8 +632,12 @@ class TeachingWallsTests(unittest.TestCase):
             self.assertEqual(done.returncode, 0, done.stderr)
             return done.stdout.strip()
 
-        if said(command) != "True":
-            self.skipTest("This machine has no graphics chip")
+        # A virtual Mac shows a stand-in, which the walls do not know: they let in Apple's own chip alone.
+        chip = subprocess.run(
+            ["/usr/sbin/ioreg", "-rd1", "-c", "AGXAccelerator"], capture_output=True, check=True
+        )
+        if not chip.stdout or said(command) != "True":
+            self.skipTest("This machine has no graphics chip of its own")
         for what in ("program", "teach"):
             job = self.new_job("kept")
             walled = film.walled(command, self.program, job, what)
