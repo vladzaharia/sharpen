@@ -180,7 +180,7 @@ describe("a round of teaching", () => {
     });
     // Nothing is taught while it waits.
     await idle();
-  }, 30_000);
+  });
 
   it("goes on from its last state on the next night, and keeps two", async () => {
     for (const n of [1, 2, 3]) {
@@ -273,7 +273,7 @@ describe("a round of teaching", () => {
       kind: "teach",
     });
     expect(await round(1)).toMatchObject({ name: "numbers-2", state: "open" });
-  }, 30_000);
+  });
 
   it.each(["trial", "watch"])(
     "begins no other round of its part while one is in its %s",
@@ -333,7 +333,7 @@ describe("a round of teaching", () => {
       await read(gameOf("teach", "numbers", n), "2026-12-20");
     await turn({ state: "goes on" }, { "state-1": "one" });
     expect(await round(1)).toMatchObject({ name: "numbers-2", state: "open" });
-  }, 60_000);
+  });
 
   it("is named too when its second reading is cut every night", async () => {
     await turn(await wants("wants reading", [CHOOSE]), {
@@ -350,7 +350,7 @@ describe("a round of teaching", () => {
     ]);
     await second();
     expect(await round()).toMatchObject({ still: 0 });
-  }, 60_000);
+  });
 
   it("stands still in no night that left a lesson or a state", async () => {
     await cutOff(0);

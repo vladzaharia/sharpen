@@ -102,7 +102,7 @@ describe("the form of a network for Apple's chip", () => {
     await idle();
     expect(await networks()).not.toContain(await sha(CANDIDATE));
     expect(await networks()).toContain(LIVE);
-  }, 60_000);
+  });
 
   it("is dropped when the turn that brought it did not pass", async () => {
     await ready();
@@ -318,7 +318,7 @@ async function broken(
   await courier.restart();
 }
 
-describe("the trial of a new network", { timeout: 60_000 }, () => {
+describe("the trial of a new network", () => {
   it("reads a game with both networks, and counts them against each other", async () => {
     await trial();
     const film = await game(0);
@@ -1131,7 +1131,7 @@ async function puckWatched() {
   return net;
 }
 
-describe("the watch over a network that went live", { timeout: 60_000 }, () => {
+describe("the watch over a network that went live", () => {
   it("reads the next games with the one before beside it, and stays after five", async () => {
     await watched();
     const candidate = await sha(CANDIDATE);
@@ -1602,7 +1602,7 @@ describe("the watch over a network that went live", { timeout: 60_000 }, () => {
   });
 });
 
-describe("another form for a network that is live", { timeout: 60_000 }, () => {
+describe("another form for a network that is live", () => {
   const NEXT = "another form";
   const another = async (text = NEXT) => ({
     [`${await sha(bytesOf(text))}.coreml`]: text,
