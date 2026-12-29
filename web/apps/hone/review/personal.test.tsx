@@ -13,7 +13,6 @@ import { Prep } from "../prep";
 import { MyPrep } from "../prep-mine";
 import { playerReplay, type Surface } from "./model";
 import { PlayerReview } from "./personal";
-import { Players } from "./players";
 import { Team } from "./team";
 
 vi.mock("../replay/rink.css?url", () => ({ default: "/rink.css" }));
@@ -345,9 +344,6 @@ describe("personal coaching", () => {
       id: self.id,
       findings: [{ ...entry, games }],
     });
-    const all = renderToStaticMarkup(<Players surface={props} />);
-    expect(all).toContain("You");
-    expect(all).not.toMatch(/Jersey \d|Blue|Light blue/);
     const overview = renderToStaticMarkup(
       <PlayerReview surface={props} player={self.id} />,
     );
@@ -360,20 +356,12 @@ describe("personal coaching", () => {
     expect(current).toContain("Jersey 0");
     expect(current).toContain("Blue");
     expect(current).not.toMatch(/Light blue|Jersey 24/);
-    for (const html of [
-      renderToStaticMarkup(<Players surface={props} game={older.id} />),
-      renderToStaticMarkup(
-        <PlayerReview surface={props} player={self.id} game={older.id} />,
-      ),
-    ]) {
-      expect(html).toContain("Jersey 7");
-      expect(html).not.toMatch(/Jersey 0|Jersey 24|Blue|Watch /);
-    }
-    expect(
-      renderToStaticMarkup(
-        <PlayerReview surface={props} player={self.id} game={older.id} />,
-      ),
-    ).toContain("Light blue");
+    const past = renderToStaticMarkup(
+      <PlayerReview surface={props} player={self.id} game={older.id} />,
+    );
+    expect(past).toContain("Jersey 7");
+    expect(past).not.toMatch(/Jersey 0|Jersey 24|Blue|Watch /);
+    expect(past).toContain("Light blue");
   });
 
   it("keeps the imported jersey when it agrees and withholds conflicting game assignments", () => {
@@ -388,10 +376,6 @@ describe("personal coaching", () => {
       ).split("hr-bio")[1];
     expect(header()).toContain("Jersey 12");
     expect(header()).toContain("Blue");
-    const staff = { ...props, staff: true };
-    expect(renderToStaticMarkup(<Players surface={staff} />)).toContain(
-      "Jersey 12",
-    );
     props.data.evidence?.personal.push(reading(12, 4));
     expect(header()).not.toMatch(/Jersey \d|Blue|Red/);
     props.data.evidence?.personal.splice(0, 2, reading(0, 9));

@@ -20,7 +20,7 @@ import {
   Waypoints,
 } from "lucide-react";
 import { Button, ListRow, RowList } from "../../../../packages/ui/src";
-import { ALL_DATES, MANAGE_FILM } from "../../../../src/copy";
+import { ALL_DATES, MANAGE_FILM, PLAYER_REVIEWS } from "../../../../src/copy";
 import { teamPattern } from "../../../../src/team/coaching/position-review";
 import { count, roleOf, staffReads } from "../../../../src/team/coaching/reads";
 import { reviewRange } from "../../../../src/team/coaching/review-summary";
@@ -288,9 +288,9 @@ export function Team({
         body: <CompareObservations sessions={sessions} actions={surface} />,
       },
     players && {
-      name: "Player coaching",
+      name: PLAYER_REVIEWS,
       sign: ListChecks,
-      go: () => open({ name: "players", game }),
+      go: () => surface.visit?.({ page: "players", game }),
     },
     staff &&
       clubs(data).length > 0 && {

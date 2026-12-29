@@ -5,6 +5,7 @@ import type { MouseEvent, ReactNode } from "react";
 import {
   GAME_PREP,
   MANAGE_FILM,
+  PLAYER_REVIEWS,
   SCOUTING,
   UPLOAD_GOALIE_CLIP,
 } from "../../../src/copy";
@@ -251,7 +252,7 @@ export function HoneFooter({
   const label = {
     prep: staff ? SCOUTING : GAME_PREP,
     team: "Reviews",
-    players: "Player coaching",
+    players: PLAYER_REVIEWS,
     scouting: "Game review",
     review: "Your game",
   }[section];

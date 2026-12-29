@@ -1,12 +1,7 @@
 import { ChevronLeft } from "lucide-react";
 import { type MouseEvent, useLayoutEffect, useRef, useState } from "react";
 import { Button, Empty, IconButton } from "../../../../packages/ui/src";
-import {
-  GAME_PREP,
-  PLAYER_COACHING,
-  REVIEWS,
-  SCOUTING,
-} from "../../../../src/copy";
+import { GAME_PREP, REVIEWS, SCOUTING } from "../../../../src/copy";
 import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
 import { PageBack } from "../../../shell/back";
 import { Styles } from "../../../shell/styles";
@@ -33,7 +28,6 @@ import {
   type Surface,
 } from "./model";
 import { PlayerReview } from "./personal";
-import { ForCaptains, Players } from "./players";
 import { reportLink } from "./report-model";
 import styles from "./review.css?url";
 import { Team } from "./team";
@@ -62,9 +56,7 @@ function first({
         return { name: "team", game: game ?? data.last?.id };
       return { name: "review", player: staff ? player : undefined, game, move };
     case "players":
-      return player
-        ? { name: "review", player, game, move }
-        : { name: "players", game };
+      return { name: "review", player, game, move };
     case "scouting":
       return game ? { name: "meeting", game } : { name: "scouting" };
     default:
@@ -89,8 +81,6 @@ function title(page: Page, staff: boolean) {
       return staff ? SCOUTING : GAME_PREP;
     case "review":
       return REVIEWS;
-    case "players":
-      return PLAYER_COACHING;
     case "team":
       return TEAM.title;
     case "film":
@@ -119,8 +109,6 @@ function screen(page: Page, surface: Surface, clip: ReviewProps["clip"]) {
       return (
         <PlayerReview surface={surface} game={page.game} player={page.player} />
       );
-    case "players":
-      return <Players surface={surface} game={page.game} />;
     case "film":
       return <Film surface={surface} page={page} clip={clip} />;
     case "scouting":
@@ -475,8 +463,7 @@ function Workspace(props: ReviewProps & { allowed: boolean; scope: string }) {
     );
   // Reviews, team findings, the players and one finding stand in one frame.
   const framed =
-    page.name === "players" ||
-    (allowed && (personal || page.name === "team" || page.name === "film"));
+    allowed && (personal || page.name === "team" || page.name === "film");
   return (
     <div
       className={
@@ -518,8 +505,6 @@ function Workspace(props: ReviewProps & { allowed: boolean; scope: string }) {
         )}
         {allowed ? (
           screen(page, surface, clip)
-        ) : page.name === "players" && data.hone && data.plus ? (
-          <ForCaptains surface={surface} />
         ) : (
           <Empty>Review unavailable</Empty>
         )}

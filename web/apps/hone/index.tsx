@@ -44,6 +44,7 @@ import { TrainingUnread } from "./library-unread";
 import { filmLink, viewPosition } from "./links";
 import { useHoneHistory } from "./navigation";
 import { HonePages } from "./pages";
+import { PlayersWaiting } from "./players/waiting";
 import { RateProvider } from "./rated";
 import { ReplayAccess } from "./replay/access";
 import { Drawings } from "./replay/drawings";
@@ -76,6 +77,9 @@ const DatePage = lazy(async () => ({
 }));
 const Reviews = lazy(async () => ({
   default: (await import("./reviews")).Reviews,
+}));
+const PlayersPage = lazy(async () => ({
+  default: (await import("./players")).PlayersPage,
 }));
 const NoScrimmage = lazy(async () => ({
   default: (await import("./date/none")).NoScrimmage,
@@ -275,6 +279,8 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
       <DateWaiting visit={visit} onBack={back} />
     ) : page === "reviews" ? (
       <ReviewsWaiting visit={visit} onBack={back} />
+    ) : page === "players" ? (
+      <PlayersWaiting visit={visit} onBack={back} />
     ) : findings ? (
       <FindingsWaiting head={findings} onBack={back} />
     ) : page === "hub" && name === trainingName("plus") ? (
@@ -503,6 +509,29 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
             busy={busy}
             offline={!signal.on}
             both={both}
+            color={color}
+            logo={logo}
+            origin={origin}
+            clip={clip}
+            write={write}
+            change={(next) => select(next, "replace")}
+            go={navigate}
+            onBack={back}
+          />
+        </Drawings>
+      );
+    }
+    // One player of a scrimmage keeps the page that reads their skating.
+    if (page === "players" && !(player && (game || visit.move))) {
+      if (!plus) return home;
+      return (
+        <Drawings value={drawings}>
+          <PlayersPage
+            data={data}
+            staff={staff}
+            visit={visit}
+            busy={busy}
+            offline={!signal.on}
             color={color}
             logo={logo}
             origin={origin}
@@ -751,11 +780,7 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
       page !== "video" &&
       page !== "replays" &&
       page !== "scrimmages" &&
-      (staff ||
-        page === "prep" ||
-        page === "review" ||
-        page === "team" ||
-        (page === "players" && !player))
+      (staff || page === "prep" || page === "review" || page === "team")
     ) {
       const selected =
         visit.film !== undefined

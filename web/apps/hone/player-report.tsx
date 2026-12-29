@@ -1,4 +1,5 @@
 import { ArrowUpRight } from "lucide-react";
+import { PLAYER_REVIEWS } from "../../../src/copy";
 import {
   count,
   forGame,
@@ -130,7 +131,7 @@ function CurrentReport({
           <span>
             <span className="hone-footer-label">
               <HoneMark plus size={26} />
-              Player coaching
+              {PLAYER_REVIEWS}
             </span>
             <span className="hone-footer-context">
               {gameHead(when(date.at, Date.now() / 1000, zone), date.title)}

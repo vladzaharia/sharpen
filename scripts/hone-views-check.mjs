@@ -464,11 +464,14 @@ try {
   const left = await inked();
   assert(Math.abs(under - left) < left * 0.2, "It stays as the hand left it");
   await tool("Send clip").click();
+  const sheetSend = pen
+    .getByRole("dialog")
+    .getByRole("button", { name: "Send clip", exact: true });
   const who = pen.locator(".hone-clip-send__players label");
   await who.first().waitFor();
   assert.equal(await who.count(), 2, "Only who is on the moment can get it");
   for (const one of await who.all()) await one.click();
-  await tool("Send").click();
+  await sheetSend.click();
   await pen.getByText("Wu can’t get clips right now.").waitFor();
   const boxes = pen.locator(".hone-clip-send__players input");
   assert.deepEqual(
@@ -476,7 +479,7 @@ try {
     [true, false],
     "Who has it is done, who was refused stays chosen",
   );
-  await tool("Send").click();
+  await sheetSend.click();
   await pen.getByText("Sent to 2 players").waitFor();
   await tools.waitFor({ state: "detached" });
   const sentClips = wrote.writes.filter((one) => one.action === "clip-send");
