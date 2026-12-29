@@ -354,6 +354,7 @@ export function checkProgress(capture) {
     const { heading, button } = controls(t);
     await visitHone(page, "Reviews");
     if (staff) await controls(t).audience(/Hollander/);
+    else await numbers(page);
     const summary = page.getByRole("region", { name: "Overall review" });
     const advice = page.locator(".hr-advice");
     /** The figures and the advice stand in two folded parts beside the result. */
@@ -439,6 +440,7 @@ export function checkProgress(capture) {
     assert.equal(await page.locator(".hone-frame__plot-who").count(), 1);
     await every.click();
     await overall();
+    if (!staff) await controls(t).back("Reviews");
     await controls(t).back("Hone+");
     assert.deepEqual(
       traffic.replays.filter((read) => read.kind === "movie"),
