@@ -160,7 +160,7 @@ describe("which network is live", () => {
     await trial("numbers-2", C, A);
     await sql(`UPDATE rounds SET state = 'passed' WHERE name = 'numbers-2'`);
     vi.setSystemTime(NOW + HOUR);
-    expect(await move((rounds) => rounds.back("numbers", "sure"))).toBe(true);
+    expect(await move((rounds) => rounds.back("numbers", "mean"))).toBe(true);
     expect(of(await say())).toMatchObject({
       net: { sha256: FLOOR },
       since: NOW + HOUR,
@@ -186,7 +186,7 @@ describe("which network is live", () => {
     await trial("numbers-2", B, A);
     expect(await switchTo("numbers-2")).toBeNull();
     await sql(`UPDATE nets SET marked = 1 WHERE onnx = ?`, A);
-    await move((rounds) => rounds.back("numbers", "sure"));
+    await move((rounds) => rounds.back("numbers", "mean"));
     expect(of(await say())?.net.sha256).toBe(FLOOR);
   });
 

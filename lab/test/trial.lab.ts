@@ -192,7 +192,7 @@ const COUNTS = { old: line(60), new: line(64) };
 /** The bars of a yes. */
 const YES = { better: true };
 const counts = (
-  verdict: "on" | "passed" | "failed",
+  verdict: "on" | "passed" | "failed" | "held" | "back",
   bars: Record<string, boolean> = {},
   of: object = COUNTS,
 ) => ({ state: "counted", counts: of, verdict, bars });
@@ -291,6 +291,24 @@ const live = async (part: Part = "numbers") =>
 const files = async (kind: string) =>
   (await rows("files")).filter((one) => one.kind === kind);
 
+/** One try, with a restart between every two of its steps, and one cut off in the middle of the last. */
+async function broken(
+  program: Films | Teacher,
+  last: string,
+  answer: () => Promise<unknown>,
+) {
+  const courier: Courier = await taken(program);
+  await courier.restart();
+  await courier.begin();
+  await courier.restart();
+  await courier.until(() => !!program.order);
+  await courier.restart();
+  await answer();
+  courier.cutAt = last;
+  await courier.until(over);
+  await courier.restart();
+}
+
 describe("the trial of a new network", { timeout: 60_000 }, () => {
   it("reads a game with both networks, and counts them against each other", async () => {
     await trial();
@@ -384,6 +402,7 @@ describe("the trial of a new network", { timeout: 60_000 }, () => {
       what: "failed",
       part: "numbers",
       bar: "offRoster",
+      trial: true,
     });
     await idle();
     expect(await networks()).not.toContain(await sha(CANDIDATE));
@@ -640,7 +659,7 @@ describe("the trial of a new network", { timeout: 60_000 }, () => {
     await call("remove", { film: first, reason: "person_asked" });
     // A second one keeps the number of games, but not the ones it was told of.
     await sql(
-      `INSERT INTO beside (round, film, role, net, made, counts) VALUES ('numbers-1', 'x', 'old', 'o', 'm', '{"ran":true}')`,
+      `INSERT INTO beside (round, stage, film, role, net, made, counts) VALUES ('numbers-1', 'trial', 'x', 'old', 'o', 'm', '{"ran":true}')`,
     );
     await program.says(counts("passed", YES));
     await courier.until(free);
@@ -726,6 +745,7 @@ describe("the trial of a new network", { timeout: 60_000 }, () => {
       what: "failed",
       part: "numbers",
       bar: "open",
+      trial: true,
     });
     await say(await counted());
     expect(await round()).toMatchObject({ state: "failed", share: 16.7 });
@@ -935,22 +955,6 @@ describe("the trial of a new network", { timeout: 60_000 }, () => {
 
   it("goes on after a restart between every two steps", async () => {
     await trial();
-    const broken = async (
-      program: Films | Teacher,
-      last: string,
-      answer: () => Promise<unknown>,
-    ) => {
-      const courier: Courier = await taken(program);
-      await courier.restart();
-      await courier.begin();
-      await courier.restart();
-      await courier.until(() => !!program.order);
-      await courier.restart();
-      await answer();
-      courier.cutAt = last;
-      await courier.until(over);
-      await courier.restart();
-    };
     const read = (last: string) => {
       const program = new Films();
       return broken(program, `/made/${last}`, () => program.read());
@@ -969,5 +973,516 @@ describe("the trial of a new network", { timeout: 60_000 }, () => {
     expect(await round()).toMatchObject({ state: "watch", same: 0 });
     expect(await live()).toBe(await sha(CANDIDATE));
     expect(await files("record")).toEqual([]);
+  });
+});
+
+/** Its network went live after two games of its trial, and none was saved since. */
+async function watched() {
+  await trial(2);
+  await pair("on");
+  await pair("passed", YES);
+  expect(await round()).toMatchObject({ state: "watch", early: 1 });
+}
+/** Nothing is left to compare, so the next round begins. */
+const teaches = async () =>
+  expect((await taken(new Teacher())).handed).toMatchObject({ kind: "teach" });
+const HELD = { ran: true, "off the roster": true, mean: true };
+/** A league game that is saved now, read by the new network and by the old one, and compared. */
+async function next(nth: number, ...said: Parameters<typeof counts>) {
+  const film = await game(nth);
+  await reading();
+  await reading();
+  return { film, order: await compare(...said) };
+}
+/** The puck's judge in its watch, a minute after it went live. */
+async function puckWatched() {
+  await ready();
+  await passed();
+  const net = await sha(CANDIDATE);
+  await sql(
+    `UPDATE rounds SET name = 'puck-1', part = 'puck', state = 'trial', aside = NULL, base = ?1, floor = ?1, yes_at = 1`,
+    JUDGE,
+  );
+  await sql(`UPDATE nets SET part = 'puck' WHERE onnx = ?`, net);
+  await sql(
+    `INSERT INTO nets (part, onnx, onnx_bytes, net, net_bytes, taught, at) VALUES ('puck', ?, 1, 'p', 1, '[]', 0)`,
+    JUDGE,
+  );
+  await env.HONE_WEIGHTS.put(JUDGE, "x");
+  await say();
+  expect(await live("puck")).toBe(net);
+  vi.setSystemTime(NOW + 60_000);
+  return net;
+}
+
+describe("the watch over a network that went live", { timeout: 60_000 }, () => {
+  it("reads the next games with the one before beside it, and stays after five", async () => {
+    await watched();
+    const candidate = await sha(CANDIDATE);
+    const film = await game(2);
+    const first = await reading();
+    expect(first?.keep).toEqual(["numbers", "puck"]);
+    expect(first?.weights).toMatchObject({ numbers: { sha256: candidate } });
+    const second = await reading();
+    expect(second?.keep).toEqual(["record"]);
+    expect(second?.weights).toMatchObject({
+      numbers: { sha256: LIVE },
+      puck: { sha256: JUDGE },
+    });
+    expect(await files("record")).toHaveLength(4);
+    const order = await compare("on");
+    expect(order).toMatchObject({
+      base: { onnx: { sha256: LIVE } },
+      beside: {
+        stage: "watch",
+        early: true,
+        readings: { old: { net: LIVE }, new: { net: candidate } },
+        earlier: [],
+      },
+    });
+    expect(order.games[0]?.files.length).toBe(4);
+    expect(order.games[0]?.again?.length).toBe(4);
+    const names = order.games[0]?.again?.map(({ sha256 }) => sha256);
+    const kept = (await files("kept")).filter((one) => one.film_id === film);
+    expect(kept.map(({ sha256 }) => sha256)).toEqual(
+      expect.arrayContaining(names ?? ["none"]),
+    );
+    expect(await files("record")).toEqual([]);
+
+    for (const [n, nth] of [3, 4, 5].entries()) {
+      const { order } = await next(nth, "on");
+      expect(order.beside?.earlier).toEqual(Array(n + 1).fill(COUNTS));
+    }
+    expect((await learned()).beside).toEqual([
+      { part: "numbers", stage: "watch", done: 4, of: 5 },
+    ]);
+    expect((await say()).networks[0]).toMatchObject({ settled: false });
+    await next(6, "held", HELD);
+    expect(await round()).toMatchObject({ state: "live", back_at: null });
+    expect((await say()).networks[0]).toMatchObject({
+      net: { sha256: candidate },
+      since: Date.now(),
+      settled: true,
+    });
+    expect((await learned()).beside).toEqual([]);
+    // Nothing is read twice any more.
+    await game(7);
+    expect((await reading())?.keep).toEqual(["numbers", "puck"]);
+    // The next round begins on it: its exam games are read anew by it first.
+    const again = await reading();
+    expect(again?.keep).toEqual(["numbers", "puck"]);
+    expect(again?.weights).toMatchObject({ numbers: { sha256: candidate } });
+    expect(await round(1)).toMatchObject({ state: "open", base: candidate });
+    expect((await rows("beside")).length).toBe(14);
+  });
+
+  it("tells a comparison when its yes came with the last game", async () => {
+    await trial(5);
+    for (let n = 0; n < 4; n++) await pair("on");
+    await pair("passed", YES);
+    expect((await next(5, "on")).order.beside).toMatchObject({ early: false });
+  });
+
+  it("goes back on its first two games after a lucky yes, and is not tried again", async () => {
+    await watched();
+    const candidate = await sha(CANDIDATE);
+    const { form } = await round();
+    await next(2, "on");
+    const at = Date.now();
+    await next(3, "back", { ran: true, "early loss": false });
+    expect(await round()).toMatchObject({
+      state: "back",
+      word: "early loss",
+    });
+    const [now] = (await say()).networks;
+    expect(now).toMatchObject({ net: { sha256: LIVE }, settled: true });
+    expect(now?.since).toBeGreaterThan(at);
+    expect((await learned()).exceptions).toContainEqual({
+      what: "back",
+      part: "numbers",
+      bar: "sure",
+    });
+    // Old jobs still name it.
+    expect(await networks()).toEqual(expect.arrayContaining([candidate, form]));
+
+    // No later yes, count or round brings it back.
+    await say(await counted());
+    await sql(
+      `UPDATE rounds SET live_at = NULL, back_at = NULL WHERE name = 'numbers-1'`,
+    );
+    const again = {
+      ...(await round()),
+      name: "numbers-2",
+      n: 2,
+      state: "passed",
+      word: null,
+    };
+    await sql(
+      `INSERT INTO rounds (${Object.keys(again).join()}) VALUES (${Object.keys(again).map(() => "?")})`,
+      ...Object.values(again),
+    );
+    await game(4);
+    await reading();
+    await teaches();
+    expect(await round(1)).toMatchObject({ state: "failed", word: "trial" });
+    expect(await live()).toBe(LIVE);
+  });
+
+  it("goes back after five games on their mean", async () => {
+    await watched();
+    for (const nth of [2, 3, 4, 5]) await next(nth, "on");
+    await next(6, "back", { ...HELD, mean: false });
+    expect(await round()).toMatchObject({ state: "back", word: "mean" });
+    expect(await live()).toBe(LIVE);
+  });
+
+  it("takes no verdict that its games do not bear out", async () => {
+    await watched();
+    await game(2);
+    await reading();
+    await reading();
+    // Too few games to stay, a way back without its reason, and the words of a trial.
+    await turn(counts("held", HELD));
+    await turn(counts("back", HELD));
+    expect(await round()).toMatchObject({ state: "watch", same: 2 });
+    await idle();
+    night(1);
+    await say();
+    await compare("on");
+    for (const nth of [3, 4, 5]) await next(nth, "on");
+    await game(6);
+    await reading();
+    await reading();
+    await turn(counts("on"));
+    await turn(counts("held", { ...HELD, mean: false }));
+    expect(await round()).toMatchObject({ state: "watch", same: 2 });
+    night(2);
+    await compare("held", HELD);
+    expect(await round()).toMatchObject({ state: "live" });
+  });
+
+  it("does not take the word of a trial", async () => {
+    await watched();
+    await game(2);
+    await reading();
+    await reading();
+    await compare("passed", YES);
+    await compare("failed", { better: false });
+    expect(await round()).toMatchObject({ state: "watch", same: 2 });
+  });
+
+  it("goes on after a restart between every two steps, up to its end", async () => {
+    await watched();
+    const read = (last: string) => {
+      const program = new Films();
+      return broken(program, `/made/${last}`, () => program.read());
+    };
+    for (const [n, said] of [
+      counts("on"),
+      counts("back", { "two lower": false }),
+    ].entries()) {
+      await game(n + 2);
+      await read("numbers.json");
+      expect(await round()).toMatchObject({ state: "watch", cuts: 0 });
+      await read("record.tar");
+      const program = new Teacher();
+      await broken(program, "/status", () => program.says(said));
+    }
+    expect(await round()).toMatchObject({ state: "back", word: "two lower" });
+    expect((await rows("beside")).length).toBe(8);
+    expect(await live()).toBe(LIVE);
+    expect(await files("record")).toEqual([]);
+  });
+
+  it("goes back when the app saw it fail in two films, and a late answer changes nothing", async () => {
+    await watched();
+    const candidate = await sha(CANDIDATE);
+    const failed = (inRow: number, sha256 = candidate) =>
+      say({ failed: [{ part: "numbers", sha256, inRow }] });
+    await game(2);
+    await reading();
+    await reading();
+    const program = new Teacher();
+    const courier = await taken(program);
+    await courier.begin();
+    await courier.until(() => !!program.turn);
+    await failed(1);
+    await failed(2, OTHER);
+    expect(await round()).toMatchObject({ state: "watch" });
+    await failed(2);
+    const since = (await say()).networks[0]?.since;
+    await program.says(counts("on"));
+    await courier.until(free);
+    expect(await round()).toMatchObject({ state: "back", word: "failed" });
+    expect(await files("record")).toEqual([]);
+    // It says so again, for the one that is gone.
+    vi.setSystemTime(Date.now() + 1000);
+    expect((await failed(3)).networks[0]).toMatchObject({
+      net: { sha256: LIVE },
+      since,
+    });
+    expect((await learned()).exceptions).toContainEqual({
+      what: "back",
+      part: "numbers",
+      bar: "ran",
+    });
+  });
+
+  it("goes back for two failures also after its watch, and closes what was begun on it", async () => {
+    await watched();
+    for (const nth of [2, 3, 4, 5]) await next(nth, "on");
+    await next(6, "held", HELD);
+    const candidate = await sha(CANDIDATE);
+    const begun = {
+      ...(await round()),
+      name: "numbers-2",
+      n: 2,
+      state: "passed",
+      base: candidate,
+      onnx: OTHER,
+      live_at: null,
+      yes_at: null,
+    };
+    await sql(
+      `INSERT INTO rounds (${Object.keys(begun).join()}) VALUES (${Object.keys(begun).map(() => "?")})`,
+      ...Object.values(begun),
+    );
+    await say({ failed: [{ part: "numbers", sha256: candidate, inRow: 2 }] });
+    expect(await round()).toMatchObject({ state: "back", word: "failed" });
+    expect(await round(1)).toMatchObject({ state: "closed" });
+    expect(await live()).toBe(LIVE);
+  });
+
+  it("keeps the other part's network waiting until it is over", async () => {
+    await watched();
+    const table = await round();
+    const puck = {
+      ...table,
+      name: "puck-1",
+      part: "puck",
+      state: "trial",
+      aside: null,
+      base: JUDGE,
+      floor: JUDGE,
+      onnx: OTHER,
+      form: null,
+      form_bytes: null,
+      form_at: null,
+      live_at: null,
+    };
+    await sql(
+      `INSERT INTO rounds (${Object.keys(puck).join()}) VALUES (${Object.keys(puck).map(() => "?")})`,
+      ...Object.values(puck),
+    );
+    await sql(
+      `INSERT INTO nets (part, onnx, onnx_bytes, net, net_bytes, taught, at) VALUES ('puck', ?, 1, 'p', 1, '[]', 0), ('puck', ?, 1, 'q', 1, '[]', 1)`,
+      JUDGE,
+      OTHER,
+    );
+    const states = async () =>
+      Object.fromEntries(
+        (await rows("rounds")).map(({ name, state }) => [name, state]),
+      );
+    await say();
+    expect(await states()).toEqual({ "numbers-1": "watch", "puck-1": "trial" });
+    for (const nth of [2, 3, 4, 5]) await next(nth, "on");
+    await say();
+    expect(await states()).toEqual({ "numbers-1": "watch", "puck-1": "trial" });
+    await next(6, "held", HELD);
+    expect(await states()).toEqual({ "numbers-1": "live", "puck-1": "watch" });
+    expect(await live("puck")).toBe(OTHER);
+  });
+
+  it("takes only games that were saved after the switch", async () => {
+    await trial(3);
+    await pair("on");
+    await pair("passed", YES);
+    // The third one was read before, and says nothing of a week with the new network.
+    await idle();
+    expect(await round()).toMatchObject({ state: "watch" });
+    expect((await next(3, "on")).order.beside?.earlier).toEqual([]);
+  });
+
+  it("loses a game that is taken out, also while it or a later one is compared", async () => {
+    await watched();
+    const { film: first } = await next(2, "on");
+    await game(3);
+    await reading();
+    await reading();
+    const program = new Teacher();
+    const courier = await taken(program);
+    await courier.begin();
+    await courier.until(() => !!program.turn);
+    expect(program.turn?.beside?.earlier).toEqual([COUNTS]);
+    await call("remove", { film: first, reason: "person_asked" });
+    await program.says(counts("back", { "two lower": false }));
+    await courier.until(free);
+    expect(await round()).toMatchObject({ state: "watch" });
+    expect((await compare("on")).beside?.earlier).toEqual([]);
+    expect((await learned()).beside).toMatchObject([{ done: 1 }]);
+  });
+
+  it("closes with a release that wants released networks alone, in the middle of a comparison", async () => {
+    await watched();
+    await game(2);
+    await reading();
+    await reading();
+    const program = new Teacher();
+    const courier = await taken(program);
+    await courier.begin();
+    await courier.until(() => !!program.turn);
+    await say({ word: "released" });
+    await program.says(counts("back", { "two lower": false }));
+    await courier.until(free);
+    expect(await round()).toMatchObject({ state: "closed", word: null });
+    expect(await live()).toBe(LIVE);
+    expect(await files("record")).toEqual([]);
+  });
+
+  it("is named when it stands still for three nights, and goes back after fourteen", async () => {
+    await watched();
+    await game(2);
+    await reading();
+    for (let n = 1; n <= 14; n++) {
+      night(n);
+      await say();
+      const lost = await taken(new Films());
+      expect(lost.handed).not.toHaveProperty("kind");
+      await lost.begin();
+      await lost.end("busy");
+      await lost.until(over);
+      expect(await round()).toMatchObject({ state: "watch", still: n });
+      expect((await learned()).exceptions).toEqual(
+        n < 3
+          ? [NO_PUCK]
+          : [{ what: "watch", part: "numbers", nights: n }, NO_PUCK],
+      );
+    }
+    night(15);
+    await say();
+    await teaches();
+    expect(await round()).toMatchObject({ state: "back", word: "nights" });
+    expect(await live()).toBe(LIVE);
+  });
+
+  it("tells for fourteen days that it went back", async () => {
+    await watched();
+    const back = { what: "back", part: "numbers", bar: "agree" };
+    await next(2, "back", { "agree where sure": false });
+    const at = Date.now();
+    vi.setSystemTime(at + 13 * DAY);
+    expect((await learned()).exceptions).toContainEqual(back);
+    vi.setSystemTime(at + 14 * DAY);
+    expect((await learned()).exceptions).not.toContainEqual(back);
+  });
+
+  it("names its shortage of games when it has lasted fourteen days", async () => {
+    await watched();
+    await idle();
+    await learned();
+    vi.setSystemTime(Date.now() + 14 * DAY);
+    expect((await learned()).exceptions).toContainEqual({
+      what: "games",
+      part: "numbers",
+      side: "watch",
+      needed: 5,
+    });
+  });
+
+  it("takes the next game when the one before cannot read one", async () => {
+    await watched();
+    const film = await game(2);
+    await reading();
+    for (const n of [0, 0, 1]) {
+      night(n);
+      vi.setSystemTime(Math.max(Date.now(), NOW + 120_000 + n * DAY));
+      await say();
+      const broken = new Films();
+      delete broken.files["record.tar"];
+      expect((await reading(broken))?.weights).toMatchObject({
+        numbers: { sha256: LIVE },
+      });
+    }
+    // It says nothing of the new one, so that stays.
+    expect(await round()).toMatchObject({ state: "watch", same: 0 });
+    expect(await files("record")).toEqual([]);
+    expect((await learned()).beside).toMatchObject([{ done: 0 }]);
+    const { order, film: second } = await next(3, "on");
+    const none = { old: { ran: false }, new: { ran: false } };
+    expect(order.beside?.earlier).toEqual([none]);
+    expect(second).not.toBe(film);
+    expect((await learned()).beside).toMatchObject([{ done: 1 }]);
+  });
+
+  it("compares a game in which the new one broke", async () => {
+    await watched();
+    await game(2);
+    await reading(new Films({}, { numbers: "failed" }));
+    expect((await reading())?.weights).toMatchObject({
+      numbers: { sha256: LIVE },
+    });
+    await compare(
+      "back",
+      { ran: false },
+      { old: line(60), new: { ran: false } },
+    );
+    expect(await round()).toMatchObject({ state: "back", word: "ran" });
+  });
+
+  it("holds a game that the new one cannot read against it", async () => {
+    await watched();
+    const film = await game(2);
+    for (let n = 0; n < 3; n++) {
+      night(n);
+      vi.setSystemTime(NOW + 120_000 + n * DAY);
+      await say();
+      const courier = await taken(new Films());
+      await courier.begin();
+      courier.program.status = { state: "failed", error: "broken" };
+      await courier.until(over);
+    }
+    const second = await reading();
+    expect(second?.keep).toEqual(["record"]);
+    expect(second?.weights).toMatchObject({ numbers: { sha256: LIVE } });
+    const bad = { old: line(60), new: { ran: false } };
+    const order = await compare("on", {}, bad);
+    expect(order.games[0]).toMatchObject({ again: [] });
+    expect(order.beside?.readings.new).toMatchObject({ minutes: null });
+    expect((await rows("beside")).filter((one) => one.film === film)).toEqual([
+      expect.objectContaining({ role: "old" }),
+      expect.objectContaining({ role: "new", counts: '{"ran":false}' }),
+    ]);
+    // It is no figure, so five others are still needed.
+    expect((await learned()).beside).toMatchObject([{ done: 0 }]);
+  });
+
+  it("keeps the places the puck's judge before found, and holds them against the new ones", async () => {
+    const net = await puckWatched();
+    await game(0, "puck");
+    const first = await reading();
+    expect(first?.weights).toMatchObject({ puck: { sha256: net } });
+    const second = await reading();
+    expect(second?.keep).toEqual(["puck"]);
+    expect(second?.weights).toMatchObject({ puck: { sha256: JUDGE } });
+    expect((await files("record")).map(({ name }) => name).sort()).toEqual([
+      "head.json",
+      "periods.json",
+      "puck.npz",
+    ]);
+    const order = await compare("back", { twoPlaces: false });
+    expect(order).toMatchObject({
+      part: "puck",
+      base: { onnx: { sha256: JUDGE } },
+      beside: {
+        stage: "watch",
+        readings: { old: { net: JUDGE }, new: { onnx: { sha256: net } } },
+      },
+    });
+    expect(await live("puck")).toBe(JUDGE);
+    expect((await learned()).exceptions).toContainEqual({
+      what: "back",
+      part: "puck",
+      bar: "twoPlaces",
+    });
   });
 });

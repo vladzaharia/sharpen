@@ -559,6 +559,7 @@ describe("what the app sees", () => {
     expect(await learned()).toEqual({
       night: null,
       exceptions: NOT_ENTERED,
+      beside: [],
       stuck: null,
     });
     await saved(1);
@@ -576,6 +577,7 @@ describe("what the app sees", () => {
         teaching: [],
       },
       exceptions: NOT_ENTERED,
+      beside: [],
       stuck: NOW + 60_000,
     });
   });

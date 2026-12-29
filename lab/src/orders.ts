@@ -73,7 +73,9 @@ export type Gift = Spot & { given: Given };
 export type Role = "old" | "new" | "floor";
 /** The readings of one game side by side, and the counts of those before it (`compare.py`). */
 export type Beside = {
-  stage: "trial";
+  stage: "trial" | "watch";
+  /** Whether the trial said yes before its last game. In a watch alone. */
+  early?: boolean;
   /** `onnx`: the network itself, which the puck's comparison opens. */
   readings: Partial<
     Record<
@@ -141,7 +143,7 @@ const SAID = [
   "counted",
   "unfit",
 ] as const;
-const VERDICTS = ["on", "passed", "failed"] as const;
+const VERDICTS = ["on", "passed", "failed", "held", "back"] as const;
 /** What the teaching program says at the end of a turn. */
 export type Said = {
   state: (typeof SAID)[number];
@@ -151,7 +153,7 @@ export type Said = {
   /** Whether each was met. A form's are its measures. */
   bars?: Record<string, boolean | number>;
   taught_on?: string[];
-  /** Of a comparison: the counts of each reading, and whether the trial goes on. */
+  /** Of a comparison: the counts of each reading, and whether the trial or watch goes on. */
   counts?: Record<string, unknown>;
   verdict?: (typeof VERDICTS)[number];
 };
@@ -296,13 +298,13 @@ const asNet = ({ form, ...net }: Parameters<typeof lessonsOrder>[1][Part]) => ({
 });
 
 /**
- * The program is not told who dressed: it must read an exam without knowing the answers. A second reading is for the
- * record alone.
+ * The program is not told who dressed: it must read an exam without knowing the answers. `keep`: a second reading
+ * is for one thing alone.
  */
 export function lessonsOrder(
   film: Unread,
   nets: Record<Part, { sha256: string; bytes: number; form?: Net["chip"] }>,
-  second: boolean,
+  keep: LessonsOrder["keep"],
 ): LessonsOrder {
   const sheet = list.sheets.find(({ id }) => id === film.sheet);
   if (!sheet) throw new Error("No such sheet");
@@ -335,7 +337,7 @@ export function lessonsOrder(
       offset,
       seconds,
     })),
-    keep: second ? ["record"] : [...PARTS],
+    keep,
     weights: { numbers: asNet(nets.numbers), puck: asNet(nets.puck) },
   };
 }

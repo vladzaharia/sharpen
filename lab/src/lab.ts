@@ -36,6 +36,7 @@ import { keyHash } from "./doors";
 import type { Env } from "./index";
 import { floorOf, weightsOf, wordOf } from "./networks";
 import {
+  type Beside,
   HEAD_NIGHTS,
   type Idle,
   lessonsOrder,
@@ -257,6 +258,28 @@ type NightRow = {
   gave_way: number;
   idle_why: Idle | null;
 };
+/** What kept a network from going live, or took it back. */
+export type Bar =
+  | "answered"
+  | "sure"
+  | "offRoster"
+  | "agree"
+  | "open"
+  | "seen"
+  | "tooFast"
+  | "twoPlaces"
+  | "outside"
+  | "hidden"
+  /** Too few of its games were better. */
+  | "better"
+  /** It fell far behind in one game. */
+  | "fall"
+  | "longer"
+  | "complete"
+  | "ran"
+  | "form"
+  /** It was tried before. */
+  | "again";
 /** What the app shows its operators: numbers and fixed words. */
 export type Learned = {
   night: {
@@ -266,37 +289,32 @@ export type Learned = {
     gaveWay: number;
     teaching: { part: Part; done: number; of: number }[];
   } | null;
-  exceptions: (
-    | {
-        what: "failed";
-        part: Part;
-        bar: "answered" | "sure" | "offRoster" | "agree" | "open" | null;
-      }
-    | {
-        what: "back";
-        part: Part;
-        bar:
-          | "answered"
-          | "sure"
-          | "offRoster"
-          | "agree"
-          | "open"
-          | "seen"
-          | "tooFast"
-          | "twoPlaces"
-          | "outside"
-          | "hidden"
-          | null;
-      }
+  exceptions: /** `trial`: it had passed its exam, and did not go live after all. */
+  (
+    | { what: "failed"; part: Part; bar: Bar | null; trial?: true }
+    | { what: "back"; part: Part; bar: Bar | null }
     | { what: "long"; films: number }
-    | { what: "games"; part: Part; side: Side | "trial"; needed: number }
+    | {
+        what: "games";
+        part: Part;
+        side: Side | Beside["stage"];
+        needed: number;
+      }
     /** So many nights its form for Apple's chip was tried, and none came. */
     | { what: "form"; part: Part; nights: number }
-    /** So many nights in a row its trial got no step further. */
-    | { what: "trial"; part: Part; nights: number }
+    /** So many nights in a row its trial or watch got no step further. */
+    | { what: Beside["stage"]; part: Part; nights: number }
     /** So many exam and choosing games count as without a head, since the bucket did not give it for days. */
     | { what: "heads"; missing: number }
   )[];
+  /** The trials and watches underway: so many games said something. `passed`: the trial said yes. */
+  beside?: {
+    part: Part;
+    stage: Beside["stage"];
+    done: number;
+    of: number;
+    passed?: true;
+  }[];
   /** Since when film has waited with none read. Null while nothing waits. A film that failed too often does not. */
   stuck: number | null;
   /** Why the last night read nothing. */
@@ -1973,7 +1991,7 @@ export class HoneLab extends DurableObject<Env> {
   }
 
   /**
-   * Looks into the heads of the exam and choosing games, and of those a trial may count: whether the record tells the two
+   * Looks into the heads of the exam and choosing games, and of those a trial or watch may count: whether the record tells the two
    * teams apart, and which networks made it. The head as it was kept says it, never a second reading with a candidate.
    * One that cannot be read now is looked at again next time, and a night in which it was needed is counted.
    */
@@ -1983,7 +2001,7 @@ export class HoneLab extends DurableObject<Env> {
         `SELECT files.id, film_id || '/' || files.id AS key FROM files JOIN sides USING (film_id)
            JOIN films ON films.id = film_id
          WHERE kind = 'kept' AND name = 'head.json' AND stored_at IS NOT NULL AND (numbers <> 'teach'
-           OR EXISTS (SELECT 1 FROM rounds WHERE rounds.state IN ('passed', 'trial') AND began < films.saved_at))`,
+           OR EXISTS (SELECT 1 FROM rounds WHERE rounds.state IN ('passed', 'trial', 'watch') AND began < films.saved_at))`,
       )
       .toArray();
     for (const { id, key } of heads) {
@@ -2182,7 +2200,11 @@ export class HoneLab extends DurableObject<Env> {
             ? (JSON.parse(reading.judge) as Net)
             : this.rounds.live.of("puck").net,
         };
-    const order = lessonsOrder(film, nets, !!turn);
+    const order = lessonsOrder(
+      film,
+      nets,
+      turn ? [this.rounds.keeps(turn)] : [...PARTS],
+    );
     const gifts = order.whole.map((given, at) => ({
       key: `${film.film}/${film.pieces[at]?.file}`,
       given,
@@ -2371,7 +2393,7 @@ export class HoneLab extends DurableObject<Env> {
     await this.schedule();
   }
 
-  /** What the head of a reading for a trial says, once it lies there. */
+  /** What the head of a reading for a trial or watch says, once it lies there. */
   private async headOf(turn: TurnRow): Promise<Looked | undefined> {
     const spot = this.rounds.looksAt(turn);
     if (!spot) return;
@@ -2502,6 +2524,7 @@ export class HoneLab extends DurableObject<Env> {
   /** The app's question for the live networks, which also tells what it has to say of them. */
   async networks(said: unknown): Promise<LiveNetworks> {
     const answer = this.rounds.networks(wordOf(said));
+    await this.stopTurn();
     await this.clear();
     await this.schedule();
     return answer;
@@ -2549,6 +2572,7 @@ export class HoneLab extends DurableObject<Env> {
         ...this.tooLong(),
         ...(missing ? [{ what: "heads" as const, missing }] : []),
       ],
+      beside: this.rounds.beside(),
       stuck: waiting.length
         ? Math.max(since, read ?? 0, Math.min(...waiting))
         : null,
