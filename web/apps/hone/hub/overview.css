@@ -31,6 +31,11 @@
   .hone-overview__reel {
     min-inline-size: 0;
     margin-block-start: -34px;
+    /* It is drawn up under the line above, which takes its own press. */
+    pointer-events: none;
+  }
+  .hone-overview__reel > :not(.hone-reel--drill) {
+    pointer-events: auto;
   }
   .hone-overview__field:has(.hone-head__bar) .hone-overview__reel {
     margin-block-start: -20px;
