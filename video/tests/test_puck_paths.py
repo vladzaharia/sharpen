@@ -15,6 +15,7 @@ from app import asking
 from processor.asks import Asks
 from processor.bodies import BodiesJob
 from processor.contract import JobError
+from processor.count import CountJob
 from processor.director import Observation
 from processor.puck_paths import PuckPath, puck_paths
 from processor.saving import SaveJob
@@ -351,6 +352,7 @@ class Publication(unittest.TestCase):
             (server.root / "raw").mkdir()
             server.bodies = BodiesJob(server)
             server.saving = SaveJob(server)
+            server.counting = CountJob(server)
             self.assertEqual(server.start(job), 202)
             assert server.worker is not None
             server.worker.join()

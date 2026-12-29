@@ -101,9 +101,22 @@ class OrderTests(unittest.TestCase):
         gate = Mock()
         gate.whole.return_value = Path("/job/raw/whole")
         usage = Usage()
-        inputs = processor._given(ORDER, Path("/job/raw"), gate, usage)
+        with patch.object(processor, "probe", return_value=SimpleNamespace(duration_ms=1_800_000)):
+            inputs = processor._given(ORDER, Path("/job/raw"), gate, usage)
         self.assertEqual(inputs, [{"path": "/job/raw/whole", "angle": "rink", "offset": 0}])
         self.assertTrue(usage.committed)
+
+    def test_one_piece_is_as_long_as_it_was_said_to_be(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            raw, gate = Path(folder), Mock()
+            gate.whole.return_value = raw / "whole.mp4"
+            drawn(gate.whole.return_value, seconds=4)
+            piece = ORDER["whole"][0]
+            with self.assertRaisesRegex(JobError, "whole_broken"):
+                processor._given({**ORDER, "whole": [{**piece, "seconds": 40}]}, raw, gate, Usage())
+            job = {**ORDER, "whole": [{**piece, "seconds": 4}]}
+            (given,) = processor._given(job, raw, gate, Usage())
+            self.assertEqual(given["path"], str(gate.whole.return_value))
 
     def test_three_pieces_are_joined_as_one_film(self) -> None:
         # A piece starts on a key picture, so the one before it has one there too: every 32nd of
@@ -329,6 +342,9 @@ class GiveTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
         self.read: list[bytes] = []
+
+        said = SimpleNamespace(duration_ms=1_800_000)  # FILM is no film to read a length from.
+        self.enterContext(patch.object(processor, "probe", return_value=said))
 
         def candidates(job: Any, scope: Any, raw: Any, work: Any, usage: Any, gate: Any, *_: Any):
             (given,) = processor._given(job, raw, gate, usage)

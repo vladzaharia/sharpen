@@ -40,6 +40,8 @@ WRITES = Counter(
         ("processor/__main__.py", "sys.stderr.flush()"): 1,
         ("processor/bodies.py", 'print(f"{said} seconds={seconds}", file=sys.stderr, flush=True)'): 1,
         ("processor/closeups.py", 'print("advice_failed", file=sys.stderr)'): 1,
+        ("processor/count.py", 'print("count_failed stuck", file=sys.stderr, flush=True)'): 1,
+        ("processor/count.py", 'print(f"{said} seconds={seconds}", file=sys.stderr, flush=True)'): 1,
         ("processor/closeups.py", 'print("advice_no_pictures", file=sys.stderr)'): 1,
         ("processor/replay_delivery.py", 'print("record_no_rink flat", file=sys.stderr)'): 1,
         ("processor/again.py", 'print(f"again_refused {why}", file=sys.stderr)'): 1,
