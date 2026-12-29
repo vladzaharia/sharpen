@@ -1,6 +1,6 @@
 {
-  "made": "d94c3aee316c2920:1,1,1,1",
-  "no": "A failed first look no longer marks the number reader as failed; nothing read changes",
+  "made": "12f6003db95aae6a:1,1,1,1",
+  "no": "Only which fault counts against the judge changed; the record written is the same.",
   "places": [
     {
       "gain": "What main made on December 27, 2026"

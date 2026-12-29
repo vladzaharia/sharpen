@@ -10409,6 +10409,62 @@ describe("Hone+ a game at another place", () => {
     await endsAtContainer(h);
   });
 
+  it("ends as silent a place whose line is gone, not as a broken program", async () => {
+    const h = await setup();
+    await away(h);
+    const at = await place(h);
+    await at.begin();
+    await until(at.step, () => at.film.length === 5);
+    await runInDurableObject(h.stub, (instance) => {
+      const { leases } = instance as unknown as { leases: { ask: unknown } };
+      leases.ask = () => Promise.reject(new Error("line dead"));
+    });
+    // Nothing is said from here on: over five minutes, under the six of silence.
+    vi.setSystemTime(Date.now() + 10_000);
+    await h.step();
+    vi.setSystemTime(Date.now() + 5 * minute + 20_000);
+    await until(h.step, () => files(h, /^\/read$/).length);
+    expect(await leases(h)).toMatchObject([
+      { ended: { why: "silent" } },
+      { place: "container" },
+    ]);
+    await endsAtContainer(h);
+  });
+
+  it("doubts the networks of a job whose place breaks after its container stood down", async () => {
+    const judge = {
+      part: "puck-judge",
+      floor: released["puck-judge"].live,
+      net: { sha256: "a".repeat(64), bytes: 1 },
+      since: 1,
+      settled: true,
+    };
+    const h = await setup();
+    await away(h);
+    const at = await place(h);
+    await at.begin();
+    h.host.status = loading(2);
+    await until(at.step, () => at.film.length === 9);
+    const run = () =>
+      runInDurableObject(h.stub, (_, { storage: { kv } }) =>
+        kv.get<Record<string, unknown>>("run"),
+      );
+    await until(h.step, async () => (await run())?.parked);
+    await runInDurableObject(h.stub, (_, { storage: { kv } }) => {
+      const run = kv.get<object>("run");
+      const weights = { until: 0, spent: 0, tried: [] };
+      kv.put("run", {
+        ...run,
+        nets: [judge],
+        weights: { ...weights, arrived: ["puck-judge"] },
+      });
+    });
+    at.status = failedReview();
+    await at.step();
+    await until(h.step, async () => !(await run())?.away);
+    expect(await run()).toMatchObject({ nets: [], doubted: [judge] });
+  });
+
   it("moves on after two hours, however much is said there", async () => {
     const h = await setup();
     await away(h);

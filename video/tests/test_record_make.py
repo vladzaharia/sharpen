@@ -9,7 +9,7 @@ import shutil
 import tempfile
 import unittest
 from collections.abc import Callable
-from contextlib import redirect_stderr
+from contextlib import nullcontext, redirect_stderr
 from math import pi
 from pathlib import Path
 from typing import Any
@@ -443,6 +443,36 @@ class FormTests(unittest.TestCase):
         self.assertLessEqual(
             75 * 60 * record_build._PUCK + record_build._AFTER_PUCK, record_build.PUCK_SECONDS
         )
+
+    def test_only_a_fault_of_the_judge_itself_marks_it_failed(self) -> None:
+        looks = _draw({1: _skater(1, 0)}, _times(20))
+        ticks = [[0, 0, 90, 1, spots, round(at * 1e6)] for at, spots in looks]
+        index = {"version": 1, "seconds": 20, "parts": [{"start": 0, "seconds": 20}]}
+        _, u, v = looks[0][1][0][:3]
+        finder = Finder([(0.0, 20.0)], [(k / 10, u + 4 * k, v + 20, 0.95) for k in range(200)])
+        broken = mock.Mock(**{"return_value.run.side_effect": RuntimeError})
+        off_ice = mock.Mock(side_effect=ValueError("puck_one_finder"))
+        late = mock.Mock(side_effect=TimeoutError)
+        for fault, net, patch, failed in (
+            ("unopened", b"x", None, ["puck-judge"]),
+            ("cannot answer", judge(), ("onnxruntime.InferenceSession", broken), ["puck-judge"]),
+            ("off the ice", judge(), ("vision.record.build._puck", off_ice), []),
+            ("out of time", judge(), ("vision.record.build._puck", late), []),
+        ):
+            with (
+                self.subTest(fault=fault),
+                tempfile.TemporaryDirectory() as temp,
+                redirect_stderr(io.StringIO()) as log,
+                mock.patch(*patch) if patch else nullcontext(),
+                mock.patch.object(weights, "failed") as told,
+            ):
+                folder = Path(temp)
+                (folder / "0.json").write_text(json.dumps(ticks))
+                of = {"map": "drawn.1", "rules": "1"}
+                seen = Sightings(finder, finder, net)
+                build(index, folder, _rink(), of, {}, {}, sightings=seen)
+                self.assertEqual(log.getvalue(), "record_no_puck\n")
+                self.assertEqual([call.args[0] for call in told.call_args_list], failed)
 
     def test_an_order_of_the_released_networks_adds_their_names_to_the_head_and_nothing_else(
         self,

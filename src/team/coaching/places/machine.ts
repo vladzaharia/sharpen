@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import manifest from "../../../../video/weights.json";
 import type { FilmWorkLine } from "../../../core/platform";
 import { platformOperators } from "../../../core/platform-operators";
@@ -6,6 +7,7 @@ import { press, sentence } from "../../../discord/parts";
 import type { Env } from "../../../env";
 import { publicUrl } from "../../../hosts";
 import { outgoing } from "../../../pictures/spec";
+import { DEFAULT_TIMEZONE } from "../../../zones";
 import { nightOf } from "../record/again";
 import { within } from "../record/store";
 import {
@@ -110,6 +112,8 @@ export type NetsRan = {
   nets: LiveNet[];
   said?: Partial<Record<TaughtPart, string>>;
   refused?: string[];
+  /** Not said by the network's own check: read off a job that broke. */
+  inferred?: boolean;
 };
 /** This many films in a row, and the released network takes its place. */
 const failedTwice = 2;
@@ -348,7 +352,7 @@ export class MachineNotes {
     );
   }
   /** Counts the failures in a row of each network a job had. The second one is told to the store at once. */
-  async netsRan(job: string, { nets, said, refused = [] }: NetsRan) {
+  async netsRan(job: string, { nets, said, refused = [], inferred }: NetsRan) {
     const heard = this.#storage.kv.get<string[]>("networks-heard") ?? [];
     if (heard.includes(job)) return;
     let failed = this.#failed();
@@ -359,6 +363,16 @@ export class MachineNotes {
         said?.[part] === "failed" ||
         refused.some((name) => name.split(".")[0] === part);
       if (!no && said?.[part] !== net.sha256) continue;
+      // One incident can break two jobs: what is read off them counts once a day.
+      if (inferred) {
+        const key = `networks-inferred:${part}`;
+        const day = Temporal.Instant.fromEpochMilliseconds(Date.now())
+          .toZonedDateTimeISO(DEFAULT_TIMEZONE)
+          .toPlainDate();
+        const today = `${net.sha256}:${day}`;
+        if (this.#storage.kv.get(key) === today) continue;
+        this.#storage.kv.put(key, today);
+      }
       const before = failed.find(
         (f) => f.part === part && f.sha256 === net.sha256,
       );

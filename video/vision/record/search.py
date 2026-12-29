@@ -142,13 +142,20 @@ def _speaks(
     return t, at, n, features
 
 
+class JudgeError(Exception):
+    """The judge itself did not open or could not answer: no other fault of the search."""
+
+
 def open_judge(data: bytes) -> InferenceSession:
     import onnxruntime as ort
 
     ort.disable_telemetry_events()
     options = ort.SessionOptions()
     options.intra_op_num_threads = 1
-    return ort.InferenceSession(data, options, providers=["CPUExecutionProvider"])
+    try:
+        return ort.InferenceSession(data, options, providers=["CPUExecutionProvider"])
+    except Exception as error:
+        raise JudgeError from error
 
 
 def chances(
@@ -187,9 +194,12 @@ def chances(
                 check()
                 u, v = max(first, a - _AROUND), min(end, a + _JUDGED + _AROUND)
                 fed = {"x": x[u:v], "y": y[u:v], "s": s[u:v], "z": z[u:v]}
-                out: Any = judge.run(None, fed)[0]
                 size = min(_JUDGED, end - a)
-                said[a : a + size] = out[a - u : a - u + size]
+                try:
+                    out: Any = judge.run(None, fed)[0]
+                    said[a : a + size] = out[a - u : a - u + size]
+                except Exception as error:
+                    raise JudgeError from error
         said = np.where(top < WEAK, np.minimum(said, top), said)
         s = np.where(s > -90, said, s)
     return x.astype(float), y.astype(float), s.astype(float), top.astype(float)

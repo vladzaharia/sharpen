@@ -490,11 +490,19 @@ export async function deliverAgain(core: Core) {
             until: night.until,
             ms: spent + takes,
           });
-        // The last try goes without the learned networks: if it finishes, they were why the others did not.
+        // The last try goes without the learned networks the earlier ones had:
+        // if it finishes, they were why those did not.
+        const key = `again-had:${team_id}:${film}`;
+        const had = tries ? (storage.kv.get<string[]>(key) ?? []) : [];
+        const name = (n: LiveNet) => `${n.part}:${n.net.sha256}`;
+        const learned = (nets ?? []).filter((n) => n.net.sha256 !== n.floor);
         const doubted =
           tries >= maxTries - 1
-            ? (nets ?? []).filter((n) => n.net.sha256 !== n.floor)
+            ? learned.filter((n) => had.includes(name(n)))
             : [];
+        const has = [...new Set([...had, ...learned.map(name)])];
+        if (tries < maxTries - 1 && has.length) storage.kv.put(key, has);
+        else storage.kv.delete(key);
         if (doubted.length)
           console.log(JSON.stringify({ event: "film_networks_released" }));
         const run: AgainJob = {
@@ -505,7 +513,8 @@ export async function deliverAgain(core: Core) {
           until: night.until,
           seconds: found.seconds,
           ...order,
-          ...(doubted.length ? { nets: [], doubted } : { nets }),
+          nets: nets?.filter((n) => !doubted.includes(n)),
+          ...(doubted.length && { doubted }),
         };
         put(sql, next, "running", { at: at + resend, tries, run }, versions);
         return run;

@@ -53,6 +53,7 @@ from .paths import paths, ways
 from .press import press
 from .press import read as read_press
 from .puck import People, Places, both_had, find, minutes, only_in_play, worth_showing
+from .search import JudgeError
 from .sheet import TeamSheet, dressed, off_sheet
 from .shifts import shifts
 from .sides import settle
@@ -396,8 +397,9 @@ def build(
             add("puck", puck, after | made_from, seen=seen)
             files = {n: unpack("puck", data, head) for n, data in enumerate(packed["puck"])}
             check_parts({"paths": written["paths"], "puck": files}, head)
-        except Exception:  # noqa: BLE001 - the record stands without it, and so does the review
-            weights.failed("puck-judge")
+        except Exception as error:  # noqa: BLE001 - the record stands without it, and so does the review
+            if isinstance(error, JudgeError):
+                weights.failed("puck-judge")
             parts.pop("puck", None)
             packed.pop("puck", None)
             print("record_no_puck", file=sys.stderr)
