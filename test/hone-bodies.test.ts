@@ -20,6 +20,7 @@ import { bodyCosts, budgetMonth, holdBody } from "../src/team/coaching/budget";
 import { computeMicrosPerSecond } from "../src/team/coaching/budget-pricing";
 import { forgetFilm } from "../src/team/coaching/forget";
 import {
+  awaitOldBodies,
   type BodyJob,
   type BodyUpdate,
   bodyLimit,
@@ -751,6 +752,20 @@ describe("the queue", () => {
       ['{"event":"film_bodies_wait","code":"off"}'],
       ['{"event":"film_bodies_wait","code":"plan"}'],
     ]);
+  });
+
+  it("passes over a broken receipt where the games from before are queued", async () => {
+    await review("second", start + 3600);
+    const films = await db((sql) => {
+      sql.exec("UPDATE hone_jobs SET coverage='{' WHERE id='first'");
+      sql.exec(
+        `UPDATE hone_jobs SET coverage='{"replay":{"record":true}}' WHERE id='second'`,
+      );
+      sql.exec("DELETE FROM hone_bodies");
+      awaitOldBodies(sql);
+      return sql.exec("SELECT film FROM hone_bodies").toArray();
+    });
+    expect(films).toEqual([{ film: "game-second" }]);
   });
 
   it("frees the room of a film that went before its start arrived", async () => {
