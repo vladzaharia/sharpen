@@ -215,6 +215,10 @@
   .hone-date .hone-head__under > :first-child {
     min-inline-size: min(100%, 13rem);
   }
+  .hone-date .hone-head__under > .ui-slab:only-child {
+    inline-size: 100%;
+    min-inline-size: 0;
+  }
   /* As tall as the drawing's on a phone, where the first look ends at the bar. */
   .hone-date__poster .ui-poster {
     --tall: 0.07;
