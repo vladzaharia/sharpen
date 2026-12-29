@@ -846,6 +846,36 @@ describe("the queue", () => {
     },
   );
 
+  it.each([
+    ["none of them had a container", [false, false, false]],
+    ["only the last had one", [false, false, true]],
+  ])("does not say that skeletons were tried when %s", async (_, paid) => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const m = await begun();
+    for (const had of paid) {
+      // Without a piece that has a map a try ends before its container.
+      const parts = had
+        ? replay.parts
+        : replay.parts.map((p) => ({ ...p, plain: true }));
+      await real.HONE_FILM.put(
+        `${prefix}index.json`,
+        JSON.stringify({ ...replay, parts, view: [180, 45] }),
+      );
+      if (had) {
+        await m.go(at("film"));
+        later(1);
+        await m.step();
+        m.container.running = false;
+      }
+      await m.go(ended);
+      await m.go();
+      later(3600);
+      await tick();
+    }
+    expect(await row()).toMatchObject({ state: "without", tries: 3 });
+    expect((await stored()).versions?.skeletons).toBeUndefined();
+  });
+
   it("gives a try three hours", async () => {
     const m = await begun();
     m.host.status = () => Response.json({ state: "working" });
