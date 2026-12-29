@@ -508,7 +508,7 @@
 
   @media (min-width: 68.75em) {
     .hone-library--unread {
-      --band-top: 24px;
+      --band-top: 14px;
       margin-block-start: -16px;
     }
     /* Rally's pages leave a whole header's height above themselves. */
@@ -982,18 +982,20 @@
 }
 
 @layer screens {
-  /* The button of what leads stands whole on the first screen: the tabs close under the name, the
-   * pictures lower where the screen is. Nothing stands at the end of the line, so the slope takes no
-   * more room than the name. */
-  .hone-library__place .hone-head__line {
-    min-block-size: 0;
-    margin-block-end: 8px;
-    padding-block-start: 14px;
+  @media (min-width: 68.75em) {
+    .hone-library .hone-library__place {
+      --band-top: 14px;
+    }
   }
+  /* The button of what leads stands whole on the first screen: the pictures give way. */
   .hone-library__clip {
-    --reel: clamp(140px, 100dvh - 690px, 340px);
+    --reel: clamp(140px, 100dvh - 720px, 340px);
     --reel-least: 0px;
     margin-block-end: 6px;
+  }
+  /* A name on one line leaves its room to the picture. */
+  .hone-library__clip:has(+ .ui-poster[data-lines="1"]) {
+    --reel: clamp(140px, 100dvh - 560px, 420px);
   }
   .hone-library__first > .hone-start {
     margin-block-start: 10px;
@@ -1027,14 +1029,33 @@
   }
   @media (max-width: 47.99em) {
     .hone-library__clip {
-      --reel: clamp(120px, 100dvh - 700px, 200px);
+      --reel: clamp(116px, 100dvh - 706px, 200px);
     }
     /* The clip has its time under it: the name gives way for the button. */
     .hone-library__clip + .ui-poster[data-capped] {
-      --tall: 0.145;
+      --tall: 0.125;
+    }
+    .hone-library__clip:has(+ .ui-poster[data-lines="1"]) {
+      --reel: clamp(116px, 100dvh - 610px, 62.5cqi);
     }
     .hone-library__place .hone-library__first > .hone-library__ice {
-      --h: clamp(96px, calc(100svh - 690px), 158px);
+      --h: clamp(96px, calc(100svh - 716px), 158px);
+    }
+  }
+
+  /* The plan's bar takes a row of the first screen: what leads stands closer. */
+  @media (min-height: 700.01px) and (max-width: 47.99em) {
+    .hone-library:has(.hone-library__planfoot) {
+      .hone-library__clip:has(+ .hone-step__say) {
+        --reel: clamp(100px, 100dvh - 726px, 200px);
+        margin-block-end: 0;
+      }
+      .hone-library__clip + .hone-step__say .ui-poster {
+        --tall: 0.108;
+      }
+      .hone-library__first > .hone-start {
+        margin-block-start: 2px;
+      }
     }
   }
 
@@ -1099,9 +1120,6 @@
     .hone-library__first > .hone-step__say > :not(.ui-poster) {
       order: 1;
       margin-block-start: 8px;
-    }
-    .hone-library__place .hone-head__line {
-      padding-block-start: 24px;
     }
     /* The plan stands at the end of the page: the bar would take a sixth of the screen. */
     .hone-library:has(.hone-library__planfoot) {

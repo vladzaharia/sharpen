@@ -261,7 +261,7 @@
   /* The film leaves room for the words and the large button under it. */
   .hone-scout .hone-prep__habit {
     --reel-least: 0px;
-    --reel: clamp(132px, calc(100dvh - 669px), 62.5cqi);
+    --reel: clamp(132px, calc(100dvh - 710px), 62.5cqi);
   }
   @container hone-scout (min-width: 34rem) {
     .hone-scout .hone-prep__habit {
@@ -294,50 +294,42 @@
     opacity: 1;
   }
 
-  @media (min-width: 68.75em) {
-    @container hone-scout (min-width: 46rem) {
+  /* The columns, the head and the long cut are the ones of the Overview. */
+  @media (min-width: 75em) {
+    @container shell-main (min-width: 56em) {
       .hone-scout {
         --lean: calc((var(--screen, 100dvh) - var(--nav, 0px)) * var(--tan));
-        grid-template-columns: minmax(0, 1fr) calc(
-            clamp(258px, 30cqi - 42px, 418px) +
-            14px +
-            var(--pad-r)
-          );
+        --band-top: 14px;
+        grid-template-columns: minmax(0, 1fr) clamp(400px, 31vw, 560px);
         grid-template-rows: auto 1fr;
-        --band-top: 24px;
       }
       .hone-scout .hone-prep__habit {
         /* The headline is taller on the widest pages. */
         --reel: clamp(
           132px,
-          calc(100dvh - 728px - max(0px, 18cqi - 146px)),
+          calc(100dvh - 694px - max(0px, 18cqi - 146px)),
           62.5cqi
         );
       }
       .hone-scout__main {
+        --pad-r: 104px;
         grid-area: 1 / 1;
       }
       /* The film and the rink run on to the leaning edge, their controls stay. */
-      .hone-scout__main {
-        --past: var(--pad-r);
-      }
-      .hone-scout__main .hone-prep__picture {
-        --pad-r: calc(var(--past) + var(--lean));
-      }
       .hone-scout__main .hone-prep__picture--map {
         padding-inline-end: calc(12px + var(--lean));
       }
       .hone-scout__below {
+        --pad-r: 104px;
         grid-area: 2 / 1;
       }
       .hone-scout__aside {
         grid-area: 1 / 2 / span 2;
-        padding: calc(var(--band-top) + 32px) var(--pad-r) 40px 14px;
+        padding: 78px max(28px, var(--pad-r)) 40px 8px;
       }
       /* The field leans away from the aside, down its whole height. */
       .hone-scout .hone-head__field {
         min-block-size: calc(var(--screen, 100dvh) - var(--nav, 0px));
-        padding-inline-end: calc(var(--pad-r) + var(--lean));
         clip-path: polygon(
           0 0,
           100% 0,
