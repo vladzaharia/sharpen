@@ -111,6 +111,7 @@ class Job:
         self.until = until
         self.why: str | None = None
         self.short: str | None = None  # What this machine ran out of, as the report says it.
+        self.delivered = False  # The app has the result.
         self.stopped = threading.Event()
         self.running = threading.Event()
         self.running.set()
@@ -176,7 +177,7 @@ class Job:
             log("app_silent")
             self.stop(None)
         elif self.courier.word() == "none":
-            self.stop("busy")
+            self.stop("stopped")
         elif seen:
             found = seen()
             if found.others is not None:
@@ -184,7 +185,8 @@ class Job:
                 self.looks += 1
             if found.sign == "end":
                 log("machine_full")
-                self.stop("busy")
+                # `busy` counts against the film: only what its own job ran out of.
+                self.stop("busy" if found.own else "stopped")
             elif self.started:
                 on = self.wanted if found.sign is None else found.sign == "pause"
                 if on is not None:
@@ -259,9 +261,11 @@ class Job:
         self.heard = self.courier.now()
         return reply
 
-    def refused(self, status: int) -> None:
+    def refused(self, status: int, headers: dict[str, str] | None = None) -> None:
         """An answer that leaves nothing to go on with. 404 and 410: the lease is not ours."""
         log("lease_refused", status)
+        if status == 410 and any(name.lower() == "x-delivered" for name in headers or ()):
+            self.delivered = True
         self.stop(None if status in (404, 410) else "program")
 
     def run(self, package: str, program: Path) -> None:
@@ -305,7 +309,7 @@ class Job:
                     raise
             if spent():
                 log("port_busy")
-                self.short = "unclean"
+                self.short = "port"
                 self.stop("busy")
             else:
                 self.courier.sweep()  # An earlier program of ours may still be ending.
@@ -337,7 +341,7 @@ class Job:
         reply = self.send("POST", "begin", sent_json(self.secret, body), body)
         until = parsed(reply.data).get("until")
         if reply.status != 200 or type(until) is not int:
-            self.refused(reply.status)
+            self.refused(reply.status, reply.headers)
             return False
         self.until = until / 1000
         return True
@@ -377,7 +381,7 @@ class Job:
         said = parsed(reply.data)
         calls, drop = said.get("calls"), said.get("drop")
         if reply.status != 200 or not isinstance(calls, list) or not isinstance(drop, list):
-            self.refused(reply.status)
+            self.refused(reply.status, reply.headers)
             return []
         for name in drop:
             self.have.pop(str(name), None)
@@ -385,7 +389,7 @@ class Job:
         for about in calls:
             name = about.get("id") if isinstance(about, dict) else None
             if not isinstance(name, str) or not ID.fullmatch(name):
-                self.refused(reply.status)
+                self.refused(reply.status, reply.headers)
                 return []
             if name in self.seen or len(self.have) >= settings.IN_HAND:
                 continue
@@ -472,7 +476,7 @@ class Job:
             if reply.status == 409:
                 return None
             if reply.status != 200:
-                self.refused(reply.status)
+                self.refused(reply.status, reply.headers)
                 return None
             if reply.size == call.length and (not call.sha or digest(path) == call.sha):
                 break
@@ -516,7 +520,7 @@ class Job:
                 self.upload(name, Said(), answer, dropped)
                 return
             if reply.status != 204:
-                self.refused(reply.status)
+                self.refused(reply.status, reply.headers)
                 return
 
     def piece(

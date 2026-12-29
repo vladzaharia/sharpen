@@ -14,14 +14,17 @@ import type { Side } from "../src/team/coaching/record/form";
 import {
   dropTap,
   type Fix,
+  filmOf,
   fixesOf,
   numbersOf,
   putFix,
+  putTap,
   type Tap,
   tapsOfFilm,
   waitingOf,
   writeNumbers,
 } from "../src/team/coaching/record/numbers";
+import { historyPrefix } from "../src/team/coaching/replays";
 import { teamModule } from "../src/team/module";
 import {
   ann,
@@ -40,7 +43,8 @@ import {
   three,
   type Walk,
 } from "./fixtures/record/readings";
-import { workshop } from "./helpers";
+import { guildId, workshop } from "./helpers";
+import { scrimmageFixture } from "./scrimmage-fixture";
 import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -235,6 +239,33 @@ describe("a correction and an answer in a new reading", () => {
     expect(both(old, [reads(1, 9, [100, 400], 6)]).fix).toEqual(waits("side"));
   });
 
+  it("follow a side whose color lost its name, where the other side kept its own", () => {
+    const [their, neutral] = [6, 17];
+    const rows = [reads(1, 9, [100, 400], neutral)];
+    const letters = { a: neutral, b: their };
+    const now = made(three(), undefined, { sides: letters });
+    expect(both(now, rows)).toEqual({
+      ...{ fix: moves({ fixes: [fix()] }), tap: moves({ taps: [tap()] }) },
+    });
+    const refused = { fix: waits("side"), tap: waits("side") };
+    // On the side that kept its color it is somebody else.
+    const turned = { sides: { a: their, b: neutral } };
+    expect(both(made(three(), undefined, turned), rows)).toEqual(refused);
+    // With no color left, or another color's name, nobody can say which side it was.
+    for (const sides of [
+      { a: neutral, b: 18 },
+      { a: 18, b: neutral },
+      { a: neutral, b: 11 },
+      { a: 11, b: their },
+      { a: neutral, b: null },
+    ])
+      expect(both(made(three(), undefined, { sides }), rows)).toEqual(refused);
+    // The number was read on the other side's sweater, in this reading or in the one before.
+    const other = [reads(1, 9, [100, 400], their)];
+    expect(both(now, other).fix).toEqual(waits("side"));
+    expect(both(now, rows, old, other).fix).toEqual(waits("side"));
+  });
+
   it("wait where a path is cut in two and a part would lose what was said", () => {
     const pieces: Path[] = [
       { id: 11, way: ann, last: 290 },
@@ -408,6 +439,138 @@ describe("what finds no certain place", () => {
     );
   });
 
+  it("finds its place on a side that lost its color's name, and is not back as the wrong number until then", () => {
+    const [here, rows] = [{ a: 17, b: 6 }, [reads(1, 9, [100, 400], 17)]];
+    const crowd = made([...three(), { id: 9, way: lane(21) }]);
+    const got = carryOver({ ...all, now: crowd, fixes: [fix()], taps: [] });
+    if ("refused" in got) throw new Error(got.refused);
+    const [{ stood, ...one }] = got.waiting.fixes as [
+      (typeof got.waiting.fixes)[0],
+    ];
+    const next = (sides: Record<"a" | "b", number>, kept = stood) =>
+      carryOver({
+        ...{ old: crowd, was: [], rows, taps: [] },
+        now: made(three(), undefined, { sides }),
+        fixes: [{ ...one, stood: kept }],
+      });
+    expect(next(here)).toEqual(moves({ fixes: [fix()] }));
+    // Both without a name, or kept before the other side's color was: nobody can say.
+    const { other, ...before } = stood;
+    expect(other).toBe(6);
+    for (const some of [next({ a: 17, b: 18 }), next(here, before)])
+      expect(some).toMatchObject({
+        fixes: [{ path: 1, first: 100, number: null, of: -1 }],
+        why: ["side"],
+      });
+    // Somebody else stands nearer to where she stood. Her color's side may still be the one without a name.
+    const near = [
+      { id: 1, way: lane(22) },
+      { id: 9, way: lane(19) },
+    ];
+    const marks = (sides: Record<"a" | "b", number>) =>
+      carryOver({
+        ...{ ...all, rows, fixes: [fix()], taps: [] },
+        now: made(near, undefined, { sides }),
+      });
+    expect(marks({ a: 17, b: 18 })).toMatchObject({
+      fixes: [{ path: 1, number: null, of: -1 }],
+    });
+    expect(marks({ a: 17, b: 1 })).toMatchObject({ fixes: [], why: ["crowd"] });
+  });
+
+  it("is not back as the wrong number either when a side without a color's name gets one", () => {
+    const sides = { a: 17, b: 6 };
+    const [before, crowd] = [
+      made(three(), undefined, { sides }),
+      made([...three(), { id: 9, way: lane(21) }], undefined, { sides }),
+    ];
+    const read = [reads(1, 9, [100, 400], 17)];
+    const got = carryOver({
+      ...{ old: before, was: read, now: crowd, rows: read },
+      ...{ fixes: [fix()], taps: [] },
+    });
+    if ("refused" in got) throw new Error(got.refused);
+    expect(got.why).toEqual(["crowd"]);
+    // Somebody else stands nearer to where she stood.
+    const near = [
+      { id: 1, way: lane(22) },
+      { id: 9, way: lane(19) },
+    ];
+    const next = (a: number, color = a) =>
+      carryOver({
+        ...{ old: crowd, was: [], taps: [], fixes: got.waiting.fixes },
+        now: made(near, undefined, { sides: { a, b: 6 } }),
+        rows: [reads(1, 9, [100, 400], color)],
+      });
+    for (const color of [17, 5])
+      expect(next(color)).toMatchObject({
+        fixes: [{ path: 1, first: 100, number: null, of: -1 }],
+        why: ["crowd"],
+      });
+    // While her side goes by its code, a 9 in the other color is another player's.
+    expect(next(17, 6)).toMatchObject({ fixes: [], why: ["crowd"] });
+  });
+
+  it("is not back as the wrong number in the color of a side that was not known", () => {
+    // Without sides a number has the color of its own sweater, which need not be the one the team goes by now.
+    const bare = made(
+      three().map((p) => ({ ...p, side: null })),
+      undefined,
+      { sides: { a: null, b: null } },
+    );
+    const near = [
+      { id: 1, way: lane(22) },
+      { id: 9, way: lane(19) },
+    ];
+    const marks = (old: Reading) =>
+      carryOver({
+        ...{ old, was: [reads(1, 9, [100, 400], 5)], now: made(near) },
+        ...{ rows: [reads(1, 9)], fixes: [fix()], taps: [], league: true },
+      });
+    expect(marks(bare)).toMatchObject({
+      fixes: [{ path: 1, first: 100, number: null, of: -1 }],
+    });
+    // Where the side was known, another color is another team's.
+    expect(marks(old)).toMatchObject({ fixes: [], why: ["crowd"] });
+  });
+
+  it("does not keep a league game's record that has no sides", () => {
+    const none = { sides: { a: null, b: null } };
+    const bare = made(
+      three().map((p) => ({ ...p, side: null })),
+      undefined,
+      none,
+    );
+    const said = {
+      fixes: [fix(), fix({ path: 2, number: 30 })],
+      taps: [tap()],
+    };
+    const league = true;
+    const all = { was, now: old, rows: was, league };
+    const got = carryOver({ ...all, old: bare, ...said });
+    if ("refused" in got) throw new Error(got.refused);
+    expect(got.why).toEqual(["side", "side", "side"]);
+    expect(got.waiting.fixes.map((f) => f.number)).toEqual([22, 30]);
+    expect(got.waiting.taps).toMatchObject([{ person_id: "t-a" }]);
+    // No player has the number that was meant, nor the wrong one, and nobody has the answer.
+    expect(got.taps).toEqual([]);
+    const marks = [
+      { path: 1, number: null, of: -1 },
+      { path: 2, number: null, of: -2 },
+    ];
+    expect(got.fixes).toMatchObject(marks);
+    // Nor in any reading after it, and none is refused for them.
+    const { fixes, taps } = got.waiting;
+    const next = carryOver({ ...all, old, fixes, taps });
+    expect(next).toMatchObject({ fixes: marks, taps: [], why: got.why });
+    // With one side known it is as with two, and an evening of our own keeps what was said on its players.
+    const half = made(three(), undefined, { sides: { a: null, b: 6 } });
+    for (const other of [{ old: half }, { old: bare, league: false }])
+      expect(carryOver({ ...all, ...other, ...said })).toMatchObject({
+        refused: "many",
+      });
+  });
+
   it("lets no other number stand there either, and leaves everybody else theirs", () => {
     const marks = (now: Reading, rows: NumberRow[]) => {
       const got = carryOver({ ...all, now, rows, fixes: [fix()], taps: [] });
@@ -438,6 +601,101 @@ describe("what finds no certain place", () => {
     expect(marks(six, [reads(2, 17, [100, 400], 6)])).toEqual([]);
     // The wrong number is told nowhere she may stand. What is said of Bea there is no answer about her: 0.
     expect(marks(six, [reads(2, 9)])).toEqual([[2, null, 0]]);
+  });
+
+  describe("a Not me", () => {
+    const not = (over: Partial<Tap> = {}) => tap({ answer: "not", ...over });
+    /** What stands for it in the new reading, by path. */
+    const marks = (now: Reading, over: object = {}) => {
+      const got = carryOver({
+        ...{ ...all, now, fixes: [], taps: [not()] },
+        ...{ wears: [["t-a", 9] as const, ["t-b", 17] as const], ...over },
+      });
+      if ("refused" in got) throw new Error(got.refused);
+      expect(got.waiting.taps).toMatchObject([{ answer: "not", path: -1 }]);
+      // It is an answer: nobody's number changes for it.
+      expect(got.fixes).toEqual([]);
+      return got.taps;
+    };
+    // Somebody is a foot from Ann all along.
+    const beside = made([...three(), { id: 9, way: lane(21) }]);
+
+    it("stands on the shift that may be the one, as that player's own", () => {
+      expect(marks(beside, { rows: [] })).toEqual([not({ of: -1 })]);
+      // A Me does not: nobody can say that a shift is theirs.
+      expect(
+        carryOver({ ...all, now: beside, fixes: [], taps: [tap()] }),
+      ).toMatchObject({ taps: [], why: ["crowd"] });
+      // Bea stands for six of her seventy seconds where Ann stood, who is missed now.
+      const passing = made([
+        { id: 2, way: (m) => [20 + m / 10, m >= 180 && m < 240 ? 20 : 30] },
+        { id: 3, way: cat, side: "b" },
+      ]);
+      expect(marks(passing, { rows: [] })).toEqual([]);
+    });
+
+    it("stands on a shift with that player's number that was near, which would count again", () => {
+      const on = (rows: NumberRow[], over = {}) =>
+        marks(beside, { rows, ...over }).map((t) => [t.path, t.of]);
+      expect(on([reads(9, 9)])).toEqual([
+        [1, -1],
+        [9, -1],
+      ]);
+      // Another's number, or the same on somebody else, says nothing of that player.
+      expect(on([reads(9, 17)])).toEqual([[1, -1]]);
+      expect(on([reads(9, 9)], { wears: [["t-b", 9]] })).toEqual([[1, -1]]);
+      // Ten feet off is another skater, whatever is read there.
+      expect(on([reads(2, 9)])).toEqual([[1, -1]]);
+    });
+
+    it.each([
+      ["a shift of that player's own", "a"],
+      ["an opponent with the same number", "b"],
+    ] as const)("leaves %s alone that only came by", (_, side) => {
+      // For 3.2 of the seventy seconds two feet from Ann, whose own path is there as it was.
+      const by: Walk = (m) => [20 + m / 10, m >= 200 && m < 232 ? 18 : 5];
+      const now = made([
+        ...three(),
+        { id: 9, way: lane(21) },
+        { id: 4, way: by, side },
+      ]);
+      const color = side === "a" ? 1 : 6;
+      expect(marks(now, { rows: [reads(4, 9, [100, 400], color)] })).toEqual([
+        not({ of: -1 }),
+      ]);
+    });
+
+    it("stands on both pieces of a shift that was cut", () => {
+      const cut = made([
+        { id: 11, way: ann, last: 290 },
+        { id: 12, way: ann, first: 310 },
+        { id: 2, way: bea },
+      ]);
+      expect(marks(cut, { rows: [reads(12, 9, [420, 600])] })).toEqual([
+        not({ path: 11, of: -1 }),
+        not({ path: 12, first: 310, of: -1 }),
+      ]);
+    });
+
+    it("gives way to what the same player surely says of that shift, and to nobody else", () => {
+      const bare = made(
+        three().map((p) => ({ ...p, side: null })),
+        undefined,
+        { sides: { a: null, b: null } },
+      );
+      const league = { league: true, rows: was };
+      const got = carryOver({
+        ...{ ...all, ...league, old: bare, now: old },
+        ...{ fixes: [], taps: [not()] },
+      });
+      if ("refused" in got) throw new Error(got.refused);
+      expect(got).toMatchObject({ taps: [not({ of: -1 })], why: ["side"] });
+      const next = (sure: Tap) =>
+        marks(old, { ...league, taps: [...got.waiting.taps, sure] });
+      expect(next(tap())).toEqual([tap()]);
+      const theirs = tap({ person_id: "t-b" });
+      expect(next(theirs)).toEqual([not({ of: -1 }), theirs]);
+    });
   });
 
   it("waits where two that were apart fall on one and do not say the same", () => {
@@ -718,6 +976,49 @@ describe("the switch to a new reading", () => {
     });
   });
 
+  const bare = made(
+    three().map((p) => ({ ...p, side: null })),
+    undefined,
+    { sides: { a: null, b: null } },
+  );
+
+  it.each(["scrimmage", "practice"])(
+    "keeps the record of a %s without sides, with what was said on its players",
+    async (kind) => {
+      await db((sql) => {
+        seed(sql);
+        sql.exec("UPDATE hone_jobs SET kind=?", kind);
+        const before = all(sql);
+        expect(
+          switchNumbers(sql, "t", film, bare, swapped, rows),
+        ).toMatchObject({ refused: "many", why: ["side", "side"] });
+        expect(all(sql)).toBe(before);
+        expect(worn(sql)).toEqual({ 1: 22, 2: 17 });
+        expect(tapsOfFilm(sql, "t", film)).toEqual([tap()]);
+      });
+    },
+  );
+
+  it.each(["game", "playoff"])(
+    "goes ahead where the old record of a %s has no sides, with all that was said kept out of sight",
+    async (kind) => {
+      await db((sql) => {
+        seed(sql);
+        sql.exec("UPDATE hone_jobs SET kind=?", kind);
+        expect(switchNumbers(sql, "t", film, bare, swapped, rows)).toEqual({
+          ok: true,
+          waiting: ["side", "side"],
+        });
+        expect(waitingOf(sql, "t", film)).toMatchObject({
+          fixes: [{ number: 22, by: "captain" }],
+          taps: [{ person_id: "t-a", answer: "me" }],
+        });
+        expect(worn(sql)).toEqual({ 1: 17, 2: -1 });
+        expect(tapsOfFilm(sql, "t", film)).toEqual([]);
+      });
+    },
+  );
+
   it("keeps an answer that waits its player's alone", async () => {
     await db((sql) => {
       seed(sql);
@@ -729,6 +1030,99 @@ describe("the switch to a new reading", () => {
       ]);
       switchNumbers(sql, "t", film, crowd, old, was);
       expect(tapsOfFilm(sql, "t", film)).toEqual([tap()]);
+    });
+  });
+
+  /** Only Ann's "Not me" is said, in a film of this kind. */
+  const denied = (sql: SqlStorage, kind: string) => {
+    seed(sql);
+    sql.exec("DELETE FROM hone_number_fixes");
+    sql.exec("UPDATE hone_taps SET answer='not'");
+    sql.exec("UPDATE hone_jobs SET kind=?", kind);
+  };
+  const not = (over: Partial<Tap> = {}) => tap({ answer: "not", ...over });
+  /** Somebody is a foot from Ann, and Bea is alone. */
+  const near = made([...three([2, 1, 3]), { id: 9, way: lane(21) }]);
+
+  it.each([
+    ["game", bare, swapped, "side", [not({ of: -1 })]],
+    ["playoff", bare, swapped, "side", [not({ of: -1 })]],
+    ["scrimmage", old, crowd, "crowd", [not()]],
+    ["practice", old, crowd, "crowd", [not()]],
+  ] as const)(
+    "keeps a Not me that waits in a %s on that player's shift too, anew in each reading",
+    async (kind, from, to, why, next) => {
+      await db((sql) => {
+        denied(sql, kind);
+        const step = (old: Reading, now: Reading, rows: NumberRow[]) =>
+          switchNumbers(sql, "t", film, old, now, rows);
+        expect(step(from, to, rows)).toEqual({ ok: true, waiting: [why] });
+        expect(waitingOf(sql, "t", film).taps).toMatchObject([
+          not({ path: -1 }),
+        ]);
+        expect(tapsOfFilm(sql, "t", film)).toEqual([not({ path: 2, of: -1 })]);
+        expect(worn(sql)).toEqual({ 1: 17, 2: 9 });
+        // The same numbers written once more lose nothing.
+        const said = () => sql.exec("SELECT * FROM hone_taps").toArray();
+        const before = said();
+        writeNumbers(sql, "t", film, rows, to);
+        expect(said()).toEqual(before);
+        // It has its place again, or waits on and stands on the shift of this reading alone.
+        expect(step(to, old, was)).toMatchObject({ ok: true });
+        expect(tapsOfFilm(sql, "t", film)).toEqual(next);
+        expect(waitingOf(sql, "t", film).taps).toHaveLength(
+          next[0].of === undefined ? 0 : 1,
+        );
+      });
+    },
+  );
+
+  it.each(["a game", "a recorded evening"])(
+    "knows in %s whose number is read on a shift that was near",
+    async (which) => {
+      await db((sql) => {
+        denied(sql, "game");
+        let of = film;
+        if (which !== "a game") {
+          const report = scrimmageFixture("2030-01-08");
+          sql.exec("DELETE FROM hone_numbers");
+          sql.exec(
+            "INSERT INTO hone_scrimmages(team_id,local_date,report) VALUES ('t','2030-01-08',?)",
+            JSON.stringify(report),
+          );
+          sql.exec(
+            "INSERT INTO hone_scrimmage_links(team_id,local_date,number,person_id) VALUES ('t','2030-01-08',9,'t-a')",
+          );
+          of = filmOf(historyPrefix(guildId, "t", report));
+          expect(writeNumbers(sql, "t", of, was, old)).toBe(true);
+          putTap(sql, "t", of, not());
+        }
+        expect(
+          switchNumbers(sql, "t", of, old, near, [reads(9, 9), reads(1, 17)]),
+        ).toEqual({ ok: true, waiting: ["crowd"] });
+        expect(tapsOfFilm(sql, "t", of)).toEqual([
+          not({ path: 2, of: -1 }),
+          not({ path: 9, of: -1 }),
+        ]);
+      });
+    },
+  );
+
+  it("leaves nothing of a Not me that waits when its player is forgotten", async () => {
+    await db((sql) => {
+      denied(sql, "scrimmage");
+      putTap(sql, "t", film, tap({ person_id: "t-b", path: 2 }));
+      switchNumbers(sql, "t", film, old, near, rows);
+      const whose = () =>
+        sql
+          .exec("SELECT person_id,path,waits IS NULL own FROM hone_taps")
+          .toArray();
+      const other = { person_id: "t-b", path: 1, own: 1 };
+      const pair = [-1, 2].map((path) => ({ person_id: "t-a", path, own: 0 }));
+      expect(whose()).toEqual(expect.arrayContaining([other, ...pair]));
+      expect(whose()).toHaveLength(3);
+      forgetFilm(sql, "t-a", now);
+      expect(whose()).toEqual([other]);
     });
   });
 

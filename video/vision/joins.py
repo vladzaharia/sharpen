@@ -139,7 +139,7 @@ class End(NamedTuple):
     reads: tuple[tuple[float, int], ...]  # each look a number was read in, believed or not
     # The store's reader: (film seconds, number, certainty) of each look it read.
     numbers: tuple[tuple[float, int, float], ...] = ()
-    # (film seconds, color name, trunk color) of each look, for drawing only.
+    # (film seconds, color name or 0, trunk color) of each look.
     cloth: tuple[tuple[float, int, Vector], ...] = ()
 
 

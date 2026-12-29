@@ -9,6 +9,7 @@ from pathlib import Path
 
 from reviewer.contract import Record
 from vision import times
+from vision.board import Boards
 from vision.media import probe
 from vision.pucks import Pucks
 from vision.record.build import Reads
@@ -140,6 +141,7 @@ class OwnArchive:
         self.view = FULL  # What the films with a lens span.
         self.transits: object = None
         self.pucks: Pucks | None = None
+        self.boards: Boards | None = None
         self.rinks: dict[int, Rink] = {}  # Found for the puck, so the record need not look again.
 
     def prepare(

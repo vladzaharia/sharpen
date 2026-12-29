@@ -115,13 +115,42 @@ function possession(jumps: Jump[], spans: Window[]) {
   }
   return combine(samples);
 }
+/** Seconds between a goal of the score sheet and the same one seen on the film. */
+const near = 15;
+/** A goal found from the score sheet and the one seen on the film are one row, which plays the clip of the one seen. */
+function together(jumps: Jump[], highlights: ReplayHighlight[]) {
+  const left = new Set(highlights);
+  // One set by hand has its own id, and stays as it was set.
+  const found = jumps.filter((jump) => jump.goal && !jump.eventId);
+  const far = (h: ReplayHighlight, jump: Jump) =>
+    Math.abs(h.at - atEvent(jump));
+  const entries = jumps.map((jump) => {
+    if (!found.includes(jump)) return jump;
+    const [seen] = [...left]
+      .filter(
+        (h) =>
+          h.kind === "goal" &&
+          far(h, jump) <= near &&
+          // One that is nearer to another goal is that goal.
+          found.every((other) => far(h, other) >= far(h, jump)),
+      )
+      .sort((a, b) => far(a, jump) - far(b, jump));
+    if (!seen) return jump;
+    left.delete(seen);
+    return { ...jump, at: seen.at, stamp: seen.at, highlight: seen };
+  });
+  return { entries, left: [...left] };
+}
 export type Log = ReturnType<typeof gameLog>;
 export function gameLog(
   groups: ReturnType<typeof events>,
   spans: Window[],
   highlights: ReplayHighlight[] = [],
 ) {
-  const jumps = groups.flatMap((g) => g.items);
+  const { entries: jumps, left } = together(
+    groups.flatMap((g) => g.items),
+    highlights,
+  );
   const controls = possession(jumps, spans);
   const shifts = jumps.filter((j) => j.shift !== undefined);
   const goals = jumps.filter((j) => j.goal);
@@ -135,7 +164,7 @@ export function gameLog(
       name: controlLabels[control],
       detail: `${stamp(at, 1)}–${stamp(end, 1)}`,
     })),
-    ...highlights.map((h) => ({
+    ...left.map((h) => ({
       at: h.at,
       name: highlightNames[h.kind],
       highlight: h,

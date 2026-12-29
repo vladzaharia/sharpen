@@ -14,9 +14,11 @@ import { type Handover, handover, handWeights, liveWeights } from "../weights";
 import { type BodyJob, type BodyUpdate, bodyLimit } from "./bodies";
 import { type Head, headKey, type Made, recordKey, validHead } from "./form";
 import { madeIn } from "./making";
+import { isMapOf, readRink } from "./rinks";
 import {
   lateWait,
   nameBody,
+  spendSkeletons,
   tidyBodies,
   transferBody,
   withBody,
@@ -55,6 +57,9 @@ type Work = {
   etag?: string;
   head?: Head;
   lens?: ReplayManifest["lens"];
+  view?: ReplayManifest["view"];
+  /** The kept map, where the record's rink was drawn from a film. */
+  rink?: string;
   pieces: Piece[];
   /** The program in the container, by the mark of its start, and how many there were. */
   program?: string;
@@ -258,13 +263,21 @@ export class BodyWork {
     ]);
     if (!validHead(head) || !validReplayManifest(replay))
       return this.end(work, "failed");
-    // The program cuts 2:1 pictures only, whose index has a lens and no span, and knows the maps it is built with: none
-    // that was found in a film. Said before a container is paid for.
-    if (!replay.lens || replay.view || head.rink.id.startsWith("found-"))
+    // The program cuts whole-rink pictures, whose index has a lens. It is built with its maps: one drawn from a film only
+    // counts for a film four times as wide as high, the one picture measured with it. It has to be handed that map, the
+    // very one the record was made with. Said before a container is paid for.
+    work.view = replay.view;
+    const found = head.rink.id.startsWith("found-");
+    const measured = found && replay.view?.join() === "180,45";
+    const rink = measured
+      ? await readRink(env.HONE_FILM, work.job.sheet)
+      : undefined;
+    if (!replay.lens || (found && !isMapOf(rink, head.rink)))
       return this.end(work, "uncut");
     work.etag = record.etag;
     work.head = head;
     work.lens = replay.lens;
+    work.rink = rink;
     // A piece from a flat camera has no map: nobody's place in it is known.
     work.pieces = replay.parts.flatMap(({ start, seconds, plain }, n) =>
       plain ? [] : [{ n, start, seconds }],
@@ -418,6 +431,8 @@ export class BodyWork {
         body: JSON.stringify({
           head,
           lens: work.lens,
+          view: work.view,
+          rink: work.rink,
           pieces: work.pieces,
           closed,
         }),
@@ -506,7 +521,10 @@ export class BodyWork {
     await this.keep(work);
     await this.leave();
     if (work.wrote) await tidyBodies(bucket, madeIn(job));
-    await this.tell(work, { action: "end", ...end });
+    // Left without: a later raise of another part does not give a four to one film three more paid tries.
+    const again = await this.tell(work, { action: "end", ...end });
+    if (!again && work.view?.join() === "180,45")
+      await spendSkeletons(bucket, madeIn(job));
     if (!work.wrote) return this.forget(work);
     work.late = Date.now() + lateWait;
     await this.next(work, lateWait);

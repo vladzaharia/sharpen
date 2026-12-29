@@ -28,6 +28,7 @@ import {
 import type { CountedFor } from "./grant";
 import { countsAs } from "./judge";
 import list from "./stats.json" with { type: "json" };
+import { versionsNow } from "./versions";
 
 /** Of both sides as they come: they wait until it is known whom they are counted for, and only that is stored. */
 export const WAITS = ["tally", "answers"] as const;
@@ -628,6 +629,27 @@ export async function nameBody(
       onlyIf: { etagMatches: etag },
     }),
   ));
+}
+
+/** Says in the head that the skeletons of today's numbers were tried. It throws when the head was changed under it. */
+export async function spendSkeletons(bucket: R2Bucket, prefix: string) {
+  const file = await within<R2ObjectBody | null>(bucket.get(headKey(prefix)));
+  if (!file) return;
+  const head = await within(file.json<Head>());
+  const versions = {
+    places: 0,
+    puck: 0,
+    answers: 0,
+    ...head.versions,
+    skeletons: versionsNow().skeletons,
+  };
+  const put = await within(
+    bucket.put(headKey(prefix), JSON.stringify({ ...head, versions }), {
+      ...options,
+      onlyIf: { etagMatches: file.etag },
+    }),
+  );
+  if (!put) throw new Error("The record was changed");
 }
 
 /**

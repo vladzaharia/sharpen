@@ -68,6 +68,11 @@ class Cam(TypedDict):
     off: float
 
 
+# The codes of two teams whose cloth has no color's name of its own: the darker, the lighter.
+# They come after the colors and tell the sides apart, never what anybody wears.
+UNNAMED = 17, 18
+
+
 class Sides(TypedDict):
     a: int | None
     b: int | None
@@ -254,8 +259,47 @@ class PuckMinute(TypedDict):
     bends: list[tuple[int, int, int, str, int | None]]  # Moment, x, y, why, path.
 
 
+class ScorePeriod(TypedDict):
+    at: int  # Moment of the game at which the clock left 18:00.
+    period: int | None  # As the board showed it. None: not known.
+
+
+# One side's number went up. after: the last moment with the old score, by: the first with
+# the new one. clock: the seconds left on it at both. ran: whether it ran between them.
+ScoreChange = TypedDict(
+    "ScoreChange",
+    {
+        "side": Literal["home", "guest"],  # Of the board, never of the league's sheet.
+        "from": int,
+        "to": int,
+        "after": int,
+        "by": int,
+        "clock": list[int | None],
+        "ran": bool | None,
+        "period": int | None,
+    },
+)
+
+
+class Scoreboard(TypedDict):
+    """What the rink's scoreboard showed. With a reason in `why` nothing else is known."""
+
+    v: int
+    why: str | None  # Of NO_BOARD, for the whole film.
+    at: list[int]  # Moments of the pictures: the first whole, then steps.
+    # For how many pictures in a row a field showed what: a value, or a word of UNREAD.
+    clock: list[tuple[int, int | str]]  # Seconds left.
+    period: list[tuple[int, int | str]]
+    home: list[tuple[int, int | str]]
+    guest: list[tuple[int, int | str]]
+    periods: list[ScorePeriod]
+    changes: list[ScoreChange]
+
+
 RATE = 10
 MINUTE = 60 * RATE
+# One period lasts no longer. A longer one holds breaks that were not found.
+LONGEST_PERIOD = 30 * MINUTE
 HEAD_BYTES = 16 * 1024
 MAX_PARTS = 16
 MAX_OF = 16  # Versions a make names.
@@ -282,6 +326,9 @@ MAX_RUNS = MINUTE // 2
 MAX_WHO = 4 * MINUTE
 MAX_BENDS = MINUTE
 MAX_ID = 2**31 - 1
+MAX_PICTURES = MAX_MINUTES * 30  # Of the scoreboard: one in two seconds.
+MAX_CHANGES = 100
+MAX_CLOCK = 99 * 60 + 59
 
 KINDS = ("skater", "goalie", "official", "other", "unknown")
 WHY = ("goal", "offside", "icing", "frozen", "period", "other")
@@ -289,6 +336,9 @@ YES_NO = ("open", "net_side", "attacked")
 BENDS = ("touch", "board", "net")
 ANSWERS = ("onTime", "recovery", "change", "pass")
 FACTS = ("feet", "took", "back")
+NO_BOARD = ("no_board", "not_found", "not_followed", "dark")
+SHOWN = {"clock": (0, MAX_CLOCK), "period": (0, 5), "home": (0, 99), "guest": (0, 99)}
+UNREAD = ("dark", "unsure", "stands", "before", "after")
 
 
 class Names(NamedTuple):
@@ -479,7 +529,7 @@ def check_head(raw: object) -> Head:
         or not _rink(raw["rink"])
         or not _cam(raw["cam"])
         or not _fields(raw["sides"], "a", "b")
-        or not all(c is None or _int(c, 1, 16) for c in raw["sides"].values())
+        or not all(c is None or _int(c, 1, UNNAMED[1]) for c in raw["sides"].values())
         or ("kits" in raw and not _kits(raw["kits"], raw["sides"]))
         or ("puck" in raw and not _figure(raw["puck"], raw["parts"]))
         or ("versions" in raw and not _versions(raw["versions"]))
@@ -883,6 +933,65 @@ def _puck_fits(files: Mapping[int, Any], parts: Loaded) -> bool:
     )
 
 
+def _shown(v: object, pictures: int, low: int, high: int) -> bool:
+    """A field's runs cover every picture once."""
+    return (
+        _rows(v, pictures)
+        and all(
+            _rows(run, 2)
+            and len(run) == 2
+            and _int(run[0], 1, pictures)
+            and (_int(run[1], low, high) or _one_of(run[1], UNREAD))
+            for run in v
+        )
+        and sum(run[0] for run in v) == pictures
+    )
+
+
+def _change(v: object, head: Head) -> bool:
+    if not (
+        _fields(v, "side", "from", "to", "after", "by", "clock", "ran", "period")
+        and _one_of(v["side"], ("home", "guest"))
+        and _int(v["to"], 1, 99)
+        and _int(v["from"], 0, v["to"] - 1)
+        and _int(v["by"], 1, _moments(head))
+        and _int(v["after"], 0, v["by"] - 1)
+        and _rows(v["clock"], 2)
+        and len(v["clock"]) == 2
+        and all(left is None or _int(left, 0, MAX_CLOCK) for left in v["clock"])
+        and (v["period"] is None or _int(v["period"], 1, 5))
+    ):
+        return False
+    a, b = v["clock"]
+    return v["ran"] is (None if a is None or b is None else a != b)
+
+
+def _scoreboard(v: object, head: Head) -> bool:
+    if not (
+        _fields(v, "v", "why", "at", *SHOWN, "periods", "changes")
+        and _int(v["v"], 1, 1)
+        and (v["why"] is None or _one_of(v["why"], NO_BOARD))
+        and _rows(v["at"], MAX_PICTURES)
+        and all(_int(step, 0 if n == 0 else 1, _moments(head)) for n, step in enumerate(v["at"]))
+        and sum(v["at"]) <= _moments(head)
+        and all(_shown(v[name], len(v["at"]), *limits) for name, limits in SHOWN.items())
+        and _rows(v["periods"], MAX_PERIODS)
+        and all(
+            _fields(one, "at", "period")
+            and _int(one["at"], 0, _moments(head))
+            and (one["period"] is None or _int(one["period"], 1, 5))
+            for one in v["periods"]
+        )
+        and all(a["at"] < b["at"] for a, b in pairwise(v["periods"]))
+        and _rows(v["changes"], MAX_CHANGES)
+        and all(_change(one, head) for one in v["changes"])
+        and all(a["by"] <= b["by"] for a, b in pairwise(v["changes"]))
+    ):
+        return False
+    # A film without a readable board says why, and no more.
+    return not (v["at"] or v["periods"] or v["changes"]) if v["why"] else bool(v["at"])
+
+
 def _first_body(row: dict[str, Any]) -> object:
     lists = row.get("body")
     return lists[0] if type(lists) is list and lists else None
@@ -933,6 +1042,7 @@ PARTS: Mapping[PartName, Part] = {
     "plays": Part(False, _plays),
     "tally": Part(False, _tally),
     "puck": Part(True, _puck, _puck_fits),
+    "scoreboard": Part(False, _scoreboard),
     "answers": Part(False, _answers, needs=("places", "paths", "shifts", "clock", "puck")),
 }
 

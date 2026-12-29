@@ -47,6 +47,8 @@ export type SourceDescriptor = {
   };
   auth: { kind: "none" };
   cadence: Cadence;
+  /** What a goal's clock on its score sheets says: the time left in the period. Absent: not known. */
+  sheetClock?: "left";
   parserVersion: number;
   botLine: string;
   terms: { basis: "public-pages" | "user-supplied"; note: string };
@@ -132,6 +134,7 @@ export const LEAGUE_SOURCES: Readonly<Record<SourceId, SourceDescriptor>> = {
       preGame: { before: 6 * 60 * 60, when: "uncovered" },
       postGame: { after: [1, 2, 3, 12, 24, 48] },
     },
+    sheetClock: "left",
     parserVersion: 1,
     botLine:
       "SharpenBot reads public schedule and game pages of the Kraken Hockey League website for the teams that use Sharpen.",

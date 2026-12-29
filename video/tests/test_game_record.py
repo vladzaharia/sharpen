@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 import unittest
 from collections.abc import Callable
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, suppress
 from dataclasses import replace
 from math import radians
 from pathlib import Path
@@ -19,15 +19,16 @@ from threading import enumerate as enumerate_threads
 from time import monotonic
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import DEFAULT, patch
+from unittest.mock import DEFAULT, Mock, patch
 
 import numpy as np
-from processor import evidence, game_record, replay_delivery
+from processor import evidence, game_record, replay_delivery, weights
 from processor import job as job_module
 from processor.located import _places
 from processor.replay_delivery import OwnArchive
 from reviewer.contract import Record, ReviewError
 from rink_drawn import draw as draw_sheet
+from test_board import _stored
 from test_panorama import _movie
 from test_processor import FEED, Local, Offline, request
 from test_record_make import _draw, _skater, _times
@@ -320,6 +321,42 @@ class JobRecordTests(Offline):
                 with self.subTest(path=path):
                     self.assertEqual(api.call("GET", path), (404, b""))
             self.assertEqual(api.call("GET", "/record/places/0", auth="Bearer no")[0], 401)
+
+    def test_the_boards_pictures_go_with_the_record_also_where_there_is_none(self) -> None:
+        archive = OwnArchive(Path("nowhere"))
+        for fails in (False, True):
+            archive.boards = Mock()
+            whole = patch("processor.job.whole_film", side_effect=[ValueError if fails else False])
+            with whole, suppress(ValueError):
+                job_module._record({}, archive, {}, [], [], set(), None)
+            archive.boards.close.assert_called_once_with()
+
+    def test_the_record_says_what_the_scoreboard_showed(self) -> None:
+        def said(film: list[int], missing: str = "") -> tuple[Record, list[Any]]:
+            data = _stored("segment", film)
+
+            def ready(_: Path, name: str) -> weights.Model | None:
+                board = weights.is_board(name) and name != missing
+                return weights.Model(data, "") if board else None
+
+            with self.service() as api, patch("processor.weights.ready", ready):
+                result = self.reviewed(api)
+                self.assertEqual(result["state"], "complete", result)
+                head = check_head(result["record"])
+                self.served(api, head)
+                if "scoreboard" not in head["parts"]:
+                    return head, []
+                _, packed = api.call("GET", "/record/scoreboard/0")
+            return head["parts"]["scoreboard"]["of"], [unpack("scoreboard", packed, head)["why"]]
+
+        # The drawn film shows none of the wall that this rink's board hangs on.
+        made, why = said([640, 320])
+        self.assertEqual((why, len(made["board"])), (["not_found"], 64))
+        made, why = said([1280, 640])
+        self.assertEqual((why, "board" in made), (["no_board"], False))
+        # With one rink's file missing nobody can say that this rink has none.
+        head, _ = said([640, 320], "board-kent")
+        self.assertNotIn("scoreboard", head["parts"])
 
     def test_a_film_without_a_lens_has_its_players_and_numbers(self) -> None:
         self.pano = self.narrow
@@ -968,6 +1005,28 @@ class CameraTests(Offline):
                 )
                 self.assertEqual(got, {"numbers": []})
                 search.assert_not_called()
+
+    def test_only_a_leagues_game_is_built_as_one(self) -> None:
+        """By the kind its order names. A film without a known one is like any other."""
+        index = {"version": 1, "seconds": 20, "parts": [{"start": 0, "seconds": 20}]}
+        for job, league in (
+            ({"kind": "game"}, True),
+            ({"kind": "playoff"}, True),
+            ({"kind": "scrimmage"}, False),
+            ({"kind": "practice", "openIce": True}, False),
+            ({"kind": "other"}, False),
+            ({}, False),
+        ):
+            with (
+                self.subTest(job=job),
+                patch("processor.game_record.find_rinks", return_value={0: _rink()}),
+                patch("processor.game_record.build", side_effect=TimeoutError) as built,
+                redirect_stderr(io.StringIO()),
+            ):
+                until = monotonic() + 60
+                rest = Path("unused"), {}, {}, {}, until
+                game_record.record(job, [], {0}, frozenset(), index, [0], *rest)
+                self.assertIs(built.call_args.kwargs["league"], league)
 
 
 class SheetTests(unittest.TestCase):

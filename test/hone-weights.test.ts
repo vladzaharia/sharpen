@@ -69,15 +69,21 @@ describe("handing model files to the container", () => {
       "puck-c",
       "puck-judge",
       "ink",
+      "board-starbucks",
+      "board-smartsheet",
+      "board-kent",
+      "board-olympic",
     ]);
     expect(bodies.map((w) => w.part)).toEqual(["bodies"]);
     // A live network of no job would never be handed to anybody.
     expect(review.length + bodies.length).toBe(
       Object.values(manifest).filter(({ live }) => live).length,
     );
-    for (const { sha256, bytes, file } of [...review, ...bodies]) {
+    for (const { part, sha256, bytes, file } of [...review, ...bodies]) {
       expect(sha256).toMatch(/^[0-9a-f]{64}$/);
-      expect(file).toMatch(/^[a-z0-9-]+\.onnx$/);
+      expect(file).toMatch(
+        part.startsWith("board-") ? /^[a-z0-9-]+\.npz$/ : /^[a-z0-9-]+\.onnx$/,
+      );
       expect(bytes).toBeGreaterThan(0);
       expect(bytes).toBeLessThanOrEqual(120_000_000);
     }

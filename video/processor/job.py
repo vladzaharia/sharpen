@@ -25,7 +25,7 @@ from reviewer.evidence import batch_scope
 from reviewer.frames import eligible
 from reviewer.passes import Passes
 from reviewer.providers import Ask, unasked
-from vision import chip, numbers, pace, times
+from vision import board, chip, numbers, pace, times
 from vision.joins import End
 from vision.pucks import Pucks
 from vision.record import build
@@ -132,46 +132,51 @@ def _record(
     keep: int = 0,
 ) -> None:
     """Make the record beside the replay's maps, for mapped film read whole."""
-    unlensed = (archive.whole - pano).intersection(sources)
-    if not whole_film(job) or ("lens" not in replay and not unlensed):
-        return
-    # Never time that delivery, or keep seconds of later work, will need.
-    puck = build.PUCK_SECONDS if archive.pucks is not None else 0
-    made = game_record.seconds(job) + puck
-    if job.get("archiveFirst"):
-        made = max(made, STRONG_SECONDS)  # The review beside it takes as long.
-    until = monotonic() + made
-    if deadline is not None:
-        until = min(until, deadline - _DELIVERY - keep)
-    if until <= monotonic():
-        return
-    sightings = _sightings(archive, replay, sources)
     try:
-        of = {**evidence.versions(True), **weights.ran()}
-    except Exception:  # noqa: BLE001 - the replay and review stand without them
-        of = {}
-    reader = numbers.reader()
-    upto = reader.read_upto() if reader else None
-    if upto is not None:
-        of["read"] = str(int(upto))
-    archive.record = game_record.record(
-        job,
-        inputs,
-        pano | archive.whole,
-        archive.planes,
-        replay,
-        sources,
-        archive.dest,
-        of,
-        archive.hints,
-        archive.reads,
-        until,
-        worn=archive.cloth.worn,
-        sightings=sightings,
-        known=archive.rinks,
-        make=job["again"]["make"] if "again" in job else None,
-        stretches=again.stretches(job, inputs) if "again" in job else None,
-    )
+        unlensed = (archive.whole - pano).intersection(sources)
+        if not whole_film(job) or ("lens" not in replay and not unlensed):
+            return
+        # Never time that delivery, or keep seconds of later work, will need.
+        puck = build.PUCK_SECONDS if archive.pucks is not None else 0
+        made = game_record.seconds(job) + puck
+        if job.get("archiveFirst"):
+            made = max(made, STRONG_SECONDS)  # The review beside it takes as long.
+        until = monotonic() + made
+        if deadline is not None:
+            until = min(until, deadline - _DELIVERY - keep)
+        if until <= monotonic():
+            return
+        sightings = _sightings(archive, replay, sources)
+        try:
+            of = {**evidence.versions(True), **weights.ran()}
+        except Exception:  # noqa: BLE001 - the replay and review stand without them
+            of = {}
+        reader = numbers.reader()
+        upto = reader.read_upto() if reader else None
+        if upto is not None:
+            of["read"] = str(int(upto))
+        archive.record = game_record.record(
+            job,
+            inputs,
+            pano | archive.whole,
+            archive.planes,
+            replay,
+            sources,
+            archive.dest,
+            of,
+            archive.hints,
+            archive.reads,
+            until,
+            worn=archive.cloth.worn,
+            sightings=sightings,
+            known=archive.rinks,
+            make=job["again"]["make"] if "again" in job else None,
+            stretches=again.stretches(job, inputs) if "again" in job else None,
+            boards=archive.boards,
+        )
+    finally:
+        if archive.boards is not None:
+            archive.boards.close()  # Hundreds of megabytes of pictures.
 
 
 class _Beside:
@@ -268,6 +273,8 @@ def _confirm_lens(
     rinks = game_record.find_rinks(job, inputs, wanted, frozenset(), until, archive.rinks)
     if monotonic() < until:  # A search cut short may have seen fewer pictures.
         archive.rinks.update(rinks)
+    # A camera of two lenses has no one span: its `pixel` holds in the middle only. A shape
+    # that such films have must not get into SPANS without a test of its own here.
     sure = {
         i
         for i, rink in rinks.items()
@@ -319,6 +326,17 @@ def _finders(
         chip.left(_PUCK[:2])
         return None
     return finders if finders.up else None
+
+
+def _boards(job: Record, work: Path) -> board.Boards | None:
+    """The scoreboards of all rinks we know. With one file missing there are none: its rink
+    would pass for one that we do not know."""
+    if not whole_film(job):
+        return None
+    root = Path(os.environ["HONE_MODELS"]).parent
+    files = [weights.ready(root, part) for part in weights.PARTS if weights.is_board(part)]
+    known = [board.opened(file.data) for file in files if file is not None]
+    return board.Boards(known, work) if len(known) == len(files) else None
 
 
 def _sightings(archive: OwnArchive, replay: Record, sources: list[int]) -> Sightings | None:
@@ -475,6 +493,8 @@ def _candidates(
     pucks = _finders(job, inputs, archive.whole, wanted_s, export_by, archive.rinks) if puck else None
     if pucks is not None:
         hooks["pucks"] = archive.pucks = pucks
+    if boards := _boards(job, work):
+        hooks["boards"] = archive.boards = boards
     # Leaving waits for the recording, so it also survives a failed search.
     with ThreadPoolExecutor(max_workers=1) as beside:
         if "recording" not in hooks:
@@ -880,6 +900,8 @@ def execute(
         # Nothing is counted or deleted while a half hour is still being bought or cut.
         if not halves.close():
             usage.buying = True
+        if archive.boards is not None:
+            archive.boards.close()  # A job without a record has them still.
         times.end()
         job.clear()
         for folder in ("raw", "work", "film"):

@@ -40,7 +40,7 @@ export type Taps = {
   questions: number;
   /** Still open, the one that settles most first. Skip goes to the next and sends nothing. Empty: nothing left to check. */
   ask: TapQuestion[];
-  /** The player's own answers, in film order. Each can be taken back. */
+  /** The player's own answers, in film order. Each can be taken back. One that may be about several shifts is here once. */
   answered: TapAnswered[];
   /**
    * The starts of the shifts that are the player's own now, in film order: those the shifts resource marks `mine` (its

@@ -72,7 +72,9 @@ ALIKE = {
 
 
 @dataclass
-class _Path:
+class Way:
+    """What was seen of a path, and who it is."""
+
     first: int
     last: int = 0
     t: list[NDArray[np.int64]] = field(default_factory=list)  # Seen moments.
@@ -85,12 +87,15 @@ class _Path:
     reach: float = 0.0  # Feet across the ground he covered.
 
 
-def tracks(places: list[list[PathMinute]]) -> dict[int, _Path]:
-    out: dict[int, _Path] = {}
+type Ways = dict[int, Way]
+
+
+def tracks(places: list[list[PathMinute]]) -> Ways:
+    out: Ways = {}
     for minute, rows in enumerate(places):
         for row in rows:
             first = minute * MINUTE + row["from"]
-            path = out.setdefault(row["id"], _Path(first))
+            path = out.setdefault(row["id"], Way(first))
             path.last = first + len(row["how"]) - 1
             seen = np.frombuffer(row["how"].encode(), np.uint8) == ord("s")
             xy = np.cumsum(np.array([row["x"], row["y"]], float), axis=1).T / 10
@@ -99,7 +104,7 @@ def tracks(places: list[list[PathMinute]]) -> dict[int, _Path]:
     return out
 
 
-def _stretches(path: _Path, xy: NDArray[np.float64]) -> list[NDArray[np.float64]]:
+def _stretches(path: Way, xy: NDArray[np.float64]) -> list[NDArray[np.float64]]:
     """The seen places, cut where one stretch of time ends and the next begins."""
     which = (np.concatenate(path.t) - path.first) // _STRETCH
     out: list[NDArray[np.float64]] = []
@@ -133,7 +138,7 @@ def _sure(share: float) -> int:
     return min(99, round(share * 100))
 
 
-def _tell(path: _Path, hints: list[int], length: float, width: float) -> None:
+def _tell(path: Way, hints: list[int], length: float, width: float) -> None:
     """The kind by looks and place. A skater still has to pass for one by color."""
     xy = np.concatenate(path.xy)
     if not len(xy):
@@ -168,9 +173,9 @@ def _tell(path: _Path, hints: list[int], length: float, width: float) -> None:
         path.kind, path.sure = "skater", _UNCHECKED_SURE
 
 
-def _one_goalie_a_net(tracks: dict[int, _Path]) -> None:
+def _one_goalie_a_net(tracks: Ways) -> None:
     """Two in one goal at once: gear beats place, then the one seen longer."""
-    kept: list[_Path] = []
+    kept: list[Way] = []
     goalies = [p for p in tracks.values() if p.kind == "goalie"]
     for path in sorted(goalies, key=lambda p: (not p.geared, -sum(map(len, p.xy)))):
         if any(path.end == k.end and path.first <= k.last and k.first <= path.last for k in kept):
@@ -196,9 +201,7 @@ def _changes(stretches: dict[int, Counter[int]]) -> bool:
     return len(worn) > 1
 
 
-def _teams(
-    tracks: dict[int, _Path], worn: dict[int, tuple[int, float]]
-) -> tuple[set[int], list[int]]:
+def _teams(tracks: Ways, worn: dict[int, tuple[int, float]]) -> tuple[set[int], list[int]]:
     """The two colors most worn by moving skaters, and the sides where they tell."""
     time: Counter[int] = Counter()
     for ident, (color, _) in worn.items():
@@ -215,14 +218,8 @@ def _teams(
     return main, [] if frozenset(colors) in ALIKE else colors
 
 
-def paths(
-    looks: list[Look],
-    places: list[list[PathMinute]],
-    hints: Hints,
-    length: float,
-    width: float,
-) -> tuple[list[PathRow], dict[str, int | None]]:
-    """One row a path, and the shirt color of each side.
+def ways(places: list[list[PathMinute]], hints: Hints, length: float, width: float) -> Ways:
+    """Every path with its kind, by looks and place alone.
 
     Without hints nobody is an official, and a skater is told only with low sureness.
     """
@@ -230,7 +227,17 @@ def paths(
     for ident, path in found.items():
         _tell(path, hints.get(ident, []), length, width)
     _one_goalie_a_net(found)
+    return found
 
+
+def paths(
+    looks: list[Look], found: Ways, codes: tuple[int, ...] | None = None
+) -> tuple[list[PathRow], dict[str, int | None]]:
+    """One row a path, and the shirt color of each side.
+
+    codes are the sides' colors where they are known, or none where there are no sides.
+    Not given, they are the two most worn, if these tell.
+    """
     worn: dict[int, tuple[int, float]] = {}
     changed: set[int] = set()
     for ident, stretches in _colors(looks).items():
@@ -243,7 +250,7 @@ def paths(
         color, n = count.most_common(1)[0]
         if count.total() >= MIN_COLORED and n >= COLOR_SHARE * count.total():
             worn[ident] = color, n / count.total()
-    main, teams = _teams(found, worn)
+    main, teams = _teams(found, worn) if codes is None else (set(codes), [*codes])
 
     rows: list[PathRow] = []
     for ident, path in sorted(found.items()):

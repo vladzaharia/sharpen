@@ -19,6 +19,7 @@ from urllib.request import Request, urlopen
 from places import said
 from processor import job, weights
 from processor.server import Server
+from test_board import _stored
 from tiny_onnx import (
     FLOAT,
     external_floats,
@@ -58,7 +59,7 @@ def digest(data: bytes) -> str:
 
 class CheckTests(unittest.TestCase):
     def test_a_plain_model_passes_also_with_sets_it_never_uses(self) -> None:
-        weights.check(GOOD, len(GOOD), digest(GOOD))
+        weights.check(GOOD, len(GOOD), digest(GOOD), "finder")
         listed = GOOD + opset("com.microsoft", 1)
         weights.check_onnx(listed)
         with self.assertRaisesRegex(weights.Refused, "custom_operator"):
@@ -102,19 +103,19 @@ class CheckTests(unittest.TestCase):
                     self.subTest(reason=reason, data=data[:8]),
                     self.assertRaises(weights.Refused),
                 ):
-                    weights.check(data, len(data), digest(data))
+                    weights.check(data, len(data), digest(data), "finder")
         for data, size, want in (
             (GOOD, len(GOOD), digest(b"other")),
             (GOOD[:-1], len(GOOD), digest(GOOD)),
             (GOOD + b"!", len(GOOD), digest(GOOD)),
         ):
             with self.assertRaises(weights.Refused):
-                weights.check(data, size, want)
+                weights.check(data, size, want, "finder")
         with (
             patch.object(weights, "MAX_BYTES", len(GOOD) - 1),
             self.assertRaisesRegex(weights.Refused, "size"),
         ):
-            weights.check(GOOD, len(GOOD), digest(GOOD))
+            weights.check(GOOD, len(GOOD), digest(GOOD), "finder")
 
 
 class HandoverTests(unittest.TestCase):
@@ -173,6 +174,19 @@ class HandoverTests(unittest.TestCase):
         (self.server.root / "weights" / "a.onnx").write_bytes(GOOD[:-1])
         self.assertIsNone(weights.ready(self.server.root, "finder"))
         self.assertEqual(weights.ran(), {})
+
+    def test_a_rinks_board_is_taken_as_a_board_and_never_as_a_network(self) -> None:
+        good, name = _stored("segment"), "board-kent"
+        for data, part, file in (
+            (good, "finder", "a.npz"),
+            (good, "finder", "a.onnx"),
+            (good, name, "a.onnx"),
+            (GOOD, name, "a.npz"),
+            (good[:-9], name, "a.npz"),
+        ):
+            self.assertEqual(self.put(data, digest(data), part, file), 400)
+        self.assertEqual(self.put(good, digest(good), name, "a.npz"), 204)
+        self.assertEqual(weights.ready(self.server.root, name), (good, digest(good)))
 
     def test_weights_json_names_the_chips_forms(self) -> None:
         manifest = json.loads(weights._MANIFEST.read_text())
@@ -235,7 +249,8 @@ class HandoverTests(unittest.TestCase):
         manifest = json.loads(weights._MANIFEST.read_bytes())
         for name, note in manifest.items():
             self.assertEqual(weights.part(note["live"]), name)
-            self.assertIn(f"network_off_chip {name}", said.WORDS)
+            if not weights.is_board(name):
+                self.assertIn(f"network_off_chip {name}", said.WORDS)
         self.assertEqual(weights.part("puck-b"), "puck-b")
         self.assertEqual(weights.part("ab" * 32), "other")
 

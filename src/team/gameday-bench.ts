@@ -95,6 +95,7 @@ import {
   waitingFor,
   waitlistPlace,
 } from "./waitlist";
+import { willCome } from "./who-comes/store";
 import { playerName, whoIsIn } from "./whos-in";
 
 /**
@@ -428,8 +429,13 @@ export function subs(
       (a, b) =>
         a.name.localeCompare(b.name) || a.personId.localeCompare(b.personId),
     );
+  // A manager is told nothing of it, and it is said only where it differs from the In count.
+  const will = game ? willCome(sql, game.id, now)?.will : undefined;
+  const expected =
+    game && will !== benchCount(sql, game.id).skaters.in ? will : undefined;
   return {
     now,
+    ...(access !== "manager" && { will: expected ?? null }),
     ...subListView(sql, team),
     game: game
       ? {

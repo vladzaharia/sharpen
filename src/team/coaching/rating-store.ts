@@ -6,8 +6,9 @@ type Sql = Pick<SqlStorage, "exec">;
 /**
  * Thumbs up and down on what Hone+ says: one row for a person and an answer. A row stands on lasting facts, never on
  * the id of a clip, because a film that is read again gets new ones. `game` and the subject's own game change
- * together, in the merge below. A written review is of many films: `films` has them all. A comment is for Sharpen's
- * operators alone: no page, message, log or audit row has it.
+ * together, in the merge below. A written review is of many films: `films` has them all. A comment's text is for
+ * Sharpen's operators, and Cloudflare's own model reads it without the person's name or account: no other page,
+ * message, log or audit row has it.
  */
 export function initRatings(sql: Sql) {
   sql.exec(`CREATE TABLE IF NOT EXISTS hone_ratings (

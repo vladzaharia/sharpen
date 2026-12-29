@@ -2,8 +2,9 @@ import { type ComponentProps, type ReactNode, type Ref, useMemo } from "react";
 import { Crest } from "../../../packages/ui/src";
 import { paintProps } from "../../../packages/ui/src/paint";
 import { Slab } from "../../../packages/ui/src/slab";
-import { SCOUTING } from "../../../src/copy";
+import { SCOUTING, STRENGTH } from "../../../src/copy";
 import type { HoneGame } from "../../../src/team/coaching/view";
+import type { StrengthBlock } from "../../../src/team/strength/shown";
 import { clock, dayLabel, plural } from "../../team/format";
 import { FilmStyles } from "./film/styles";
 import { Choice } from "./one/choice";
@@ -13,6 +14,7 @@ import { gameDay } from "./prep-words";
 import { clubs, matchup, type Page, type Surface, scout } from "./review/model";
 import { tendencies } from "./review/report-model";
 import css from "./scout.css?url";
+import { Strength } from "./strength";
 
 /** The game that was played has a page of its own and no tab. */
 export type Tab = "brief" | "habits" | "lines" | "after";
@@ -205,6 +207,13 @@ export const Part = ({
     <h2>{name}</h2>
     {children}
   </section>
+);
+
+/** What the division's scores say of the other team. */
+export const Strengths = ({ block }: { block: StrengthBlock }) => (
+  <Part name={STRENGTH.heading}>
+    <Strength block={block} />
+  </Part>
 );
 
 /** A view that has nothing to show, with the way on. */

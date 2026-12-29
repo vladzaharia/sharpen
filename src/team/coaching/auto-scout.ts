@@ -2,11 +2,12 @@
  * This only decides: it reads the schedule and writes nothing. */
 import { Temporal } from "@js-temporal/polyfill";
 import type { GameRow } from "../games";
+import { resolvedDivision } from "../opponent-division";
+import { chance, MIN_GAMES } from "../strength/model";
+import { teamStrength } from "../strength/read";
 import { iceRink } from "./ice-rinks";
 import { resolvedOpponent } from "./identity";
 import type { ScoutGame } from "./scout-games";
-
-type Sql = Pick<SqlStorage, "exec">;
 
 const day = 86400;
 const half = 1800;
@@ -32,10 +33,41 @@ const dayOf = ({ starts_at, time_zone }: GameRow) =>
     .toPlainDate()
     .toString();
 
-/** The opponents of the next day with a league game or playoff, in the order
- * played. A practice or a scrimmage in between does not hide them, and a
- * cancelled or postponed game is passed over. */
-export function nextOpponents(sql: Sql, teamId: string, now: number) {
+/** How far from even a game looks by strength; undefined while it is silent. */
+function uneven(
+  sql: SqlStorage,
+  game: Pick<GameRow, "team_id" | "home">,
+  opponent: string,
+) {
+  const found = resolvedDivision(sql, opponent);
+  if (!found) return;
+  const { season, division, opponentRef } = found;
+  const { speaking, teams } = teamStrength(sql, season, division);
+  if (!speaking) return;
+  const [link] = sql
+    .exec<{ ref: string }>(
+      `SELECT league_team_ref AS ref FROM team_league_links
+       WHERE team_id=? AND provider=? AND league_ref=? AND season_ref=? AND conflict IS NULL`,
+      game.team_id,
+      season.provider,
+      season.leagueRef,
+      season.seasonRef,
+    )
+    .toArray();
+  // A team of another division is not in these ratings.
+  const ours = link && teams.get(link.ref);
+  const theirs = teams.get(opponentRef);
+  if (!ours || !theirs || Math.min(ours.games, theirs.games) < MIN_GAMES)
+    return;
+  const [home, away] = game.home === 0 ? [theirs, ours] : [ours, theirs];
+  return Math.abs(chance(home, away) - 0.5);
+}
+
+/** The opponents of the next day with a league game or playoff, the nearer to
+ * even first where strength can say so of all, else in the order played. A
+ * practice or a scrimmage in between does not hide them, and a cancelled or
+ * postponed game is passed over. */
+export function nextOpponents(sql: SqlStorage, teamId: string, now: number) {
   const games = sql
     .exec<GameRow>(
       `SELECT * FROM games WHERE team_id=? AND archived_at IS NULL AND status='scheduled'
@@ -46,17 +78,26 @@ export function nextOpponents(sql: Sql, teamId: string, now: number) {
     )
     .toArray();
   const [first] = games;
-  return games
+  const next = games
     .filter((game) => first && dayOf(game) === dayOf(first))
     .flatMap((game) => {
       const opponent = resolvedOpponent(sql, game);
       return opponent
-        ? [{ opponent, gameId: game.id, startsAt: game.starts_at }]
+        ? [{ game, opponent, gameId: game.id, startsAt: game.starts_at }]
         : [];
     });
+  const scored =
+    next.length > 1
+      ? next.map((n) => ({ n, off: uneven(sql, n.game, n.opponent) }))
+      : [];
+  const ordered =
+    scored.length && scored.every((s) => s.off !== undefined)
+      ? scored.sort((a, b) => (a.off ?? 0) - (b.off ?? 0)).map((s) => s.n)
+      : next;
+  return ordered.map(({ game: _, ...n }) => n);
 }
 
-export const nextOpponent = (sql: Sql, teamId: string, now: number) =>
+export const nextOpponent = (sql: SqlStorage, teamId: string, now: number) =>
   nextOpponents(sql, teamId, now)[0];
 
 /** A reading that came to nothing: one more game of that opponent may be read. */

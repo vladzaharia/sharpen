@@ -117,6 +117,30 @@ describe("What a thumb leaves", () => {
       expect(mine(sql)).toEqual({});
     }));
 
+  it("keeps what was made of a comment until the comment itself changes", () =>
+    run((sql) => {
+      const key = first(sql);
+      const kept = () =>
+        sql
+          .exec(
+            "SELECT d.state,d.at=r.at AS stands FROM hone_ratings_read d JOIN hone_ratings r ON r.id=d.rating_id",
+          )
+          .toArray();
+      press(sql, player, key, { verdict: "down", comment: "My knee" });
+      sql.exec(`INSERT INTO hone_ratings_read(rating_id,at,version,state,tries)
+        SELECT id,at,1,'aside',0 FROM hone_ratings`);
+      press(sql, { ...player, now: now + 1 }, key, {
+        verdict: "down",
+        reason: "didntHappen",
+      });
+      expect(kept()).toEqual([{ state: "aside", stands: 1 }]);
+      press(sql, { ...player, now: now + 2 }, key, {
+        verdict: "down",
+        comment: "Other words",
+      });
+      expect(kept()).toEqual([]);
+    }));
+
   it("is the person's own, and says nothing to anybody else", () =>
     run((sql) => {
       const key = first(sql);

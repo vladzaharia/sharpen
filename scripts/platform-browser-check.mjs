@@ -351,16 +351,44 @@ try {
           words: "That was number 17, not me.",
           day: daysAgo(0),
           since: daysAgo(7),
+          topic: "wrong_person",
+          contradicts: false,
         },
         {
           ...comment,
           role: "captain",
           verdict: "up",
           words: "Backcheck".repeat(30),
+          topic: "disagree",
+          contradicts: true,
           day: daysAgo(1),
           since: null,
         },
       ],
+      ideas: [
+        {
+          change: "Name a sweater only when its number was read clearly.",
+          why: "Several people say the play was someone else’s.",
+          verdict: "help",
+          comments: [
+            "That was number 17, not me.",
+            "Wrong sweater again, I was on the bench.",
+          ],
+        },
+        {
+          change: "Offer an easier first step for new skaters.",
+          why: "One comment finds the drill too hard.",
+          verdict: "unsure",
+          comments: ["Way past what I can skate."],
+        },
+      ],
+      // Every comment is counted, also the ones that are not loaded.
+      topics: [
+        { topic: "wrong_person", count: 9 },
+        { topic: "disagree", count: 4 },
+        { topic: null, count: 3 },
+      ],
+      unreadSince: null,
       next: null,
       missed: false,
     };
@@ -1906,15 +1934,36 @@ try {
       const comments = page.getByRole("list", { name: "Comments" });
       const said = (ago) => dateLabel(daysAgo(ago), daysAgo(0));
       const lines = async () =>
-        (await comments.getByRole("listitem").allInnerTexts()).map((text) =>
-          text.replaceAll("\u00a0", " ").split("\n").at(-1),
+        (await comments.locator(".platform-said").allInnerTexts()).map((text) =>
+          text.replaceAll("\u00a0", " ").replaceAll("\n", " | "),
         );
       assert.deepEqual(await lines(), [
-        `Not me, Play, Player, ${said(0)}`,
-        `Thumbs up, Play, Captain, earlier version, ${said(1)}`,
+        `Not me, play, player | ${said(0)}`,
+        `Thumbs up, play, captain, words contradict the thumb, earlier version | ${said(1)}`,
       ]);
+      // A topic narrows the comments, and an idea opens to the comments it came from.
+      await page.getByRole("button", { name: /^Disagreed/ }).click();
+      assert.equal((await lines()).length, 1);
+      await page.getByRole("button", { name: /^All/ }).click();
+      await page.getByRole("button", { name: /^Not read/ }).waitFor();
+      const idea = page.getByRole("button", { name: /^Name a sweater/ });
+      await idea.click();
+      await page
+        .getByText("Wrong sweater again, I was on the bench.")
+        .waitFor();
+      await noOverflow("ratings, idea open");
+      await page.screenshot({ path: `${output}/ratings-open-${name}.png` });
       const filled = ratings;
-      ratings = { counts: [], comments: [], next: null, missed: false };
+      ratings = { ...filled, unreadSince: daysAgo(4) };
+      await shows("not-read-since", `Not read since ${said(4)}`);
+      ratings = {
+        counts: [],
+        comments: [],
+        topics: [],
+        unreadSince: null,
+        next: null,
+        missed: false,
+      };
       await shows("empty", "No ratings yet");
       ratings = null;
       await shows("unread", "Couldn’t load ratings");

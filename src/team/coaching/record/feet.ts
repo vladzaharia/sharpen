@@ -6,7 +6,7 @@ import {
   type ReplayTick,
   validReplayMap,
 } from "../replay-format";
-import { printKey } from "../replay-print";
+import { printKey, validColor } from "../replay-print";
 import { appendSightings, type Sighting } from "../replay-sightings";
 import type { NumberRow } from "./carry";
 import {
@@ -109,8 +109,9 @@ export function fillFeet(
 }
 
 /**
- * Digits and colors as the rows say, by path and moment; a digit no row vouches for goes. Before the rows are written
- * the map's own digits stay, without those of a marked sweater.
+ * Digits and colors as the rows say, by path and moment; a digit no row vouches for goes. The code of a side without a
+ * color's name says no color, so the map keeps its own. Before the rows are written the map's own digits stay, without
+ * those of a marked sweater.
  */
 export function fillNumbers(
   ticks: ReplayTick[],
@@ -132,7 +133,7 @@ export function fillNumbers(
       }
       const row = on.get(spot[0])?.find((r) => r[5] <= at && at <= r[6]);
       spot[14] = row?.[1] ?? null;
-      if (row?.[2]) spot[8] = row[2];
+      if (row && validColor(row[2])) spot[8] = row[2];
     }
   }
   return ticks;
@@ -153,11 +154,12 @@ export function sightingsOf(
       (parts[i + 1]?.start ?? Infinity) * 1000,
     );
     const first = new Map<number, Sighting>();
-    for (const [, number, color, , , from, to] of rows) {
+    for (const [, number, code, , , from, to] of rows) {
       const ms = Math.max(from * 100, start);
       // The last microsecond is left alone: ends are sums of fractions.
       if (number === null || ms > to * 100 || ms >= end - 0.001) continue;
-      const key = printKey(number, color ?? 0);
+      const color = validColor(code) ? code : undefined;
+      const key = printKey(number, color);
       if (ms < (first.get(key)?.[0] ?? Infinity))
         first.set(key, color ? [ms, number, color] : [ms, number]);
     }

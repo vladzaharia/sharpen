@@ -24,6 +24,7 @@ from vision.record.form import PARTS, Head, check_parts, unpack
 
 from . import weights
 from .contract import FILM_BYTES, MAP_BYTES, Order
+from .game_record import _kept
 
 if TYPE_CHECKING:
     from .server import Server
@@ -160,7 +161,8 @@ class BodiesJob:
         chip.forget()
         os.environ["HONE_MODELS"] = str(self.server.root / "weights")
         looks = skipped = 0
-        with Bodies(model, order.head, parts, order.closed, chip.cpus()) as bodies:
+        drawn = _kept({"rink": order.rink})
+        with Bodies(model, order.head, parts, order.closed, chip.cpus(), drawn=drawn) as bodies:
             for n, told in bodies.look_each(self._pieces(order)):
                 try:
                     looks += told()

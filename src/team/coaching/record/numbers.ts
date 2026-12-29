@@ -17,7 +17,7 @@ import {
 } from "../storage";
 import { readStudyAgain } from "../study-store";
 import { checkRows, NoFit, type NumberRow } from "./carry";
-import { MINUTE, maxId, type PathRow, type Shift } from "./form";
+import { MINUTE, maxId, maxSide, type PathRow, type Shift } from "./form";
 import { ownColorSet } from "./grant";
 import { hurryAgain } from "./making";
 import { checkSheet } from "./sheet-check";
@@ -116,6 +116,8 @@ function awaitBodies(sql: Sql, team: string, film: string, before?: BodyRow) {
 export type Stood = {
   /** Of the sweater, by its side. Null: not known. */
   color: number | null;
+  /** Of the other side's. Not there in what has waited since before it was kept. */
+  other?: number | null;
   kind: string;
   /** Tenths of a second, feet, and whether nobody else was near. */
   at: (readonly [m: number, x: number, y: number, alone: number])[];
@@ -236,17 +238,24 @@ export type Tap = {
   at: number;
   /** It waits for a place in a later reading. */
   stood?: Stood;
+  /** It stands for the "Not me" that waits under that path (`denials` in again-carry.ts). */
+  of?: number;
 };
 
 export const tapsOfFilm = (sql: Sql, team: string, film: string) =>
   hasTaps(sql)
     ? sql
-        .exec<Omit<Tap, "stood">>(
-          "SELECT person_id,path,first,answer,at FROM hone_taps WHERE team_id=? AND film=? AND path>0",
+        .exec<Omit<Tap, "of" | "stood"> & { waits: string | null }>(
+          `SELECT person_id,path,first,answer,at,${hasColumn(sql, "hone_taps", "waits") ? "waits" : "NULL waits"}
+            FROM hone_taps WHERE team_id=? AND film=? AND path>0`,
           team,
           film,
         )
         .toArray()
+        .map(
+          ({ waits, ...tap }): Tap =>
+            waits === null ? tap : { ...tap, of: Number(waits) },
+        )
     : [];
 
 export function putTap(sql: Sql, team: string, film: string, tap: Tap) {
@@ -259,7 +268,7 @@ export function putTap(sql: Sql, team: string, film: string, tap: Tap) {
     tap.first,
     tap.answer,
     tap.at,
-    tap.stood ? JSON.stringify(tap.stood) : null,
+    tap.stood ? JSON.stringify(tap.stood) : (tap.of?.toString() ?? null),
   );
 }
 
@@ -293,8 +302,10 @@ function shiftParts(parts: readonly Part[]) {
 
 /**
  * One player's answers as they count now, by shift. `me` and `not` are theirs to count by; `given` is what they pressed,
- * also where it counts for nothing: two who both say Me to a shift. A shift somebody changed by hand, or one that
- * touches a closed path, is in `shut`: nothing is asked or counted there.
+ * also where it counts for nothing: two who both say Me to a shift. `stands` says under which path the one waits that an
+ * answer stands for: that was one press, on whichever of those shifts. A shift somebody changed by hand, or one that
+ * touches a closed path, is in `shut`: nothing is asked or counted there. Only what stands for a change that waits is
+ * nobody's word on that shift, so a "Not me" counts beside it.
  */
 export function tapsOf(
   sql: Sql,
@@ -308,17 +319,17 @@ export function tapsOf(
   const closed = new Set(closedIn(sql, team, film));
   const fixes = fixesOf(sql, team, film);
   const shut = new Set<number>();
+  const settled = new Set<number>();
   const starts = new Map<string, number>();
   for (const [shift, parts] of shiftParts(found.parts)) {
     for (const [, path, first, last] of parts) {
       starts.set(`${path}/${first}`, shift);
-      if (
-        closed.has(path) ||
-        fixes.some(
-          (f) => f.path === path && first <= f.moment && f.moment <= last,
-        )
-      )
-        shut.add(shift);
+      const changes = fixes.filter(
+        (f) => f.path === path && first <= f.moment && f.moment <= last,
+      );
+      if (closed.has(path) || changes.length) shut.add(shift);
+      if (closed.has(path) || changes.some((f) => f.of === undefined))
+        settled.add(shift);
     }
   }
   const all = tapsOfFilm(sql, team, film);
@@ -329,21 +340,23 @@ export function tapsOf(
     mes.filter((t) => claiming.has(t.person_id)).map(shiftOf),
   );
   const given = new Map<number, "me" | "not">();
+  const stands = new Map<number, number>();
   for (const tap of all) {
     const shift = shiftOf(tap);
-    if (tap.person_id === person && shift !== undefined)
-      given.set(shift, tap.answer);
+    if (tap.person_id !== person || shift === undefined) continue;
+    given.set(shift, tap.answer);
+    if (tap.of !== undefined) stands.set(shift, tap.of);
   }
   const counts = (answer: "me" | "not") =>
     [...given].flatMap(([shift, said]) =>
       said === answer &&
-      !shut.has(shift) &&
+      !(said === "me" ? shut : settled).has(shift) &&
       !(said === "me" && others.has(shift))
         ? [shift]
         : [],
     );
   const { parts } = found;
-  return { me: counts("me"), not: counts("not"), given, shut, parts };
+  return { me: counts("me"), not: counts("not"), given, stands, shut, parts };
 }
 
 /** A new set keeps the answers about a shift that is the same stretches in it. */
@@ -675,7 +688,7 @@ function readRows(rows: readonly NumberRow[], paths: readonly PathRow[]) {
       way[6] < last ||
       !between(path, 1, maxId) ||
       !between(number, 0, 99) ||
-      !(color === null || between(color, 1, 16)) ||
+      !(color === null || between(color, 1, maxSide)) ||
       !between(reads, 1, maxId) ||
       !between(sure, 0, 100) ||
       !between(first, 0, maxMinutes * MINUTE) ||

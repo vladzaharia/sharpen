@@ -9,7 +9,11 @@ import {
   type Shift,
   unpackPart,
 } from "../src/team/coaching/record/form";
-import { ownColor } from "../src/team/coaching/record/grant";
+import {
+  colorDisputed,
+  ownColor,
+  ownColorNamed,
+} from "../src/team/coaching/record/grant";
 import {
   checkLate,
   putFix,
@@ -322,6 +326,54 @@ describe("advice from the tracking", () => {
       again();
       expect(differs()).toBe(1);
       nothing(sql);
+    });
+  });
+
+  it("knows our side without a color's name by the sheets alone, never by a color", async () => {
+    await reviewed((sql) => {
+      // Ours was the darker side, theirs is white.
+      sql.exec(
+        "UPDATE hone_paths SET color=CASE color WHEN 1 THEN 17 ELSE 1 END",
+      );
+      const told = () => [
+        ownColor(sql, "first"),
+        ownColorNamed(sql, "first"),
+        colorDisputed(sql, "first"),
+      ];
+      const wore = (home: number | null, away: number | null) =>
+        sql.exec(
+          "UPDATE hone_studies SET home_color=?,away_color=?",
+          home,
+          away,
+        );
+      // Not known which side is ours, also when staff say black: no side has that name.
+      wore(null, null);
+      expect(told()).toEqual([undefined, undefined, false]);
+      wore(2, 1);
+      expect(told()).toEqual([2, 2, false]);
+      sheet(sql, ours, theirs);
+      expect(told()).toEqual([17, 2, false]);
+      wore(null, null);
+      expect(told()).toEqual([17, undefined, false]);
+      // Read as white in a clip: that is what the others wear.
+      sql.exec(
+        `INSERT INTO hone_clips(id,job,source,angle,start,end,at,score,expires)
+          VALUES ('read','first','cut','rink',1,5,3,95,9999999999)`,
+      );
+      sql.exec(
+        `INSERT INTO hone_reads(clip,side,metric,observed,confidence,at,jersey_points)
+          SELECT 'read',our_side,'touch',1,.9,0,json_object('color',1) FROM hone_jobs WHERE id='first'`,
+      );
+      expect(told()).toEqual([17, undefined, false]);
+      sheet(sql, [], []);
+      expect(told()).toEqual([1, 1, false]);
+      sheet(sql, ours, theirs);
+      // Staff's word stays where it is the color of the others.
+      wore(1, 2);
+      expect(told()).toEqual([1, 1, true]);
+      // The other way round: white is ours.
+      sheet(sql, theirs, ours);
+      expect(told()).toEqual([1, 1, false]);
     });
   });
 

@@ -25,6 +25,7 @@ import { teamModule } from "../src/team/module";
 import { guildId, userId, workshop } from "./helpers";
 import { outbound } from "./setup";
 import { seedGame, seedTeam } from "./smartmatch-golden";
+import { seedDivision } from "./strength-fixture";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -1563,5 +1564,28 @@ describe("opponent evidence in the visible report", () => {
       sql.exec("UPDATE hone_jobs SET away_ref=? WHERE id='game-4'", club);
       expect(report(sql, true).scouts[0]?.findings[0]?.seen).toBe(2);
       expect(report(sql, true).matchups).toEqual([]);
+    }));
+});
+
+describe("strength beside skating", () => {
+  it("is staff's alone and needs the opponent's division", () =>
+    run((sql) => {
+      seedDivision(sql, ["p", "l", "s", "d"], ["A", "mine-t", "C", "D"]);
+      const of = (ref: string, staff: boolean) =>
+        evidence(
+          sql,
+          "t",
+          now,
+          "t-a",
+          staff,
+          JSON.stringify(["p", "l", "s", ref]),
+        );
+      expect(of("A", true).strength?.teams[0]?.lead?.word).toBe(
+        "Stronger so far",
+      );
+      expect(of("A", true).strength?.ours?.rows.length).toBeGreaterThan(0);
+      expect(of("A", false)).not.toHaveProperty("strength");
+      sql.exec("UPDATE league_teams SET division='' WHERE league_team_ref='A'");
+      expect(of("A", true).strength?.teams).toEqual([]);
     }));
 });
