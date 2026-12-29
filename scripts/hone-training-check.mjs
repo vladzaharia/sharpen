@@ -438,7 +438,10 @@ export function checkProgress(capture) {
     await wolves();
     assert.equal(await summary.count(), 0);
     // A captain holds the three latest reports; a player's own reach back.
-    const onIce = page.getByRole("heading", { name: "On the ice", exact: true });
+    const onIce = page.getByRole("heading", {
+      name: "On the ice",
+      exact: true,
+    });
     assert.equal(await onIce.count(), staff ? 0 : 1);
     assert.equal(
       await page.getByRole("button", { name: /^Watch (?!replay$)/ }).count(),
