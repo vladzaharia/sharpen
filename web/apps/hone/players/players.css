@@ -81,7 +81,7 @@
   }
 
   /* The newest play, as large as the column. */
-  .hone-date section.hone-players__new {
+  .hone-players section.hone-players__new {
     gap: 14px;
   }
   .hone-players__clip {
@@ -115,7 +115,7 @@
   .hone-players .hone-clip-send__go {
     margin-block: 4px 0;
   }
-  .hone-date__acts > button[data-done]:disabled {
+  .hone-players .hone-date__acts > button[data-done]:disabled {
     opacity: 1;
   }
 

@@ -53,13 +53,14 @@
     margin-block-start: calc(var(--send-gap) * -1);
     padding: 0 12px;
     border: 0;
-    background: var(--film-key);
+    background: var(--black);
     color: var(--film-ink);
     font: 800 1.0625rem / 1.1 var(--heading);
     cursor: pointer;
   }
   .hone-clip-send__draw:disabled {
-    color: var(--film-off);
+    opacity: 1;
+    color: color-mix(in srgb, var(--snow) 55%, var(--black));
     cursor: default;
   }
   .hone-clip-send__draw:focus-visible {

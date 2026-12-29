@@ -322,9 +322,9 @@ describe("Rally player sheet", () => {
         },
       );
       expect(honeEntry(linked.mock.calls[0]?.[2])).toEqual({
-        page: "players",
-        player: target.id,
+        page: "date",
         game: "latest",
+        filters: { subject: expect.stringMatching(/^player-/) },
       });
     },
   );
