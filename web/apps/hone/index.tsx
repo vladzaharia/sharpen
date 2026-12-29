@@ -50,6 +50,7 @@ import { ReplayAccess } from "./replay/access";
 import { Drawings } from "./replay/drawings";
 import { readReplayFile } from "./replay/media";
 import { FilmSides } from "./replay/sides";
+import { resultsQuery } from "./results";
 import type { FilmExample, ReviewProps } from "./review/model";
 import { ClipGone, FindingsWaiting, findingsAt } from "./review/waiting";
 import { inReviews } from "./reviews/model";
@@ -158,6 +159,11 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
   );
   const visit = useMemo(() => inReviews(asked, staff), [asked, staff]);
   setClubZone(query.data?.timeZone);
+  // The dates wear crests and results: they are asked for beside the team's page, not after it.
+  const dates = visit.page === "reviews" || visit.page === "date";
+  useEffect(() => {
+    if (dates) void client.prefetchQuery(resultsQuery(guild, team, staff));
+  }, [client, dates, guild, team, staff]);
   const {
     page,
     at,

@@ -56,7 +56,6 @@ import { EventRink } from "../../../rinks/event";
 import { PageBack } from "../../../shell/back";
 import { useMedia } from "../../../shell/standing";
 import { plural } from "../../../team/format";
-import { gamesQuery } from "../../player/api";
 import { opponentTeam } from "../../player/shared";
 import { scrollerOf } from "../../scroller";
 import { clubDay } from "../club-zone";
@@ -96,6 +95,7 @@ import { stamps } from "../replay/clock";
 import { AngleContext } from "../replay/context";
 import { endsPicked } from "../replay/ends";
 import type { FilmSide } from "../replay/sides";
+import { resultsQuery } from "../results";
 import { type Origin, restoreOrigin, saveOrigin } from "../return";
 import { Rink } from "../review/band";
 import { SendClip } from "../review/clip-send";
@@ -241,13 +241,7 @@ export function DatePage(props: Props) {
     watched.id === visit.watch &&
     !clips.some((c) => c.id === visit.watch);
 
-  const results = useQuery(
-    gamesQuery(data.guildId, {
-      team: data.team,
-      segment: "results",
-      ...(staff && { surface: "gameday" as const }),
-    }),
-  );
+  const results = useQuery(resultsQuery(data.guildId, data.team, staff));
   const row = results.data?.games.find((g) => g.id === game);
   const { goalsFor, goalsAgainst, decidedIn } = row?.result ?? {};
   const scored = session?.goals.length ? scoring(session).goals : undefined;

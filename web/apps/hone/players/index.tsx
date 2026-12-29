@@ -7,7 +7,6 @@ import { ALL_DATES, REVIEWS } from "../../../../src/copy";
 import { resultWords } from "../../../../src/core/results";
 import { keyOf } from "../../../../src/team/coaching/report-key";
 import { PageBack } from "../../../shell/back";
-import { gamesQuery } from "../../player/api";
 import { opponentTeam } from "../../player/shared";
 import { scrollerOf } from "../../scroller";
 import type { Visit } from "../data";
@@ -21,6 +20,7 @@ import { Choice, EVERY_DATE } from "../one/choice";
 import { type Dated, dateChoice } from "../one/dates";
 import type { Half } from "../one/half";
 import { Head } from "../one/head";
+import { resultsQuery } from "../results";
 import { useOrigin } from "../return";
 import frame from "../review/frame.css?url";
 import { person, type Surface } from "../review/model";
@@ -80,13 +80,7 @@ function Page({
 
 /** A league game in the choice wears the other team's crest and its result. */
 function useDressed({ data, staff }: PlayersProps, rows: Dated[]) {
-  const results = useQuery(
-    gamesQuery(data.guildId, {
-      team: data.team,
-      segment: "results",
-      ...(staff && { surface: "gameday" as const }),
-    }),
-  );
+  const results = useQuery(resultsQuery(data.guildId, data.team, staff));
   return rows.map((date) => {
     const row = results.data?.games.find((g) => g.id === date.id);
     if (!row || date.session) return dateChoice(date);

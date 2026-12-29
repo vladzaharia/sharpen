@@ -58,7 +58,6 @@ import { activity } from "../../../../src/training/practice";
 import { relatedSkill } from "../../../../src/training/skills";
 import { PageBack } from "../../../shell/back";
 import { plural } from "../../../team/format";
-import { gamesQuery } from "../../player/api";
 import { opponentTeam } from "../../player/shared";
 import { clubDay } from "../club-zone";
 import { type HubData, type Opened, opened, type Visit } from "../data";
@@ -89,6 +88,7 @@ import { Start } from "../one/start";
 import { askPlan } from "../practice/asked";
 import { canSave, draftOf, samePlan, toggleDrill } from "../practice/session";
 import { answerWords } from "../replay/answer-words";
+import { resultsQuery } from "../results";
 import { type Origin, useOrigin } from "../return";
 import { Cues } from "../review/clip-send";
 import { clipsOf, type Seen } from "../review/clips";
@@ -138,15 +138,9 @@ const FEW = 4;
 /** Drawn once the games are read: a date in the list wears their crests. */
 export function Reviews(props: Props) {
   const { data, staff, visit, onBack } = props;
-  const results = useQuery(
-    gamesQuery(data.guildId, {
-      team: data.team,
-      segment: "results",
-      ...(staff && { surface: "gameday" as const }),
-    }),
-  );
-  // A read held back without a signal is not waited for.
-  if (results.isLoading)
+  const results = useQuery(resultsQuery(data.guildId, data.team, staff));
+  // Neither a read held back without a signal nor one that failed is waited for.
+  if (results.isLoading && !results.failureCount)
     return <ReviewsWaiting visit={visit} staff={staff} onBack={onBack} />;
   return <EveryDate {...props} results={results.data} />;
 }
