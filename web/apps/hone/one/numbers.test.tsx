@@ -35,7 +35,16 @@ const names = (html: string) =>
 describe("the numbers of a date", () => {
   it("stand in one order with the ice from the left to the right", () => {
     expect(
-      names(draw(<Numbers film={film} line={line} distance={212.4} />)),
+      names(
+        draw(
+          <Numbers
+            film={film}
+            line={line}
+            distance={212.4}
+            control={[{ label: "On puck", value: "8 s" }]}
+          />,
+        ),
+      ),
     ).toEqual([
       "Ice time",
       "Shifts",
@@ -44,6 +53,9 @@ describe("the numbers of a date", () => {
       "Longest shift",
       "Distance a minute",
       "Goals while on",
+      "Points",
+      "Penalty minutes",
+      "On puck",
       "Own zone",
       "Neutral",
       "Their zone",
@@ -57,15 +69,17 @@ describe("the numbers of a date", () => {
     expect(draw(<Numbers />)).toBe("");
   });
 
-  it("have saves for a goalie", () => {
+  it("have saves and goals against for a goalie", () => {
     const html = draw(
       <Numbers
         film={{ ...film, role: "goalie" } as Film}
-        line={{ ...line, goalie: true, saves: 31 }}
+        line={{ ...line, goalie: true, saves: 31, goalsAgainst: 2 }}
       />,
     );
     expect(html).toMatch(/Saves<\/dt><dd>31/);
+    expect(html).toMatch(/Goals against<\/dt><dd>2/);
     expect(html).not.toContain("Goals while on");
+    expect(html).not.toContain("Points");
   });
 
   it("hold their room while they are read, and give way to a question", () => {

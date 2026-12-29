@@ -3,6 +3,7 @@ import { filmFacts } from "../../../../src/team/film-facts";
 import type { Film } from "../../../../src/team/film-types";
 import type { GameLine } from "../../../../src/team/stats";
 import { FilmStyles } from "../film/styles";
+import type { ControlFigure } from "./control";
 import css from "./numbers.css?url";
 
 const ZONE = {
@@ -18,6 +19,7 @@ export function Numbers({
   film,
   line,
   distance,
+  control,
   waiting,
   dispute,
 }: {
@@ -27,6 +29,8 @@ export function Numbers({
   line?: GameLine | null;
   /** Metres a minute. */
   distance?: number | null;
+  /** `controlOf` this player on this date. */
+  control?: ControlFigure[];
   /** Holds the room of the first six while they are read. */
   waiting?: boolean;
   /** Stands in place of the numbers: whose they are is in question. */
@@ -36,7 +40,7 @@ export function Numbers({
   const facts = film && filmFacts(film);
   const goalie = line ? line.goalie : film?.role === "goalie";
   const skater = film?.role === "skater" ? film : undefined;
-  const numbers: [string, string | undefined | false][] = [
+  const numbers: [string, string | undefined | false | null][] = [
     ["Ice time", facts?.ice],
     ["Shifts", skater && String(skater.shifts)],
     ["Goals–assists", line && !goalie && `${line.goals}–${line.assists}`],
@@ -52,7 +56,15 @@ export function Numbers({
           "Goals while on",
           skater && `${skater.goalsFor}–${skater.goalsAgainst}`,
         ],
-  ].map(([name, value]) => [name as string, value || undefined]);
+    goalie
+      ? ["Goals against", line?.goalie && String(line.goalsAgainst)]
+      : ["Points", line && String(line.points)],
+    ["Penalty minutes", line && !(goalie && !line.pim) && String(line.pim)],
+    ...(control ?? []).map(({ label, value }): [string, string] => [
+      label,
+      value,
+    ]),
+  ];
   const shown = waiting ? numbers.slice(0, 6) : numbers.filter(([, v]) => v);
   const zones = ORDER.flatMap(
     (label) => facts?.zones.filter((zone) => zone.label === label) ?? [],
