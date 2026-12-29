@@ -63,12 +63,16 @@ export async function visitHone(page, destination) {
   await link.first().click();
 }
 
-/** The coaching home, by its spoken name: "Hone+", or "Training" without it.
+/** The coaching home: the Overview of "Hone+", or "Training" without it.
  * @param {import("playwright").Page} page @param {"Hone+" | "Training"} name */
 export async function hubHeading(page, name) {
   await page
     .locator(".hone-home")
-    .getByRole("heading", { name, level: 1, exact: true })
+    .getByRole("heading", {
+      name: name === "Hone+" ? "Overview" : name,
+      level: 1,
+      exact: true,
+    })
     .waitFor();
 }
 
@@ -76,6 +80,9 @@ export async function hubHeading(page, name) {
  * "Film and reviews" or of the drill library.
  * @param {import("playwright").Page} page @param {string} name */
 export async function openDoor(page, name) {
+  // With Hone+ every place stands in the menu.
+  if (await page.locator(".hone-overview").count())
+    return visitHone(page, name);
   const tools = page.locator(".hone-home__tools");
   /** @param {string} tool */
   const tool = (tool) => tools.getByRole("button", { name: tool, exact: true });

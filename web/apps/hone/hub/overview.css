@@ -67,7 +67,8 @@
   .hone-overview__wait {
     display: block;
     border-radius: 2px;
-    background: color-mix(in srgb, currentColor 14%, transparent);
+    background: currentColor;
+    opacity: 0.14;
   }
   .hone-overview__wait[data-of="end"] {
     inline-size: 7em;
