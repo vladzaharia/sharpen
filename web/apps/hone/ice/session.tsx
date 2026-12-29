@@ -1,6 +1,7 @@
 import {
   ArrowRight,
   Check,
+  ChevronDown,
   Coins,
   Eye,
   MapPin,
@@ -87,6 +88,8 @@ type Details = {
   /** Set when the answer was that someone has ordered it before. */
   already?: () => void;
   /** What the last press led to: a refusal, or the wait for it. */
+  /** Opens the other sessions, where the list is not beside this one. */
+  onName?: () => void;
   news?: ReactNode;
   analyze: () => void;
   camera: () => void;
@@ -282,6 +285,19 @@ export function Session(props: Details) {
   const lines = already ? ["Already", "requested"] : stands.lines;
   const trouble = state === "held" || state === "failed";
   const requestable = !already && canStart(event);
+  const name = props.onName ? (
+    <button
+      type="button"
+      className="hone-ice__name"
+      aria-haspopup="dialog"
+      onClick={props.onName}
+    >
+      {kind}
+      <ChevronDown aria-hidden />
+    </button>
+  ) : (
+    kind
+  );
   const priced = requestable && !event.long;
   const prints = already ? [] : jerseys(event);
   const mine = prints.find((p) => p.mine);
@@ -353,10 +369,10 @@ export function Session(props: Details) {
     <div className="hone-ice__poster" data-state={state}>
       {trouble ? (
         <div className="hone-ice__trouble">
-          <h2>{kind}</h2>
+          <h2>{name}</h2>
         </div>
       ) : (
-        <Band paint={plusPaint} sign={<PlusMark />} name={kind} heading="h2" />
+        <Band paint={plusPaint} sign={<PlusMark />} name={name} heading="h2" />
       )}
       {!asks && <Picture event={event} state={state} />}
       <div className="hone-ice__body">

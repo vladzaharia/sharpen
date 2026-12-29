@@ -52,6 +52,7 @@ import {
   SUB_WAITLIST,
   subFree,
   subIn,
+  willComeWords,
 } from "../../../../src/copy";
 import { SideLink } from "../../../shell/area";
 import { Task } from "../../../shell/side";
@@ -93,6 +94,8 @@ type Props = {
   onClose: () => void;
   kind: "skater" | "goalie";
   position: string | null;
+  /** How many are expected to come to the game, where that is said. */
+  will?: number;
   zone: string;
   now: number;
   /** One turn, the last moment to ask and its words. */
@@ -145,13 +148,16 @@ export const NO_FACT = "\u00a0";
 
 /** Ask for a sub: how, whom and in what order, and then how each answered. */
 export function AskTask(props: Props) {
-  const { accepted, asking, closed, until, mode, onClose } = props;
+  const { accepted, asking, closed, mode, onClose } = props;
   const winner = accepted?.acceptedBy;
   const shown = accepted ?? asking;
   const { askable, off, available, dress } = props;
   const nobody = !shown && askable.length === 0;
   const frozen = props.busy || props.starting;
-  const fact = closed || accepted || asking ? NO_FACT : askBy(until);
+  const fact =
+    closed || accepted || asking || props.will === undefined
+      ? NO_FACT
+      : willComeWords(props.will);
   const foot = (
     <Foot className="gd-ask-foot">
       <AskFoot {...props} />
@@ -493,6 +499,7 @@ function AskFoot({
   stops,
   zone,
   now,
+  until,
   start,
   again,
   someoneElse,
@@ -549,10 +556,13 @@ function AskFoot({
         ? ASK_CLOSED
         : ended &&
           `${SUB_ASK_ENDED[ended.state as "stopped" | "ended"]}, ${midLine(askedOf(ended.asked, ended.of, kind, position))}`;
+  // Right above the button: beside another fact it wraps.
+  const by = !closed && <Facts items={[{ text: askBy(until) }]} />;
   if (askable.length === 0 && !starting)
     return (
       <>
         {said && <Facts items={[{ text: said }]} />}
+        {by}
         <SideLink
           className={buttonClass({
             variant: again && !closed ? "secondary" : "primary",
@@ -590,6 +600,7 @@ function AskFoot({
           <Facts items={[{ icon: MessageSquare, text: dutyTold("They") }]} />
         )
       )}
+      {by}
       <Button
         variant="primary"
         size="big"

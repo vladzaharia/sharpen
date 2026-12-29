@@ -139,7 +139,7 @@ describe("Front Office team analysis", () => {
     expect(html).toContain("Resets Fri Feb 1");
     expect(html).toContain("<b>262</b> left");
     expect(html).toContain("Game analysis<small>2 games</small></dt><dd>30<");
-    expect(html).toContain("Scrimmage</dt><dd>8<");
+    expect(html).toContain("Scrimmage<small>2 games</small></dt><dd>8<");
     expect(html).toContain('role="img"');
     expect(html).toContain("Film</dt><dd>240 min");
     expect(html).toContain("Uploads and LiveBarn");

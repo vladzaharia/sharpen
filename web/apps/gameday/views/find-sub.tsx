@@ -313,6 +313,7 @@ export function FindSubPanel({
         onClose={onClose}
         kind={kind}
         position={position}
+        will={kind === "skater" ? (read.data.will ?? undefined) : undefined}
         zone={zone}
         now={now}
         step={step}

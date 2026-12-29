@@ -375,7 +375,7 @@ function Workspace(props: ReviewProps & { allowed: boolean; scope: string }) {
     visit,
     replay: visit,
     learn: visit ? (detail) => visit({ page: "focus", detail }) : undefined,
-    practice: (drill, detail) => practice(drill, detail, leave()),
+    practice: (drill, detail, run) => practice(drill, detail, leave(), run),
     work: visit && {
       disabled: !!(props.busy || props.offline),
       add(choice) {

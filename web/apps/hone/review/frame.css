@@ -49,6 +49,21 @@
     --thumb-ink: var(--solid);
   }
 
+  /* Large text on a narrow page: each date on two lines, so that all are seen. */
+  .hone-frame__games {
+    container: hone-games / inline-size;
+  }
+  @container hone-games (max-width: 16rem) {
+    .hone-frame__games > .ui-slab[data-views] {
+      grid-auto-columns: minmax(min-content, 1fr);
+    }
+    .hone-frame__games > .ui-slab[data-views] .ui-slab__words {
+      padding-inline: 6px;
+      white-space: normal;
+      text-align: center;
+    }
+  }
+
   /* The place of the choice, before the games are known */
   .hone-frame__games-wait {
     height: 48px;
@@ -88,7 +103,7 @@
   .hone-frame__plot {
     --who: 58px;
     --tally: 54px;
-    --mark: 44px;
+    --mark: max(44px, 2.75rem);
     position: relative;
     display: grid;
     margin-top: calc(100cqi * var(--tan) * 0.55);
@@ -200,6 +215,37 @@
   .hone-frame__plot-game small {
     font: 650 0.875rem / 1.1 var(--body);
     font-variant-numeric: tabular-nums;
+  }
+  /* Large text: the date and the tally have a line of their own, and the plays
+     the whole width, so no mark lies on another or on the blue line's far side. */
+  @container (max-width: 16rem) {
+    .hone-frame__plot::before {
+      left: calc(38% - 4px);
+    }
+    .hone-frame__plot-head,
+    .hone-frame__plot-game {
+      grid-template-columns: minmax(0, 0.38fr) minmax(0, 0.62fr);
+    }
+    .hone-frame__plot-head > :first-child {
+      grid-column: 1;
+      padding-right: 10px;
+    }
+    .hone-frame__plot-head > :last-child {
+      padding-left: 10px;
+    }
+    .hone-frame__plot-head {
+      height: auto;
+    }
+    .hone-frame__plot-who {
+      grid-area: 1 / 1;
+    }
+    .hone-frame__plot-game > em {
+      grid-area: 1 / 2;
+    }
+    .hone-frame__plot-game ul {
+      grid-row: 2;
+      padding-inline: 8px;
+    }
   }
   @keyframes hone-frame__mark {
     from {
@@ -425,7 +471,7 @@
   }
   .hone-frame__drill-go {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
     gap: 8px;
   }
   .hone-frame__drill-watch {
@@ -437,14 +483,7 @@
     font: 800 1rem / 1.2 var(--heading);
   }
   .hone-frame__drill-more {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 4px 16px;
-  }
-  .hone-frame__drill-more > * {
-    padding-inline: 0;
-    text-align: start;
+    display: grid;
   }
 
   /* A scrimmage stands with its score and one play on film */

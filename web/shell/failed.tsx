@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import { SCENES } from "../../src/copy";
 import { ApiError } from "../client";
 import { useSignal } from "../offline/signal";
+import { Onward } from "../onward";
+import { isStale } from "../refusals";
 import { signInUrl } from "../workspace";
 import { useOnline } from "./online";
 import { Scene } from "./scene";
@@ -26,6 +28,17 @@ export const refusal = (error: unknown) =>
   !error.foreign
     ? error.message
     : "";
+
+/** A short sentence in the two lines of a headline, as even as its words allow. */
+function headline(said: string): readonly [string, string] | undefined {
+  if (said.length > 36 || !said.includes(" ")) return;
+  const gaps = [...said.matchAll(/ /g)].map(({ index }) => index);
+  const middle = (said.length - 1) / 2;
+  const at = gaps.reduce((best, gap) =>
+    Math.abs(gap - middle) < Math.abs(best - middle) ? gap : best,
+  );
+  return [said.slice(0, at), said.slice(at + 1)];
+}
 
 /** A page of which nothing could be read: the app's own picture, what is missing, and the way
  * to ask again. Without a signal nothing was asked, so nothing failed. */
@@ -56,9 +69,14 @@ export function Failed({
   const shown = online ? scene : "offline";
   // Asking again cannot help whoever has been signed out.
   const out = error instanceof ApiError && error.status === 401;
+  // Nor whoever may not see the page. One that is only out of date is asked for again.
+  const barred =
+    error instanceof ApiError && error.status === 403 && !isStale(error);
   const said = refusal(error);
   // One sentence stands as a line, without a full stop.
-  const line = /[.!?]\s/.test(said) ? said : said.replace(/\.$/, "");
+  const whole = /[.!?]\s/.test(said);
+  const line = whole ? said : said.replace(/\.$/, "");
+  const head = barred && !whole ? headline(line) : undefined;
   return (
     <Scene
       key={shown}
@@ -69,8 +87,10 @@ export function Failed({
         online
           ? {
               ...SCENES[scene],
-              title: out ? ["Signed", "out"] : ["Couldn’t load", what],
-              line: out ? "" : line,
+              title: out
+                ? ["Signed", "out"]
+                : (head ?? ["Couldn’t load", what]),
+              line: out || head ? "" : line,
             }
           : SCENES.offline
       }
@@ -82,6 +102,8 @@ export function Failed({
         >
           Sign in
         </a>
+      ) : online && barred ? (
+        <Onward className="er__btn" />
       ) : (
         <button type="button" className="er__btn" onClick={retry}>
           Try again

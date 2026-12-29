@@ -52,7 +52,7 @@ function sessionInfo(session: Scrimmage, staff: boolean) {
     session.skaters.find((p) => p.number === session.myNumber);
   const counts = [
     session.observations?.length
-      ? plural(session.observations.length, "observation")
+      ? plural(session.observations.length, "play")
       : undefined,
     chapterCount(session.study),
   ]
@@ -318,7 +318,7 @@ export function Recordings({
                 ? props.staff
                   ? "Skater positioning"
                   : "Your positioning"
-                : "Team observations"
+                : "Team positioning"
             }
             actions={props}
             dated={!!props.filters.game}

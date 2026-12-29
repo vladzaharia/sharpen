@@ -59,25 +59,15 @@
   .hl-drills p {
     margin: 0;
   }
-  .hl-two {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-sm);
-    inline-size: 100%;
-    text-align: start;
+  .hl-start {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
   }
-  .hl-two > span {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-inline-size: 0;
-  }
-  .hl-two svg {
-    flex: none;
-  }
-  .hl-two b {
-    white-space: nowrap;
+  .hl-drill {
+    margin: 0;
+    font: 800 var(--t-lead) / 1.1 var(--heading);
+    font-stretch: 82%;
   }
   @media (min-width: 48em) {
     .hone-coaching {
@@ -121,7 +111,6 @@
     --w: min(118cqw, (var(--reel) - 100cqw * var(--tan) * 0.8) * 1.667);
     block-size: var(--reel);
     padding: 0;
-    background: var(--hone-ice);
     clip-path: polygon(
       0 var(--rise),
       100% 0,

@@ -771,6 +771,7 @@ export function recordDeletion(
       leftAt,
       JSON.stringify(entry.credits),
     );
+    sql.exec("DELETE FROM platform_who_comes WHERE guild_id = ?", guildId);
     sql.exec(
       "UPDATE platform_deletions SET deleted_at = ?, tables = ?, rows = ?, files = ? WHERE guild_id = ? AND left_at = ?",
       now,

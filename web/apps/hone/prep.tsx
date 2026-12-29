@@ -1,6 +1,7 @@
 import {
   Binoculars,
   Film,
+  Flag,
   ListChecks,
   Swords,
   TrafficCone,
@@ -262,6 +263,7 @@ function Sheet({
         ? data.next && (
             <Strip
               paint={paintOf(data.next.color)}
+              sign={<ListChecks />}
               name="Before the game"
               fact={data.next.title}
               onPress={() => go(0)}
@@ -270,6 +272,7 @@ function Sheet({
         : data.last && (
             <Strip
               paint="snow"
+              sign={<Flag />}
               name="After the game"
               fact={data.last.title}
               onPress={() => go(2)}

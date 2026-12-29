@@ -64,7 +64,7 @@ const ways = (
 describe("the way in to Hone+ privacy", () => {
   it("shows where the address answers", () => {
     const html = shown(ways, read(text(2)));
-    expect(html).toContain(">Privacy</button>");
+    expect(html).toContain(">Privacy</span></button>");
     expect(html).toContain("Hone+ privacy");
   });
   it("shows nothing where the address refuses or fails", async () => {
@@ -82,7 +82,7 @@ describe("the way in to Hone+ privacy", () => {
       read(text(seen)),
     );
     expect(html.includes("Hone+ privacy changed")).toBe(changed);
-    expect(html.includes(">Privacy</button>")).toBe(!changed);
+    expect(html.includes(">Privacy</span></button>")).toBe(!changed);
   });
 });
 

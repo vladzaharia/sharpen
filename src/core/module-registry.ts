@@ -546,6 +546,8 @@ const CALLS: Record<string, Owner> = {
     "platformDeletionAsk",
     "platformDeleted",
     "platformDeletionStopped",
+    // The directory's pool of who came.
+    "platformWhoComes",
     "platformHoldDeletion",
     "forgetLabels",
     "forgetAsks",
