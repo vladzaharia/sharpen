@@ -517,8 +517,9 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
         </Drawings>
       );
     }
-    // One player of a scrimmage keeps the page that reads their skating.
-    if (page === "players" && !(player && (game || visit.move))) {
+    // One player by a skating move keeps the page that reads their skating. With a date it is
+    // the date's page: `dated` sees to it.
+    if (page === "players" && !(player && visit.move)) {
       if (!plus) return home;
       return (
         <Drawings value={drawings}>

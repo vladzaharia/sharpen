@@ -5,7 +5,6 @@ import {
   placeBeside,
   placeName,
   waitHead,
-  waitName,
 } from "../src/shell/place-names";
 import { rallyPlaces } from "../web/apps/gameday/places";
 import { homeSides } from "../web/apps/home/sides";
@@ -126,8 +125,8 @@ describe("the name of a page that is on its way", () => {
   );
 
   it("is left out of the wait for training, which not every team calls the same", () => {
-    expect(waitName("player", "/apps/player/hone")).toBe("");
-    expect(waitName("player", "/apps/player/schedule")).toBe("Calendar");
+    expect(waitHead("player", "/apps/player/hone")[0]).toBe("");
+    expect(waitHead("player", "/apps/player/schedule")[0]).toBe("Calendar");
   });
 
   it("goes into the saved frame", () => {
@@ -199,7 +198,7 @@ describe("the head a section of the training page waits under", () => {
     ["away", "Training"],
   ])("Rally ?section=%s", (section, name) => {
     expect(
-      waitName("gameday", `/apps/gameday/team/hone?section=${section}`),
+      waitHead("gameday", `/apps/gameday/team/hone?section=${section}`)[0],
     ).toBe(name === "Training" ? "" : name);
   });
 

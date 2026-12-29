@@ -146,7 +146,6 @@ function Streams({
               <Row
                 key={stream.id}
                 item={`stream-${stream.id}`}
-                back={`stream-${stream.id}`}
                 still={card && <DrillStill drill={card.x} />}
                 name={stream.name}
                 fact={step?.name}
@@ -179,7 +178,6 @@ export function SkillList({
         <Row
           key={row.id}
           item={`skill-${row.id}`}
-          back={`skill-${row.id}`}
           still={row.drills[0] && <DrillStill drill={row.drills[0].x} />}
           name={row.title}
           fact={

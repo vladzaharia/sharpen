@@ -1,11 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { Film, Layers, Play, Upload, Users } from "lucide-react";
+import { Film, Layers, Upload, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button, Poster } from "../../../../packages/ui/src";
 import { Slab } from "../../../../packages/ui/src/slab";
 import { ALL_DATES, REVIEWS } from "../../../../src/copy";
 import { resultWords } from "../../../../src/core/results";
-import { clipSources } from "../../../../src/team/coaching/practice-reads";
 import { keyOf } from "../../../../src/team/coaching/report-key";
 import { PageBack } from "../../../shell/back";
 import { gamesQuery } from "../../player/api";
@@ -320,15 +319,6 @@ function ForCaptains(props: PlayersProps) {
     >
       <Ways
         ways={[
-          ...(clipSources(data, staff).length
-            ? [
-                {
-                  label: "Reviewed clips",
-                  sign: Play,
-                  go: () => go({ page: "watch" }),
-                },
-              ]
-            : []),
           {
             label: "Drills",
             sign: Layers,

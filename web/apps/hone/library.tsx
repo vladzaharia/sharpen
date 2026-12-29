@@ -384,7 +384,6 @@ function SessionList({
           <button
             type="button"
             className="hone-library__ses"
-            data-return={`session-${i}`}
             onClick={() => openSession(i)}
           >
             <span className="hone-library__name">
@@ -551,7 +550,6 @@ function SkillList({ rows, skated, openSkill }: SkillsOf) {
           <button
             type="button"
             className="hone-library__row"
-            data-return={`skill-${row.id}`}
             onClick={() => openSkill(row.id)}
           >
             {row.drills[0] && <Cut drill={row.drills[0].x} />}
@@ -730,7 +728,6 @@ function DrillList({
             <button
               type="button"
               className="hone-library__row"
-              data-return={`drill-${i}`}
               onClick={() => actions.open(choice)}
             >
               <Cut drill={x} />

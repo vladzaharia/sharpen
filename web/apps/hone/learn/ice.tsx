@@ -179,7 +179,6 @@ export function SkillPage({
             <Row
               key={i + detail}
               item={i + detail}
-              back={`drill-${i}`}
               still={<DrillStill drill={x} />}
               name={x.title}
               fact={[

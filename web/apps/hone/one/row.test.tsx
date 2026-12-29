@@ -28,15 +28,6 @@ describe("a row", () => {
     expect(html).toContain('aria-label="Clips"');
   });
 
-  it("carries the address one comes back to on its button", () => {
-    const html = draw(
-      <Rows label="Drills">
-        <Row name="Weave" back="drill-3" onOpen={vi.fn()} />
-      </Rows>,
-    );
-    expect(html).toContain('data-return="drill-3"');
-  });
-
   it("says the outcome of a clip in a word with its sign", () => {
     const of = (matched: boolean) =>
       draw(<Verdict habit="onTime" clip={{ matched }} />);

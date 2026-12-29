@@ -266,7 +266,6 @@ function SessionList({
           <Row
             key={i}
             item={`session-${i}`}
-            back={`session-${i}`}
             still={first && <DrillStill drill={first.x} />}
             name={title}
             fact={`${minutes} min, ${groupWord(setup.people, setup.goalie).toLowerCase()}`}
@@ -406,7 +405,6 @@ function DrillList({
           <Row
             key={i}
             item={`drill-${i}`}
-            back={`drill-${i}`}
             still={<DrillStill drill={x} />}
             name={x.title}
             fact={`${x.minutes} min, ${crew(x)}${wait ? ", take turns" : ""}`}
