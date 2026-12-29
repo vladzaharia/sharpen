@@ -224,6 +224,7 @@ function fakeFeed() {
         },
         reserve: async () => {},
         scope: async () => {},
+        forget: async () => {},
         status: async () => status(),
         image: async (hash: string) => images.get(hash) ?? null,
       }) as never,

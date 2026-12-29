@@ -48,7 +48,7 @@ import {
 export type FeedClass = 0 | 1 | 2 | 3 | 4 | 5;
 /**
  * `sealed` holds a per-link request's url, encrypted: the stored row carries only the host. `background` marks reading
- * no team waits for: it goes only into a quiet time, and its refusal stops such reading alone.
+ * no team waits for: it goes only into a quiet time.
  */
 export type QueuedRequest = FeedRequest & {
   cls: FeedClass;
@@ -70,6 +70,8 @@ export type FeedStatus = {
 };
 type HoldReason = "refused" | "retry-after" | "error";
 type Hold = { until: number; reason: HoldReason; step: number };
+/** A kind of page a host refused (`kind:<page>`), or all background reading of a host that asked for less. */
+type Pause = { until: number; step: number };
 /** A hold on one link: whose it is, and the host it is on. */
 type LinkHold = Hold & { host: string; guildId: string };
 /** `text` null: no copy yet. "" allows everything (a 404). */
@@ -123,8 +125,8 @@ const DAY = 24 * HOUR;
 export const MIN_GAP_MS = 10 * SECOND;
 /** A background request waits until its host has been asked for nothing this long. */
 export const BACKGROUND_GAP_MS = 5 * MINUTE;
-/** The pause after a refused background request: a day, doubled each time, up to this many days. */
-const BACKGROUND_PAUSE_DAYS = 32;
+/** A pause is a day at first, doubled each time, up to this many days. */
+const MAX_PAUSE_DAYS = 32;
 const BODY_CAP = 1_000_000;
 /** Class ceilings for classes 0 to 4, as a share of the budget (5.1 rule 8). */
 export const CLASS_CEILING = [0.6, 0.7, 0.8, 0.85, 0.9] as const;
@@ -256,6 +258,28 @@ export class LeagueFeed extends DurableObject<Env> {
     ctx.storage.sql.exec(
       "UPDATE queue SET request=json_set(request,'$.background',json('true')) WHERE cls=0 AND (job_id LIKE 'saved-sheet:%' OR job_id LIKE 'sheet-backfill:%') AND json_extract(request,'$.background') IS NOT 1",
     );
+    this.releaseHost();
+  }
+
+  /** Once: before a refusal held only its kind of page, a background page's held the host too, at the instant it paused background reading. */
+  private releaseHost() {
+    const hold = this.hold("");
+    const pause = this.pause("background");
+    if (hold?.reason !== "refused" || !pause) return;
+    const days = Math.min(MAX_PAUSE_DAYS, 2 ** (pause.step - 1));
+    if (Math.abs(hold.until - DAY - (pause.until - days * DAY)) > 1000) return;
+    // The pause did not name the kind; the background reading still queued is of it.
+    const page = this.ctx.storage.sql
+      .exec<{ page: string }>(
+        "SELECT json_extract(request,'$.page') AS page FROM queue WHERE json_extract(request,'$.background') IS 1 GROUP BY 1 ORDER BY COUNT(*) DESC LIMIT 1",
+      )
+      .toArray()[0]?.page;
+    if (!page) return;
+    this.kv.put(`kind:${page}`, pause);
+    this.kv.put("refused", page);
+    this.kv.delete("hold");
+    this.kv.delete("background");
+    void this.ctx.storage.setAlarm(Date.now());
   }
 
   private get sql() {
@@ -385,7 +409,11 @@ export class LeagueFeed extends DurableObject<Env> {
         return;
       }
       if (this.serveCached(guildId, jobId, request, now)) return;
-      if (request.background && this.paused(this.hostOf(request.url), now)) {
+      if (
+        request.background &&
+        (this.paused(this.slot("background", this.hostOf(request.url)), now) ||
+          this.paused(`kind:${request.page}`, now))
+      ) {
         // A refusal reaches every job waiting for the page, so none is given while a team's ask for it is queued.
         const waits = this.sql
           .exec(
@@ -394,7 +422,15 @@ export class LeagueFeed extends DurableObject<Env> {
             request.key,
           )
           .toArray().length;
-        if (!waits) this.refuse(guildId, jobId, request, "budget", now);
+        if (!waits) {
+          // It answers every job waiting for the page, so a row left waiting would be read for nobody.
+          this.sql.exec(
+            "DELETE FROM queue WHERE guild_id=? AND key=?",
+            guildId,
+            request.key,
+          );
+          this.refuse(guildId, jobId, request, "budget", now);
+        }
         return;
       }
       // A background ask never takes over a row a team waits for; its answer reaches both, by the key.
@@ -794,18 +830,18 @@ export class LeagueFeed extends DurableObject<Env> {
       this.kv.delete(this.slot("hold", host));
   }
 
-  private pause(host: string): { until: number; step: number } | undefined {
-    return this.kv.get(this.slot("background", host));
+  private pause(name: string): Pause | undefined {
+    return this.kv.get<Pause>(name);
   }
-  private paused(host: string, now: number): boolean {
-    return (this.pause(host)?.until ?? 0) > now;
+  private paused(name: string, now: number): boolean {
+    return (this.pause(name)?.until ?? 0) > now;
   }
-  /** Stops background reading of a host, and says for how many days. */
-  private pauseBackground(host: string): number {
-    const step = (this.pause(host)?.step ?? 0) + 1;
-    const days = Math.min(BACKGROUND_PAUSE_DAYS, 2 ** (step - 1));
-    this.kv.put(this.slot("background", host), {
-      until: Date.now() + days * DAY,
+  /** Stops reading what `name` names, for a day at first and twice as long each time, or for `atLeast` if that is longer. Says for how many days the rule stopped it. */
+  private stop(name: string, atLeast = 0): number {
+    const step = (this.pause(name)?.step ?? 0) + 1;
+    const days = Math.min(MAX_PAUSE_DAYS, 2 ** (step - 1));
+    this.kv.put(name, {
+      until: Date.now() + Math.max(days * DAY, atLeast),
       step,
     });
     return days;
@@ -1126,24 +1162,30 @@ export class LeagueFeed extends DurableObject<Env> {
         continue;
       }
       const name = this.nameOf(request.url);
-      if (request.background) {
-        if (this.paused(host, now)) {
-          this.ctx.storage.transactionSync(() => {
-            this.refuse(row.guild_id, row.job_id, request, "budget", now);
-            this.dequeue(row);
-          });
-          continue;
-        }
-        const quiet = this.lastSent(host) + BACKGROUND_GAP_MS;
-        if (quiet > now) {
-          this.sql.exec(
-            "UPDATE queue SET due_at=? WHERE guild_id=? AND key=?",
-            quiet,
-            row.guild_id,
-            row.key,
-          );
-          continue;
-        }
+      if (
+        request.background &&
+        this.paused(this.slot("background", host), now)
+      ) {
+        this.ctx.storage.transactionSync(() => {
+          this.refuse(row.guild_id, row.job_id, request, "budget", now);
+          this.dequeue(row);
+        });
+        continue;
+      }
+      // A kind of page the host refused waits, and so does background reading for a quiet time; the others go on.
+      const wait = Math.max(
+        this.pause(`kind:${request.page}`)?.until ?? 0,
+        request.background ? this.lastSent(host) + BACKGROUND_GAP_MS : 0,
+      );
+      if (wait > now) {
+        this.sql.exec(
+          // No longer the budget's hold, if it was one.
+          "UPDATE queue SET due_at=?, held=0 WHERE guild_id=? AND key=?",
+          wait,
+          row.guild_id,
+          row.key,
+        );
+        continue;
       }
       if (this.robotsDue(host, now)) {
         // A per-link host's robots.txt is read because of this server's link: it is charged to this server.
@@ -1574,11 +1616,19 @@ export class LeagueFeed extends DurableObject<Env> {
     const lastModified = response?.headers.get("Last-Modified") ?? undefined;
     const challenge = response ? isChallenge(response, bytes) : false;
     const refused = !failure && (challenge || status === 401 || status === 403);
-    // Background reading stops at a refusal or a request to slow down.
-    const pauseDays =
-      request.background && (refused || status === 429)
-        ? this.pauseBackground(host)
+    // A source with fixed hosts stops the kind of page refused. Otherwise background reading stops at a refusal or a
+    // request to slow down.
+    const stopped =
+      refused && !this.perLink
+        ? `kind:${request.page}`
+        : request.background && (refused || status === 429)
+          ? this.slot("background", host)
+          : undefined;
+    const asked =
+      refused && !this.perLink
+        ? readRetryAfter(response?.headers.get("Retry-After") ?? null, now)
         : undefined;
+    const pauseDays = stopped ? this.stop(stopped, asked) : undefined;
     const said = () => ({
       page: request.page,
       status: answered,
@@ -1593,18 +1643,13 @@ export class LeagueFeed extends DurableObject<Env> {
       if (got.network) this.holdPage(host, row, "error");
     } else if (refused) {
       status = 403;
-      // A refusal of one link is that link's; only a source with fixed hosts holds the host for it. A challenge or a
-      // 401 turns away this client, so it holds whatever was asked for. A plain 403 on a background request is that
-      // page's: it holds the host only as long as its Retry-After asks.
+      // A refusal of one link is that link's. One kind of page refused is that kind's; a second kind, with nothing
+      // served in between, turns away this client and holds the host.
       if (!this.perLink) {
-        const asked = readRetryAfter(
-          response?.headers.get("Retry-After") ?? null,
-          now,
-        );
-        if (challenge || answered === 401 || !request.background)
-          this.setHold(host, "refused", DAY, 0);
-        else if (asked !== undefined)
-          this.setHold(host, "retry-after", asked, 0);
+        const other = this.kv.get<string>("refused");
+        this.kv.put("refused", request.page);
+        if (other && other !== request.page)
+          this.setHold(host, "refused", Math.max(DAY, asked ?? 0), 0);
       }
       log("league_refused", said());
     } else if (status === 429 || status === 503) {
@@ -1625,8 +1670,12 @@ export class LeagueFeed extends DurableObject<Env> {
         log("league_refused", said());
       else if (request.background) log("league_background", said());
     }
-    if (request.background && (status === 200 || status === 304))
-      this.kv.delete(this.slot("background", host));
+    if (status === 200 || status === 304) {
+      // Only a page that was read ends what a refusal began.
+      this.kv.delete("refused");
+      this.kv.delete(`kind:${request.page}`);
+      if (request.background) this.kv.delete(this.slot("background", host));
+    }
     if (!failure && status === 200 && bytes === null) status = 413;
     this.ctx.storage.transactionSync(() => {
       // A link let go while it was being read leaves nothing behind. A server switched off keeps the row, to be refused.

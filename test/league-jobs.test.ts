@@ -132,12 +132,14 @@ type Fake = {
   sent: Sent[];
   reserves: [string, number][];
   scopes: Scope[];
+  forgotten: string[];
   status: FeedStatus;
 };
 function fake(fetch = "full"): Fake {
   const sent: Sent[] = [];
   const reserves: [string, number][] = [];
   const scopes: Scope[] = [];
+  const forgotten: string[] = [];
   const status: FeedStatus = {
     day: "2030-01-01",
     fetch: "full",
@@ -168,7 +170,9 @@ function fake(fetch = "full"): Fake {
     scope: async (_guild: string, scope: Scope) => {
       if (told === "khl") scopes.push(scope);
     },
-    forget: async () => {},
+    forget: async (_guild: string, keys: string[]) => {
+      forgotten.push(...keys);
+    },
     status: async () => structuredClone(status),
   } as unknown as Pick<
     LeagueFeed,
@@ -186,6 +190,7 @@ function fake(fetch = "full"): Fake {
     sent,
     reserves,
     scopes,
+    forgotten,
     status,
   };
 }
@@ -1240,14 +1245,20 @@ describe("review fixes", () => {
     await inServer(async (ctx) => {
       ctx.link();
       let now = NOW;
-      let total = 0;
+      const asked: string[] = [];
       for (let i = 0; i < 40; i++) {
-        total += (await ctx.run(now)).filter((one) =>
-          one.jobId.startsWith("season-import"),
-        ).length;
+        asked.push(
+          ...(await ctx.run(now))
+            .filter((one) => one.jobId.startsWith("season-import"))
+            .map((one) => one.key),
+        );
         now += HOUR;
       }
-      expect(total).toBe(5);
+      expect(asked).toHaveLength(5);
+      // Given up, it takes its queued request with it; while it retries, the request keeps its place.
+      expect(ctx.feed.forgotten.filter((key) => key === asked[0])).toEqual([
+        asked[0],
+      ]);
       expect(
         ctx.jobs().find((row) => row.kind === "season-import"),
       ).toMatchObject({ state: "failed", attempts: 5 });
