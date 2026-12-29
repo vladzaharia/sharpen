@@ -104,6 +104,27 @@ class SurveyTests(unittest.TestCase):
                     self.assertLess(ends, 0.8)
                     self.assertLess(middle + ends, sum(_miss(clicked, camera)))
 
+    def test_what_is_asked_of_paint_grows_with_rough_ice_and_never_jumps(self) -> None:
+        size, name = SIZES[1], "left-end-dot-near"
+        camera = _camera(size)
+        clicks = _clicks(camera)
+        i = [m.name for m in clicks].index(name)
+        v, u = np.mgrid[0 : size[1], 0 : size[0]].astype(float)
+        x, y = camera.feet(u, v)
+        at, across = SPOTS[name](NHL)
+        assert across is not None
+        dot = np.hypot(x - at, y - across) < 1
+        rough = np.random.default_rng(1).normal(0, 1, dot.shape)
+        rough = cv.GaussianBlur(rough, (5, 5), 0)
+        rough /= rough.std()
+        # The ice there is 4.4 and 4.5 levels off its middle: in whole levels 4 and 5, so a
+        # dot too faint for the first would count, and one clear enough for the second not.
+        for off, paint, there in ((6.0, 12.25, False), (6.0, 13.5, True), (6.2, 13.5, True)):
+            with self.subTest(off=off, paint=paint):
+                gray = np.round(180 + off * rough - paint * dot).clip(0, 255).astype(np.uint8)
+                rink = survey("sheet", clicks, size, cv.cvtColor(gray, cv.COLOR_GRAY2BGR))
+                self.assertEqual(rink.marks[i].snapped, there)
+
     def test_every_error_comes_from_a_fit_without_that_mark(self) -> None:
         size = SIZES[0]
         marks = _clicks(_camera(size))
