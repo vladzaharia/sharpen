@@ -21,6 +21,7 @@ from vision.media import VisionError
 from vision.record.body import ANKLE, BLADE
 from vision.record.form import Head
 from vision.rinkmap import Camera, Rink
+from vision.shape import CANVAS
 
 type Floats = npt.NDArray[np.float64]
 type Bools = npt.NDArray[np.bool_]
@@ -59,7 +60,8 @@ def camera_of(head: Head, known: Sequence[Rink]) -> Camera:
         if (rink.sheet_id, rink.version) == sheet:
             x, y, height = cam["at"]
             turned = {k: cam[k] for k in ("yaw", "pitch", "roll")}
-            return replace(rink.camera, x=x, y=y, height=height, **turned)
+            camera = rink.onto(CANVAS[1]).camera  # A map may be on its film's own picture.
+            return replace(camera, x=x, y=y, height=height, **turned)
     raise VisionError("unknown_rink")
 
 

@@ -45,6 +45,7 @@ import {
   REVIEWS,
   SCRIMMAGES,
   SKILL_PLAN,
+  STRENGTH,
 } from "../../../../src/copy";
 import { resultWords } from "../../../../src/core/results";
 import { clipSources } from "../../../../src/team/coaching/practice-reads";
@@ -92,6 +93,7 @@ import { clipsOf, type Seen } from "../review/clips";
 import frame from "../review/frame.css?url";
 import { observationTime, type ReviewProps } from "../review/model";
 import { sendable, unsent } from "../review/sendable";
+import { Strength, workOn } from "../strength";
 import { coachingSetup, drillFor } from "../training-choice";
 import { DateStill, DrillFilm, Film, Still } from "./film";
 import {
@@ -197,6 +199,10 @@ export function Reviews(props: Props) {
   const card = habit && opportunityFor(data, subject, habit);
   const plan = drill && planned(props, drill);
   /** The drills of the other habits, each once. */
+  const ours =
+    staff && subject.kind === "team"
+      ? data.evidence?.strength?.ours
+      : undefined;
   const others = [
     ...new Map(
       findings.flatMap(({ key }) => {
@@ -360,6 +366,12 @@ export function Reviews(props: Props) {
         )}
         {staff && todo && others.length > 0 && (
           <Drills {...{ props, leave }} drills={others} />
+        )}
+        {ours && (
+          <section>
+            <h2 className="hone-date__h">{STRENGTH.heading}</h2>
+            <Strength block={ours} work={workOn(leave)} />
+          </section>
         )}
         <section>
           <h2 className="hone-date__h">More from film</h2>

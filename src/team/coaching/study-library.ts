@@ -4,7 +4,7 @@ import { refreshHone } from "../hone";
 import { lineupSettings } from "../smartmatch/method";
 import { assignedNumbers, linkedFixture } from "./identity";
 import type { StudyKits } from "./learning-types";
-import { outsideOpponent, ownColor } from "./record/grant";
+import { outsideOpponent, ownColorNamed } from "./record/grant";
 import { outdateBodies } from "./record/numbers";
 import { publishedReplay } from "./replay-parent";
 import { validColor } from "./replay-print";
@@ -168,7 +168,7 @@ function readOwn(sql: Sql, team: string, source: string) {
     .one();
   const { colors, jerseys } = JSON.parse(motion) as StudyMotion;
   if (!colors) return;
-  const own = ownColor(sql, source.slice(5));
+  const own = ownColorNamed(sql, source.slice(5));
   if (jerseys.length && jerseys.every((j) => j.color === own)) return;
   const known = own !== undefined;
   sql.exec(

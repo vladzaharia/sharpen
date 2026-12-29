@@ -1370,7 +1370,7 @@ describe("the table", () => {
       for (const bad of [
         [99, 9, 1, 5, 90, 60, 70],
         [1, 100, 1, 5, 90, 60, 70],
-        [1, 9, 17, 5, 90, 60, 70],
+        [1, 9, 19, 5, 90, 60, 70],
         [1, 9, 1, 5, 101, 60, 70],
         [1, 9, 1, 5, 90, 40, 70],
         [1, 9, 1, 5, 90, 70, 60],
@@ -1379,6 +1379,10 @@ describe("the table", () => {
           writeNumbers(sql, "t", "game-first", [bad], drawn),
         ).toThrow("Not the numbers of a record");
       expect(table(sql)).toEqual(before);
+      // Of a side whose cloth has no color's name.
+      const unnamed: NumberRow = [1, 9, 18, 5, 90, 60, 70];
+      expect(writeNumbers(sql, "t", "game-first", [unnamed], drawn)).toBe(true);
+      expect(numbersOf(sql, "t", "game-first")).toContainEqual(unnamed);
     });
   });
 

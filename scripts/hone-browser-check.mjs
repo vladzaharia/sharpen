@@ -24,6 +24,7 @@ import {
   enter,
   gated,
   heading,
+  leagueGoals,
   openFilm,
   readAgain,
   recordPlayer,
@@ -39,7 +40,7 @@ import {
   skatingReview,
   staffReview,
 } from "./hone-check/reviews.mjs";
-import { skatingFigures } from "./hone-check/scouting.mjs";
+import { shownStrength, skatingFigures } from "./hone-check/scouting.mjs";
 import {
   checkTrainingFromHome,
   draftKeepsTeam,
@@ -203,6 +204,8 @@ async function runChecks() {
   if (process.argv.includes("--figures")) return;
   for (const size of sizes)
     await check(size, { tier: "plus", drawn: true, record: true }, checkTaps);
+  for (const size of sizes)
+    await check(size, { tier: "plus", drawn: true, found: true }, leagueGoals);
   await check(sizes[0], { tier: "plus", legacyLogs: true }, savedInRally);
   await check(sizes[0], { tier: "plus", rates: true }, thumbsOnAPlay);
   for (const size of [sizes[0], sizes[2]])
@@ -348,7 +351,12 @@ async function checkTraining() {
     );
     await check(
       size,
-      { tier: "plus", staff: true, figures: skatingFigures },
+      {
+        tier: "plus",
+        staff: true,
+        figures: skatingFigures,
+        strength: shownStrength,
+      },
       checkTheirSkating,
     );
     await check(size, { tier: "plus", staff }, checkCoaching(capture));

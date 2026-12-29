@@ -567,6 +567,26 @@ export async function readAgain(t, traffic) {
   await checkReadAgain(t, traffic);
 }
 
+/** The goals of a league game's score sheet stand among the events, each once.
+ * @param {Harness} t @param {Traffic} traffic */
+export async function leagueGoals(t, traffic) {
+  const { page } = t;
+  await openFilm(t);
+  const ways = page.getByRole("navigation", { name: "Ways to watch" });
+  await button(ways, "Events").click();
+  const goals = page.locator("[data-event]", { hasText: /goal/i });
+  await goals.filter({ hasText: "Goal against, 1–1" }).waitFor();
+  assert.equal(await goals.filter({ hasText: "Goal for, 1–0" }).count(), 1);
+  assert.equal(await goals.count(), 2, "A goal seen on the film is one row");
+  assert.equal(traffic.replays.filter((r) => r.kind === "goals").length, 1);
+  // Its label has the sign, so the field behind it stays empty without a picture.
+  assert.equal(await goals.first().locator(".hone-still__sign").count(), 0);
+  assert.equal(await goals.last().locator(".hone-events__sign").count(), 1);
+  await goals.first().scrollIntoViewIfNeeded();
+  await capture(t, "league-goals");
+  assert.deepEqual(t.errors, []);
+}
+
 /** The replay's own controls: keys, angles and the bar that
  * stays when the film is scrolled away.
  * @param {Harness} t */

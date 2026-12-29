@@ -295,7 +295,7 @@ class Segment:
     def _shades(self) -> None:
         # A five-second local ice baseline with no state across cuts.
         codes = sweater.classify([grid for _, grid in self.cloth])
-        trunks = sweater.trunks([grid for _, grid in self.cloth], codes)
+        trunks = sweater.trunks([grid for _, grid in self.cloth])
         for (point, _), code, trunk in zip(self.cloth, codes, trunks, strict=True):
             point.color, point.trunk = code, trunk
         self.cloth.clear()
@@ -433,8 +433,9 @@ class Segment:
                     self.reads.setdefault(path, []).append((frame.at, p.vote.key[0]))
                 if p.number:
                     self.numbers.setdefault(path, []).append((frame.at, *p.number))
-                if p.trunk and p.color == m.color:
-                    self.worn.setdefault(path, []).append((frame.at, m.color, p.trunk))
+                if p.trunk:
+                    name = m.color if p.color == m.color else 0
+                    self.worn.setdefault(path, []).append((frame.at, name, p.trunk))
                 box = panorama.project(p.box, self.size)
                 row.append(
                     [

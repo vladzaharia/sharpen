@@ -38,7 +38,7 @@ def _turned(camera: Camera, pixels: float, roll: float = 0) -> Camera:
 
 
 def _as_marked(rink: Rink) -> Image:
-    """Ice with each mark's paint exactly where the map's marks say it was seen."""
+    """Ice with each mark's paint or pipes exactly where the map's marks say it was seen."""
     wide, high = rink.picture
     out: Image = np.full((high, wide, 3), 215, np.uint8)
     for mark in rink.marks:
@@ -46,6 +46,8 @@ def _as_marked(rink: Rink) -> Image:
         if mark.name.endswith(("dot-far", "dot-near")):
             turn = np.linspace(0, 2 * pi, 40)
             u, v = rink.camera.picture(x + np.cos(turn), y + np.sin(turn))
+        elif "-post-" in mark.name:
+            continue
         elif not mark.name.endswith("end") and mark.name != "center-dot":
             half = 1 / 12 if "goal" in mark.name else 0.5
             along = np.array([-half, half, half, -half])
@@ -54,6 +56,15 @@ def _as_marked(rink: Rink) -> Image:
             continue
         at = np.round(np.stack([u, v], 1) * 16).astype(np.int32)
         cv.fillPoly(out, [at], (60, 50, 190), cv.LINE_AA, 4)
+    for mark in rink.marks:
+        if "-post-" in mark.name:
+            x, y = (float(a[0]) for a in rink.camera.feet(np.array([mark.u]), np.array([mark.v])))
+            half = -3.1 if mark.name.endswith("far") else 3.1
+            u, v = rink.camera.picture(
+                np.full(3, x), np.array([y, y, y + half]), np.array([0, 4.1, 4.1])
+            )
+            at = np.round(np.stack([u, v], 1) * 16).astype(np.int32)
+            cv.polylines(out, [at], False, (60, 50, 90), 4, cv.LINE_AA, 4)
     return out
 
 
@@ -252,6 +263,34 @@ class MapTests(unittest.TestCase):
                 assert rink is not None
                 self.assertEqual(rink.sheet_id, sheet)
                 self.assertIsNone(find(_draw(_camera(kept.picture), kept.picture)))
+
+    def test_a_rink_seen_by_two_lenses_is_found_and_no_other_taken_for_it(self) -> None:
+        pair = next(r for r in maps() if r.camera.halves)
+        self.assertLess(pair.errors["middle"] or 9, 0.5)
+        self.assertLess(pair.errors["ends"] or 9, 1.0)
+        turned = {k: getattr(pair.camera, k) + d for k, d in (("yaw", 0.003), ("pitch", -0.002))}
+        moved = replace(pair.camera, **turned)
+        marks = [
+            replace(m, u=float(u[0]), v=float(v[0]))
+            for m in pair.marks
+            for x, y in [pair.camera.feet(np.array([m.u]), np.array([m.v]))]
+            for u, v in [moved.picture(x, y)]
+        ]
+        for camera, image in (
+            (pair.camera, _as_marked(pair)),
+            (moved, _as_marked(replace(pair, camera=moved, marks=tuple(marks)))),
+        ):
+            rink = find(image)
+            assert rink is not None
+            self.assertEqual(rink.sheet_id, pair.sheet_id)
+            x, y = np.array([-89.0, -30, 0, 30, 89]), np.array([10.0, -20, 25, -20, 10])
+            off = np.hypot(*np.subtract(rink.camera.picture(x, y), camera.picture(x, y)))
+            self.assertLess(off.max(), 2)
+        for other in maps():
+            if other.sheet_id != pair.sheet_id:
+                own = other.onto(pair.picture[1])
+                self.assertIsNone(find(_as_marked(own), [pair]))
+                self.assertIsNone(find(_as_marked(pair), [own]))
 
     def test_only_the_newest_map_of_a_sheet_that_gives_positions_counts(self) -> None:
         rink = _map("r2", ONE)

@@ -194,7 +194,7 @@ class BesideTests(unittest.TestCase):
             ends.append((at, sha256(crops.tobytes()).hexdigest()))
 
         src.end_scan = EndScan()
-        src.beside = beside.begin if beside else None
+        src.beside = [beside.begin] if beside else []
         with patch.object(EndScan, "push", push):
             seen = [(pts, sha256(image.data).hexdigest()) for pts, image in decode(src)]
         self.assertTrue(seen and ends)
@@ -258,7 +258,7 @@ class BesideTests(unittest.TestCase):
     def test_a_search_that_ends_early_leaves_no_process(self) -> None:
         finders = self.finders()
         src = self.source()
-        src.beside = finders.begin
+        src.beside = [finders.begin]
         film = decode(src)
         next(film)
         film.close()

@@ -6,11 +6,11 @@ import { Profiles } from "../src/profiles";
 import {
   DIVISION_THIN,
   divisionIsThin,
-  divisionResults,
   divisionSkaters,
   divisionTeamPlayers,
 } from "../src/team/league/division";
 import {
+  divisionResults,
   forgetDivisionSeason,
   pruneDivisionRows,
 } from "../src/team/league/division-rows";
@@ -639,6 +639,7 @@ describe("what a consumer reads", () => {
           awayRef: "T-X",
           homeScore: 4,
           awayScore: 2,
+          localStart: "2030-01-01T20:00",
         },
       ]);
     }));

@@ -13,7 +13,7 @@ import {
   parseObservations,
 } from "./observations";
 import { mapReader, type Told } from "./record/feet";
-import { isGame, ownColor, sidedRows } from "./record/grant";
+import { isGame, ownColorNamed, sidedRows } from "./record/grant";
 import { madeIn } from "./record/making";
 import { filmOf, numbersOf } from "./record/numbers";
 import {
@@ -321,7 +321,7 @@ async function examine(
 }
 
 const ownIn = (sql: Sql, source: string) =>
-  isGame(sql, source) ? () => ownColor(sql, source.slice(5)) : undefined;
+  isGame(sql, source) ? () => ownColorNamed(sql, source.slice(5)) : undefined;
 
 /**
  * Reads a game's map once more after staff chose our color, for our own rows. The rest of its study stays. When the

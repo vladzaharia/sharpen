@@ -107,6 +107,7 @@ _TORSO = np.ones((7, 8), bool)
 _TORSO[2:6, 2:6] = False
 _CLOTH = _TORSO.ravel()
 _LEFT = np.tile(np.arange(8) < 4, 7)
+_HUE = 0.20  # Paler than this, a color has no hue's name.
 _WEIGHT = np.where(_CLOTH, 1.0, 0.6) * np.repeat([1.4, 1.4, 1.35, 1.0, 0.9, 0.7, 0.5], 8)
 
 
@@ -228,7 +229,7 @@ def measure(grid: Image, ice: NDArray[np.float32] | None) -> int:
     h = float((peak + np.median(residual[agree])) % 360)
     s = float(np.median(sat[agree]))
     v = float(np.median(val[agree]))
-    if s < 0.20:
+    if s < _HUE:
         return Color.UNKNOWN
     code = name_for(h, s, v)
     return code
@@ -255,10 +256,9 @@ def classify(grids: list[Image]) -> list[int]:
     return [int(measure(row, ice)) for row in grids]
 
 
-# A side's color for drawing. Names and sides are decided above and in the record; nothing
-# below is read by either.
+# The measured cloth: the record tells the two teams apart by it, and draws each side in it.
 Trunk = tuple[float, ...]  # linear light, the ice beside it as white
-Worn = dict[int, list[tuple[int, Trunk]]]  # by path: each named look's code and trunk
+Worn = dict[int, list[tuple[int, Trunk]]]  # by path: each look's code, 0 for no name, and trunk
 _SWEATERS = 5  # a side's color is shown only once so many of its skaters showed it
 _ICE = 228  # the ice a true color is shown beside
 
@@ -268,22 +268,35 @@ def _linear(rgb: Image | NDArray[np.float32]) -> NDArray[np.float64]:
     return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
 
 
-def _hex(trunk: NDArray[np.float64]) -> str:
+def _shown(trunk: NDArray[np.float64]) -> NDArray[np.float64]:
+    """As it looks beside the ice, 0 to 255."""
     c = np.clip(trunk * _linear(np.float32(_ICE)), 0, 1)
-    c = np.where(c <= 0.0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - 0.055)
-    return "#" + np.rint(c * 255).astype(np.uint8).tobytes().hex()
+    return np.where(c <= 0.0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - 0.055) * 255
 
 
-def trunks(grids: list[Image], codes: list[int]) -> list[Trunk | None]:
-    """The trunk cloth of each named look, set against the ice classify measures."""
+def _hex(trunk: NDArray[np.float64]) -> str:
+    return "#" + np.rint(_shown(trunk)).astype(np.uint8).tobytes().hex()
+
+
+def name_of(trunk: NDArray[np.float64]) -> Color:
+    """The name of many looks' middle cloth, or UNKNOWN where a hue lies between two."""
+    beside = np.float32(_shown(trunk) / _ICE).reshape(1, 1, 3)
+    h, s, v = cv.cvtColor(beside, cv.COLOR_RGB2HSV).ravel().tolist()
+    if s >= _HUE and s * v >= 0.072:  # As in measure: a dark cloth's cast is no hue.
+        return name_for(h, s, v)
+    return Color.BLACK if v < 0.29 else Color.GRAY if v < 0.74 else Color.WHITE
+
+
+def trunks(grids: list[Image]) -> list[Trunk | None]:
+    """The trunk cloth of each look, named or not, set against the ice classify measures."""
     ice = reference_rgb(np.stack(grids)) if grids else None
     if ice is None:
         return [None] * len(grids)
     white = _linear(ice)
     out: list[Trunk | None] = []
-    for grid, code in zip(grids, codes, strict=True):
+    for grid in grids:
         cells = cv.cvtColor(grid[4:11, 3:11], cv.COLOR_Lab2RGB)[_TORSO]
-        out.append(tuple(np.median(_linear(cells) / white, axis=0).tolist()) if code else None)
+        out.append(tuple(np.median(_linear(cells) / white, axis=0).tolist()))
     return out
 
 

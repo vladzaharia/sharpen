@@ -26,7 +26,14 @@ import { HowTheyPlay } from "./how-they-play";
 import { Row, Rows } from "./one/row";
 import { After, Prep } from "./prep";
 import { Board, Jobs, Seen } from "./prep-board";
-import { Bare, habitsOf, idOf, opponentOf, Part } from "./prep-place";
+import {
+  Bare,
+  habitsOf,
+  idOf,
+  opponentOf,
+  Part,
+  Strengths,
+} from "./prep-place";
 import { Nothing } from "./prep-rink";
 import { Ticks } from "./prep-ticks";
 import { chosen, firstOpponent, jobs, type Read, result } from "./prep-words";
@@ -40,6 +47,7 @@ import {
   type Surface,
   scout,
   shownSkating,
+  strengthOf,
 } from "./review/model";
 import { GamePicker } from "./review/personal";
 import { tendencies } from "./review/report-model";
@@ -190,6 +198,7 @@ export function Opponent({
 }) {
   const { data, open, select } = surface;
   const side = scout(data, id);
+  const theirs = strengthOf(data, id);
   const alone = !side && clubs(data).find((s) => s.id === id);
   const at = { surface, tab: "habits", id } as const;
   if (alone)
@@ -197,7 +206,12 @@ export function Opponent({
       <Bare
         {...at}
         lines={["No clips yet"]}
-        aside={<Recent surface={surface} />}
+        aside={
+          <>
+            {theirs && <Strengths block={theirs} />}
+            <Recent surface={surface} />
+          </>
+        }
         below={
           <section {...paintProps("black")} className="hone-prep__list">
             <HowTheyPlay
@@ -337,7 +351,12 @@ export function Opponent({
         id,
         game,
         dates: picks,
-        foot: <Recent surface={surface} />,
+        foot: (
+          <>
+            {!game && theirs && <Strengths block={theirs} />}
+            <Recent surface={surface} />
+          </>
+        ),
       }}
     >
       {game && (

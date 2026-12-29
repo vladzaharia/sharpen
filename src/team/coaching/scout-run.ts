@@ -163,7 +163,8 @@ export function autoScoutWake(
         )
         .one().at;
       if (later) due.push(later - scoutAhead);
-    } else if (!unread.length) due.push(next[0].startsAt);
+    } else if (!unread.length)
+      due.push(Math.min(...next.map((n) => n.startsAt)));
     for (const { opponent } of unread) {
       const [kept] = sql
         .exec<{ next: number }>(

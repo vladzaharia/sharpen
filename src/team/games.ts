@@ -45,6 +45,7 @@ import { type MarkRow, opponentMark, teamMark, teamMarks } from "./team-marks";
 import { gameWords } from "./ticket/week";
 import { localInstant, quietAdjust } from "./timing";
 import { maximums } from "./waitlist";
+import { forgetWhoComes } from "./who-comes/store";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -828,6 +829,7 @@ const GAME_DEPENDENTS = [
   "lineup_receipts",
   "lineup_checks",
   "lineup_forecasts",
+  "who_comes_looks",
 ];
 export const tableExists = (sql: Sql, name: string) =>
   sql.exec("SELECT 1 FROM sqlite_master WHERE name = ?", name).toArray()
@@ -959,6 +961,7 @@ export function removeTeamGames(sql: Sql, teamId: string) {
   sql.exec("DELETE FROM team_game_settings WHERE team_id = ?", teamId);
   forgetTeam(sql, teamId);
   forgetTeamReceipts(sql, teamId);
+  forgetWhoComes(sql, teamId);
   if (tableExists(sql, "team_events")) forgetTeamEvents(sql, teamId);
   if (tableExists(sql, "team_questions")) forgetTeamQuestions(sql, teamId);
   forgetTeamHandovers(sql, teamId);

@@ -14,14 +14,14 @@ import { Row, Rows } from "./one/row";
 import { Bench } from "./prep-bench";
 import { Board, Jobs } from "./prep-board";
 import { paintOf } from "./prep-paint";
-import { Bare, idOf, opponentOf, Part } from "./prep-place";
+import { Bare, idOf, opponentOf, Part, Strengths } from "./prep-place";
 import { ScoutGames, scoutGames } from "./prep-scout";
 import { Counted, Cues } from "./prep-verdict";
 import { chosen, jobs, type Read, result, verdicts } from "./prep-words";
 import { toWorkOn, workOn } from "./prep-work";
 import { Control } from "./review/control";
 import { GameCues } from "./review/focus";
-import { type Surface, scout } from "./review/model";
+import { type Surface, scout, strengthOf } from "./review/model";
 import { GameRink } from "./review/personal";
 
 /** The cues of one game: what our team works on and what the opponent does. */
@@ -115,6 +115,7 @@ function Sheet({
   const { data, open } = surface;
   const against = opponentOf(game);
   const side = against ? scout(data, against) : undefined;
+  const theirs = against ? strengthOf(data, against) : undefined;
   const played = after ? verdicts(data, side, game, items) : [];
   const shown = chosen(items, selected);
   const counted = played.find((v) => v.finding.key === shown?.finding.key);
@@ -178,6 +179,7 @@ function Sheet({
                 </Button>
               </Part>
             )}
+            {!after && theirs && <Strengths block={theirs} />}
             <After surface={surface} game={after ? game.id : undefined} />
           </>
         ),

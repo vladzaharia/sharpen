@@ -237,10 +237,16 @@ describe("the Hone+ privacy addendum", () => {
     expect(await rows()).toEqual([{ person_id: "p", version: 2 }]);
   });
 
-  it("names no person and no company but OpenAI and Discord, and says no more than the text agreed", () => {
-    const text = HONE_PRIVACY.parts
+  it("names no person and no company but OpenAI, Cloudflare and Discord, and says no more than the text agreed", () => {
+    const whole = HONE_PRIVACY.parts
       .flatMap((part) => [part.title, ...part.lines])
       .join(" ");
+    // Cloudflare sorts the comments. This is all that is said of it, and the only
+    // place that speaks of models.
+    const sorting =
+      "Cloudflare hosts Sharpen. Its models also sort the comments you leave on answers, to tell us what to improve.";
+    expect(whole.split(sorting)).toHaveLength(2);
+    const text = whole.replace(sorting, "");
     expect(text).not.toMatch(
       /LiveBarn|Anthropic|Claude|Google|Gemini|Cloudflare|Modal|Apple|Amazon|Microsoft|Kraken/i,
     );

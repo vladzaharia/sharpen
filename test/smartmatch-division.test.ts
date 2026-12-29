@@ -33,6 +33,7 @@ import {
   snapshot,
   storedModels,
 } from "./smartmatch-golden";
+import { seedResults } from "./strength-season";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -416,6 +417,65 @@ describe("reading a division", () => {
       expect(modelVersion(sql, "t1")).toBe(1);
       levelsFor(counted, "t1");
       expect(count).toBe(2);
+    });
+  });
+});
+
+describe("the opponent in the forecast", () => {
+  // D gives up thirty a game and A one, far past both limits.
+  const goals = (_: string, against: string) => (against === "D" ? 30 : 1);
+  const forecasts = (sql: Sql) =>
+    sql
+      .exec<{ person_id: string; mean: number; rated: number }>(
+        "SELECT person_id, mean, rated FROM lineup_forecasts ORDER BY person_id",
+      )
+      .toArray();
+  const stored = (sql: Sql) =>
+    [
+      "SELECT * FROM rosters ORDER BY game_id",
+      "SELECT person_id, role, mu, n_eff FROM lineup_ratings ORDER BY person_id, role",
+      "SELECT * FROM lineup_pairs ORDER BY unit, person_id, partner_id",
+    ].map((query) => sql.exec(query).toArray());
+
+  it("is 1 while strength is silent, held between 0.6 and 1.6, and moves no place", async () => {
+    await inServer((core, sql) => {
+      seedTeam(sql, "t1", P);
+      seedGame(sql, "t1", "done", 7, { a: [2, 1], b: [1, 1], c: [0, 1] }, P);
+      seedGame(sql, "t1", "next", 0, {}, P);
+      sql.exec(
+        "UPDATE games SET status='scheduled', kind='game', starts_at=?, ends_at=?, season_ref='s' WHERE id='next'",
+        SEC + 3600,
+        SEC + 7200,
+      );
+      recompute(sql, "t1", SEC);
+      const against = (opponent: string, days = 20) => {
+        seedResults(sql, P, ["A", "B", "C", "D"], goals, days);
+        sql.exec(
+          "UPDATE games SET opponent=?1, opponent_ref=?1 WHERE id='next'",
+          opponent,
+        );
+        sql.exec("DELETE FROM lineup_checks");
+        refreshModels(core, NOON);
+        return forecasts(sql);
+      };
+      // 29 counted games: nothing is said of strength yet.
+      const plain = against("D", 19);
+      expect(plain.length).toBeGreaterThan(0);
+      const before = stored(sql);
+      for (const [opponent, factor] of [
+        ["D", 1.6],
+        ["A", 0.6],
+      ] as const) {
+        const got = against(opponent);
+        expect(got.map((r) => r.person_id)).toEqual(
+          plain.map((r) => r.person_id),
+        );
+        for (const [i, row] of got.entries()) {
+          expect(row.mean).toBeCloseTo((plain[i]?.mean ?? 0) * factor, 10);
+          expect(row.rated).toBeCloseTo((plain[i]?.rated ?? 0) * factor, 10);
+        }
+        expect(stored(sql)).toEqual(before);
+      }
     });
   });
 });
