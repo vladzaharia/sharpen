@@ -22,10 +22,21 @@ export const limits = {
       "unclean",
       "port",
       "stopped",
+      "update",
       "unknown",
     ],
     heat: ["cool", "hot", "unknown"],
     ended: ["app", "walls", "busy", "program", "stopped", "stuck", "silent"],
+    // Only a failure is said: how an update by itself ended, and whether none did well for long.
+    update: [
+      "walls",
+      "failed",
+      "foreign",
+      "late",
+      "late_walls",
+      "late_failed",
+      "late_foreign",
+    ],
   },
   flags: ["left"],
   last: { film: [0, 600], took: [0, 600], others: [0, 1024] },
@@ -49,6 +60,7 @@ export type Report = {
   heat?: string;
   left?: boolean;
   last?: { film: number; took: number; others: number; ended: string } | null;
+  update?: (typeof limits.words.update)[number];
 };
 
 const record = (value: unknown): value is Record<string, unknown> =>
@@ -76,7 +88,12 @@ function fits(
 export function reportOf(said: unknown): Report | null {
   if (!record(said)) return null;
   const { last } = said;
-  return fits(said, limits.numbers, ["why", "heat"], ["left", "last"]) &&
+  // Left out when no update failed.
+  const words =
+    "update" in said
+      ? (["why", "heat", "update"] as const)
+      : (["why", "heat"] as const);
+  return fits(said, limits.numbers, words, ["left", "last"]) &&
     typeof said.left === "boolean" &&
     (last === null || (record(last) && fits(last, limits.last, ["ended"])))
     ? (said as Report)

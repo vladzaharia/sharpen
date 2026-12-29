@@ -86,3 +86,7 @@ SIGNAL_AGAIN = 5  # Between two sendings of pause or go.
 # The courier writes the second one from the app's answers.
 APP_STOP = OWN / "stop-app" / "word"
 STOP_FILES = (OWN / "stop-here" / "word", APP_STOP)
+# Root's: locked while an update waits or runs, and what the updater writes of itself.
+UPDATING = OWN / "updating"
+FOLLOW = OWN / "follow"
+UPDATE_LATE = 2 * 86400  # So long after its last clear end.

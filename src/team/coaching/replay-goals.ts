@@ -1,9 +1,9 @@
-/** A goal of the score sheet on the film. Seconds of the film: where to start watching, and where play stopped. */
+/** A goal on the film. Seconds of the film: where to start watching, and where play stopped. */
 export type ReplayGoal = {
   at: number;
   stamp: number;
   forTeam: boolean;
-  /** The score after it, where the whole sheet is known. */
+  /** The score after it, where the goals before it are known. */
   score?: string;
 };
 

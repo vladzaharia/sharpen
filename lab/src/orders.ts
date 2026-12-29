@@ -277,7 +277,8 @@ export type Unread = {
   cuts: number;
 };
 
-export type Idle = "no_film" | "no_time" | "resting";
+/** `no_map`: the films left are all of rinks without a map, so nothing failed. */
+export type Idle = "no_film" | "no_time" | "resting" | "no_map";
 
 /** The film to read now, or why there is none. */
 export function nextOrder(
@@ -297,7 +298,10 @@ export function nextOrder(
       a.starts_at.localeCompare(b.starts_at) ||
       a.game.localeCompare(b.game),
   );
-  if (!first) return "resting";
+  if (!first)
+    return films.every(({ sheet }) => UNMAPPED.includes(sheet))
+      ? "no_map"
+      : "resting";
   return until - now < READING_NEEDS ? "no_time" : first;
 }
 

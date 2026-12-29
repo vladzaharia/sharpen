@@ -31,5 +31,8 @@ export default defineConfig({
     // The simulated seasons keep a processor busy for half a minute, and on a small machine the files beside them starve.
     // The longest file takes as long as all others together, so a third one at once saves nothing.
     maxWorkers: 2,
+    // Nothing here waits for a clock: a test takes as long as its steps, and the first of a file starts the Worker too.
+    // The limit only ends one that hangs.
+    testTimeout: 60_000,
   },
 });

@@ -204,7 +204,7 @@ jobs:
     if: fromJSON(needs.changes.outputs.run).film-house
     # The generation the machine at home runs: from 26 on, walls refuse what 15 let pass.
     runs-on: macos-26
-    timeout-minutes: 25
+    timeout-minutes: 40
     permissions:
       contents: read
     steps:

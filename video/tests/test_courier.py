@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import contextlib
 import errno
+import fcntl
 import gzip
 import hashlib
 import io
@@ -619,6 +620,22 @@ class Leased(Case):
 
 class Jobs(Leased):
     """Whole jobs, from the ask to the end."""
+
+    def test_a_job_handed_out_as_an_update_begins_goes_back(self) -> None:
+        mark = self.courier.updating = self.home.parent / "updating"
+        mark.touch()
+        route = self.app.route
+        with mark.open() as held:
+
+            def locks_then_hands_out(seen):
+                fcntl.flock(held, fcntl.LOCK_EX)
+                return route(seen)
+
+            self.app.route = locks_then_hands_out
+            self.assertEqual(self.courier.ask(), settings.ASK_EVERY)
+        self.assertEqual(self.ends(), ["busy"])
+        self.assertEqual(self.walls.programs, [])
+        self.assert_clean()
 
     def test_a_job_until_the_lease_is_gone(self) -> None:
         self.courier.shorts = 2
@@ -1780,6 +1797,70 @@ class Refusals(Case):
         self.assertFalse(any(report.allowed(bad) for bad in said["bad"]))
         self.free.found = {"why": "a name", "disk": 10**9, "memory": -1, "heat": "cool"}
         self.assertTrue(report.allowed(self.courier.report("none")))
+
+    def test_only_a_failed_update_is_told(self) -> None:
+        said = self.follows() / "said"
+        self.assertIsNone(self.update_told())
+        for word in ("walls", "failed", "foreign"):
+            for now in (word, "waits", "begun"):
+                said.write_text(f"{now} {'a' * 40} 1 1 {word}\n")
+                self.assertEqual(self.update_told(), word)
+        good = f"updated {'a' * 40} 1 0 none\n".encode()
+        for text in (good, b"walls", b"", b"\xff a 1 1 walls", b"a a 1 1 walls" * 100):
+            said.write_bytes(text)
+            self.assertIsNone(self.update_told())
+
+    def test_two_days_without_a_clear_end_are_told(self) -> None:
+        folder = self.follows()
+        clear, said = folder / "clear", folder / "said"
+        now = 1_893_000_000
+        self.courier.now = lambda: now
+        for since in (0, 2 * 86400, -60):
+            clear.write_text(f"{now - since}\n")
+            self.assertIsNone(self.update_told())
+        # The updater itself may never have run: nobody but the courier can tell then.
+        for text in (f"{now - 2 * 86400 - 1}\n", f"{now + 3 * 86400}\n", "", "soon\n", "9" * 100):
+            clear.write_text(text)
+            self.assertEqual(self.update_told(), "late")
+        for word in ("walls", "failed", "foreign"):
+            said.write_text(f"waits {'a' * 40} 1 1 {word}\n")
+            self.assertEqual(self.update_told(), f"late_{word}")
+        said.write_text(f"waits {'a' * 40} 1 0 none\n")
+        clear.unlink()
+        self.assertEqual(self.update_told(), "late")
+        (folder / "signers").unlink()
+        self.assertIsNone(self.update_told())
+
+    def follows(self) -> Path:
+        """Where the updater writes, on a machine that follows the releases since now."""
+        folder = self.courier.follow = self.home.parent / "follow"
+        folder.mkdir()
+        (folder / "signers").touch()
+        (folder / "clear").write_text(f"{int(self.courier.now())}\n")
+        return folder
+
+    def update_told(self) -> object:
+        told = self.courier.report("none")
+        self.assertTrue(report.allowed(told))
+        return told.get("update")
+
+    def test_nothing_new_is_taken_while_an_update_waits(self) -> None:
+        self.install()
+        mark = self.courier.updating = self.home.parent / "updating"
+        self.app.route = lambda seen: (204, {"X-Package": VALUES["package"]}, b"")
+
+        def told() -> tuple[str, str]:
+            self.courier.ask()
+            said = json.loads(self.app.seen[-1][3])
+            return said["state"], said["report"]["why"]
+
+        self.assertEqual(told(), ("free", "none"))
+        mark.touch()
+        self.assertEqual(told(), ("free", "none"))
+        with mark.open() as held:
+            fcntl.flock(held, fcntl.LOCK_EX)
+            self.assertEqual(told(), ("busy", "update"))
+        self.assertEqual(told(), ("free", "none"))
 
     def test_the_apps_stop_word_is_written(self) -> None:
         kept = self.home.parent / "stop-app" / "word"

@@ -61,7 +61,7 @@ const LISTED = 12 * HOUR;
 const FEWEST = 8;
 /** The most games the store takes at once. */
 const GAMES = 500;
-const NEXT = "saved-sheets-next";
+const NEXT = "saved-numbers-next";
 /** How many starts and team names the results had when last looked at, how many lists came so far, and the last line of the log. */
 const STARTS = "saved-sheets-starts";
 const CAME = "saved-sheets-came";

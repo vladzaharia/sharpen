@@ -145,7 +145,7 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
           ? this.night()?.token
           : undefined,
     );
-    await this.notes.note(said.state, report, origin);
+    await this.notes.note(said.state, report, origin, said.package);
     if ("runner" in found) this.notes.taken();
     const spare = this.spare(word, report?.courier ?? 0);
     return {

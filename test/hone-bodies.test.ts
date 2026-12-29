@@ -1322,6 +1322,26 @@ describe("on a place of our own", () => {
     expect(await costs()).toEqual(free);
   });
 
+  it("go at once when somebody is left out while our machine is paused", async () => {
+    const m = await beside();
+    await ordered(m);
+    m.mini.paused = true;
+    await m.mini.tell();
+    for (let n = 0; n < 3; n++) await m.step();
+    expect((await m.work()).body?.end).toBeUndefined();
+    await db((sql) =>
+      sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES('t-a',1)"),
+    );
+    const since = Date.now();
+    await m.go(({ end }) => !!end);
+    expect((await m.work()).body?.end).toMatchObject({ why: "changed" });
+    expect(Date.now() - since).toBeLessThanOrEqual(45_000);
+    await m.go();
+    expect(m.container.start).not.toHaveBeenCalled();
+    expect(await bodies()).toEqual([]);
+    expect(await row()).toMatchObject({ state: "waiting", tries: 0 });
+  });
+
   it("go to the container once when the pause lasts as long as a review allows", async () => {
     const m = await beside();
     await ordered(m);

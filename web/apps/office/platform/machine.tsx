@@ -71,6 +71,20 @@ const BUSY: Record<string, string> = {
   disk: "Low on space",
   heat: "Too warm",
   test: "Running a test",
+  update: "Updating",
+};
+const UPDATE: Record<
+  NonNullable<NonNullable<NonNullable<MachineNow["last"]>["report"]>["update"]>,
+  string
+> = {
+  walls: "Update failed its safety check",
+  failed: "Update failed",
+  foreign: "Update has a change that isn’t signed",
+  late: "Couldn’t update for 2 days",
+  late_walls:
+    "Couldn’t update for 2 days, the last try failed its safety check",
+  late_failed: "Couldn’t update for 2 days, the last try failed",
+  late_foreign: "Couldn’t update for 2 days, a change isn’t signed",
 };
 const FAILED: Record<
   NonNullable<MachineNow["failures"]>[number]["what"],
@@ -83,6 +97,7 @@ const FAILED: Record<
   short: "Film jobs keep ending early",
   port: "Another program was in the way",
   learning: "No teaching for 7 days",
+  behind: "The machine runs an older version",
 };
 /** How a game ended, where it did not simply finish. A failed safety check stands in the list below. */
 const ENDED: Record<string, string> = {
@@ -126,6 +141,8 @@ function exception(one: Exception) {
       return one.trial
         ? because(`${PART[one.part]}: trial failed`, one.bar && WORSE[one.bar])
         : because(`${PART[one.part]}: exam failed`, one.bar && MISSED[one.bar]);
+    case "empty":
+      return `${PART[one.part]}: nothing to start from`;
     case "form":
       return `${PART[one.part]}: no graphics form for ${nights(one.nights)}`;
     case "teaching":
@@ -154,10 +171,11 @@ export const besideLines = (all: Learned["beside"], part: Part) =>
         : `${stage} ${count(done)} of ${count(of)} games`,
     );
 
-const WHY: Record<NonNullable<Learned["why"]>, string> = {
+export const WHY: Record<NonNullable<Learned["why"]>, string> = {
   no_film: "Nothing to read",
   no_time: "No time left",
   resting: "Films failed three times",
+  no_map: "Only films without a rink map",
 };
 
 /** "Last night" only when it is; an older one by its day. */
@@ -217,8 +235,10 @@ function now({ reading, word, last, tooOld }: MachineNow) {
 /** What is wrong with the room or the program; nothing when both are right. */
 function wrong({ last, tooOld }: MachineNow) {
   const disk = last?.report?.disk;
+  const update = last?.report?.update;
   return [
     tooOld && "The machine needs the new program",
+    update && UPDATE[update],
     disk !== undefined &&
       disk < room &&
       // The line above may already say what the number is of.

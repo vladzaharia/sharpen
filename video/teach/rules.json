@@ -67,6 +67,7 @@
   "parts": {
     "numbers": {
       "weights": "numbers",
+      "strict": ["398912", "398917"],
       "bars": {
         "answered": 10,
         "sure": 2,
@@ -86,6 +87,14 @@
         "hidden": 0,
         "drawnRight": 47.9,
         "drawnWrong": 1.58
+      },
+      "examNoise": {
+        "tooFast": 0.03,
+        "twoPlaces": 1.15,
+        "outside": 10.3,
+        "hidden": 0.3,
+        "drawnRight": 0.9,
+        "drawnWrong": 0.56
       }
     }
   }

@@ -78,7 +78,7 @@ type Work = {
   sent: number;
   made?: Made;
   at: number;
-  /** When the Workshop was last asked while the container worked. */
+  /** When the Workshop was last asked while the program worked or our machine was paused. */
   asked?: number;
   /** Files are being written, and when a write was last given up. */
   writing?: boolean;
@@ -258,6 +258,13 @@ export class BodyWork {
     const { revision } = work.job;
     return this.tell(work, { action: "check", revision });
   }
+  /** The same while it only waits, asked every half a minute. */
+  private async stands(work: Work) {
+    if (Date.now() - (work.asked ?? 0) < watch) return true;
+    if (!(await this.holds(work))) return false;
+    work.asked = Date.now();
+    return true;
+  }
 
   private async step(work: Work) {
     this.making = new AbortController();
@@ -271,7 +278,10 @@ export class BodyWork {
       const lease = this.on().leases.last();
       if (lease?.n !== work.n || lease?.ended) return this.fall(work);
       // A pause has its own limit, at which the lease ends.
-      if (lease?.paused) return this.next(work, waitFor);
+      if (lease?.paused)
+        return (await this.stands(work))
+          ? this.next(work, waitFor)
+          : this.end(work, "changed");
       // It begins in its own time. Its lease ends by itself when it does not.
       if (!lease?.program) return this.next(work, 3 * second);
     } else if (!this.on().ctx.container?.running)
@@ -455,10 +465,7 @@ export class BodyWork {
     if (status.state === "empty") return this.hand(work, head, fetch);
     if (status.state === "working") {
       // Also while it makes the files: that takes minutes, and it asks for no piece.
-      if (Date.now() - (work.asked ?? 0) >= watch) {
-        if (!(await this.holds(work))) return this.end(work, "changed");
-        work.asked = Date.now();
-      }
+      if (!(await this.stands(work))) return this.end(work, "changed");
       return this.next(work, 5 * second);
     }
     if (status.state === "film") {

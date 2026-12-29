@@ -68,12 +68,14 @@ describe("what the courier says and hears", () => {
     report: unknown = good,
     key = keys[0] as string,
     kept = hashes[0],
+    more: object = {},
   ) => {
     const body = JSON.stringify({
       protocol: filmProtocol,
       state: "free",
       package: current,
       report,
+      ...more,
     });
     return worker.fetch(
       new Request("https://sharpen.here/api/film/work", {
@@ -228,6 +230,53 @@ describe("what the courier says and hears", () => {
     later(3600_000);
     await ask(taken);
     expect(await told()).toEqual([]);
+  });
+
+  it("tells of an older film program after three hours of asking free, until it has this one", async () => {
+    const older = "b".repeat(64);
+    /** The courier goes on asking: every four minutes. */
+    const stays = async (minutes: number, has = older, state = "free") => {
+      for (let i = 0; i < minutes; i += 4) {
+        later(4 * 60_000);
+        await ask(good, keys[0], hashes[0], { package: has, state });
+      }
+    };
+    await stays(4);
+    await stays(176);
+    expect(await told()).toEqual([]);
+    // A game under way breaks the hours.
+    await stays(4, older, "busy");
+    await stays(180);
+    expect(await told()).toEqual([]);
+    await stays(4);
+    await deliver();
+    expect(await told()).toEqual(["behind"]);
+    expect(sent.at(-1)?.body).toContain("runs an older version");
+    await stays(360);
+    await stays(4, older, "busy");
+    await stays(360);
+    expect(await told()).toEqual(["behind"]);
+    // It has this one: told anew only after another three hours.
+    await stays(4, current);
+    await stays(180);
+    expect(await told()).toEqual(["behind"]);
+    await stays(4);
+    expect(await told()).toEqual(["behind", "behind"]);
+  });
+
+  it("tells of a machine that names no film program, and of none that was off", async () => {
+    const older = "b".repeat(64);
+    await ask(good, keys[0], hashes[0], { package: older });
+    later(4 * 3600_000);
+    await ask(good, keys[0], hashes[0], { package: older });
+    expect(await told()).toEqual([]);
+    // A download that fails takes its time at every ask.
+    for (let i = 0; i < 9; i++) {
+      later(20 * 60_000);
+      expect(await told()).toEqual([]);
+      await ask(good, keys[0], hashes[0], { package: null });
+    }
+    expect(await told()).toEqual(["behind"]);
   });
 
   it("tells of walls once for each job", async () => {
