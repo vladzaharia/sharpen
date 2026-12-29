@@ -104,6 +104,7 @@ export function Clip({
   out,
   hidden,
   over,
+  bar,
   className = "",
   stand,
   children,
@@ -127,6 +128,8 @@ export function Clip({
   /** A drawing lies over the film. */
   hidden?: boolean;
   over?: ReactNode;
+  /** The drawing's own time, where the film's stood. */
+  bar?: ReactNode;
   className?: string;
   /** Takes the focus when another clip was chosen elsewhere. */
   stand?: Ref<HTMLElement>;
@@ -235,6 +238,7 @@ export function Clip({
           </div>
         )}
       </section>
+      {hidden && bar}
       {!hidden && (
         <>
           <FilmRuler

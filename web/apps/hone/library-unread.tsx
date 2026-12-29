@@ -3,21 +3,17 @@ import type { ReactElement, ReactNode } from "react";
 import { Band } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
 import {
-  COACHING,
   DRILLS,
   GAME_FILM,
   GAME_FOCUS,
   GAME_PREP,
   GOALIE_TRAINING,
   GROUP_PLAN,
-  HEAD_TO_HEAD,
   HONE_PLUS,
   LOG,
   MY_FOCUS,
   MY_PLAN,
   OPEN_ICE,
-  OPPONENT_BRIEF,
-  PLAYER_COACHING,
   REVIEWED_CLIPS,
   REVIEWS,
   SCOUTING,
@@ -26,6 +22,7 @@ import {
   SKILL_PLAN,
   TRAINING_TITLES,
 } from "../../../src/copy";
+import type { WaitPaint } from "../../../src/shell/place-names";
 import { PageBack } from "../../shell/back";
 import { Failed, useFailedPaint } from "../../shell/failed";
 import { useTop } from "../../shell/stage";
@@ -40,12 +37,12 @@ type Head = {
   name: string;
   what: string;
   /** The head's color where it is read. */
-  paint: "accent" | "teal" | "black";
+  paint: WaitPaint;
 };
 
 /** What each page is called and what it was reading. */
 function headOf(
-  { page, detail }: Visit,
+  { page, detail, half }: Visit,
   staff: boolean,
   product: string,
 ): Head {
@@ -57,6 +54,7 @@ function headOf(
   ): Head => ({ sign, name, what, paint });
   const plus = (name: string, what: string, paint: Head["paint"] = "teal") =>
     at(<PlusMark />, name, what, paint);
+  const reviews = plus(REVIEWS, "reviews", half ? "teal" : "steel");
   if (typeof page === "number") return at(<Route />, DRILLS, "the drill");
   const words =
     detail === "skills"
@@ -71,8 +69,10 @@ function headOf(
       return at(<Layers />, TRAINING_TITLES.onice, words);
     case "goalies":
       return detail === "findings"
-        ? plus(REVIEWS, "reviews")
-        : at(trainingSign(GOALIE_TRAINING), GOALIE_TRAINING, words);
+        ? reviews
+        : product === HONE_PLUS
+          ? at(<Layers />, TRAINING_TITLES.onice, words)
+          : at(trainingSign(GOALIE_TRAINING), GOALIE_TRAINING, words);
     case "sessions":
       return at(
         <Layers />,
@@ -107,8 +107,6 @@ function headOf(
     case "development":
     case "path":
       return plus(SKILL_PLAN, "your skill plan", "black");
-    case "coaching":
-      return plus(COACHING, "coaching");
     case "focus":
       return plus(staff ? GAME_FOCUS : MY_FOCUS, "your focus");
     case "ice":
@@ -120,17 +118,21 @@ function headOf(
     case "replays":
       return plus(GAME_FILM, "replays", "black");
     case "prep":
-      return plus(staff ? OPPONENT_BRIEF : GAME_PREP, "game prep");
+      return plus(
+        staff ? SCOUTING : GAME_PREP,
+        staff ? "scouting" : "game prep",
+      );
+    case "reviews":
+    case "date":
+    case "coaching":
     case "findings":
     case "review":
     case "team":
-      return plus(REVIEWS, "reviews");
     case "players":
-      return plus(PLAYER_COACHING, "player coaching");
+      return reviews;
     case "scouting":
-      return plus(SCOUTING, "scouting");
     case "matchups":
-      return plus(HEAD_TO_HEAD, "head to head");
+      return plus(SCOUTING, "scouting");
     default:
       return product === HONE_PLUS
         ? plus(product, product)
@@ -139,7 +141,7 @@ function headOf(
 }
 
 /** The lists of a page of training, so that another one can be chosen while one did not come. */
-function listsOf(page: Visit["page"], staff: boolean) {
+function listsOf(page: Visit["page"], staff: boolean, plus: boolean) {
   if (page === "away")
     return [
       { value: "workouts", label: "Workouts" },
@@ -147,7 +149,11 @@ function listsOf(page: Visit["page"], staff: boolean) {
       { value: "exercises", label: "Exercises" },
       { value: "log", label: LOG },
     ];
-  if (page === "onice" || page === "goalies")
+  if (
+    page === "onice" ||
+    page === "goalies" ||
+    (plus && (page === "library" || page === "log"))
+  )
     return [
       { value: "sessions", label: "Sessions" },
       { value: "skills", label: "Skills" },
@@ -184,12 +190,14 @@ export function TrainingUnread({
   useTop(top);
   const lists =
     choose && !(visit.page === "goalies" && visit.detail === "findings")
-      ? listsOf(visit.page, staff)
+      ? listsOf(visit.page, staff, product === HONE_PLUS)
       : undefined;
   const first = lists?.[0]?.value;
-  const chosen = lists?.some(({ value }) => value === visit.detail)
-    ? visit.detail
-    : first;
+  // The drills and the log have addresses of their own.
+  const at = [visit.detail, visit.page].find((it) =>
+    lists?.some(({ value }) => value === it),
+  );
+  const chosen = at ?? first;
   const tabs: ReactNode = lists && (
     <Slab
       label={head.name}

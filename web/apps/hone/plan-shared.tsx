@@ -50,24 +50,17 @@ export function SharedPage({
   replace,
   copy,
   back,
-}: {
+}: Listed & {
   /** The menu's own word for the ice drills. */
   title: string;
-  editor: Editor;
   side: ReactNode;
-  open: OpenDrill;
   viewPlan: () => void;
   library: () => void;
   log: () => void;
-  start: (skate: Skate) => void;
-  /** A plan already stands: copying takes its place. */
-  replace: boolean;
-  copy: (id: string) => void;
   back: () => void;
 }) {
-  const { state, staff, busy, send } = editor;
+  const { state, staff, busy } = editor;
   const wide = useSide();
-  const [asked, ask] = useState<SharedSkate>();
   useTop(state.shared.length ? "accent" : "steel");
   if (!state.shared.length)
     return (
@@ -88,10 +81,6 @@ export function SharedPage({
         ]}
       />
     );
-  const names = (plan: SharedSkate) =>
-    plan.participants
-      .map((p, index) => label(p) + (plan.goalie && !index ? " (G)" : ""))
-      .join(", ");
   return (
     <article className="hone-library">
       <Styles href={css} />
@@ -113,6 +102,29 @@ export function SharedPage({
           </Actions>
         )}
       </Band>
+      <SharedList {...{ editor, open, start, replace, copy }} />
+    </article>
+  );
+}
+
+type Listed = {
+  editor: Editor;
+  open: OpenDrill;
+  start: (skate: Skate) => void;
+  /** A plan already stands: copying takes its place. */
+  replace: boolean;
+  copy: (id: string) => void;
+};
+
+function SharedList({ editor, open, start, replace, copy }: Listed) {
+  const { state, busy, send } = editor;
+  const [asked, ask] = useState<SharedSkate>();
+  const names = (plan: SharedSkate) =>
+    plan.participants
+      .map((p, index) => label(p) + (plan.goalie && !index ? " (G)" : ""))
+      .join(", ");
+  return (
+    <>
       <div className="hone-library__list">
         <ul className="hone-library__rows">
           {state.shared.map((plan) => {
@@ -205,6 +217,19 @@ export function SharedPage({
           </p>
         </ConfirmDialog>
       )}
-    </article>
+    </>
+  );
+}
+
+/** The same sessions in a sheet over OnIce Training. */
+export function SharedSheet(props: Listed) {
+  if (!props.editor.state.shared.length)
+    return <p className="hone-plan__none">{NO_SHARED_PLANS}</p>;
+  return (
+    <div className="hone-library hone-plan" data-plan="">
+      <Styles href={css} />
+      <Styles href={planCss} />
+      <SharedList {...props} />
+    </div>
   );
 }

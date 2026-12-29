@@ -212,7 +212,7 @@
           "style": 2
         },
         {
-          "label": "{{e:stats}} Coaching",
+          "label": "{{e:stats}} What to do",
           "style": 2
         }
       ],
@@ -276,7 +276,7 @@
       ],
       [
         {
-          "label": "{{e:game_day}} Reviewed clips",
+          "label": "{{e:game_day}} All film",
           "style": 5
         }
       ]

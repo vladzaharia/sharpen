@@ -1,0 +1,396 @@
+@layer screens {
+  /* What to do ends with its button on the first screen. */
+  .hone-reviews .hone-date__head {
+    --reel: clamp(20cqi + 30px, 100dvh - 718px, 62.5cqi);
+  }
+  .hone-reviews .hone-head__under {
+    margin-block-end: 12px;
+  }
+  .hone-reviews.hone-date .hone-head__under > .ui-slab {
+    inline-size: 100%;
+    min-inline-size: 0;
+  }
+  .hone-reviews .hone-date__poster {
+    min-block-size: 92px;
+    margin-block: 12px -12px;
+    padding-block-end: 0;
+  }
+  .hone-reviews .hone-date__poster .ui-poster {
+    --tall: 0.1;
+  }
+  .hone-reviews .hone-head__bar {
+    margin-block-end: 8px;
+  }
+  /* A line of words leans by its whole width. */
+  .hone-reviews .hone-date__poster[data-empty] {
+    min-block-size: 0;
+    margin-block: calc(100cqi * var(--tan) + 4px) 8px;
+  }
+  .hone-reviews__all {
+    font-weight: 650;
+  }
+  .hone-reviews__habit {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 16px;
+    min-block-size: 48px;
+    min-inline-size: 0;
+  }
+  .hone-reviews__habit > * {
+    min-inline-size: 0;
+  }
+
+  /* The blue line runs between what to improve and what to repeat. */
+  .hone-reviews__table {
+    --who: minmax(0, 38%);
+    --cells: 20% minmax(0, 1fr);
+    position: relative;
+    isolation: isolate;
+    container: dates / inline-size;
+  }
+  .hone-reviews__table[data-columns="1"] {
+    --who: minmax(0, 1fr);
+    --cells: auto;
+  }
+  .hone-reviews__table[data-columns="2"]::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0 auto 0 58%;
+    inline-size: 8px;
+    margin-inline-start: -4px;
+    background: var(--rink-blue);
+    transform: skewX(var(--slope));
+  }
+  .hone-reviews__heads,
+  .hone-reviews__table li {
+    display: grid;
+    grid-template-columns: var(--who) var(--cells) auto;
+    align-items: center;
+  }
+  .hone-reviews__heads {
+    font: 800 0.9375rem / 28px var(--heading);
+    font-stretch: 82%;
+  }
+  .hone-reviews__heads > :first-child {
+    grid-column: 2;
+    justify-self: end;
+    padding-inline-end: 12px;
+    white-space: nowrap;
+  }
+  .hone-reviews__heads > :last-child:not(:first-child) {
+    padding-inline-start: 14px;
+  }
+  .hone-reviews__table ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .hone-reviews__table li {
+    position: relative;
+    min-block-size: 68px;
+    border-block-start: 1.5px solid var(--faint);
+  }
+  .hone-reviews__table button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+  .hone-reviews__table > .ui-button {
+    min-block-size: 44px;
+    padding-inline: 0;
+    font-weight: 650;
+  }
+  /* The name is as large as its row to the finger. */
+  .hone-reviews__table li > button {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 9px;
+    text-align: start;
+  }
+  .hone-reviews__table li > button::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  .hone-reviews__table li b {
+    display: block;
+    font-size: 0.9375rem;
+    font-weight: 700;
+    line-height: 1.15;
+    overflow-wrap: break-word;
+  }
+  .hone-reviews__table li small {
+    color: var(--dim, inherit);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .hone-reviews__table li > button:focus-visible {
+    outline: none;
+  }
+  .hone-reviews__table li > button:focus-visible::after {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+  }
+  .hone-reviews__crest {
+    display: grid;
+    inline-size: 30px;
+    block-size: 30px;
+  }
+  .hone-reviews__cell {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    justify-content: end;
+    padding-inline-end: 10px;
+    pointer-events: none;
+  }
+  .hone-reviews__cell + .hone-reviews__cell {
+    justify-content: start;
+    padding-inline: 12px 0;
+  }
+  .hone-reviews__cell > button {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 3px;
+    min-inline-size: 44px;
+    min-block-size: 48px;
+    font: 750 0.8125rem / 1 var(--heading);
+    font-variant-numeric: tabular-nums;
+    pointer-events: auto;
+  }
+  .hone-reviews__cell i {
+    display: grid;
+    place-items: center;
+    inline-size: 32px;
+    block-size: 24px;
+    border: 2px solid currentColor;
+    transform: skewX(var(--slant));
+  }
+  .hone-reviews__cell [data-good] > i {
+    background: currentColor;
+  }
+  .hone-reviews__cell [data-good] svg {
+    color: var(--paint);
+  }
+  .hone-reviews__cell svg {
+    inline-size: 16px;
+    block-size: 16px;
+    stroke-width: 3;
+  }
+  .hone-reviews__cell [aria-current] {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 3px;
+  }
+  .hone-reviews__cell > button:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+  }
+  .hone-reviews__table strong {
+    font: 800 0.9375rem / 1 var(--heading);
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+    white-space: nowrap;
+  }
+  .hone-reviews__waits {
+    min-block-size: 300px;
+  }
+
+  /* It rises under the switch, as far as the slant leaves room. */
+  .hone-reviews__reel {
+    margin-block-start: -18px;
+    min-inline-size: 0;
+  }
+  .hone-reviews__reel[data-waits] {
+    min-block-size: calc(var(--reel) + 200px);
+  }
+  .hone-reviews__drill {
+    display: grid;
+    gap: 10px;
+    padding-block-start: 10px;
+    min-inline-size: 0;
+  }
+  .hone-reviews__do {
+    display: grid;
+    gap: 10px;
+    padding-block-start: 10px;
+  }
+  .hone-reviews__drill h3 {
+    margin: 0;
+    font: 900 1.75rem / 1 var(--heading);
+    font-stretch: 78%;
+    transform: skewY(var(--slope));
+    transform-origin: 0 100%;
+  }
+  .hone-reviews__drill p {
+    margin: 0;
+    line-height: 1.35;
+    text-wrap: pretty;
+  }
+  .hone-reviews__film {
+    scroll-margin-block-start: calc(var(--head) + var(--safe-top) + 12px);
+  }
+
+  /* The clip that is watched, inside its column. */
+  .hone-reviews__clip {
+    --pad: 0px;
+    --pad-r: 0px;
+    --reel-least: 0px;
+    --reel: 60cqi;
+    margin: 0 0 6px;
+    min-inline-size: 0;
+  }
+  .hone-reviews__clip > figcaption {
+    display: grid;
+    gap: 2px;
+    padding-block: 10px;
+  }
+  .hone-reviews__clip b {
+    font: 800 1.25rem / 1.1 var(--heading);
+    font-stretch: 82%;
+  }
+  .hone-reviews__clip figcaption > span {
+    color: var(--dim, var(--muted));
+    font-size: var(--t-small);
+  }
+
+  .hone-reviews__still {
+    display: block;
+    inline-size: 100%;
+  }
+  .hone-reviews__still > .hone-still {
+    --ratio: 1.75;
+    --still: 100%;
+  }
+  /* A crest without a picture stands by itself, not on an empty field. */
+  .hone-reviews__still .hone-reviews__plate {
+    display: grid;
+    place-items: center start;
+    background: none;
+    color: inherit;
+  }
+  .hone-reviews__still .hone-reviews__plate > .crest {
+    position: static;
+    inline-size: 44px;
+    block-size: 44px;
+    object-fit: contain;
+  }
+  .hone-reviews__way {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.9375rem;
+  }
+  .hone-reviews__way > svg {
+    flex: none;
+    inline-size: calc(18 * var(--icon));
+    block-size: calc(18 * var(--icon));
+    color: var(--muted);
+  }
+
+  /* Where the dates are narrow the name needs the room of the crest. */
+  @container dates (max-width: 20em) {
+    .hone-reviews__crest {
+      display: none;
+    }
+  }
+  /* With large text the name has a line of its own. */
+  @container dates (max-width: 14em) {
+    .hone-reviews__table li {
+      row-gap: 4px;
+      padding-block: 8px;
+    }
+    .hone-reviews__table li > button {
+      grid-column: 1 / -1;
+    }
+    .hone-reviews__cell,
+    .hone-reviews__table li > strong {
+      grid-row: 2;
+    }
+    .hone-reviews__table li > :nth-child(2) {
+      grid-column: 2;
+    }
+    .hone-reviews__cell + .hone-reviews__cell {
+      grid-column: 3;
+    }
+    .hone-reviews__table li > strong {
+      grid-column: -2 / -1;
+    }
+  }
+  @container shell-main (min-width: 48em) {
+    .hone-reviews .hone-date__poster {
+      min-block-size: 130px;
+    }
+  }
+  /* By its own column, which an open side makes narrow on a wide window. */
+  @container (min-width: 36em) {
+    .hone-reviews__do {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 24px;
+    }
+    .hone-reviews__do > :last-child {
+      min-inline-size: 260px;
+    }
+  }
+  @media (min-width: 75em) {
+    @container shell-main (min-width: 56em) {
+      .hone-reviews .hone-date__head {
+        --reel: clamp(20cqi + 34px, 100dvh - 690px, 520px);
+      }
+      .hone-reviews .hone-date__poster {
+        min-block-size: 120px;
+        margin-block: 38px -24px;
+      }
+      .hone-reviews .hone-date__poster .ui-poster {
+        --tall: 0.16;
+      }
+    }
+  }
+  /* A tall number leans higher, a flat window has no height to give away. */
+  @media (min-height: 1000px) {
+    .hone-reviews .hone-date__poster {
+      margin-block-start: 32px;
+    }
+  }
+  /* The picture gives way first. Where that is not enough it stands under the
+     button, which stays on the first screen. */
+  @media (max-height: 820px) {
+    .hone-reviews .hone-date__poster {
+      min-block-size: 52px;
+    }
+    .hone-reviews .hone-date__poster .ui-poster {
+      --tall: 0.08;
+    }
+    .hone-reviews__do {
+      order: -1;
+    }
+    .hone-reviews__reel {
+      margin-block-start: 0;
+    }
+  }
+  @media (max-height: 880px) {
+    @container shell-main (min-width: 48em) and (max-width: 55.99em) {
+      .hone-reviews__do {
+        order: -1;
+      }
+      .hone-reviews__reel {
+        margin-block-start: 0;
+      }
+    }
+  }
+  @media (max-height: 500px) {
+    .hone-reviews .hone-date__poster {
+      min-block-size: 0;
+    }
+  }
+}

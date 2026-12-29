@@ -1,9 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
+import { keyOf } from "../../../../src/team/coaching/report-key";
 import type { HubData } from "../data";
-import { Playhead } from "../film";
-import type { HomeProps } from "../hub";
 import { moments } from "../replay/moments";
-import { clipsBlock, latestClips } from "./clips";
+import { latestClips, playVisit } from "./clips";
 
 vi.mock("../replay/moments", () => ({ moments: vi.fn() }));
 vi.mock("../replay/answer", () => ({
@@ -29,24 +28,75 @@ describe("latestClips for a goalie", () => {
     ]);
   });
 
-  it("has no clips block when every play is a skater's", () => {
+  it("has none when every play is a skater's", () => {
     found("support");
     expect(latestClips(data, false)).toBeUndefined();
   });
+});
 
-  it.each([
-    ["keeps the film side black, as a skater's", false, true],
-    ["lights a save made in time", true, false],
-  ])("%s", (_, matched, quiet) => {
-    found("goalieSet");
-    const clips = latestClips(data, false);
-    if (!clips?.list[0]) throw new Error("no clips");
-    clips.list[0].matched = matched;
-    const props = { data } as unknown as HomeProps;
-    const film = new Playhead({ id: clips.game.id, start: 0, end: 10 });
-    expect(
-      clipsBlock(props, clips, film, { index: 0, side: "film" }, () => {})
-        .quiet,
-    ).toBe(quiet);
+describe("the large clip of Overview", () => {
+  const self = { id: "one", name: "Hollander", number: "24" };
+  const held = (key: string, clip: string) => ({
+    key,
+    hits: 1,
+    seen: 2,
+    unclear: 0,
+    games: [
+      {
+        id: "g",
+        title: "Wolves",
+        at: 0,
+        hits: 1,
+        seen: 2,
+        clips: [{ id: clip, angle: "rink", at: 40, matched: false }],
+      },
+    ],
+  });
+  const read = {
+    name: "Ice Owls",
+    practice: { self, roster: [self] },
+    reviews: [],
+    evidence: {
+      personal: [held("support", "mine")],
+      team: [held("retrieval", "ours")],
+      players: [{ id: "one", findings: [held("support", "mine")] }],
+      scouts: [],
+      matchups: [],
+    },
+  } as unknown as HubData;
+  const film = { id: "game-1", game: "g", startsAt: 0, opponent: "Wolves" };
+  const press = (key: string, clip: string, staff: boolean) =>
+    playVisit(read, staff, film as never, {
+      key: key as never,
+      clip,
+      start: 36,
+    });
+  const onDate = (subject: string, detail: string, watch: string) => ({
+    page: "date",
+    game: "g",
+    detail,
+    filters: { subject },
+    watch,
+  });
+
+  it("opens the date of the subject that holds the clip", () => {
+    expect(press("support", "mine", false)).toEqual(
+      onDate("personal", "support", "mine"),
+    );
+    expect(press("retrieval", "ours", false)).toEqual(
+      onDate("team", "retrieval", "ours"),
+    );
+    // A Captain's own clip stands under their name among Players.
+    expect(press("support", "mine", true)).toEqual(
+      onDate(`player-${keyOf("one")}`, "support", "mine"),
+    );
+  });
+
+  it("opens the replay where no date holds the clip", () => {
+    expect(press("scout4", "theirs", false)).toEqual({
+      page: "replays",
+      game: "game-1",
+      at: 36,
+    });
   });
 });

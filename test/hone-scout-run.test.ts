@@ -537,6 +537,53 @@ describe("scouting by itself", () => {
       );
     }));
 
+  const marks = (kv: SyncKvStorage) => [
+    ...kv.list({ prefix: "hone-scout:sheet:" }),
+  ];
+
+  it.each([
+    ["a missing page", { status: 404 }, 0],
+    ["a page gone", { status: 410 }, 0],
+    ["a refusal for good", { status: 0, refused: "disallowed" }, 0],
+    ["a budget spent", { status: 0, refused: "budget" }, 1],
+    ["a server's fault", { status: 500 }, 1],
+  ] as const)(
+    "keeps the mark of a page only while it is tried again, after %s",
+    (_, answer, left) =>
+      run(async (ctx) => {
+        ctx.core.storage.kv.put("hone-scout:sheet:k", [
+          { job: "j", provider: "khl", gameRef: "53470" },
+        ]);
+        autoScoutResponse(ctx.core, {
+          key: "k",
+          body: "",
+          fromCache: false,
+          fetchedAt: now * 1000,
+          ...answer,
+        });
+        expect(marks(ctx.core.storage.kv)).toHaveLength(left);
+      }),
+  );
+
+  it("waits for no page of a reading it has given up", () =>
+    run(async (ctx) => {
+      await ctx.order();
+      const job = await home(ctx, worn(1, [4, 8, 15]));
+      await runAutoScout(ctx.core, now + 900);
+      // Another reading waits for the same page.
+      const [[key, asked] = []] = marks(ctx.core.storage.kv);
+      ctx.core.storage.kv.put(key as string, [
+        ...(asked as object[]),
+        { job: "other", provider: "khl", gameRef: "53470" },
+      ]);
+      await runAutoScout(ctx.core, now + 30 * 86400);
+      expect(ctx.report()).toMatchObject({ reason: "no_sheet" });
+      expect(marks(ctx.core.storage.kv)).toEqual([
+        [key, [expect.objectContaining({ job: "other" })]],
+      ]);
+      expect(await stored(ctx.env, job)).toEqual([]);
+    }));
+
   it("carries on from storage after a restart in every state", () =>
     run(async (ctx, storage) => {
       await ctx.order();

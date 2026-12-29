@@ -1,14 +1,7 @@
 import { ChevronLeft } from "lucide-react";
 import { type MouseEvent, useLayoutEffect, useRef, useState } from "react";
 import { Button, Empty, IconButton } from "../../../../packages/ui/src";
-import {
-  GAME_PREP,
-  HEAD_TO_HEAD,
-  OPPONENT_BRIEF,
-  PLAYER_COACHING,
-  REVIEWS,
-  SCOUTING,
-} from "../../../../src/copy";
+import { GAME_PREP, REVIEWS, SCOUTING } from "../../../../src/copy";
 import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
 import { PageBack } from "../../../shell/back";
 import { Styles } from "../../../shell/styles";
@@ -16,11 +9,12 @@ import { scrollerOf } from "../../scroller";
 import { stopPlayback } from "../lesson";
 import { reviewLink } from "../links";
 import { useHonePages } from "../pages";
+import { playerOf } from "../players/model";
 import { askPlan } from "../practice/asked";
 import { Prep } from "../prep";
 import prep from "../prep.css?url";
 import { MyPrep } from "../prep-mine";
-import { Meeting, Opponent, Scouting } from "../prep-scout";
+import { Brief, Meeting, Opponent, Scouting } from "../prep-scout";
 import { Match, Matchups } from "../prep-versus";
 import { TEAM } from "./band";
 import { Film } from "./finding";
@@ -35,7 +29,6 @@ import {
   type Surface,
 } from "./model";
 import { PlayerReview } from "./personal";
-import { ForCaptains, Players } from "./players";
 import { reportLink } from "./report-model";
 import styles from "./review.css?url";
 import { Team } from "./team";
@@ -52,6 +45,7 @@ function first({
   example,
 }: ReviewProps): Page {
   if (example) return example;
+  const who = playerOf(data, player) ?? player;
   if (staff && opponentRef && (start === "scouting" || start === "matchups"))
     return reportLink(data, start, opponentRef, game);
   switch (start) {
@@ -62,11 +56,9 @@ function first({
     case "review":
       if (staff && !player)
         return { name: "team", game: game ?? data.last?.id };
-      return { name: "review", player: staff ? player : undefined, game, move };
+      return { name: "review", player: staff ? who : undefined, game, move };
     case "players":
-      return player
-        ? { name: "review", player, game, move }
-        : { name: "players", game };
+      return { name: "review", player: who, game, move };
     case "scouting":
       return game ? { name: "meeting", game } : { name: "scouting" };
     default:
@@ -82,30 +74,26 @@ function phaseName(
   // A player has no bench: the page is the same until the game is over.
   if (!staff) return phase === 2 ? "After the game" : GAME_PREP;
   const at = phase ?? (!next ? 2 : next.startsAt <= now ? 1 : 0);
-  return ["Before the game", "Bench cues", "After the game"][at];
+  return ["Before the game", "Bench cues", "After the game", "Bench cues"][at];
 }
 
 function title(page: Page, staff: boolean) {
   switch (page.name) {
     case "prep":
-      return staff ? OPPONENT_BRIEF : GAME_PREP;
+      return staff ? SCOUTING : GAME_PREP;
     case "review":
       return REVIEWS;
-    case "players":
-      return PLAYER_COACHING;
     case "team":
       return TEAM.title;
     case "film":
       return REVIEWS;
     case "scouting":
-      return SCOUTING;
     case "opponent":
-      return "Scouting";
-    case "meeting":
-      return "Game review";
     case "matchups":
     case "match":
-      return HEAD_TO_HEAD;
+      return SCOUTING;
+    case "meeting":
+      return "Game review";
   }
 }
 
@@ -123,14 +111,14 @@ function screen(page: Page, surface: Surface, clip: ReviewProps["clip"]) {
       return (
         <PlayerReview surface={surface} game={page.game} player={page.player} />
       );
-    case "players":
-      return <Players surface={surface} game={page.game} />;
     case "film":
       return <Film surface={surface} page={page} clip={clip} />;
     case "scouting":
       return <Scouting surface={surface} />;
     case "opponent":
-      return (
+      return page.key === undefined && !page.game && !page.habits ? (
+        <Brief surface={surface} id={page.id} />
+      ) : (
         <Opponent
           surface={surface}
           id={page.id}
@@ -319,7 +307,7 @@ function Workspace(props: ReviewProps & { allowed: boolean; scope: string }) {
         ...(reports?.goalies && visit
           ? [
               {
-                name: "Goalie coaching",
+                name: "What to do",
                 coaching: true,
                 go: () =>
                   visit({
@@ -463,19 +451,21 @@ function Workspace(props: ReviewProps & { allowed: boolean; scope: string }) {
             disabled={props.busy}
             listed={pages?.fromHome}
           />
-          <h1 className="sr-only">
-            {page.name === "prep"
-              ? phaseName(data, page, staff)
-              : title(page, staff)}
-          </h1>
+          {/* Scouting names itself in its own head. */}
+          {(page.name === "meeting" || !staff) && (
+            <h1 className="sr-only">
+              {page.name === "prep"
+                ? phaseName(data, page, staff)
+                : title(page, staff)}
+            </h1>
+          )}
           {screen(page, surface, clip)}
         </fieldset>
       </div>
     );
   // Reviews, team findings, the players and one finding stand in one frame.
   const framed =
-    page.name === "players" ||
-    (allowed && (personal || page.name === "team" || page.name === "film"));
+    allowed && (personal || page.name === "team" || page.name === "film");
   return (
     <div
       className={
@@ -517,8 +507,6 @@ function Workspace(props: ReviewProps & { allowed: boolean; scope: string }) {
         )}
         {allowed ? (
           screen(page, surface, clip)
-        ) : page.name === "players" && data.hone && data.plus ? (
-          <ForCaptains surface={surface} />
         ) : (
           <Empty>Review unavailable</Empty>
         )}

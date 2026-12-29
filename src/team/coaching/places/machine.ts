@@ -27,6 +27,11 @@ const awayAfter = 12 * hour;
 const failuresKept = 10;
 /** How long the program's port is taken before the operators hear of it. */
 const portHeld = 15 * 60_000;
+/** How long a free machine may have another film program before the operators hear of it: it fetches a release's by
+ * itself within minutes. */
+const behindHeld = 3 * hour;
+/** A machine not heard for this long was off meanwhile. A shorter silence may be a download that fails. */
+const behindSilent = hour;
 /** A courier not heard for this long was not seen to have the port taken meanwhile. */
 const courierSilent = 5 * 60_000;
 /** How long the old key opens once the new one is used. */
@@ -54,12 +59,13 @@ const messages = {
   short: "Film jobs keep ending early. Check the machine.",
   port: "Film cannot start: another program has its port.",
   learning: "No teaching for 7 days.",
+  behind: "The machine runs an older version. Games go elsewhere.",
 };
 export type Trouble = keyof typeof messages;
 type Owed = { what: Trouble; since: number; tries: number; next: number };
 export type Part = "numbers" | "puck";
 /** Why the store last gave the machine no film to read. */
-export type Idle = "no_film" | "no_time" | "resting";
+export type Idle = "no_film" | "no_time" | "resting" | "no_map";
 /** What the learning store says of itself: numbers and fixed words, nothing of any film. */
 type Bar =
   | "answered"
@@ -98,6 +104,8 @@ export type Learned = {
     | { what: "failed"; part: Part; bar: Bar | null; trial?: true }
     /** A network that went live was taken back. */
     | { what: "back"; part: Part; bar: Bar | null }
+    /** It has no network or open set to start from. */
+    | { what: "empty"; part: Part }
     /** So many nights its form for the machine's graphics was tried, and none came. */
     | { what: "form"; part: Part; nights: number }
     /** So many nights in a row its teaching, its trial or its watch got no step further. */
@@ -318,7 +326,12 @@ export class MachineNotes {
       failures: this.#storage.kv.get<MachineNow["failures"]>("failures") ?? [],
     };
   }
-  async note(state: string, report: Report | undefined, origin: string) {
+  async note(
+    state: string,
+    report: Report | undefined,
+    origin: string,
+    has: string | null,
+  ) {
     const at = Date.now();
     const before = this.#storage.kv.get<Last>("machine");
     this.#storage.kv.put<Last>("machine", { at, state, origin, report });
@@ -349,6 +362,22 @@ export class MachineNotes {
       }
       this.#storage.kv.put("port", held);
     } else if (report) this.#storage.kv.delete("port");
+    const behind = this.#storage.kv.get<{ since: number; told?: true }>(
+      "behind",
+    );
+    if (has === this.#env.HONE_PACKAGE) this.#storage.kv.delete("behind");
+    // It names none where a release needs libraries that only its own update brings.
+    else if (state === "free" && this.#env.HONE_PACKAGE) {
+      const held = behind ?? { since: at };
+      if (!before || at - before.at >= behindSilent) held.since = at;
+      if (!held.told && at - held.since >= behindHeld) {
+        held.told = true;
+        this.#owe("behind");
+      }
+      this.#storage.kv.put("behind", held);
+    }
+    // A break starts the hours anew; what was told stays told.
+    else if (!behind?.told) this.#storage.kv.delete("behind");
     if (report?.left) this.#owe("film");
     await this.#schedule();
   }

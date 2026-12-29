@@ -135,6 +135,22 @@
     --h: 158px;
     margin: 12px calc(var(--pad-r) * -1) 0 calc(var(--pad) * -1);
   }
+  /* Drawn large: the sweaters are what one sees first. */
+  .hone-library
+    .hone-library__ice[data-near]
+    > .hone-library__ice-in
+    > .hone-library__cut
+    > .hone-drills__still
+    > svg {
+    scale: 1.35;
+  }
+  .hone-library__facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 18px;
+    margin: 14px 0 0;
+    font: 600 1rem / 1.3 var(--body);
+  }
   .hone-library__duo {
     display: flex;
     flex-wrap: wrap;
@@ -144,7 +160,9 @@
   .hone-library__duo > .button {
     flex: 1 1 auto;
     min-block-size: 56px;
-    min-inline-size: max-content;
+    /* Its words stay on one line while they fit: a row wraps first, and large
+       text on a narrow phone wraps the words inside the page. */
+    max-inline-size: 100%;
   }
   .hone-library__duo > .button:first-child {
     flex-grow: 2.4;
@@ -230,8 +248,9 @@
     margin-block-start: 6px;
   }
   .hone-library__count h2 {
-    flex: 1;
+    /* As wide as its words: on the slant a wider box reaches up over the chips. */
     margin: 0;
+    margin-inline-end: auto;
     font: 850 1.375rem / 1 var(--heading);
     font-stretch: 78%;
     white-space: nowrap;
@@ -508,7 +527,7 @@
 
   @media (min-width: 68.75em) {
     .hone-library--unread {
-      --band-top: 24px;
+      --band-top: 14px;
       margin-block-start: -16px;
     }
     /* Rally's pages leave a whole header's height above themselves. */
@@ -978,5 +997,236 @@
   }
   .hone-library details[open] .hone-library__name small > svg {
     scale: 1 -1;
+  }
+}
+
+@layer screens {
+  @media (min-width: 68.75em) {
+    .hone-library .hone-library__place {
+      --band-top: 14px;
+    }
+  }
+  /* The button of what leads stands whole on the first screen: the pictures give way. */
+  .hone-library__clip {
+    --reel: clamp(140px, 100dvh - 720px, 340px);
+    --reel-least: 0px;
+    margin-block-end: 6px;
+  }
+  /* A name on one line leaves its room to the picture. */
+  .hone-library__clip:has(+ .ui-poster[data-lines="1"]) {
+    --reel: clamp(140px, 100dvh - 560px, 420px);
+  }
+  .hone-library__first > .hone-start {
+    margin-block-start: 10px;
+  }
+  .hone-library__cue {
+    margin: 0 0 12px;
+    font: 750 var(--t-lead) / 1.2 var(--heading);
+    font-stretch: 84%;
+    text-wrap: pretty;
+  }
+  .hone-library__acts {
+    margin-block-start: 10px;
+  }
+  .hone-library__streams,
+  .hone-library__skill {
+    padding-inline: var(--pad) var(--pad-r);
+  }
+  .hone-library__skill {
+    display: grid;
+    gap: 20px;
+    padding-block-end: 32px;
+  }
+  .hone-library__more {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .hone-library__acts [aria-pressed="true"] {
+    background: var(--solid);
+    color: var(--solid-ink);
+  }
+  @media (max-width: 47.99em) {
+    .hone-library__clip {
+      --reel: clamp(116px, 100dvh - 706px, 200px);
+    }
+    /* The clip has its time under it: the name gives way for the button. */
+    .hone-library__clip + .ui-poster[data-capped] {
+      --tall: 0.125;
+    }
+    .hone-library__clip:has(+ .ui-poster[data-lines="1"]) {
+      --reel: clamp(116px, 100dvh - 610px, 62.5cqi);
+    }
+    .hone-library__place .hone-library__first > .hone-library__ice {
+      --h: clamp(96px, calc(100svh - 716px), 158px);
+    }
+  }
+
+  /* A session's two pictures are as tall as the button beneath allows. */
+  .hone-library__place .hone-library__first > .hone-library__ice[data-near] {
+    --h: clamp(110px, calc(100svh - 690px), 216px);
+  }
+  @media (min-height: 700.01px) and (max-width: 47.99em) {
+    .hone-library__place .hone-library__first > .hone-library__ice[data-near] {
+      --h: clamp(96px, calc(100svh - 684px), 200px);
+      & + .ui-poster {
+        --tall: 0.17;
+      }
+    }
+  }
+
+  /* The plan's bar takes a row of the first screen: what leads stands closer. */
+  @media (min-height: 700.01px) and (max-width: 47.99em) {
+    .hone-library:has(.hone-library__planfoot) {
+      .hone-library__clip:has(+ .hone-step__say) {
+        --reel: clamp(100px, 100dvh - 726px, 200px);
+        margin-block-end: 0;
+      }
+      .hone-library__clip + .hone-step__say .ui-poster {
+        --tall: 0.108;
+      }
+      .hone-library__first > .hone-start {
+        margin-block-start: 2px;
+      }
+    }
+  }
+
+  /* On a small phone, or one on its side, the main button waits on the bar. */
+  @media (max-height: 700px) and (max-width: 47.99em), (max-height: 480px) {
+    .hone-library:has(.hone-library__planfoot) {
+      --foot: 64px;
+    }
+    .hone-library__place .hone-library__clip {
+      --reel: 76px;
+    }
+    .hone-library__place
+      .hone-library__first
+      > .hone-library__ice:is([data-near], *) {
+      --h: 84px;
+    }
+    .hone-library__first > :is(.hone-start, .hone-library__duo) {
+      display: contents;
+    }
+    .hone-library__first .ui-poster[data-capped] {
+      --tall: 0.085;
+    }
+    .hone-library__first > .hone-library__duo > .button--primary,
+    .hone-library__first > .button--primary,
+    .hone-library__first > .hone-start > .hone-start__go {
+      position: sticky;
+      z-index: 2;
+      inset-block-end: calc(
+        var(--nav, 0px) +
+        var(--safe-bottom, 0px) +
+        var(--foot, 0px) +
+        6px
+      );
+      inline-size: 100%;
+      margin-block: 10px 8px;
+    }
+  }
+  .hone-library__first > .hone-log__sum {
+    margin-block-start: 26px;
+  }
+  /* On its side the picture stands beside the words. */
+  @media (max-height: 480px) and (min-width: 40em) {
+    .hone-library__first {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-auto-rows: max-content;
+      align-items: start;
+      column-gap: 18px;
+    }
+    .hone-library__first > *,
+    .hone-library__first > :is(.hone-start, .hone-library__duo) > * {
+      grid-column: 2;
+    }
+    /* The name, then the button, then what to think of. */
+    .hone-library__first > .hone-step__say {
+      display: contents;
+    }
+    .hone-library__first > .hone-step__say > * {
+      grid-column: 2;
+    }
+    .hone-library__first > .hone-step__say > .ui-poster {
+      margin-block-start: 12px;
+    }
+    .hone-library__first > .hone-step__say > :not(.ui-poster) {
+      order: 1;
+      margin-block-start: 8px;
+    }
+    /* The plan stands at the end of the page: the bar would take a sixth of the screen. */
+    .hone-library:has(.hone-library__planfoot) {
+      --foot: 0px;
+    }
+    .hone-library__place
+      .hone-library__first
+      > :is(.hone-library__ice, .hone-library__clip) {
+      grid-row: 1 / span 9;
+      grid-column: 1;
+      margin-inline-end: 0;
+    }
+    .hone-library__clip :is(.hone-reel, .hone-ruler) {
+      margin-inline-end: 0;
+    }
+  }
+
+  /* On a phone the plan is one black bar under the thumb. */
+  .hone-library__planfoot {
+    display: flex;
+    align-items: stretch;
+    position: sticky;
+    z-index: 5;
+    inset-block-end: calc(var(--nav, 0px) + var(--safe-bottom, 0px));
+    background: var(--black);
+    color: var(--white);
+  }
+  @media (max-height: 480px) {
+    .hone-library__planfoot {
+      position: static;
+    }
+  }
+  .hone-library__planfoot > button {
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+  }
+  .hone-library__planfoot > button:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -4px;
+  }
+  .hone-library__planfoot > button[data-open] {
+    display: grid;
+    flex: 1;
+    align-content: center;
+    gap: 7px;
+    min-inline-size: 0;
+    min-block-size: 64px;
+    padding: 9px var(--pad);
+    font: 800 1.0625rem / 1.15 var(--heading);
+    font-stretch: 82%;
+    text-align: start;
+  }
+  .hone-library__planfoot > button[data-start] {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    padding-inline: 22px var(--pad-r, var(--pad));
+    background: var(--paint);
+    color: var(--paint-on);
+    clip-path: polygon(10px 0, 100% 0, 100% 100%, 0 100%);
+    font: 850 1.25rem / 1 var(--heading);
+    font-stretch: 78%;
+  }
+  .hone-library__planfoot > button:disabled {
+    cursor: default;
+    opacity: 0.45;
+  }
+  .hone-library__planfoot svg {
+    inline-size: 20px;
+    block-size: 20px;
   }
 }

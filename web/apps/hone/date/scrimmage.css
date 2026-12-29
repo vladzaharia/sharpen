@@ -1,0 +1,120 @@
+@layer screens {
+  .hone-scrimmage__shared {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .hone-scrimmage__shared li {
+    flex: 0 0 max(54px, 2.75rem);
+  }
+  .hone-scrimmage__shared li > * {
+    display: grid;
+    align-content: end;
+    justify-items: center;
+    inline-size: 100%;
+    block-size: calc(118px + 1.5rem);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: 700 var(--t-small) / 1.6 var(--body);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .hone-scrimmage__shared button {
+    cursor: pointer;
+  }
+  .hone-scrimmage__shared .ui-sweater {
+    --sweater: 48px;
+    margin-block-end: -5px;
+  }
+  .hone-scrimmage__shared i {
+    inline-size: 34px;
+    block-size: calc(4px + 62px * var(--share));
+    background: currentColor;
+  }
+  .hone-scrimmage__shared + .button {
+    justify-self: start;
+    margin-inline-start: -10px;
+    padding-inline: 10px;
+  }
+  .hone-scrimmage__acts,
+  .hone-scrimmage__duo {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .hone-scrimmage__acts > *,
+  .hone-scrimmage__duo > * {
+    flex: 1 1 max-content;
+  }
+  .hone-scrimmage__form {
+    --accent: var(--hone);
+    --on-accent: var(--hone-ink);
+    --on: var(--hone);
+    --on-ink: var(--hone-ink);
+    --focus: var(--hone);
+    display: grid;
+    gap: 18px;
+  }
+  .hone-scrimmage__both {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .hone-scrimmage__both > :first-child {
+    flex: 1;
+  }
+  .hone-scrimmage__both > .ui-sweater {
+    --sweater: 72px;
+  }
+  .hone-scrimmage__example,
+  .hone-scrimmage__example > div,
+  .hone-scrimmage__read {
+    display: grid;
+    align-content: start;
+    gap: 14px;
+    min-inline-size: 0;
+  }
+  .hone-scrimmage__film p {
+    margin: 0;
+    text-wrap: pretty;
+  }
+  .hone-scrimmage__story {
+    font-weight: 700;
+  }
+  .hone-scrimmage__story small {
+    display: block;
+    margin-block-start: 4px;
+    font-weight: 600;
+  }
+  .hone-scrimmage__pick {
+    display: flex;
+    align-items: end;
+    gap: 6px;
+  }
+  .hone-scrimmage__pick > :first-child {
+    flex: 1;
+    min-inline-size: 0;
+  }
+  .hone-scrimmage__read {
+    gap: 8px;
+  }
+  .hone-scrimmage__read h3 {
+    margin: 0;
+    font: 850 1.5rem / 1.1 var(--heading);
+    font-stretch: 78%;
+  }
+  @container shell-main (min-width: 48em) {
+    .hone-scrimmage__example {
+      grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+      gap: 26px;
+    }
+    .hone-scrimmage__example > :only-child {
+      grid-column: 1 / -1;
+    }
+  }
+}

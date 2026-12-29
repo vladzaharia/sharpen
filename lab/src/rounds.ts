@@ -10,6 +10,7 @@ import rules from "../../video/teach/rules.json";
 import manifest from "../../video/weights.json";
 import type { Bar, Learned } from "./lab";
 import {
+  firstOf,
   floorOf,
   isEnough,
   Live,
@@ -1455,6 +1456,11 @@ export class Rounds {
         kind === "kept" && comparedOf(part, role).includes(name),
     );
   }
+  /** What the third reading is made with: the first network, or the released one when the first saw a game taken out. */
+  private yardstick(part: Part): Net {
+    const first = firstOf(part);
+    return this.marked(part, first.sha256) ? floorOf(part) : first;
+  }
   /**
    * The readings of a game that are compared, made or not. In a trial the live network's is the kept one, and the new
    * one's and the floor's are made for it. In a watch the new one is live, and only the old one's is made.
@@ -1462,7 +1468,7 @@ export class Rounds {
   private readings(row: RoundRow, film: Film): Reading[] {
     const { part } = row;
     const old = this.against(row);
-    const floor = floorOf(part).sha256;
+    const floor = this.yardstick(part).sha256;
     const rows = this.uncounted(row.name);
     const beside = (role: Role, net: string): Reading => {
       const made = rows.find(
@@ -1558,7 +1564,7 @@ export class Rounds {
   /** A network of this part, as the film program is handed it. */
   private netOf(part: Part, sha256: string): Net {
     const { net, before } = this.live.of(part);
-    const known = [net, before, floorOf(part)].find(
+    const known = [net, before, floorOf(part), firstOf(part)].find(
       (one) => one?.sha256 === sha256,
     );
     if (known) return known;
@@ -1880,7 +1886,8 @@ export class Rounds {
       const readings: Beside["readings"] = {};
       for (const { role, net, made, minutes } of all) {
         // The puck's networks are compared on the same looks, so the program opens each.
-        const { bytes } = role === "new" ? this.ownOf(row) : floorOf(part);
+        const { bytes } =
+          role === "new" ? this.ownOf(row) : this.yardstick(part);
         const onnx =
           part === "puck" && role !== "old"
             ? give({ net: true, key: net }, `${role}.onnx`, {
@@ -2761,9 +2768,11 @@ export class Rounds {
         !["nothing", "closed", "withdrawn", "back"].includes(state),
     );
     const last = rows.at(-1);
-    // Its network was never entered, or none is left that never saw a game taken out.
-    if (LAB_TEACH.program && !this.base(part))
-      return [{ what: "failed", part, bar: null }];
+    // Its network was never entered, or none is left that never saw a game taken out, or its open set is missing.
+    const empty =
+      LAB_TEACH.program && !(this.base(part) && this.open(part))
+        ? [{ what: "empty" as const, part }]
+        : [];
     const due = this.due(part, films);
     const lacks = due && "lacks" in due ? this.named(part, due.lacks) : [];
     // A round that was begun since does not hide it, and one that went live does.
@@ -2832,7 +2841,7 @@ export class Rounds {
       live && live.form_nights >= LATE
         ? [{ what: "form" as const, part, nights: live.form_nights }]
         : [];
-    return [...gone.slice(-1), ...formless, ...of()];
+    return [...empty, ...gone.slice(-1), ...formless, ...of()];
   }
   /** What a line in the log says of a round that ended. */
   static outcome(row: RoundRow, kind: TurnRow["kind"]) {

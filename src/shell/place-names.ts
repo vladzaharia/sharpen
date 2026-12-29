@@ -1,17 +1,13 @@
 import {
-  COACHING,
   GAME_FILM,
   GAME_FOCUS,
   GAME_PREP,
   GOALIE_TRAINING,
   GROUP_PLAN,
-  HEAD_TO_HEAD,
   MANAGE_FILM,
   MY_FOCUS,
   MY_PLAN,
   OPEN_ICE,
-  OPPONENT_BRIEF,
-  PLAYER_COACHING,
   REVIEWED_CLIPS,
   REVIEWS,
   SCOUTING,
@@ -193,47 +189,65 @@ function known(app: Product, path: string, search: URLSearchParams) {
 }
 
 /** The color of the head that comes. */
-export type WaitPaint = "accent" | "teal" | "black";
+export type WaitPaint = "accent" | "teal" | "steel" | "black";
 type Head = [name: string, paint: WaitPaint];
 
 const onice: Head = [TRAINING_TITLES.onice, "accent"];
 const goalie: Head = [GOALIE_TRAINING, "accent"];
-const reviews: Head = [REVIEWS, "teal"];
 
 /** The head of a section of the training page, from its address alone. `staff` is Rally, where the
- * captains are. A section that is not here opens the overview. */
-function headOf(search: URLSearchParams, staff: boolean): Head | undefined {
+ * captains are, `plain` a team without Hone+, whose goalies have a page of their own. A section
+ * that is not here opens the overview. */
+function headOf(
+  search: URLSearchParams,
+  staff: boolean,
+  plain: boolean,
+): Head | undefined {
   const of = (key: string) => search.get(key) ?? "";
   const net = of("role") === "goalie" || of("detail") === "goalie";
+  const ice = plain && (net || of("section") === "goalies") ? goalie : onice;
+  const reviews: Head = [REVIEWS, of("half") === "do" ? "teal" : "steel"];
   const heads: Record<string, Head> = {
-    onice: net ? goalie : onice,
+    onice: ice,
     sessions: onice,
-    library: net ? goalie : onice,
+    library: ice,
     basics: onice,
     log: onice,
-    goalies: of("detail") === "findings" ? reviews : goalie,
+    goalies: of("detail") === "findings" ? reviews : ice,
     plan: [staff ? GROUP_PLAN : MY_PLAN, "accent"],
     skate: [staff ? GROUP_PLAN : MY_PLAN, "accent"],
     shared: [SHARED_PLANS, "accent"],
     away: [TRAINING_TITLES.away, "teal"],
-    development: [SKILL_PLAN, "black"],
-    path: [SKILL_PLAN, "black"],
-    coaching: [COACHING, "teal"],
+    development: [SKILL_PLAN, plain ? "black" : "teal"],
+    path: plain ? [SKILL_PLAN, "black"] : onice,
+    reviews,
+    coaching: [REVIEWS, "teal"],
     focus: [staff ? GAME_FOCUS : MY_FOCUS, "teal"],
     ice: [OPEN_ICE, "teal"],
-    // With a time in its address the film itself opens.
-    scrimmages: of("replay") ? [GAME_FILM, "black"] : [SCRIMMAGES, "teal"],
-    watch: [REVIEWED_CLIPS, "teal"],
-    replays: [GAME_FILM, "black"],
-    prep: [staff ? OPPONENT_BRIEF : GAME_PREP, "teal"],
+    // With a time in its address the film itself opens, else the list of it under Reviews.
+    scrimmages: of("replay")
+      ? [GAME_FILM, "black"]
+      : of("detail")
+        ? [SCRIMMAGES, "teal"]
+        : reviews,
+    replays: of("replay") ? [GAME_FILM, "black"] : reviews,
+    // Only an opponent's clips have a page of their own.
+    watch: /^(scout|club)-/.test(of("subject"))
+      ? [REVIEWED_CLIPS, "teal"]
+      : reviews,
+    prep: [staff ? SCOUTING : GAME_PREP, "teal"],
     findings: reviews,
     review: reviews,
+    example: reviews,
     film: reviews,
     team: reviews,
-    players: [PLAYER_COACHING, "teal"],
+    players: reviews,
     scouting: [SCOUTING, "teal"],
-    matchups: [HEAD_TO_HEAD, "teal"],
+    matchups: [SCOUTING, "teal"],
     video: [MANAGE_FILM, "black"],
+    camera: ["Behind the net", "teal"],
+    // Goes without a name, as the overview does.
+    privacy: ["", "teal"],
   };
   // Captains have no log, workouts or skill plan of their own.
   if (staff && ["log", "away", "development"].includes(of("section"))) return;
@@ -241,7 +255,7 @@ function headOf(search: URLSearchParams, staff: boolean): Head | undefined {
 }
 
 /** The training page's section at this address, where the address names one. */
-function section(app: Product, path: string): Head | undefined {
+function section(app: Product, path: string, plain = false): Head | undefined {
   const [page = "", query] = path.split("?", 2);
   const clean = page.replace(/(.)\/+$/, "$1");
   const staff = app === "gameday";
@@ -251,14 +265,14 @@ function section(app: Product, path: string): Head | undefined {
       : app !== "player" || clean !== playerPaths.hone
   )
     return;
-  return headOf(new URLSearchParams(query), staff);
+  return headOf(new URLSearchParams(query), staff, plain);
 }
 
 /** What the place at this address is called, or the app where the address does not tell. `path` is
  * the internal path with its query. */
-export function placeName(app: Product, path: string): string {
-  const head = section(app, path);
-  if (head) return head[0];
+export function placeName(app: Product, path: string, plain = false): string {
+  const head = section(app, path, plain);
+  if (head?.[0]) return head[0];
   const [page = "", query] = path.split("?", 2);
   return (
     known(app, page.replace(/(.)\/+$/, "$1"), new URLSearchParams(query)) ??
@@ -270,13 +284,12 @@ export function placeName(app: Product, path: string): string {
  * has another word for Training, and the address does not tell. Where it is known that the team has
  * no Hone+, its pages open the overview and wait as it does. */
 export function waitHead(app: Product, path: string, plain = false): Head {
-  const head = section(app, path);
+  const head = section(app, path, plain);
   if (head && !(plain && head[1] !== "accent" && head[0] !== MANAGE_FILM))
     return head;
   const name = head ? "" : placeName(app, path);
   return [name === "Training" ? "" : name, "accent"];
 }
-export const waitName = (app: Product, path: string) => waitHead(app, path)[0];
 
 /** The sides of Home, which take a part of a wide page. The first frame leaves them their room, so
  * that the banner does not become narrower once the scripts are in. */

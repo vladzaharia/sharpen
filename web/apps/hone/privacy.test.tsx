@@ -3,15 +3,17 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { workspaceKey } from "../../client";
+import { About } from "./hub/about";
 import { PrivacyPage } from "./privacy";
 import {
   type HonePrivacy,
   markPrivacySeen,
   privacyQuery,
 } from "./privacy-read";
-import { PrivacyFoot, PrivacyRow } from "./privacy-ways";
+import { PrivacyRow } from "./privacy-ways";
 
 vi.mock("./privacy.css?url", () => ({ default: "/privacy.css" }));
+vi.mock("./film/plus.css?url", () => ({ default: "/plus.css" }));
 vi.mock("./learn/frame", () => ({
   Frame: ({ below }: { below: ReactNode }) => below,
 }));
@@ -54,22 +56,16 @@ const refused = async () => {
   return client;
 };
 
-const ways = (
-  <>
-    <PrivacyFoot guild="g" staff={false} open={() => {}} />
-    <PrivacyRow guild="g" staff={false} />
-  </>
-);
+const row = <PrivacyRow guild="g" staff={false} />;
+const foot = <About data={{ guildId: "g" }} staff={false} go={() => {}} />;
 
 describe("the way in to Hone+ privacy", () => {
   it("shows where the address answers", () => {
-    const html = shown(ways, read(text(2)));
-    expect(html).toContain(">Privacy</span></button>");
+    const html = shown(row, read(text(2)));
     expect(html).toContain("Hone+ privacy");
   });
   it("shows nothing where the address refuses or fails", async () => {
-    const html = shown(ways, await refused());
-    expect(html).not.toContain("Privacy</");
+    const html = shown(row, await refused());
     expect(html).not.toContain("Hone+ privacy");
   });
   it.each([
@@ -77,12 +73,10 @@ describe("the way in to Hone+ privacy", () => {
     ["an older version seen", 1, true],
     ["this version seen", 2, false],
   ])("says it changed only for %s", (_, seen, changed) => {
-    const html = shown(
-      <PrivacyFoot guild="g" staff={false} open={() => {}} />,
-      read(text(seen)),
-    );
+    const html = shown(foot, read(text(seen)));
     expect(html.includes("Hone+ privacy changed")).toBe(changed);
-    expect(html.includes(">Privacy</span></button>")).toBe(!changed);
+    expect(html).toContain("Privacy</button>");
+    expect(html).toMatch(/hone\+\/player/);
   });
 });
 

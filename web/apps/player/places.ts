@@ -1,7 +1,6 @@
 import type { CrestTeam } from "../../../packages/ui/src";
 import {
   BLOCKED_PEOPLE,
-  COACHING,
   GOALIE_TRAINING,
   MY_PROFILE,
   OPEN_ICE,
@@ -247,13 +246,15 @@ export function stridePlaces(
         "training",
         signFor("film"),
         REVIEWS,
-        hone("findings"),
-        "film clips replays scrimmages focus",
+        hone("reviews"),
+        "film clips game replays scrimmages open focus coaching coach notes reviewed team",
       );
       const reviews = entries.at(-1);
       // One player's review, the team's and what the film shows are this page too.
       if (reviews)
         reviews.also = [
+          "findings",
+          "coaching",
           "review",
           "players",
           "team",
@@ -271,13 +272,6 @@ export function stridePlaces(
           section: "goalies",
           detail: "findings",
         }),
-      );
-      add(
-        "training",
-        signFor("coaching"),
-        COACHING,
-        hone("coaching"),
-        "coach notes",
       );
       add(
         "training",

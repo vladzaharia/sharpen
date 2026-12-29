@@ -1,5 +1,6 @@
 import { runInDurableObject } from "cloudflare:test";
 import { env as bindings } from "cloudflare:workers";
+import { Temporal } from "@js-temporal/polyfill";
 import {
   afterAll,
   afterEach,
@@ -25,16 +26,18 @@ import {
 import type { FeedResponse } from "../src/team/league/provider";
 import { leagueSources } from "../src/team/league/source";
 import { teamModule } from "../src/team/module";
-import sheet from "./fixtures/khl/g53470_game_53470_scoresheet_complete.html?raw";
+import hansons from "./fixtures/khl/division_team_stats_22824.html?raw";
+import shoresys from "./fixtures/khl/division_team_stats_24004.html?raw";
+import empty from "./fixtures/khl/division_team_stats_empty.synth.html?raw";
 import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
-const found = leagueSources().find((s) => s.sheet);
-if (!found) throw new Error("Missing a source with sheets");
+const found = leagueSources().find((s) => s.divisionStats);
+if (!found) throw new Error("Missing a source with a page of a team's season");
 const provider = found.id;
 const guild = "saved-sheets";
 const HOUR = 3_600_000;
-const MINUTE = 60_000;
+const WEEK = 7 * 86_400_000;
 const DAY = 24 * HOUR;
 const NOW = Date.UTC(2030, 0, 15, 20);
 
@@ -59,7 +62,7 @@ function store() {
   const kept = new Map<string, SavedSheet>();
   const asked: SavedGame[][] = [];
   const puts: string[] = [];
-  const state = { down: false, lose: false };
+  const state = { down: false };
   return {
     films,
     kept,
@@ -82,10 +85,28 @@ function store() {
         puts.push(start);
         if (films.has(start)) kept.set(start, sheet);
       }
-      if (state.lose) throw new Error("Lost");
     },
   };
 }
+
+/** The two teams, their pages and what those list. */
+const HOME = "24004";
+const AWAY = "22824";
+const PAGES: Record<string, string> = { [HOME]: shoresys, [AWAY]: hansons };
+// Three of the first team wear 0 on the page, one of the second.
+const SIX = {
+  skaters: [
+    1, 13, 22, 34, 38, 39, 44, 46, 52, 54, 59, 60, 61, 76, 77, 78, 84, 88, 91,
+    94,
+  ],
+  goalies: [1, 38, 54],
+};
+const BROS = {
+  skaters: [
+    0, 4, 5, 8, 14, 15, 18, 19, 20, 21, 22, 23, 26, 32, 33, 37, 42, 51, 57,
+  ],
+  goalies: [57],
+};
 
 /** A final game of a division this server reads. */
 function game(
@@ -96,7 +117,7 @@ function game(
 ) {
   sql.exec(
     `INSERT INTO division_results(provider,league_ref,season_ref,division_ref,game_ref,home_ref,away_ref,home_score,
-     away_score,local_start,fetched_at) VALUES(?,'l','s',?,?,'1','2',4,2,?,1)`,
+     away_score,local_start,fetched_at) VALUES(?,'9941','2143',?,?,'${HOME}','${AWAY}',4,2,?,1)`,
     provider,
     division,
     ref,
@@ -104,8 +125,18 @@ function game(
   );
 }
 
+type Sent = {
+  guild: string;
+  id: string;
+  key: string;
+  cls: number;
+  background?: boolean;
+  notBefore?: number;
+};
+
 function harness(storage: DurableObjectStorage) {
-  const sent: { guild: string; id: string; key: string; cls: number }[] = [];
+  const sent: Sent[] = [];
+  const forgotten: string[] = [];
   const to = store();
   const unused = async () => {
     throw new Error("Unexpected operation");
@@ -118,15 +149,17 @@ function harness(storage: DurableObjectStorage) {
       guildId: guild,
       fetch: "full",
       feed: () => ({
-        async request(guild, id, { key, cls }) {
+        async request(guild, id, { key, cls, background, notBefore }) {
           if (state.cut) throw new Error("Cut off");
-          sent.push({ guild, id, key, cls });
+          sent.push({ guild, id, key, cls, background, notBefore });
         },
         image: unused,
         scope: unused,
         status: unused,
         reserve: unused,
-        forget: unused,
+        async forget(_, keys) {
+          forgotten.push(...keys);
+        },
       }),
     },
   };
@@ -136,112 +169,351 @@ function harness(storage: DurableObjectStorage) {
     sql,
     to,
     sent,
+    forgotten,
     state,
     day: () => savedSheetsDay(core),
+    /** The league's answer to one ask: the team's own page unless told otherwise. */
     answer(part: Partial<FeedResponse> = {}, to = sent.at(-1)) {
       const response: FeedResponse = {
         key: to?.key ?? "",
         status: 200,
-        body: sheet,
+        body: PAGES[to?.key.split(":").at(-1) ?? ""] ?? "",
         fromCache: false,
-        fetchedAt: 1,
+        fetchedAt: Date.now(),
         ...part,
       };
       storage.transactionSync(() =>
         teamModule.league?.(core, to?.id ?? "", response),
       );
     },
+    answerAll(part: Partial<FeedResponse> = {}) {
+      for (const one of sent) this.answer(part, one);
+    },
     wake: () => savedSheetsWake(storage, core.env as Env, Date.now()),
-    stored: () => sql.exec("SELECT * FROM hone_saved_sheets").toArray(),
+    stored: () =>
+      sql
+        .exec("SELECT * FROM hone_saved_sheets ORDER BY game_ref DESC")
+        .toArray(),
   };
 }
 const FILMED = "2030-01-10T20:00";
+/** The league's starts are Pacific time, and a list counts from a page read 12 hours on. */
+const listedFrom = (start: string) =>
+  Temporal.PlainDateTime.from(start).toZonedDateTime("America/Los_Angeles")
+    .epochMilliseconds +
+  12 * HOUR;
+const TEAMS = [
+  [HOME, "Shoresy's Six"],
+  [AWAY, "Hanson Bros"],
+] as const;
+function seed(sql: SqlStorage) {
+  for (const [ref, name] of TEAMS)
+    sql.exec(
+      "INSERT INTO league_teams(provider,league_ref,season_ref,league_team_ref,name,seen_at) VALUES(?,'9941','2143',?,?,1)",
+      provider,
+      ref,
+      name,
+    );
+  game(sql, "53470", FILMED);
+}
 let servers = 0;
 const run = (f: (ctx: ReturnType<typeof harness>) => Promise<void>) =>
   runInDurableObject(
     (bindings as Env).WORKSHOPS.getByName(`${guild}-${++servers}`),
     async (_, { storage }) => {
-      for (const [ref, name] of [
-        ["1", "Shoresy's Six"],
-        ["2", "Hanson Bros"],
-      ])
-        storage.sql.exec(
-          "INSERT INTO league_teams(provider,league_ref,season_ref,league_team_ref,name,seen_at) VALUES(?,'l','s',?,?,1)",
-          provider,
-          ref as string,
-          name as string,
-        );
-      game(storage.sql, "53470", FILMED);
+      seed(storage.sql);
       const ctx = harness(storage);
       ctx.to.films.add(FILMED);
       await f(ctx);
     },
   );
 
-/** Any page of the league that is no sheet, after which a game has its start. */
+/** Any page of the league that nothing here waits for, after which a game has its start. */
 const page = { guild, id: "other", key: "other", cls: 0 };
 
-describe("the numbers dressed in a saved league game", () => {
-  it("asks for the one sheet the store lacks and hands over numbers alone", () =>
+describe("the numbers of a saved league game", () => {
+  it("asks for both teams' pages of the season and hands over numbers alone", () =>
     run(async (ctx) => {
-      game(ctx.sql, "53471", "2030-01-11T20:00");
       await ctx.day();
       expect(ctx.to.asked).toEqual([
-        [
-          {
-            start: "2030-01-11T20:00",
-            home: "Shoresy's Six",
-            away: "Hanson Bros",
-          },
-          { start: FILMED, home: "Shoresy's Six", away: "Hanson Bros" },
-        ],
+        [{ start: FILMED, home: "Shoresy's Six", away: "Hanson Bros" }],
       ]);
-      // Behind everything else the league is asked for.
-      expect(ctx.sent).toEqual([
-        {
+      // Behind everything else the league is asked for, and never for a score sheet.
+      expect(ctx.sent).toEqual(
+        [HOME, AWAY].map((team) => ({
           guild,
-          id: "saved-sheet:53470",
-          key: expect.any(String),
+          id: `saved-numbers:${team}`,
+          key: expect.stringMatching(
+            new RegExp(`:division:stats:2143:${team}$`),
+          ),
           cls: 0,
-        },
-      ]);
-      ctx.answer();
+          background: true,
+          notBefore: listedFrom(FILMED),
+        })),
+      );
+      ctx.answerAll();
       expect(JSON.stringify(ctx.stored())).not.toMatch(
-        /Player|Shoresy|Hanson/i,
+        /Jade|Sauriol|Shoresy|Hanson/i,
       );
       expect(ctx.wake()).toContain(Date.now() + 100);
       await ctx.day();
-      const numbers = ctx.to.kept.get(FILMED) as SavedSheet;
-      expect(Object.keys(numbers)).toEqual(["home", "away"]);
-      for (const [team, skaters, goalies] of [
-        [numbers.home, 14, 1],
-        [numbers.away, 13, 2],
-      ] as const) {
-        expect(Object.keys(team)).toEqual(["skaters", "goalies"]);
-        expect([team.skaters.length, team.goalies.length]).toEqual([
-          skaters,
-          goalies,
-        ]);
-        expect([...team.skaters, ...team.goalies].every(Number.isInteger)).toBe(
-          true,
-        );
-        expect(team.skaters).toEqual([...team.skaters].sort((a, b) => a - b));
-      }
-      expect(ctx.stored()).toEqual([]);
-      // Nothing more is asked, today or later.
+      expect(ctx.to.kept.get(FILMED)).toEqual({ home: SIX, away: BROS });
+    }));
+
+  it("takes the page another read asked for", () =>
+    run(async (ctx) => {
+      await ctx.day();
+      for (const one of ctx.sent)
+        ctx.answer({}, { ...one, id: "division:team" });
+      // The job says nothing: the row knows its team.
+      await ctx.day();
+      expect(ctx.to.kept.get(FILMED)).toEqual({ home: SIX, away: BROS });
+    }));
+
+  it("asks for a team once a week, and hands a new game what it has", () =>
+    run(async (ctx) => {
+      await ctx.day();
+      ctx.answerAll();
+      await ctx.day();
+      const next = "2030-01-14T20:00";
+      game(ctx.sql, "53471", next);
+      ctx.to.films.add(next);
       later(DAY);
       await ctx.day();
-      later(30 * DAY);
+      expect(ctx.to.kept.get(next)).toEqual({ home: SIX, away: BROS });
+      expect(ctx.sent).toHaveLength(2);
+      // A week on the lists are old.
+      later(WEEK);
+      const last = "2030-01-20T20:00";
+      game(ctx.sql, "53472", last);
+      ctx.to.films.add(last);
       await ctx.day();
-      expect(ctx.sent).toHaveLength(1);
-      expect(ctx.to.puts).toHaveLength(1);
+      expect(ctx.sent).toHaveLength(4);
+      expect(ctx.to.kept.has(last)).toBe(false);
+    }));
+
+  it("reads a team's page once more, 12 hours after a game it was read too early for", () =>
+    run(async (ctx) => {
+      await ctx.day();
+      ctx.answerAll();
+      // This game started two hours before those pages were read.
+      const next = "2030-01-15T10:00";
+      game(ctx.sql, "53471", next);
+      ctx.to.films.add(next);
+      ctx.answer({}, page);
+      await ctx.day();
+      expect([...ctx.to.kept.keys()]).toEqual([FILMED]);
+      expect(ctx.sent).toHaveLength(2);
+      vi.setSystemTime(listedFrom(next) - 1);
+      ctx.core.storage.kv.put("saved-numbers-next", 0);
+      await ctx.day();
+      expect(ctx.sent).toHaveLength(2);
+      later(DAY);
+      await ctx.day();
+      expect(ctx.sent.slice(2).map((one) => one.notBefore)).toEqual([
+        listedFrom(next),
+        listedFrom(next),
+      ]);
+      for (const one of ctx.sent.slice(2)) ctx.answer({}, one);
+      await ctx.day();
+      expect(ctx.to.kept.get(next)).toEqual({ home: SIX, away: BROS });
+      later(DAY);
+      await ctx.day();
+      expect(ctx.sent).toHaveLength(4);
+    }));
+
+  it("asks for no page until a game it lacks is 12 hours old", () =>
+    run(async (ctx) => {
+      ctx.to.films.delete(FILMED);
+      const next = "2030-01-15T10:00";
+      game(ctx.sql, "53471", next);
+      ctx.to.films.add(next);
+      await ctx.day();
+      expect(ctx.sent).toEqual([]);
+      later(DAY);
+      await ctx.day();
+      expect(ctx.sent).toHaveLength(2);
+    }));
+
+  it("reads 0 as no number where two of a team wear it", () =>
+    run(async (ctx) => {
+      await ctx.day();
+      ctx.answerAll();
+      await ctx.day();
+      const { home, away } = ctx.to.kept.get(FILMED) as SavedSheet;
+      expect([...home.skaters, ...home.goalies]).not.toContain(0);
+      expect(away.skaters).toContain(0);
+    }));
+
+  it("leaves out the number of anybody left out", () =>
+    run(async (ctx) => {
+      ctx.sql.exec(
+        "INSERT INTO forgotten_league_players(provider,league_ref,player_ref) VALUES(?,'9941','684790')",
+        provider,
+      );
+      // By name; and one number two of them wear.
+      for (const [ref, name] of [
+        ["a", "Trina Sida"],
+        ["b", "Melanie Stam"],
+      ]) {
+        ctx.sql.exec(
+          "INSERT INTO league_players(provider,league_ref,player_ref,name,seen_at) VALUES(?,'9941',?,?,1)",
+          provider,
+          ref as string,
+          name as string,
+        );
+        ctx.sql.exec(
+          "INSERT INTO hidden_league_players(provider,league_ref,player_ref) VALUES(?,'9941',?)",
+          provider,
+          ref as string,
+        );
+      }
+      await ctx.day();
+      ctx.answerAll();
+      await ctx.day();
+      expect(ctx.to.kept.get(FILMED)?.home).toEqual({
+        skaters: SIX.skaters.filter((n) => ![76, 91].includes(n)),
+        goalies: SIX.goalies,
+      });
+    }));
+
+  it("holds back numbers kept from before somebody was left out", () =>
+    run(async (ctx) => {
+      await ctx.day();
+      ctx.answerAll();
+      ctx.sql.exec(
+        "INSERT INTO forgotten_league_players(provider,league_ref,player_ref) VALUES(?,'9941','684790')",
+        provider,
+      );
+      await ctx.day();
+      expect(ctx.to.puts).toEqual([]);
+      later(WEEK);
+      await ctx.day();
+      ctx.answerAll();
+      await ctx.day();
+      expect(ctx.to.kept.get(FILMED)?.home.skaters).not.toContain(91);
+    }));
+
+  it("holds back numbers when somebody else is left out in another's place", () =>
+    run(async (ctx) => {
+      const leave = (table: string, ref: string) =>
+        ctx.sql.exec(
+          `INSERT INTO ${table}(provider,league_ref,player_ref) VALUES(?,'9941',?)`,
+          provider,
+          ref,
+        );
+      leave("forgotten_league_players", "684790");
+      await ctx.day();
+      ctx.answerAll();
+      ctx.sql.exec("DELETE FROM forgotten_league_players");
+      leave("forgotten_league_players", "664622");
+      await ctx.day();
+      expect(ctx.to.puts).toEqual([]);
+      expect(JSON.stringify(ctx.stored())).not.toMatch(/684790|664622/);
+    }));
+
+  it.each<[string, Partial<FeedResponse>, string]>([
+    ["no players", { body: empty }, "partial"],
+    ["no page", { status: 404, body: "" }, "refused"],
+    ["a refusal", { status: 403, body: "" }, "refused"],
+    ["a slow-down", { status: 429, body: "" }, "refused"],
+    ["forbidden", { status: 0, body: "", refused: "disallowed" }, "refused"],
+  ])(
+    "hands over nothing after %s, and asks again a week later",
+    (_, part, outcome) =>
+      run(async (ctx) => {
+        await ctx.day();
+        ctx.answerAll(part);
+        expect(ctx.stored()).toMatchObject([
+          { numbers: null, outcome },
+          { numbers: null, outcome },
+        ]);
+        later(WEEK - 1);
+        await ctx.day();
+        expect(ctx.sent).toHaveLength(2);
+        later(DAY);
+        await ctx.day();
+        expect(ctx.sent).toHaveLength(4);
+        expect(ctx.to.puts).toEqual([]);
+      }),
+  );
+
+  it("takes fewer than eight numbers for no list", () =>
+    run(async (ctx) => {
+      // All but seven of the twenty on the page.
+      for (const ref of [
+        ...["664622", "663755", "664560", "684921", "664547", "664550"],
+        ...["664546", "663725", "663891", "664549", "663789", "664552"],
+      ])
+        ctx.sql.exec(
+          "INSERT INTO forgotten_league_players(provider,league_ref,player_ref) VALUES(?,'9941',?)",
+          provider,
+          ref,
+        );
+      await ctx.day();
+      ctx.answerAll();
+      await ctx.day();
+      expect(ctx.stored()).toMatchObject([
+        { outcome: null },
+        { numbers: null, outcome: "partial" },
+      ]);
+      expect(ctx.to.puts).toEqual([]);
+    }));
+
+  it.each(["budget", "scope"] as const)(
+    "asks again the next day for what was held back: %s",
+    (refused) =>
+      run(async (ctx) => {
+        await ctx.day();
+        ctx.answerAll({ status: 0, body: "", refused });
+        // New games on the same day do not make it ask again.
+        game(ctx.sql, "53471", "2030-01-14T20:00");
+        ctx.answer({}, page);
+        await ctx.day();
+        expect(ctx.sent).toHaveLength(2);
+        later(DAY);
+        await ctx.day();
+        expect(ctx.sent).toHaveLength(4);
+      }),
+  );
+
+  it("takes back the score sheets that wait, unless another asks for one too", () =>
+    run(async (ctx) => {
+      for (const [ref, key] of [
+        ["53470", "alone"],
+        ["53460", "a-job"],
+        ["53461", "a-video"],
+        ["53462", "a-scout"],
+        ["53463", "numbers"],
+        [`2143/${HOME}`, "numbers"],
+      ])
+        ctx.sql.exec(
+          "INSERT INTO hone_saved_sheets(provider,league_ref,season_ref,game_ref,key,tries,next_at) VALUES(?,'9941','2143',?,?,1,0)",
+          provider,
+          ref as string,
+          key as string,
+        );
+      ctx.sql.exec(
+        "INSERT INTO league_jobs(id,kind,request_key,state,due_at,updated_at) VALUES('j','game-sheet','a-job','waiting',0,0)",
+      );
+      ctx.sql.exec(
+        "INSERT INTO hone_sheet_asks(job,key,ask) VALUES('v','a-video','{}')",
+      );
+      ctx.core.storage.kv.put("hone-scout:sheet:a-scout", []);
+      await ctx.day();
+      expect(ctx.forgotten).toEqual(["alone"]);
+      expect(ctx.stored()).toMatchObject([
+        { game_ref: `2143/${HOME}` },
+        { game_ref: `2143/${AWAY}` },
+      ]);
+      expect(ctx.sent.every((one) => one.key.includes(":stats:"))).toBe(true);
     }));
 
   it("asks once a day, and once for two alarms at a time", () =>
     run(async (ctx) => {
       await Promise.all([ctx.day(), ctx.day()]);
       expect(ctx.to.asked).toHaveLength(1);
-      expect(ctx.sent).toHaveLength(1);
+      expect(ctx.sent).toHaveLength(2);
       expect(ctx.wake()).toEqual([NOW + DAY]);
       later(DAY - 1);
       await ctx.day();
@@ -249,38 +521,30 @@ describe("the numbers dressed in a saved league game", () => {
       later(1);
       await ctx.day();
       expect(ctx.to.asked).toHaveLength(2);
-      expect(ctx.sent).toHaveLength(1);
+      expect(ctx.sent).toHaveLength(2);
     }));
 
-  it("takes an answer delivered twice, and one that comes too late, once", () =>
+  it("takes an answer delivered twice once", () =>
     run(async (ctx) => {
       await ctx.day();
-      ctx.answer();
+      ctx.answerAll();
       const once = ctx.stored();
-      ctx.answer();
+      ctx.answerAll({ status: 404, body: "" });
       expect(ctx.stored()).toEqual(once);
-      await ctx.day();
-      ctx.answer();
-      expect(ctx.stored()).toEqual([]);
-      expect(ctx.to.puts).toHaveLength(1);
     }));
 
-  it("hands them over again when the store's answer was lost", () =>
+  it("hands them over again when the store did not take them", () =>
     run(async (ctx) => {
       vi.spyOn(console, "error").mockImplementation(() => {});
       await ctx.day();
-      ctx.answer();
-      ctx.to.state.lose = true;
+      ctx.answerAll();
+      vi.spyOn(ctx.to, "put").mockRejectedValueOnce(new Error("Lost"));
       await ctx.day();
-      expect(ctx.stored()).toHaveLength(1);
-      expect(ctx.wake()).toEqual([NOW + HOUR, NOW + HOUR]);
-      ctx.to.state.lose = false;
+      expect(ctx.wake()).toEqual([NOW + HOUR]);
       later(HOUR);
       await ctx.day();
-      expect(ctx.stored()).toEqual([]);
-      expect(ctx.to.puts).toHaveLength(2);
       expect(ctx.to.kept.size).toBe(1);
-      expect(ctx.sent).toHaveLength(1);
+      expect(ctx.sent).toHaveLength(2);
     }));
 
   it("tries a store that is down, or older than this, each hour and asks the league nothing", () =>
@@ -296,90 +560,31 @@ describe("the numbers dressed in a saved league game", () => {
       ctx.to.state.down = false;
       later(HOUR);
       await ctx.day();
-      expect(ctx.sent).toHaveLength(1);
+      expect(ctx.sent).toHaveLength(2);
     }));
 
-  it("counts an ask that was cut off, and makes it again on its day", () =>
+  it("counts an ask that was cut off, and makes it again a week later", () =>
     run(async (ctx) => {
       vi.spyOn(console, "error").mockImplementation(() => {});
       ctx.state.cut = true;
       await ctx.day();
-      expect(ctx.stored()).toMatchObject([{ tries: 1 }]);
+      expect(ctx.stored()).toHaveLength(1);
       ctx.state.cut = false;
       later(HOUR);
       await ctx.day();
-      expect(ctx.sent).toEqual([]);
-      later(3 * DAY);
+      // The other team was never asked for.
+      expect(ctx.sent.map((one) => one.id)).toEqual([`saved-numbers:${AWAY}`]);
+      later(WEEK);
       await ctx.day();
-      expect(ctx.sent).toHaveLength(1);
-      expect(ctx.stored()).toMatchObject([{ tries: 2 }]);
-    }));
-
-  it("asks three times in all for a sheet that never is whole", () =>
-    run(async (ctx) => {
-      for (let day = 0; day < 40; day++) {
-        const before = ctx.sent.length;
-        await ctx.day();
-        if (ctx.sent.length > before) ctx.answer({ status: 404, body: "" });
-        later(DAY);
-      }
-      expect(ctx.sent).toHaveLength(3);
-      expect(ctx.stored()).toMatchObject([{ tries: 3, numbers: null }]);
-    }));
-
-  it.each(["budget", "scope"] as const)(
-    "does not count what was held back, and asks again the next day: %s",
-    (refused) =>
-      run(async (ctx) => {
-        await ctx.day();
-        later(60_000);
-        ctx.answer({ status: 0, body: "", refused });
-        expect(ctx.stored()).toMatchObject([{ tries: 0 }]);
-        // New games on the same day do not make it ask again.
-        game(ctx.sql, "53471", "2030-01-14T20:00");
-        ctx.answer({}, page);
-        await ctx.day();
-        expect(ctx.sent).toHaveLength(1);
-        later(DAY);
-        await ctx.day();
-        expect(ctx.sent).toHaveLength(2);
-      }),
-  );
-
-  it("asks no more where the league forbids it", () =>
-    run(async (ctx) => {
-      await ctx.day();
-      ctx.answer({ status: 0, body: "", refused: "disallowed" });
-      later(30 * DAY);
-      await ctx.day();
-      expect(ctx.sent).toHaveLength(1);
-    }));
-
-  it("drops numbers it cannot read, and hands over the rest", () =>
-    run(async (ctx) => {
-      game(ctx.sql, "53471", "2030-01-11T20:00");
-      ctx.to.films.add("2030-01-11T20:00");
-      await ctx.day();
-      later(5 * MINUTE);
-      await ctx.day();
-      for (const one of ctx.sent) ctx.answer({}, one);
-      ctx.sql.exec(
-        "UPDATE hone_saved_sheets SET numbers='{\"home\":' WHERE game_ref='53471'",
+      expect(ctx.sent.map((one) => one.id).slice(1)).toContain(
+        `saved-numbers:${HOME}`,
       );
-      later(5 * MINUTE);
-      await ctx.day();
-      expect([...ctx.to.kept.keys()]).toEqual([FILMED]);
-      // Asked for afresh.
-      expect(ctx.sent.map((one) => one.id).slice(2)).toEqual([
-        "saved-sheet:53471",
-      ]);
-      expect(ctx.stored()).toMatchObject([{ game_ref: "53471", tries: 1 }]);
     }));
 
   it("knows a team by the name on the results page alone, also when that comes last", () =>
     run(async (ctx) => {
       ctx.answer({}, page);
-      ctx.sql.exec("DELETE FROM league_teams WHERE league_team_ref='2'");
+      ctx.sql.exec("DELETE FROM league_teams WHERE league_team_ref=?", AWAY);
       await ctx.day();
       expect(ctx.to.asked).toEqual([[]]);
       // From another game of the same team.
@@ -406,36 +611,19 @@ describe("the numbers dressed in a saved league game", () => {
       }),
   );
 
-  it("keeps none when somebody on the sheet is shown to nobody", () =>
-    run(async (ctx) => {
-      ctx.sql.exec(
-        "INSERT INTO league_players(provider,league_ref,player_ref,name,seen_at) VALUES(?,'l','x','Player 2',1)",
-        provider,
-      );
-      ctx.sql.exec(
-        "INSERT INTO hidden_league_players(provider,league_ref,player_ref) VALUES(?,'l','x')",
-        provider,
-      );
-      await ctx.day();
-      ctx.answer();
-      expect(ctx.stored()).toMatchObject([{ numbers: null }]);
-    }));
-
-  it("lets go of an ask whose film has gone, and of numbers nobody has film for", () =>
+  it("lets go of a team whose film has gone once its week is over", () =>
     run(async (ctx) => {
       await ctx.day();
+      ctx.answer({}, ctx.sent[0]);
       ctx.to.films.clear();
       later(DAY);
       await ctx.day();
-      expect(ctx.stored()).toEqual([]);
-      ctx.to.films.add(FILMED);
-      later(DAY);
-      await ctx.day();
-      ctx.answer();
-      ctx.to.films.clear();
+      expect(ctx.stored()).toHaveLength(2);
+      later(WEEK);
       await ctx.day();
       expect(ctx.stored()).toEqual([]);
-      expect(ctx.to.kept.size).toBe(0);
+      // Its page is the division read's too: nothing is taken back.
+      expect(ctx.forgotten).toEqual([]);
     }));
 
   it("names no game without a sure start or a readable name, and one of two divisions once", () =>
@@ -445,70 +633,13 @@ describe("the numbers dressed in a saved league game", () => {
       await ctx.day();
       expect(ctx.to.asked[0]).toHaveLength(1);
       ctx.sql.exec(
-        "UPDATE league_teams SET name='--' WHERE league_team_ref='2'",
+        "UPDATE league_teams SET name='--' WHERE league_team_ref=?",
+        AWAY,
       );
       later(DAY);
       await ctx.day();
       expect(ctx.to.asked[1]).toEqual([]);
     }));
-
-  it("asks for one sheet at a time, newest first, the next one minutes later", () =>
-    run(async (ctx) => {
-      for (const n of [1, 2]) {
-        const start = `2029-12-0${n}T20:00`;
-        game(ctx.sql, `6${n}`, start);
-        ctx.to.films.add(start);
-      }
-      await ctx.day();
-      expect(ctx.sent.map((one) => one.id)).toEqual(["saved-sheet:53470"]);
-      expect(ctx.wake()).toEqual([NOW + 5 * MINUTE]);
-      // An answer, and new games with it, do not bring the next ask forward.
-      ctx.answer();
-      await ctx.day();
-      game(ctx.sql, "53471", "2030-01-14T20:00");
-      ctx.answer({}, page);
-      await ctx.day();
-      expect(ctx.sent).toHaveLength(1);
-      later(5 * MINUTE);
-      await ctx.day();
-      expect(ctx.sent.map((one) => one.id)).toEqual([
-        "saved-sheet:53470",
-        "saved-sheet:62",
-      ]);
-    }));
-
-  it("rests a sheet after it was refused three times", () =>
-    run(async (ctx) => {
-      for (let n = 0; n < 3; n++) {
-        await ctx.day();
-        ctx.answer({ status: 403, body: "" });
-        later(3 * DAY);
-      }
-      later(30 * DAY);
-      await ctx.day();
-      expect(ctx.sent).toHaveLength(3);
-      expect(ctx.stored()).toMatchObject([{ tries: 3 }]);
-    }));
-
-  it.each([403, 429])("stops for a day at the first refusal: %i", (status) =>
-    run(async (ctx) => {
-      game(ctx.sql, "53471", "2030-01-11T20:00");
-      ctx.to.films.add("2030-01-11T20:00");
-      await ctx.day();
-      ctx.answer({ status, body: "" });
-      // Only a slow-down keeps the try.
-      expect(ctx.stored()).toMatchObject([
-        { tries: status === 429 ? 0 : 1, outcome: "refused" },
-      ]);
-      later(DAY - 1);
-      await ctx.day();
-      expect(ctx.sent).toHaveLength(1);
-      expect(ctx.wake()).toEqual([Date.now() + 100]);
-      later(1);
-      await ctx.day();
-      expect(ctx.sent).toHaveLength(2);
-    }),
-  );
 
   it("runs again at once when a results page has brought new games, and only then", () =>
     run(async (ctx) => {
@@ -520,15 +651,10 @@ describe("the numbers dressed in a saved league game", () => {
       ctx.answer({}, page);
       expect(ctx.wake()).toEqual([NOW + DAY]);
       game(ctx.sql, "53471", "2030-01-14T20:00");
-      ctx.to.films.add("2030-01-14T20:00");
-      later(5 * MINUTE);
+      later(5 * 60_000);
       ctx.answer({}, page);
       expect(ctx.wake()).toEqual([Date.now() + 100]);
       await ctx.day();
-      expect(ctx.sent.map((one) => one.id)).toEqual([
-        "saved-sheet:53470",
-        "saved-sheet:53471",
-      ]);
       expect(ctx.wake()).toEqual([Date.now() + DAY]);
     }));
 
@@ -562,28 +688,17 @@ describe("the numbers dressed in a saved league game", () => {
           .splice(0)
           .map(([said]) => JSON.parse(said as string))
           .filter(({ event }) => event === "saved_sheets");
-      const starts = ["2030-01-08T20:00", "2030-01-09T20:00"];
-      game(ctx.sql, "53468", starts[0] as string);
-      game(ctx.sql, "53469", starts[1] as string);
       // One film is of a game this server does not know.
-      for (const start of [...starts, "2030-01-07T20:00"])
-        ctx.to.films.add(start);
-      for (let ask = 0; ask < 3; ask++) {
-        await ctx.day();
-        later(5 * MINUTE);
-      }
-      expect(lines()).toEqual([line(4, 3, {})]);
-      const [whole, partial, refused] = ctx.sent;
-      ctx.answer({}, whole);
-      ctx.answer({}, whole);
+      ctx.to.films.add("2030-01-07T20:00");
+      await ctx.day();
+      expect(lines()).toEqual([line(2, 1, {})]);
+      const [home, away] = ctx.sent;
       for (let twice = 0; twice < 2; twice++) {
-        ctx.answer({ status: 404, body: "" }, partial);
-        ctx.answer({ status: 0, body: "", refused: "disallowed" }, refused);
+        ctx.answer({}, home);
+        ctx.answer({ status: 404, body: "" }, away);
       }
       await ctx.day();
-      expect(lines()).toEqual([
-        line(3, 2, { came: 1, partial: 1, refused: 1 }),
-      ]);
+      expect(lines()).toEqual([line(2, 1, { came: 1, refused: 1 })]);
       later(DAY);
       await ctx.day();
       expect(lines()).toEqual([]);

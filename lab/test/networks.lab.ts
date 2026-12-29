@@ -10,8 +10,8 @@ import {
 } from "../../src/team/coaching/places/networks";
 import openSet from "../../video/open-set.json";
 import manifest from "../../video/weights.json";
-import { missingOf, wordOf } from "../src/networks";
-import type { Part } from "../src/rules";
+import { firstOf, missingOf, weightsOf, wordOf } from "../src/networks";
+import { PARTS, type Part } from "../src/rules";
 import { env, HOUR, lab, learned, NOW, rows, saved, taken } from "./machine";
 
 const DAY = 24 * HOUR;
@@ -111,6 +111,11 @@ async function watched() {
   await trial("numbers-1", A);
   expect(await switchTo("numbers-1")).toBeNull();
 }
+
+it("keeps the first network of each part in the list of weights", () => {
+  for (const part of PARTS)
+    expect(weightsOf(part).versions).toHaveProperty(firstOf(part).sha256);
+});
 
 describe("which network is live", () => {
   it("is the floor, both parts, until a round goes live", async () => {

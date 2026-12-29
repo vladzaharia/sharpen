@@ -13,7 +13,7 @@ import { initRatings } from "./coaching/rating-store";
 import { initRatingsSent } from "./coaching/ratings-send";
 import { initAgain, initAgainBusy } from "./coaching/record/again";
 import { awaitOldBodies, initBodies } from "./coaching/record/bodies";
-import { initGoals } from "./coaching/record/goals";
+import { initGoals, initGoalsByFinal } from "./coaching/record/goals";
 import { initMaking } from "./coaching/record/making";
 import {
   initNumberFixes,
@@ -2767,5 +2767,10 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
         team_id TEXT PRIMARY KEY, format INTEGER NOT NULL, counted_at INTEGER NOT NULL, counts TEXT NOT NULL,
         silent INTEGER NOT NULL DEFAULT 0)`);
     },
+  },
+  {
+    // A league's final proves the goals of a film that has no sheet. Films read before are held against it too.
+    name: "team-0130-goals-by-final",
+    run: initGoalsByFinal,
   },
 ];

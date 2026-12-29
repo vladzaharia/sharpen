@@ -164,10 +164,13 @@ export function LogRuns({ runs }: { runs: Run[] }) {
 /** The rows, each month under its name; this month alone needs none. */
 export function LogMonths<T>({
   label,
+  named,
   entries,
   at,
   row,
 }: {
+  /** This month says its name too. */
+  named?: boolean;
   /** What the list is called. */
   label: string;
   entries: readonly T[];
@@ -184,7 +187,7 @@ export function LogMonths<T>({
   }
   return [...months].map(([month, list]) => (
     <section className="hone-log__month" key={month}>
-      {(months.size > 1 || month !== now) && (
+      {(named || months.size > 1 || month !== now) && (
         <h2>{month.replace(` ${year}`, "")}</h2>
       )}
       <ul className="hone-log__rows" aria-label={label}>

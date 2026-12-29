@@ -8,7 +8,7 @@ export type SavedGame = {
   away: string;
 };
 type Dressed = { skaters: number[]; goalies: number[] };
-/** The sweater numbers both teams dressed, without a name. */
+/** The sweater numbers of both teams' season, without a name: who may have played. */
 export type SavedSheet = { home: Dressed; away: Dressed };
 /** How many films lack their numbers, and the games among those asked about, by place, that are one of them. */
 export type Wanted = { films: number; games: number[] };

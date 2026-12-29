@@ -43,6 +43,14 @@ def forbidden(part, g, taught):
 def bars(part): return R['parts'][part]['bars']
 
 
+def agrees(games, old, new):
+    """Whether the numbers of the exam's games agree where sure: at least the bar, or where today's reader is itself below it on the same games, not lower than today's. A missing value is not met.
+    `strict` names the games on which a reader was refused before this was written (December 29, 2026): there it is the bar itself."""
+    p = R['parts']['numbers']; bar = p['bars']['agree']
+    if None in (old, new): return False
+    return new >= (bar if set(games) & set(p['strict']) else min(bar, old))
+
+
 def next_set(part, history, stock, taught):
     """(the games of the exam set whose turn it is, which use of it this would be), or (None, 0): no unused pair is left.
     `stock`: the exam games with a finished reading. A set is SET games that can all be read; any other one retires, whatever it was used."""

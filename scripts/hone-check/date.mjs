@@ -2,12 +2,13 @@
 // The scrimmage and date page scenes of scripts/hone-browser-check.mjs.
 
 import assert from "node:assert/strict";
-import { origin, sizes } from "../gameday-harness.mjs";
+import { origin, sizes, url } from "../gameday-harness.mjs";
+import { leagueNight } from "../hone-date-fixture.mjs";
 import { checkScrimmageReplay, privateScreen } from "../hone-replay-check.mjs";
 import { dates } from "../hone-replay-fixture.mjs";
-import { scrimmagePage } from "../hone-scrimmage-page.mjs";
+import { dayName, scrimmagePage } from "../hone-scrimmage-page.mjs";
 import { playerUrl } from "../player-checks/fixture.mjs";
-import { button, capture, openJob } from "./frame.mjs";
+import { button, capture, filmDates, until } from "./frame.mjs";
 
 /** @param {Page} page */
 export async function scrimmageRink(page) {
@@ -56,17 +57,22 @@ export async function scrimmageRink(page) {
 export async function scrimmages(t, traffic, { staff }) {
   const { page } = t;
   const screen = staff ? "rally" : "stride";
-  await capture(t, `${screen}-archive-home`);
-  const archive = button(page, `View all ${dates.length}`);
   const scrim = scrimmagePage(page);
-  await openJob(page, "scrimmages");
+  const film = await filmDates(page);
+  const archive = button(page, `All ${dates.length} dates`);
+  await archive.waitFor();
+  await capture(t, `${screen}-archive-home`);
   if (!staff) {
-    await page.getByRole("button", { name: /Jan 5, 2025, Visitors/ }).click();
+    await film
+      .filter({ hasText: dayName("2025-01-05") })
+      .getByRole("button")
+      .click();
     await scrim.shows("2025-01-05");
     await button(page, "Back").click();
   }
-  await openJob(page, "scrimmages");
   await archive.click();
+  await until(async () => (await film.count()) === dates.length);
+  await film.first().getByRole("button").click();
   await scrim.shows("2025-01-12", "");
   await scrimmageRink(page);
   // The dates stand in a task of their own; the open one is marked.
@@ -74,7 +80,7 @@ export async function scrimmages(t, traffic, { staff }) {
   await scrim.rows.first().waitFor();
   assert.equal(await scrim.rows.count(), dates.length);
   assert.equal(
-    await scrim.rows.locator("[aria-current=date]").count(),
+    await scrim.rows.locator("[aria-current]").count(),
     1,
     "One date is open",
   );
@@ -83,23 +89,24 @@ export async function scrimmages(t, traffic, { staff }) {
   await scrim.rows.first().waitFor({ state: "hidden" });
   await scrim.toDate("2025-01-05");
   await scrim.toDate("2025-01-12");
-  // A shift lies on the hour where it was skated.
-  const lane = page.locator(".hone-scrim__lane").first();
+  // A shift lies on the strip where it was skated.
+  await scrim.toJersey("0");
+  const lane = page.locator(".hone-date__lane");
   const [scale, second] = await Promise.all([
-    lane.evaluate((el) => ({ x: el.offsetLeft, width: el.offsetWidth })),
+    lane.evaluate((el) => ({ width: el.offsetWidth })),
     lane
       .locator("i")
       .nth(1)
       .evaluate((el) => ({ x: el.offsetLeft })),
   ]);
   assert.ok(Math.abs(second.x - (210 / 430) * scale.width) < 1.5);
+  await scrim.toJersey("");
   const row = page
     .getByRole("list", { name: "Goals", exact: true })
     .getByRole("listitem")
     .first();
   await row.getByText("0:30", { exact: true }).waitFor();
-  await row.getByText("Ours", { exact: true }).waitFor();
-  await row.getByText("On the ice, #0, #8, #25, #38, #89").waitFor();
+  await row.getByText("Ours, on the ice #0, #8, #25, #38, #89").waitFor();
   assert.ok(((await row.boundingBox())?.height ?? 0) >= 44);
   await privateScreen(page, staff ? undefined : playerUrl(origin, "/profile"));
   /** Only the films of the dates that were opened. @param {string[]} seen */
@@ -121,41 +128,35 @@ export async function scrimmages(t, traffic, { staff }) {
   const shiftDate = dates[pair + 1];
   assert.ok(goalDate && shiftDate);
   if (goalDate !== "2025-01-12") await scrim.toDate(goalDate);
-  await checkScrimmageReplay(t, traffic, "Watch goal 1", 24);
+  await checkScrimmageReplay(t, traffic, "Goal 1", 24);
   await scrim.toJersey("0");
   await scrim.shifts.waitFor();
   const compared = new URL(page.url());
-  assert.equal(compared.searchParams.get("game"), goalDate);
-  assert.equal(compared.searchParams.get("detail"), "0");
-  await page.goBack();
-  await scrim.shifts.waitFor({ state: "hidden" });
-  assert.equal(await scrim.jersey(), "");
-  await page.goForward();
-  await scrim.shifts.waitFor();
+  assert.equal(compared.searchParams.get("game"), `scrimmage-${goalDate}`);
+  assert.equal(compared.searchParams.get("player"), "0");
   assert.equal(page.url(), compared.href);
   const before = traffic.replays.length;
-  await button(page, "Compare dates").click();
+  await button(page, "Ice time by date").click();
   const nights = page.getByRole("list", { name: "Dates", exact: true });
-  await nights.locator("[aria-current=date]").waitFor();
+  await nights.locator("[aria-current]").waitFor();
   await capture(t, `${screen}-archive-compare`);
   assert.equal(
     traffic.replays.length,
     before,
     "Comparing dates must not load video",
   );
-  await page.keyboard.press("Escape");
+  await nights
+    .getByRole("button")
+    .filter({ hasText: dayName(shiftDate) })
+    .click();
   await nights.waitFor({ state: "hidden" });
-  await scrim.toDate(shiftDate);
-  await page.waitForURL((url) => url.searchParams.get("game") === shiftDate);
-  assert.equal(await scrim.jersey(), "0");
-  // The way to one's own match stands under every jersey but one's own.
-  const own = page.getByRole("region", { name: "You", exact: true });
-  await privateScreen(
-    page,
-    staff || (await own.count()) ? undefined : playerUrl(origin, "/profile"),
+  await page.waitForURL(
+    (url) => url.searchParams.get("game") === `scrimmage-${shiftDate}`,
   );
+  await scrim.shows(shiftDate, "0");
+  await privateScreen(page, staff ? undefined : playerUrl(origin, "/profile"));
   await capture(t, `${screen}-jersey`);
-  await checkScrimmageReplay(t, traffic, "Watch shift 2", 210);
+  await checkScrimmageReplay(t, traffic, "Shift 2", 210);
   const trigger = button(page, "Link player to #0");
   if (staff) {
     await trigger.click();
@@ -197,10 +198,167 @@ export async function scrimmages(t, traffic, { staff }) {
   else {
     await profile.click();
     await page.getByRole("button", { name: /^That’s me/ }).waitFor();
-    for (const name of ["team", "section", "game", "detail"])
+    for (const name of ["team", "section", "game", "player"])
       assert.equal(new URL(page.url()).searchParams.has(name), false);
     assert.deepEqual(traffic.writes, []);
     assert.deepEqual(traffic.clips, []);
   }
+  assert.deepEqual(t.errors, []);
+}
+
+/** @param {boolean | undefined} staff @param {string} game */
+function dateUrl(staff, game) {
+  const at = new URL(staff ? url("/team/hone") : playerUrl(origin, "/hone"));
+  at.searchParams.set("section", "reviews");
+  at.searchParams.set("game", game);
+  return at.href;
+}
+
+/** One league game: its film, drill, goals, shifts, thumbs and sending.
+ * @param {Harness} t @param {Traffic} traffic @param {Scenario} options */
+export async function oneDate(t, traffic, { staff }) {
+  const { page } = t;
+  await leagueNight(t, origin);
+  await page.addInitScript(() => {
+    const read = window.fetch;
+    window.fetch = async (input, init) => {
+      const answer = await read(input, init);
+      const from = input instanceof Request ? input.url : String(input);
+      const { pathname } = new URL(from, location.href);
+      if (!answer.ok || !/^\/api\/[^/]+\/hone$/.test(pathname)) return answer;
+      const hone = await answer.json();
+      // The goals of a film are read for a game's film only.
+      for (const film of hone.replays ?? []) film.kind ??= "game";
+      for (const review of hone.reviews ?? [])
+        review.shiftSeconds ??= [44, 51, 62, 38];
+      return Response.json(hone);
+    };
+  });
+  await page.goto(dateUrl(staff, "g-final"));
+  const date = page.locator(".hone-date");
+  const reel = date.locator(".hone-date__reel");
+  const start = date
+    .getByRole("button", { name: /^(Start drill|Practice from film)/ })
+    .first();
+  await reel.waitFor();
+  await start.waitFor();
+  const goals = date.getByRole("list", { name: "Goals" });
+  await goals.waitFor();
+  assert.equal(await goals.getByRole("listitem").count(), 8);
+  await page.waitForTimeout(500);
+  const places = async () => [
+    await reel.boundingBox(),
+    await start.boundingBox(),
+  ];
+  const before = await places();
+  await date.getByText("What to do", { exact: true }).click();
+  await page.waitForURL(/half=/);
+  assert.deepEqual(await places(), before, "The drill moved the page");
+  await date.getByText("What happened", { exact: true }).click();
+  await page.waitForURL((at) => !at.searchParams.has("half"));
+  assert.deepEqual(await places(), before, "The film moved the page");
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    ),
+    false,
+  );
+  await capture(t, `${staff ? "rally" : "stride"}-one-date`);
+  // A choice from the list of clips is shown at the top of the page.
+  const top = await reel.boundingBox();
+  const last = date
+    .getByRole("list", { name: "Clips", exact: true })
+    .getByRole("button")
+    .last();
+  await last.scrollIntoViewIfNeeded();
+  await page.mouse.move(t.size[1] / 2, t.size[2] / 2);
+  await page.mouse.wheel(0, 4000);
+  await until(async () => (await reel.boundingBox())?.y !== top?.y);
+  await last.click();
+  await until(async () => (await reel.boundingBox())?.y === top?.y);
+  // A goal found on the film opens the replay at its second.
+  await goals
+    .getByRole("button", { name: /^Watch / })
+    .first()
+    .click();
+  await page.waitForURL(/section=replays/);
+  assert.equal(new URL(page.url()).searchParams.get("replay"), "12");
+  // The film's clock runs on from there.
+  await page.waitForFunction(() => {
+    const clock = document.querySelector(".hone-keys__clock time");
+    const at = Number(
+      clock?.getAttribute("datetime")?.match(/[\d.]+(?=S)/)?.[0],
+    );
+    return at >= 12 && at < 40;
+  });
+  await page.goto(dateUrl(staff, "g-final"));
+  await reel.waitFor();
+  // The other dates of the habit on top stand on the all-dates page.
+  await date.getByRole("button", { name: /Compare dates/ }).click();
+  await page.waitForURL((at) => at.searchParams.has("view"));
+  await page.goto(dateUrl(staff, "g-final"));
+  await reel.waitFor();
+  if (!staff) {
+    await date.getByText("What to do", { exact: true }).click();
+    await date.getByRole("heading", { name: "Film report" }).waitFor();
+    await date.getByText("What happened", { exact: true }).click();
+    await page.waitForURL((at) => !at.searchParams.has("half"));
+  }
+  if (staff) {
+    await date.getByRole("button", { name: /^Show your blade/ }).click();
+    await date.getByRole("button", { name: "Send clip", exact: true }).click();
+    await page.waitForURL(/section=replays/);
+    return;
+  }
+  const shifts = date.getByRole("group", { name: "Shifts" });
+  await shifts.getByRole("button").first().click();
+  await date.getByText(/^Shift 1, \d+:\d\d$/).waitFor();
+  await page.keyboard.press("ArrowRight");
+  await date.getByText(/^Shift 2, \d+:\d\d$/).waitFor();
+  await date.getByRole("button", { name: "Not helpful", exact: true }).click();
+  const bar = page.getByRole("dialog", { name: "What was off?" });
+  await bar.waitFor();
+  const rated = traffic.rated.length;
+  await bar.getByText("Didn’t happen", { exact: true }).click();
+  await until(() => traffic.rated.length === rated + 1);
+}
+
+/** A game with nothing yet: the rink once, one fact, and the ways on.
+ * @param {Harness} t */
+export async function bareDate(t) {
+  const { page } = t;
+  await page.goto(dateUrl(false, "nowhere"));
+  const date = page.locator(".hone-date");
+  await date.getByText("Nothing from this game yet", { exact: true }).waitFor();
+  await date.getByText("No clips yet", { exact: true }).waitFor();
+  assert.equal(await date.locator("video").count(), 0);
+  await date.getByRole("button", { name: "Choose clips" }).waitFor();
+  await capture(t, "stride-bare-date");
+}
+
+/** A scrimmage with clips: the still on top, each clip once in the list, and
+ * one count of the shifts on the whole page. */
+export async function clippedDate(t) {
+  const { page } = t;
+  await page.goto(dateUrl(false, `scrimmage-${dates[0]}`));
+  await page.locator(".hone-date li img").first().waitFor();
+  const date = page.locator(".hone-date");
+  for (const cue of ["Early", "Lane covered", "Take it in stride"]) {
+    const row = date.locator("li").filter({ hasText: cue });
+    // A still is read when its row comes near the screen.
+    await row.scrollIntoViewIfNeeded();
+    await row.locator("img").waitFor();
+    assert.equal(await row.count(), 1, cue);
+  }
+  const count = await date
+    .getByRole("button", { name: /^Shifts,? \d+$/ })
+    .textContent();
+  const above = await date
+    .locator("dl > div")
+    .filter({ has: page.getByText("Shifts", { exact: true }) })
+    .locator("dd")
+    .textContent();
+  assert.equal(count?.replace(/\D/g, ""), above);
+  await capture(t, "date-clipped");
   assert.deepEqual(t.errors, []);
 }

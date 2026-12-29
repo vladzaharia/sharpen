@@ -26,6 +26,7 @@ PARTS = (
     "board-smartsheet",
     "board-kent",
     "board-olympic",
+    "board-iceplex-3",
 )
 FILE = re.compile(r"[a-z0-9][a-z0-9-]{0,60}\.(onnx|npz)")
 SHA = re.compile(r"[0-9a-f]{64}")

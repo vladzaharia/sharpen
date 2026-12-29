@@ -2,6 +2,7 @@ import { MessageSquareReply, Plus } from "lucide-react";
 import { ListRow, Plate, RowList } from "../../../packages/ui/src";
 import type { Paint } from "../../../packages/ui/src/paint";
 import { Slab } from "../../../packages/ui/src/slab";
+import { PLAYER_REVIEWS } from "../../../src/copy";
 import { sameSpot, slotKind } from "../../../src/team/lineup-slots";
 import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
@@ -280,7 +281,7 @@ export function PlayerSheet({
           <RowList label="Hone+" cells={{ lead: true }}>
             <ListRow
               lead={<HoneMark plus size={28} />}
-              name="Player coaching"
+              name={PLAYER_REVIEWS}
               open={
                 <HoneLink
                   staff
@@ -289,7 +290,7 @@ export function PlayerSheet({
                   section="players"
                   className=""
                 >
-                  Player coaching
+                  {PLAYER_REVIEWS}
                 </HoneLink>
               }
             />

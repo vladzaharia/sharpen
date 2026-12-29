@@ -27,6 +27,7 @@ import {
   type ScoutSheet,
   scoutSheetNumbers,
   scoutSheetRequest,
+  sheetAskKey,
 } from "./scout-sheet";
 import { scoutSide } from "./scout-side";
 import { takeScoutRecord } from "./scout-take";
@@ -91,8 +92,16 @@ const underWay = (state: string | null) =>
   state === "reserved" || state === "running" || state === "uncertain";
 
 const sheetKey = (job: string) => `hone-scout:numbers:${job}`;
-const askKey = (key: string) => `hone-scout:sheet:${key}`;
 type Asked = { job: string; provider: string; gameRef: string }[];
+
+/** A reading that is over waits for no page: its job leaves every mark. */
+function unmark(kv: SyncKvStorage, job: string) {
+  for (const [key, asked] of [...kv.list<Asked>({ prefix: sheetAskKey("") })]) {
+    const rest = asked.filter((a) => a.job !== job);
+    if (!rest.length) kv.delete(key);
+    else if (rest.length < asked.length) kv.put(key, rest);
+  }
+}
 
 function note(
   sql: Sql,
@@ -217,6 +226,7 @@ async function finish(core: Core, guildId: string, row: Read, now: number) {
       now,
       row.job,
     );
+    unmark(kv, row.job);
     console.log(
       JSON.stringify({
         event: "hone_scout",
@@ -322,7 +332,7 @@ async function ask(
     );
     return;
   }
-  const key = askKey(request.key);
+  const key = sheetAskKey(request.key);
   const asked = (storage.kv.get<Asked>(key) ?? []).filter(
     (a) => a.job !== row.job,
   );
@@ -344,10 +354,15 @@ async function ask(
  * arrives, and nothing else of it is kept. */
 export function autoScoutResponse(core: Core, response: FeedResponse) {
   const { kv } = core.storage;
-  const key = askKey(response.key);
+  const key = sheetAskKey(response.key);
   const asked = kv.get<Asked>(key);
-  if (!asked || response.status !== 200 || response.refused) return;
+  if (!asked) return;
+  // The mark of a page that is missing or refused goes: an open reading that asks again sets its own.
+  const over =
+    response.refused === "disallowed" || [404, 410].includes(response.status);
+  if (!over && (response.status !== 200 || response.refused)) return;
   kv.delete(key);
+  if (over) return;
   for (const { job, provider, gameRef } of asked) {
     // A settled reading has no more use for them, and nothing would remove them.
     const open = core.storage.sql

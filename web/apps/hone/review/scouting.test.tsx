@@ -38,6 +38,7 @@ vi.mock("../../../shell/stage", async (actual) => ({
   useTop: vi.fn(),
 }));
 vi.mock("../prep.css?url", () => ({ default: "/prep.css" }));
+vi.mock("../scout.css?url", () => ({ default: "/scout.css" }));
 vi.mock("../prep-mine.css?url", () => ({ default: "/prep-mine.css" }));
 vi.mock("../film/reel.css?url", () => ({ default: "/reel.css" }));
 vi.mock("../film/clip.css?url", () => ({ default: "/clip.css" }));
@@ -170,13 +171,22 @@ describe("Scouting and team adjustments", () => {
       );
     const html = view();
     expect(html).toContain("Seals");
-    expect(html).not.toContain("Sharks");
-    // Open on the rink, in the words and in the list, and nothing else is.
+    // The other club is in the choice of opponents alone.
+    expect(html.match(/Sharks/g)).toHaveLength(1);
+    // Open on the rink and in the list, with its game, and nothing else is.
     const open3 = [
-      ...html.matchAll(/<button[^>]*aria-pressed="true".*?<\/button>/g),
-    ].map(([button]) => button);
-    expect(open3).toHaveLength(2);
-    for (const button of open3) expect(button).toContain(topics.scout3.name);
+      ...html.matchAll(
+        /<button[^>]*aria-(?:pressed|current)="true".*?<\/button>/g,
+      ),
+    ]
+      .map(([button]) => button)
+      .filter((button) => !button.includes("ui-chips__chip"));
+    expect(open3.map(words)).toEqual([
+      "2 of 3",
+      topics.scout3.name,
+      expect.stringContaining("against us"),
+    ]);
+    expect(open3[0]).toContain(topics.scout3.name);
     expect(html).toContain(topics.scout3.observed);
     expect(html).not.toContain(topics.scout4.observed);
     expect(side.findings.map((f) => f.key)).toEqual(original);
@@ -197,10 +207,10 @@ describe("Scouting and team adjustments", () => {
       id: "",
     });
     data.evidence.scouts.push({ ...side });
-    expect(words(view())).toContain("Scouting unavailable");
+    expect(words(view())).toContain("Scouting report unavailable");
     data.evidence.scouts.pop();
     side.findings.pop();
-    expect(words(view())).toContain("Scouting unavailable");
+    expect(words(view())).toContain("Scouting report unavailable");
     expect(view()).not.toContain(topics.scout4.name);
     Object.assign(data, { plus: false });
     expect(view()).toContain("Review unavailable");
@@ -300,17 +310,17 @@ describe("Scouting and team adjustments", () => {
       subject: { kind: "scout" as const, id: "s" },
     };
     expect(shownOf(read)?.moment.decision).toBe(164);
-    expect(view()).toContain("Watch clip");
+    expect(view()).toMatch(/Watch \d/);
     expect(view()).toContain("Game film, 2:44");
     // A clip without a short replay still opens in the film room.
     a.clips = b.clips = [{ ...clip, replay: undefined }];
-    expect(view()).not.toContain("Watch clip");
+    expect(view()).not.toMatch(/Watch \d/);
     expect(view()).toContain("Game film, 2:44");
     a.clips = [];
     b.clips = [];
     expect(retained(side.findings)).toBe(0);
     expect(shownOf(read)).toBeUndefined();
-    expect(view()).not.toMatch(/Watch clip|Game film/);
+    expect(view()).not.toMatch(/Watch \d|Game film/);
     expect(view()).toContain("Examples");
     expect(view()).toContain("2 of 3");
   });
@@ -349,7 +359,10 @@ describe("Scouting and team adjustments", () => {
       id: "",
     });
     const html = render(
-      <Match surface={surface} page={{ name: "match", id: "s" }} />,
+      <Match
+        surface={surface}
+        page={{ name: "match", id: "s", counter: "scout4" }}
+      />,
     );
     expect(html).toContain(topics.scout4.action);
     expect(html).not.toContain(topics.scout3.action);
@@ -373,24 +386,19 @@ describe("Scouting and team adjustments", () => {
     const surface = build(keys);
     for (const key of keys) {
       const html = render(<Opponent surface={surface} id="s" selected={key} />);
-      const rows = (html.match(/<li>[\s\S]*?<\/li>/g) ?? []).filter((li) =>
-        li.includes("aria-pressed"),
-      );
+      const list = html.match(/<ul[^>]*aria-label="Habits"[\s\S]*?<\/ul>/)?.[0];
+      const rows = list?.match(/<li[\s\S]*?<\/li>/g) ?? [];
       expect(rows).toHaveLength(keys.length);
       const row = rows[keys.indexOf(key)];
-      expect(row).toContain('aria-pressed="true"');
+      expect(row).toContain('aria-current="true"');
       const t = topics[key];
       for (const content of [t.name, "2 of 3"]) expect(row).toContain(content);
       // What is counted stands under every name.
       expect(html).not.toContain("unclear, excluded");
-      for (const content of [
-        t.observed,
-        t.action,
-        t.more,
-        drillFor(key)?.x.title,
-      ])
+      for (const content of [t.observed, t.action, t.more])
         expect(html).toContain(content);
-      expect(html).not.toMatch(/<video|Watch clip|href=""/);
+      expect(html).toContain("Practice from film");
+      expect(html).not.toMatch(/<video|Watch \d|href=""/);
     }
   });
   it("uses compatible drills for every skater counter and only the approved goalie responses", () => {
@@ -450,7 +458,7 @@ describe("Scouting and team adjustments", () => {
     expect(html).not.toMatch(/Set at release|[Ww]ide entries|of 3|Watch/);
     surface.data.next.kind = "scrimmage";
     expect(render(<Prep surface={surface} />)).not.toMatch(
-      /Inside pressure|Scouting|Head to head|Goalie/,
+      /Inside pressure|Goalie/,
     );
   });
   it("scopes the postgame and head-to-head reports to their meetings and keeps the two clubs separate", () => {
@@ -499,7 +507,7 @@ describe("Scouting and team adjustments", () => {
           />,
         ),
       ),
-    ).toContain("Meeting unavailable");
+    ).toContain("No line in this game");
   });
   it("offers a group target only for available team evidence to staff", () => {
     const surface = build([]);

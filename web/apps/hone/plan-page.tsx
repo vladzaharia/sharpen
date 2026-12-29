@@ -416,7 +416,7 @@ export function PlanPage({
   );
 }
 
-function PlannedDrill({
+export function PlannedDrill({
   i,
   plan,
   actions,
@@ -469,7 +469,7 @@ function PlannedDrill({
   );
 }
 
-function Picks({
+export function Picks({
   choices,
   actions,
 }: {

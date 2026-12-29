@@ -33,22 +33,28 @@ import { Failure } from "../../ui";
 import { usePhone } from "../device/context";
 import { scrollerOf } from "../scroller";
 import { setClubZone } from "./club-zone";
-import { type HubData, honeQuery, type Screen } from "./data";
+import { firstSession, type HubData, honeQuery, type Screen } from "./data";
+import { DateWaiting } from "./date/waiting";
 import { type FilmTrouble, troubleOf } from "./film/playhead";
 import { Hub } from "./hub";
 import { startNow } from "./hub/drill";
+import { OverviewWaiting } from "./hub/overview-waiting";
 import { draftExample, learningVisit } from "./learning";
 import { TrainingUnread } from "./library-unread";
-import { filmLink, viewPosition } from "./links";
+import { dated, filmLink, viewPosition } from "./links";
 import { useHoneHistory } from "./navigation";
 import { HonePages } from "./pages";
+import { PlayersWaiting } from "./players/waiting";
 import { RateProvider } from "./rated";
 import { ReplayAccess } from "./replay/access";
 import { Drawings } from "./replay/drawings";
 import { readReplayFile } from "./replay/media";
 import { FilmSides } from "./replay/sides";
+import { resultsQuery } from "./results";
 import type { FilmExample, ReviewProps } from "./review/model";
 import { ClipGone, FindingsWaiting, findingsAt } from "./review/waiting";
+import { inReviews } from "./reviews/model";
+import { ReviewsWaiting } from "./reviews/waiting";
 import { HoneWaiting } from "./waiting";
 import { WatchTraining } from "./watch";
 
@@ -67,8 +73,17 @@ const Practice = lazy(async () => ({
 const Review = lazy(async () => ({
   default: (await import("./review")).ReviewSurface,
 }));
-const Scrimmages = lazy(async () => ({
-  default: (await import("./scrimmages")).Scrimmages,
+const DatePage = lazy(async () => ({
+  default: (await import("./date")).DatePage,
+}));
+const Reviews = lazy(async () => ({
+  default: (await import("./reviews")).Reviews,
+}));
+const PlayersPage = lazy(async () => ({
+  default: (await import("./players")).PlayersPage,
+}));
+const NoScrimmage = lazy(async () => ({
+  default: (await import("./date/none")).NoScrimmage,
 }));
 const IceFilm = lazy(async () => ({
   default: (await import("./ice")).IceFilm,
@@ -125,9 +140,30 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
   const locked = useRef<Promise<void>>(undefined);
   const [busy, setBusy] = useState(false);
   const signal = useSignal();
-  const { visit, navigate, select, back, pane, origin, nested } =
-    useHoneHistory(guild, team, query.data?.practice.self?.id);
+  const {
+    visit: asked,
+    navigate,
+    select: choose,
+    back,
+    pane,
+    origin,
+    nested,
+  } = useHoneHistory(guild, team, query.data?.practice.self?.id);
+  // Another choice on a page that Reviews opened stays on that page.
+  const inside = asked.inside ? asked.page : undefined;
+  const view = asked.inside;
+  const select = useCallback<typeof choose>(
+    (next, how) =>
+      choose(next.page === inside ? { ...next, inside: view } : next, how),
+    [choose, inside, view],
+  );
+  const visit = useMemo(() => inReviews(asked, staff), [asked, staff]);
   setClubZone(query.data?.timeZone);
+  // The dates wear crests and results: they are asked for beside the team's page, not after it.
+  const dates = visit.page === "reviews" || visit.page === "date";
+  useEffect(() => {
+    if (dates) void client.prefetchQuery(resultsQuery(guild, team, staff));
+  }, [client, dates, guild, team, staff]);
   const {
     page,
     at,
@@ -138,8 +174,6 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
     resume,
     playerView,
     bookmark,
-    resource,
-    followMine,
     filters,
   } = visit;
   const go = (page: Screen, detail?: string, player?: string) => {
@@ -168,7 +202,7 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
       data.guildId !== guild ||
       data.team !== team ||
       game ||
-      detail !== undefined ||
+      (detail !== undefined && page !== "scrimmages") ||
       nested.current
     )
       return;
@@ -177,7 +211,7 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
       page === "replays"
         ? data.replays?.[0]?.id
         : page === "scrimmages"
-          ? data.scrimmages?.sessions[0]?.date
+          ? firstSession(data, detail)
           : undefined;
     if (first) select({ ...visit, game: first }, "replace");
   }, [
@@ -234,14 +268,23 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
   const kept =
     (page === "away" || page === "development" || training) && read && !refused;
   const findings = findingsAt(visit, staff);
-  const waiting = findings ? (
-    <FindingsWaiting head={findings} onBack={back} />
-  ) : (
-    <HoneWaiting
-      back={page === "hub" ? undefined : back}
-      film={surface === "replays"}
-    />
-  );
+  const waiting =
+    page === "date" ? (
+      <DateWaiting visit={visit} onBack={back} />
+    ) : page === "reviews" ? (
+      <ReviewsWaiting visit={visit} staff={staff} onBack={back} />
+    ) : page === "players" ? (
+      <PlayersWaiting visit={visit} onBack={back} />
+    ) : findings ? (
+      <FindingsWaiting head={findings} onBack={back} />
+    ) : page === "hub" && name === trainingName("plus") ? (
+      <OverviewWaiting staff={staff} />
+    ) : (
+      <HoneWaiting
+        back={page === "hub" ? undefined : back}
+        film={surface === "replays"}
+      />
+    );
   // The addendum is a read of its own: it does not wait for the team’s page.
   if (page === "privacy")
     return (
@@ -266,7 +309,9 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
             ? trainingName(query.data.plus ? "plus" : "basic")
             : (name ?? TRAINING)
         }
-        choose={(next) => go(page, next)}
+        choose={(next) =>
+          go(page === "library" || page === "log" ? "onice" : page, next)
+        }
       />
     );
   if (!query.isFetchedAfterMount || !data || !read) return waiting;
@@ -348,14 +393,15 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
   const home = <Hub {...shared} />;
   const plus = data.plus && data.hone;
   const usual = query.data?.practice.position ?? query.data?.practice.usual;
-  const reviewPositions =
-    page === "findings" &&
+  // Whoever also played the other side reaches it, with or without film of the usual one.
+  const both =
     !staff &&
-    plus &&
-    usual &&
-    query.data &&
+    !!usual &&
+    !!query.data &&
     (data.practice.position !== usual ||
-      hasReview(query.data, usual === "goalie" ? "skater" : "goalie")) ? (
+      hasReview(query.data, usual === "goalie" ? "skater" : "goalie"));
+  const reviewPositions =
+    page === "findings" && plus && both ? (
       <Slab
         label="Position"
         buttons
@@ -422,6 +468,80 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
     // Old bookmarks and widget links must follow the current app’s role.
     if (staff && (page === "log" || page === "away" || page === "development"))
       return home;
+    if (page === "reviews") {
+      if (!plus) return home;
+      return (
+        <Drawings value={drawings}>
+          <Reviews
+            data={data}
+            staff={staff}
+            visit={visit}
+            busy={busy}
+            offline={!signal.on}
+            both={both}
+            logo={logo ?? undefined}
+            origin={origin}
+            clip={clip}
+            send={send}
+            change={(next) => select(next, "replace")}
+            go={navigate}
+            onBack={back}
+          />
+        </Drawings>
+      );
+    }
+    // Scrimmages without a chosen one are the date of the first.
+    const first =
+      page === "scrimmages" && plus && at === undefined
+        ? (game ?? firstSession(data, detail))
+        : undefined;
+    if (page === "date" || first) {
+      if (!plus || !(first ?? game)) return home;
+      return (
+        <Drawings value={drawings}>
+          <DatePage
+            data={data}
+            staff={staff}
+            visit={first ? dated({ ...visit, game: first }) : visit}
+            busy={busy}
+            offline={!signal.on}
+            both={both}
+            color={color}
+            logo={logo}
+            origin={origin}
+            clip={clip}
+            write={write}
+            change={(next) => select(next, "replace")}
+            go={navigate}
+            onBack={back}
+          />
+        </Drawings>
+      );
+    }
+    // One player by a skating move keeps the page that reads their skating. With a date it is
+    // the date's page: `dated` sees to it.
+    if (page === "players" && !(player && visit.move)) {
+      if (!plus) return home;
+      return (
+        <Drawings value={drawings}>
+          <PlayersPage
+            data={data}
+            staff={staff}
+            visit={visit}
+            busy={busy}
+            offline={!signal.on}
+            color={color}
+            logo={logo}
+            origin={origin}
+            clip={clip}
+            write={write}
+            change={(next) => select(next, "replace")}
+            go={navigate}
+            onBack={back}
+          />
+        </Drawings>
+      );
+    }
     if (page === "focus") {
       if (!plus || !data.learning) return home;
       return (
@@ -481,9 +601,11 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
     if (training)
       return (
         <Practice
+          plus={plus}
           learning={plus ? data.learning : undefined}
           film={plus ? { data, open: (card) => go("focus", card) } : undefined}
           steps={plus && staff}
+          player={plus && !staff ? shared : undefined}
           nextIce={
             data.next ? { ...data.next, timeZone: data.timeZone } : undefined
           }
@@ -588,11 +710,11 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
             busy={busy}
             scrimmage={page === "scrimmages"}
             initialGame={game}
-            // A scrimmage has no other games: its way on is the list.
+            // A scrimmage has no other games: its way on is its date.
             select={(game) =>
               select(
                 page === "scrimmages"
-                  ? { page: "scrimmages" }
+                  ? { page: "scrimmages", game: visit.game }
                   : { page: "replays", game },
               )
             }
@@ -615,27 +737,7 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
     }
     if (page === "scrimmages" && plus)
       return (
-        <Scrimmages
-          history={data.scrimmages ?? { sessions: [] }}
-          reviews={data.reviews}
-          guild={data.guildId}
-          origin={origin}
-          initialFollow={followMine}
-          versions={data.reviewVersions}
-          dispute={write}
-          guide={data.learning}
-          resource={resource}
-          lesson={visit.lesson}
-          openResource={(fromScrimmage, destination) => {
-            navigate({ fromScrimmage, destination });
-          }}
-          staff={staff}
-          busy={busy}
-          write={write}
-          initialDate={game}
-          initialNumber={detail}
-          onBack={back}
-        />
+        <NoScrimmage staff={staff} busy={busy} go={navigate} onBack={back} />
       );
     if (page === "camera")
       return plus ? (
@@ -676,11 +778,7 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
       page !== "video" &&
       page !== "replays" &&
       page !== "scrimmages" &&
-      (staff ||
-        page === "prep" ||
-        page === "review" ||
-        page === "team" ||
-        (page === "players" && !player))
+      (staff || page === "prep" || page === "review" || page === "team")
     ) {
       const selected =
         visit.film !== undefined
@@ -696,14 +794,9 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
               clipSources(data, staff).length > 0
                 ? {
                     label: "View remaining clips",
-                    go: () => select({ page: "review" }, "replace"),
+                    go: () => select({ page: "reviews" }, "replace"),
                   }
-                : data.replays?.length
-                  ? { label: "Game replays", go: () => go("replays") }
-                  : {
-                      label: REVIEWS,
-                      go: () => go(staff ? "team" : "findings"),
-                    }
+                : { label: REVIEWS, go: () => navigate("reviews") }
             }
           />
         );

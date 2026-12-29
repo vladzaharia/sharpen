@@ -131,7 +131,10 @@ test("the dealing of the film tests starts them again", () => {
 test("the set-up's rehearsal runs for what it installs and tries", () => {
   for (const file of [
     "video/places/own/setup.sh",
+    "video/places/own/follow.py",
+    "video/places/own/follow.plist",
     "video/tests/test_walls.py",
+    "video/tests/test_follow.py",
     "scripts/ci/film-house-rehearsal.sh",
   ])
     assert.ok(after(file).includes("film-house"), file);

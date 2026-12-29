@@ -1,5 +1,6 @@
 import type { Core } from "../../core/module";
 import { InputError } from "../../errors";
+import { pageAwaited } from "../coaching/scout-sheet";
 import { ACTIVE_FROM, activeLinks, activeWhere, teamSource } from "./active";
 import { resolveSyncAlerts } from "./alerts";
 import { leagueSource, stageKey } from "./source";
@@ -283,14 +284,13 @@ export function setTeamSource(
 }
 
 /**
- * Tells the feed what a stop left (step 6): drops the queued requests no waiting job still wants and sets a source no
+ * Tells the feed what a stop left (step 6): drops the queued requests nobody still waits for and sets a source no
  * team uses to off. Run after the stop and at every league tick, so a restart between the commit and the call loses
  * nothing; the feed's own calls are safe to repeat. It never throws for the feed: a failed call stays pending and is
  * tried again with backoff. An id that is not a registered source has no feed and is dropped.
  */
 export async function settleFeed(core: Core, nowMs = Date.now()) {
   const league = core.league;
-  const sql = core.storage.sql;
   const pending = core.storage.kv.get<Pending>(FORGET_KEY);
   if (!league || !pending) return;
   if ((pending.at ?? 0) > nowMs) return;
@@ -314,13 +314,7 @@ export async function settleFeed(core: Core, nowMs = Date.now()) {
   async function tell(provider: string) {
     if (!league || !pending) return;
     const wanted = (pending.keys[provider] ?? []).filter(
-      (key) =>
-        !sql
-          .exec(
-            "SELECT 1 FROM league_jobs WHERE state = 'waiting' AND request_key = ? LIMIT 1",
-            key,
-          )
-          .toArray().length,
+      (key) => !pageAwaited(core.storage, key),
     );
     if (wanted.length)
       await league.feed(provider).forget(league.guildId, wanted);

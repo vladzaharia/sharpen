@@ -70,11 +70,14 @@ export function ClipIce({
   film,
   own,
   label,
+  whole,
   children,
 }: {
   film: Playhead;
   own?: ViewerPrint;
   label: string;
+  /** All of the ice's width stands in a lower frame. */
+  whole?: boolean;
   /** What stands here when nobody was seen on the ice. */
   children?: ReactNode;
 }) {
@@ -125,7 +128,7 @@ export function ClipIce({
   const still = !map && (parts || !online) ? children : undefined;
   return (
     <div className="hone-home__ice" data-map={map ? "" : undefined}>
-      {still || <Sheet film={film} map={map} label={label} />}
+      {still || <Sheet {...{ film, map, label, whole }} />}
     </div>
   );
 }
@@ -134,10 +137,12 @@ function Sheet({
   film,
   map,
   label,
+  whole,
 }: {
   film: Playhead;
   map?: ClipMap;
   label: string;
+  whole?: boolean;
 }) {
   const left = useMemo(() => map && windowOf(map), [map]);
   const seconds = useFilmValue(film, (state) => state.seconds);
@@ -148,11 +153,11 @@ function Sheet({
       aria-label={map ? label : undefined}
       aria-hidden={map ? undefined : true}
       viewBox={`0 ${-view.edge} ${view.width} ${view.height}`}
-      preserveAspectRatio="xMidYMid slice"
+      preserveAspectRatio={whole ? "xMidYMid meet" : "xMidYMid slice"}
     >
       <g transform={`translate(${left ? -left(seconds) : view.edge} 0)`}>
         <Ice width={view.width * 2.4} />
-        {map && <Players map={map} seconds={seconds} />}
+        {map && <Players {...{ map, seconds, whole }} />}
       </g>
     </svg>
   );
@@ -173,8 +178,18 @@ const Lane = memo(function Lane({ map }: { map: ClipMap }) {
   ));
 });
 
-function Players({ map, seconds }: { map: ClipMap; seconds: number }) {
+function Players({
+  map,
+  seconds,
+  whole,
+}: {
+  map: ClipMap;
+  seconds: number;
+  whole?: boolean;
+}) {
   const { focus, skaters } = map;
+  // A lower frame draws the ice smaller; the numbers stay readable.
+  const size = whole ? 1.35 : 1;
   const here = focus && placeAt(focus, seconds);
   return (
     <>
@@ -204,7 +219,7 @@ function Players({ map, seconds }: { map: ClipMap; seconds: number }) {
           <g
             key={id}
             data-player={number ?? ""}
-            transform={`translate(${at.x.toFixed(2)} ${at.y.toFixed(2)}) scale(${team === "focus" ? 0.19 : 0.15})`}
+            transform={`translate(${at.x.toFixed(2)} ${at.y.toFixed(2)}) scale(${(team === "focus" ? 0.19 : 0.15) * size})`}
           >
             <Skater
               id=""

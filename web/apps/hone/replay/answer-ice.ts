@@ -132,6 +132,8 @@ export type Frame = {
   small?: boolean;
   /** Its right edge leans as well. */
   leans?: boolean;
+  /** No film stays beside it. */
+  whole?: boolean;
 };
 export type Board = ReturnType<typeof boardOf>;
 
@@ -168,9 +170,9 @@ export function boardOf(play: Play, frame: Frame) {
   const { width, height, small = false } = frame;
   const tan = small ? 0 : frame.tan;
   const rise = width * tan;
-  const left = small ? 0 : width * REST + 14;
+  const left = small ? 0 : frame.whole ? 14 : width * REST + 14;
   const right = frame.leans ? height * tan : 0;
-  const [least, most] = small ? [13, 22] : [34, 120];
+  const [least, most] = small ? [13, 22] : [frame.whole ? 30 : 34, 120];
   const large = clamp(
     Math.min(height * (small ? 0.34 : 0.2), width * 0.17),
     least,
@@ -183,7 +185,7 @@ export function boardOf(play: Play, frame: Frame) {
   const ys = points.map(([x, y]) => y + tan * x);
   const [x0, x1] = [Math.min(...xs), Math.max(...xs)];
   const [y0, y1] = [Math.min(...ys), Math.max(...ys)];
-  const roomOf = (man: number) => man * (small ? 1 : 1.24);
+  const roomOf = (man: number) => man * (small ? 1 : frame.whole ? 1.1 : 1.24);
   const feetFor = (man: number) =>
     Math.min(
       (width - left - right - roomOf(man)) / (x1 - x0),
@@ -194,7 +196,14 @@ export function boardOf(play: Play, frame: Frame) {
   const size = small ? large : clamp(feetFor(large) * 21, least, large);
   const feet = feetFor(size);
   const ice = iceOf(play.scene);
-  const x = left + (width - left - right) / 2 - ((x0 + x1) / 2) * feet;
+  const centered = left + (width - left - right) / 2 - ((x0 + x1) / 2) * feet;
+  // The ice reaches both ends of a whole picture, as far as everybody fits.
+  const x = frame.whole
+    ? Math.max(
+        left + roomOf(size) / 2 - x0 * feet,
+        clamp(centered, Math.min(-5, width + 5 - ice[0] * feet), -5),
+      )
+    : centered;
   const middle = rise + (height - rise) / 2 - tan * x - ((y0 + y1) / 2) * feet;
   const slack = (height - rise - roomOf(size) - (y1 - y0) * feet) / 2;
   // The rink begins under the cut: its board goes up out of sight as far as

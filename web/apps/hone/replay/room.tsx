@@ -18,7 +18,7 @@ import { LayerHome } from "../../../../packages/ui/src/layers";
 import { paintProps } from "../../../../packages/ui/src/paint";
 import { ListRow, RowList } from "../../../../packages/ui/src/rows";
 import { Empty } from "../../../../packages/ui/src/states";
-import { GAME_REPLAYS, SCRIMMAGES } from "../../../../src/copy";
+import { SCRIMMAGES } from "../../../../src/copy";
 import type { Shape } from "../../../../src/team/coaching/clip-drawing";
 import {
   type ReplaySpot,
@@ -40,6 +40,7 @@ import { momentStills } from "../film/stills";
 import { FilmStyles } from "../film/styles";
 import { FullScreenButton } from "../full-screen";
 import { PlusMark } from "../mark";
+import { ALL_FILM } from "../one/names";
 import { unsent } from "../review/sendable";
 import { Angles } from "./angles";
 import anglesStyles from "./angles.css?url";
@@ -451,7 +452,7 @@ export function GoneFilm({
     session && select
       ? [SCRIMMAGES, () => select("")]
       : other && select
-        ? [GAME_REPLAYS, () => select(other.id)]
+        ? [ALL_FILM, () => select(other.id)]
         : ["Back to Hone+", back];
   return (
     <NoFilm view="empty" heading={heading}>

@@ -12,18 +12,8 @@ import {
   frame as replayFrame,
 } from "../hone-replay-check.mjs";
 import { dates, gameId } from "../hone-replay-fixture.mjs";
-import { scrimmagePage } from "../hone-scrimmage-page.mjs";
 import { unfold } from "../hone-training-check.mjs";
-import { asSaid } from "../said.mjs";
-import {
-  button,
-  capture,
-  gameOnNext,
-  heading,
-  openJob,
-  radio,
-  until,
-} from "./frame.mjs";
+import { button, capture, gameOnNext, heading, until } from "./frame.mjs";
 
 /** @param {Harness} t @param {Traffic} traffic */
 export async function clips(t, traffic) {
@@ -91,20 +81,6 @@ export async function player(t, traffic) {
   await capture(t, "stride");
   await checkGameReplay(t, traffic, {}, capture);
   // The findings and their examples stand on the game's preparation.
-  await openJob(page, "prep");
-  await button(page, "Game prep").click();
-  await heading(page, "Game prep");
-  await button(page, "Examples").click();
-  await heading(page, "Reviews");
-  await heading(page, "Teaching example");
-  await heading(page, "Recent games");
-  assert.deepEqual(traffic.clips, []);
-  await button(page, "Back").click();
-  await heading(page, "Game prep");
-  // Beside the list of pages, the list is the way back.
-  if (t.size[0] === "phone") await button(page, "Back").click();
-  else await page.getByRole("link", { name: "Overview", exact: true }).click();
-  await hubHeading(page, "Hone+");
   await gameOnNext(t);
   const prep = page.getByRole("link", { name: /Game prep/ });
   await prep.waitFor();
@@ -114,6 +90,13 @@ export async function player(t, traffic) {
   await prep.click();
   await heading(page, "Game prep");
   await heading(page, "My unit");
+  await button(page, "Examples").click();
+  await heading(page, "Reviews");
+  await heading(page, "Teaching example");
+  await heading(page, "Recent games");
+  assert.deepEqual(traffic.clips, []);
+  await button(page, "Back").click();
+  await heading(page, "Game prep");
   await button(page, "Examples").click();
   await heading(page, "Reviews");
   await clips(t, traffic);
@@ -142,8 +125,7 @@ export async function staffReview(t, traffic) {
   const home = page.url();
   await checkGameReplay(t, traffic, { staff: true }, capture);
   await page.goto(home);
-  await openJob(page, "prep");
-  await button(page, "Opponent brief").click();
+  await visitHone(page, "Scouting");
   // Under the drawing the film takes no focus.
   const toDo = page.getByText("What to do", { exact: true }).first();
   if (await toDo.isVisible()) {
@@ -154,7 +136,7 @@ export async function staffReview(t, traffic) {
     await page.getByText("What happened", { exact: true }).first().click();
   }
   // The bench shows one call at a time, and closing it keeps the call.
-  await button(page, "Bench cues").click();
+  await button(page, "Full screen").filter({ hasText: "Full screen" }).click();
   const bench = page.getByRole("region", { name: "Bench cues", exact: true });
   const cues = bench.getByRole("radiogroup", { name: "Cues", exact: true });
   // The call is announced only when its live region outlasts the cue.
@@ -171,15 +153,15 @@ export async function staffReview(t, traffic) {
   assert.ok((await page.evaluate(() => history.length)) <= visits);
   await page.getByRole("button", { name: "Examples, Inside pressure" }).click();
   await page.getByText("How to counter", { exact: true }).waitFor();
-  const choice = radio(page, "What to do");
-  assert.equal(await choice.isChecked(), true);
+  const choice = button(page, "What to do");
+  assert.equal(await choice.getAttribute("aria-pressed"), "true");
   // The film and the drawn play stand in one place, one of them at a time.
   const film = page.locator('.hone-finding[data-side="film"]');
-  await radio(page, "What happened").click();
+  await button(page, "What happened").click();
   await film.waitFor();
   await choice.click();
   await film.waitFor({ state: "detached" });
-  assert.equal(await choice.isChecked(), true);
+  assert.equal(await choice.getAttribute("aria-pressed"), "true");
   const last = page.locator(".hone-finding__strip button").last();
   await last.click();
   await page
@@ -222,19 +204,12 @@ export async function finalReview(t, traffic) {
   assert.equal(traffic.replays[0]?.id, gameId);
   await gameOnNext(t);
   await review.click();
-  await heading(page, "Reviews");
+  const date = page.locator(".hone-date");
+  await date.waitFor();
   assert.equal(new URL(page.url()).searchParams.get("role"), "skater");
-  await unfold(page, "Numbers");
-  await heading(page, "Video estimates");
-  await heading(page, "Official stats");
-  const overview = page
-    .locator(".hone-frame__also details")
-    .filter({ has: page.locator("summary span", { hasText: "Numbers" }) });
-  const figures = overview.getByRole("heading", { level: 3 });
-  assert.deepEqual(await figures.allTextContents(), [
-    "Video estimates",
-    "Official stats",
-  ]);
+  await heading(page, "On the ice");
+  await date.getByText("12:00", { exact: true }).waitFor();
+  await date.getByText("Goals–assists", { exact: true }).waitFor();
   await capture(t, "review");
   await button(page, "Watch replay").click();
   await heading(page, gameName);
@@ -281,20 +256,15 @@ export async function finalReview(t, traffic) {
   await page.locator(".hone-rink__step").scrollIntoViewIfNeeded();
   await capture(t, "stride-control");
   await button(page, "Back").click();
-  await heading(page, "Reviews");
+  await date.waitFor();
   assert.equal(traffic.writes.length, 0);
-  await unfold(page, "Numbers");
   await button(page, "Report a wrong jersey").click();
   await page.getByRole("dialog", { name: "Wrong jersey?" }).waitFor();
   assert.equal(traffic.writes.length, 0);
   await button(page, "Hide plays").click();
-  await page.getByText(/Nothing from\s*this game yet/).waitFor();
-  assert.equal(
-    await page.getByRole("heading", { name: "Video estimates" }).count(),
-    0,
-  );
-  await unfold(page, "Numbers");
-  await heading(page, "Official stats");
+  await date.getByText("Jersey reported", { exact: true }).waitFor();
+  assert.equal(await date.getByText("Ice time", { exact: true }).count(), 0);
+  await date.getByText("Goals–assists", { exact: true }).waitFor();
   const report = traffic.writes[0];
   assert.ok(report?.action === "dispute");
   assert.equal(report.game, "g-final");
@@ -312,18 +282,9 @@ export async function skatingReview(t, traffic) {
       duplicateKeys.push(msg.text());
   });
   const back = button(page, "Back");
-  const scrimmages = page.locator('.hone-home [data-job="scrimmages"]');
-  await scrimmages.locator("button.ui-strip__press").click();
-  // Total ice, the shifts and their length.
-  await scrimmages
-    .getByText(/^\d+:\d\d on ice *$/)
-    .first()
-    .waitFor();
-  await scrimmages.getByText(/^\d+ shifts?$/).waitFor();
-  await scrimmages.getByText(/^\d+:\d\d a shift$/).waitFor();
-  assert.equal(await page.locator(".hone-skate-film").count(), 0);
   await capture(t, "skating-home");
   await openDoor(page, "Reviews");
+  await button(page, "Numbers").click();
   await unfold(page, "Skating");
   await page
     .getByText(/toward the middle on 3 shifts across 3 scrimmages/)
@@ -356,79 +317,57 @@ export async function skatingReview(t, traffic) {
     .getByRole("group", { name: "Game", exact: true })
     .getByRole("button", { name: /Jan 12/ });
   await game.click();
-  await unfold(page, "Skating");
-  await heading(page, "Shifts");
-  const teamNotes = page.getByRole("region", { name: "Team positioning" });
-  await positioning.getByText("2 examples").waitFor();
-  // The team's notes are read behind "Reviews", not on a player's own.
-  assert.equal(await teamNotes.count(), 0);
-  await chooseExample.click();
-  await page.getByRole("option", { name: /0:15, Inside support/ }).click();
-  await positioning.getByText(/lined up diagonally/).waitFor();
+  // A date has a page of its own, with its skating under the lists.
+  const skating = page.getByRole("region", { name: "Skating", exact: true });
+  const read = (name) =>
+    skating.getByRole("listitem").filter({ hasText: name }).getByRole("button");
+  await heading(page, "Skating");
+  await page.getByRole("img", { name: /#85, Cut inside/ }).waitFor();
+  assert.equal(await skating.getByRole("listitem").count(), 4);
+  await read("Inside support").click();
+  await skating.getByText(/lined up diagonally/).waitFor();
+  const placed = new URL(page.url());
+  assert.equal(placed.searchParams.get("section"), "reviews");
+  assert.equal(placed.searchParams.get("game"), `scrimmage-${dates[0]}`);
+  assert.match(placed.searchParams.get("spacing") ?? "", /^[a-f0-9]{16}$/);
   await capture(t, "skating-date");
-  await reads.click();
-  await page
-    .getByRole("menuitem", { name: "Creating width, 1 shift", exact: true })
-    .click();
-  await page.getByRole("img", { name: /#85, Moved wide/ }).waitFor();
-  const selected = new URL(page.url());
-  assert.equal(selected.searchParams.get("game"), `scrimmage-${dates[0]}`);
-  assert.equal(selected.searchParams.get("move"), "wide");
-  assert.match(selected.searchParams.get("spacing") ?? "", /^[a-f0-9]{16}$/);
   await page.reload();
-  await unfold(page, "Skating");
-  await heading(page, "Shifts");
-  await page.getByRole("img", { name: /#85, Moved wide/ }).waitFor();
-  assert.equal(page.url(), selected.href);
+  await skating.getByText(/lined up diagonally/).waitFor();
+  assert.equal(page.url(), placed.href);
   assert.deepEqual(traffic.replays, []);
-  await button(page, "Watch 0:05").click();
-  await checkAutoplay(page, 5.2);
-  assert.ok(traffic.replays.every((e) => e.id === `scrimmage-${dates[0]}`));
-  await back.click();
-  await heading(page, "Shifts");
-  await page.getByRole("img", { name: /#85, Moved wide/ }).waitFor();
-  const watch = positioning.getByRole("button", {
-    name: /Watch 0:15, Inside support/,
-  });
+  const watch = button(page, /^Watch 0:15, Inside support/);
   await watch.click();
   await checkAutoplay(page, 15.2);
+  assert.ok(traffic.replays.every((e) => e.id === `scrimmage-${dates[0]}`));
   await back.click();
   await watch.waitFor();
-  await button(page, "Low outlet").click();
+  // The drill under the reading; the date's own lists name it too.
+  await skating
+    .getByRole("button", { name: "Low outlet", exact: true })
+    .click();
   await heading(page, "Low outlet");
   await back.click();
   await watch.waitFor();
-  await button(page, "Reviews").click();
-  await heading(page, "Reviews");
-  await page.getByText(asSaid("The defender closes on the wall.")).waitFor();
-  await unfold(page, "Team positioning");
-  await teamNotes.getByText("3 examples").waitFor();
-  await teamNotes.getByRole("combobox").click();
-  await page
-    .getByRole("option", { name: /2:30, Pressure at the boards/ })
-    .click();
-  await teamNotes.getByText(/beside the bench/).waitFor();
-  assert.equal(await positioning.count(), 0);
+  await read("Moved wide").click();
+  await page.getByRole("img", { name: /#85, Moved wide/ }).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get("move"), "wide");
+  await button(page, /^Watch 0:05/).click();
+  await checkAutoplay(page, 5.2);
+  await back.click();
+  await page.getByRole("img", { name: /#85, Moved wide/ }).waitFor();
+  // The team's notes stand on the team's own side of the date.
+  await button(page, /^Ice Owls review/).click();
+  await read("Pressure at the boards").click();
+  await skating.getByText(/beside the bench/).waitFor();
+  assert.equal(await skating.getByRole("listitem").count(), 3);
   await capture(t, "skating-team");
-  await button(page, "Skaters and goals").click();
-  const scrim = scrimmagePage(page);
-  await scrim.date.waitFor();
-  assert.equal(await scrim.jersey(), "");
   await back.click();
-  await heading(page, "Reviews");
-  await back.click();
-  await unfold(page, "Skating");
-  await heading(page, "Shifts");
-  // A date is a tab of the one page, not a visit: "All dates" leads back to all.
-  await page
-    .getByRole("group", { name: "Game", exact: true })
-    .getByRole("button", { name: "All dates", exact: true })
-    .click();
   await unfold(page, "Skating");
   await heading(page, "Compare shifts");
   await positioning.getByText("6 examples").waitFor();
   await back.click();
-  await visitHone(page, "Coaching");
+  await visitHone(page, "Reviews");
+  await button(page, "Follow-up").click();
   await positioning.getByText("6 examples").waitFor();
   await positioning.getByRole("img", { name: /#85 and teammate/ }).waitFor();
   await chooseExample.click();
@@ -450,12 +389,13 @@ export async function skatingReview(t, traffic) {
     .click();
   const footage = page.getByRole("combobox", { name: "Footage", exact: true });
   await footage.selectOption(`scrimmage-${dates[2]}`);
+  const teamNotes = page.getByRole("region", { name: "Team positioning" });
   await teamNotes.getByText("3 examples").waitFor();
   assert.equal(await positioning.count(), 0);
   await visitHone(page, "Reviews");
+  await button(page, "Numbers").click();
   await game.click();
-  await heading(page, "Reviews");
-  await unfold(page, "Skating");
+  await heading(page, "Skating");
   await button(page, "Report a wrong jersey").click();
   await button(page, "Hide plays").click();
   await page.locator(".hone-skate-line").waitFor({ state: "detached" });

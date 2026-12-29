@@ -23,7 +23,7 @@ LOG_ROOM = 1_000_000
 FILM_USER = "hone-film"
 
 # What the app is told this courier is. A new courier is installed, never sent.
-VERSION = 2
+VERSION = 3
 ASK_EVERY = 30
 BACKOFF = (1, 2, 4, 8, 15)  # The last one repeats.
 APP_TIMEOUT = 60  # Silence.
@@ -86,3 +86,7 @@ SIGNAL_AGAIN = 5  # Between two sendings of pause or go.
 # The courier writes the second one from the app's answers.
 APP_STOP = OWN / "stop-app" / "word"
 STOP_FILES = (OWN / "stop-here" / "word", APP_STOP)
+# Root's: locked while an update waits or runs, and what the updater writes of itself.
+UPDATING = OWN / "updating"
+FOLLOW = OWN / "follow"
+UPDATE_LATE = 2 * 86400  # So long after its last clear end.

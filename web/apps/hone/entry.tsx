@@ -2,7 +2,13 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import { ArrowUpRight, Film, Play, Upload } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
-import { MANAGE_FILM, UPLOAD_GOALIE_CLIP } from "../../../src/copy";
+import {
+  GAME_PREP,
+  MANAGE_FILM,
+  PLAYER_REVIEWS,
+  SCOUTING,
+  UPLOAD_GOALIE_CLIP,
+} from "../../../src/copy";
 import type { PlayerGameRow } from "../../../src/player/views";
 import { positionView } from "../../../src/team/coaching/practice-reads";
 import {
@@ -12,6 +18,7 @@ import {
   roleOf,
   unitOf,
 } from "../../../src/team/coaching/reads";
+import { keyOf } from "../../../src/team/coaching/report-key";
 import { sampleTime } from "../../../src/team/coaching/time";
 import { topics } from "../../../src/team/coaching/topics";
 import { playerPaths } from "../../routes";
@@ -79,7 +86,8 @@ export function HoneLink({
     role,
     replay,
     game,
-    player,
+    // An address says a player by a key, never by the id.
+    player: player && keyOf(player),
   });
   return staff ? (
     <Link
@@ -244,9 +252,9 @@ export function HoneFooter({
     !next && control > 0 && `${sampleTime(control)} on puck in clips`;
   const section = next ? "prep" : (review?.section ?? "review");
   const label = {
-    prep: staff ? "Opponent brief" : "Game prep",
+    prep: staff ? SCOUTING : GAME_PREP,
     team: "Reviews",
-    players: "Player coaching",
+    players: PLAYER_REVIEWS,
     scouting: "Game review",
     review: "Your game",
   }[section];

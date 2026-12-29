@@ -23,18 +23,30 @@ const APART = 14 * DAY;
 const nameOf = (part: Part) => rules.parts[part].weights as TaughtPart;
 export const weightsOf = (part: Part) => manifest[nameOf(part)];
 
-export function floorOf(part: Part): Net {
-  const { live, versions } = weightsOf(part);
+/**
+ * The first network of each part. A trial's third reading is made with it, whatever is released since, so that what
+ * each step loses does not add up. Its entry and file stay in video/weights.json.
+ */
+const FIRST: Record<Part, string> = {
+  numbers: "1eecce6077ba547a7fbfb4548873f9f2427d7b94ee8dc9e1d1de67f06bb352f9",
+  puck: "d34d590ff3ee91a3b3350ba05186cfb23527df4afd7b71acbf2b5fd1178cc089",
+};
+
+/** A network of video/weights.json. */
+function listed(part: Part, sha256: string): Net {
+  const { versions } = weightsOf(part);
   const { bytes, chip } = (
     versions as Record<string, { bytes: number; chip?: Net["form"] }>
-  )[live] as { bytes: number; chip?: Net["form"] };
+  )[sha256] as { bytes: number; chip?: Net["form"] };
   const form = part === "numbers" && chip;
   return {
-    sha256: live,
+    sha256,
     bytes,
     ...(form && { form: { sha256: form.sha256, bytes: form.bytes } }),
   };
 }
+export const floorOf = (part: Part) => listed(part, weightsOf(part).live);
+export const firstOf = (part: Part) => listed(part, FIRST[part]);
 
 /** What the app says, checked in every field. */
 export function wordOf(value: unknown): Word {

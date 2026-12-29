@@ -91,9 +91,9 @@ function hub(c: Training, picker: MessageRows) {
             ...(showFocus
               ? [focusButton(c, example ? example.id : undefined)]
               : []),
-            c.button("coaching", "Coaching", goalie ? "g" : ""),
-            ...(clipSources(c.data, c.staff).length
-              ? [c.open("Reviewed clips", "watch")]
+            c.button("coaching", "What to do", goalie ? "g" : ""),
+            ...(clipSources(c.data, c.staff).length || c.data.replays?.length
+              ? [c.allFilm()]
               : []),
           ),
         ]
@@ -119,8 +119,6 @@ function hub(c: Training, picker: MessageRows) {
   if (review) game.push(review);
   game.push(...c.switchReviews());
   if (plus) game.push(c.button("scout", "Scouting"));
-  if (plus && c.data.replays?.length)
-    game.push(c.open("Game replays", "replays"));
   if (next) game.push(button(`tm:game:${next.id}:manage`, "Who’s in"));
   if (game.length) rows.push(row(...game));
   if (c.captain)

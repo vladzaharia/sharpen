@@ -26,6 +26,7 @@ import { clubDates, clubDay } from "../club-zone";
 import { clock, gameHead, iceTime } from "../data";
 import { DrillPreview } from "../lesson/preview";
 import { Observation, positionMoments, teamMoments } from "../observations";
+import { ALL_FILM } from "../one/names";
 import { replayClock } from "../replay/clock";
 import { scoring } from "../scrimmages/score";
 import styles from "./recordings.css?url";
@@ -205,8 +206,8 @@ export function Replays({
   const when = clubDates(games.map((g) => g.startsAt));
   return (
     <section className="hp-stack hp-sessions">
-      <h2>Game replays</h2>
-      <RowList label="Game replays" cells={{ last: true }}>
+      <h2>{ALL_FILM}</h2>
+      <RowList label={ALL_FILM} cells={{ last: true }}>
         {games.map((game) => {
           const name = gameHead(
             when(game.startsAt),

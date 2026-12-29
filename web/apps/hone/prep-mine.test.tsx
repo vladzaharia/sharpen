@@ -265,11 +265,11 @@ describe("a player's game prep", () => {
     const props: Surface = { ...fixture([]), visit: vi.fn() };
     if (props.data.evidence) props.data.evidence.scouts = [];
     expect(render(props)).toMatch(/No film.*yet/);
-    click("Game replays");
+    click("Reviews");
     expect(props.visit).toHaveBeenCalledWith({ page: "replays" });
     props.data.next = null;
     expect(render(props)).toMatch(/No upcoming.*game/);
-    click("Game replays");
+    click("Reviews");
     expect(render(props, undefined, 2)).toMatch(/No previous.*game/);
   });
 });

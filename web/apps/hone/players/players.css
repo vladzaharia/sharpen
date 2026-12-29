@@ -1,0 +1,146 @@
+@layer screens {
+  /* The list stands on the field itself, parted by lines. */
+  .hone-players__list {
+    container: hone-players / inline-size;
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .hone-players__list > li + li {
+    border-block-start: 1.5px solid var(--faint);
+  }
+  .hone-players__list button {
+    --marks: 1.05em;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    inline-size: 100%;
+    min-block-size: 64px;
+    padding: 6px 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  .hone-players__list button:disabled {
+    cursor: default;
+  }
+  .hone-players__list button[data-none] {
+    opacity: 0.55;
+  }
+  .hone-players__list button:focus-visible,
+  .hone-players__clip:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+  .hone-players__who {
+    display: grid;
+    flex: 1;
+    gap: 3px;
+    min-inline-size: 6rem;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+  .hone-players__who > small,
+  .hone-players__clip > small {
+    font-size: 0.875rem;
+    opacity: 0.78;
+  }
+  .hone-players__list .hone-marks {
+    flex: none;
+    font: 750 0.9375rem / 1.2 var(--heading);
+    font-stretch: 88%;
+  }
+
+  /* Before anything is read, a row has its height. */
+  .hone-players__wait {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 9em);
+    align-items: center;
+    gap: 12px;
+    min-block-size: 64px;
+  }
+  .hone-players__wait > :first-child {
+    block-size: 32px;
+  }
+  .hone-players__wait > :last-child {
+    block-size: 1.1em;
+  }
+
+  /* On black a number stands as it does in the list. */
+  .hone-players .hone-date__aside .ui-plate {
+    --face: var(--ink);
+    --text: var(--ground);
+  }
+  /* A row's own padding stands outside the column, so its tile does not. */
+  .hone-players .hone-date__aside .list-rows {
+    --list-inset: 0px;
+  }
+
+  /* The newest play, as large as the column. */
+  .hone-players section.hone-players__new {
+    gap: 14px;
+  }
+  .hone-players__clip {
+    --still: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 3px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    line-height: 1.2;
+    text-align: start;
+    cursor: pointer;
+  }
+  .hone-players__clip .hone-date__still {
+    block-size: auto;
+    aspect-ratio: 16 / 9;
+    margin-block-end: 6px;
+  }
+  .hone-players__none {
+    display: grid;
+    gap: 14px;
+    min-inline-size: 0;
+  }
+  /* The button stands on the first screen. */
+  .hone-players__none > .hone-art--bare {
+    block-size: calc(clamp(96px, 14dvh, 200px) + var(--up));
+  }
+  .hone-players .hone-clip-send__go {
+    margin-block: 4px 0;
+  }
+  .hone-players .hone-date__acts > button[data-done]:disabled {
+    opacity: 1;
+  }
+
+  @media (hover: hover) {
+    .hone-players
+      :is(.hone-players__list button:enabled, .hone-players__clip):hover
+      b {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+  }
+
+  /* A short list still has the whole height of the page beside the clips. */
+  @media (min-width: 75em) {
+    @container shell-main (min-width: 56em) {
+      .hone-players:has(.hone-players__list) .hone-head__field {
+        min-block-size: 100dvh;
+      }
+    }
+  }
+
+  /* Large text on a narrow page: the marks give their room to the words. */
+  @container hone-players (max-width: 19rem) {
+    .hone-players__list .hone-marks__slats {
+      display: none;
+    }
+  }
+}

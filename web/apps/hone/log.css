@@ -8,6 +8,30 @@
     margin-block-start: 14px;
     color: var(--snow);
   }
+  /* The drawing gives way before the button leaves a small screen. */
+  @media (max-height: 700px) and (max-width: 47.99em), (max-height: 480px) {
+    .hone-log__empty > .hone-art--bare {
+      max-block-size: 124px;
+    }
+    .hone-log__empty > .ui-poster[data-capped]:not(:first-child) {
+      --tall: 0.12;
+    }
+  }
+  @media (max-height: 480px) and (min-width: 40em) {
+    .hone-log__empty {
+      display: grid;
+      grid-template: auto 1fr / repeat(2, minmax(0, 1fr));
+      align-items: start;
+      column-gap: 18px;
+    }
+    .hone-log__empty > * {
+      grid-column: 2;
+    }
+    .hone-log__empty > .hone-art--bare {
+      grid-area: 1 / 1 / span 2;
+      margin-inline-end: 0;
+    }
+  }
   .hone-log__facts {
     display: flex;
     flex-wrap: wrap;
@@ -174,6 +198,36 @@
   }
   .hone-log__row:is(div):hover .hone-log__name b {
     text-decoration: none;
+  }
+  /* In the one place of OnIce Training a session is its picture. */
+  .hone-log__row[data-still] {
+    grid-template-columns: 112px minmax(0, 1fr) auto;
+    gap: 0 14px;
+    min-block-size: 80px;
+    padding-block: 8px;
+  }
+  .hone-log__row[data-still] > .hone-library__small {
+    inline-size: 112px;
+    block-size: 64px;
+  }
+  .hone-log__group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--muted);
+    font-size: 0.875rem;
+  }
+  .hone-log__group:is(details[open] > .hone-log__row *) > svg {
+    scale: 1 -1;
+  }
+  .hone-log__week {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 18px;
+    margin: 0;
+    font: 800 1.125rem / 1.2 var(--heading);
+    font-stretch: 82%;
   }
   .hone-log__clock {
     margin: 0 0 8px;

@@ -48,8 +48,8 @@ export type Found = {
   runner?: string;
   /** Holds `own`, where no `runner` is named. */
   holder?: string;
-  /** It is the run of the night: nobody waits for it. */
-  night?: true;
+  /** It is no film job: once lost, its runner finds that out by itself. */
+  other?: true;
   /** The stop word, where it is not `all`. */
   word?: StopWord;
   /** Until when the place may work for the learning store, in milliseconds since 1970. */
@@ -258,7 +258,7 @@ async function work(
   // may be late, and arrive after the game that followed it has begun.
   const holder = found.runner ?? found.holder;
   const lost = !spare && !!holder && (await runnerOf(holder).drop("own"));
-  if (lost && !found.night) await coordinator.lost();
+  if (lost && !found.other) await coordinator.lost();
   const word = found.word ?? "all";
   if (old) return say(426, { "X-Word": word });
   const runner =

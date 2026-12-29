@@ -190,13 +190,23 @@
   :root[data-training="training"] .first-frame__plus,
   :root:not([data-training])
     .first-frame:not(
-      :has(.pending__slab:is([data-paint="teal"], [data-paint="black"]))
+      :has(
+        .pending__slab:is(
+          [data-paint="teal"],
+          [data-paint="steel"],
+          [data-paint="black"]
+        )
+      )
     )
     .first-frame__plus,
   :root[data-training="plus"] .first-frame__training:has(+ .first-frame__plus),
   :root:not([data-training])
     .first-frame:has(
-      .pending__slab:is([data-paint="teal"], [data-paint="black"])
+      .pending__slab:is(
+        [data-paint="teal"],
+        [data-paint="steel"],
+        [data-paint="black"]
+      )
     )
     .first-frame__training:has(+ .first-frame__plus) {
     display: none !important;
@@ -416,16 +426,14 @@
     padding-block-start: calc(var(--head) + var(--safe-top) + 18px);
   }
   /* The replay and the game pages bring their own top, back and sides. */
-  .old-page:has(.hone-room:not([data-clip]), .hone-prep, .hone-scrim__board)
-    > .old-page__back {
+  .old-page:has(.hone-room:not([data-clip]), .hone-prep) > .old-page__back {
     display: none;
   }
-  .old-page.old-page--own:has(
-    .hone-room:not([data-clip]),
-    .hone-prep,
-    .hone-scrim__board
-  ) {
+  .old-page.old-page--own:has(.hone-room:not([data-clip]), .hone-prep) {
     padding-block: 0;
+  }
+  .old-page.old-page--own:has(.hone-root > .shell-place) {
+    padding-block-start: 0;
   }
   /* A page takes the focus when its tab changes, and shows no ring for it. */
   .hone-away-root:focus {

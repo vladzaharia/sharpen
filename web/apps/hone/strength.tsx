@@ -1,12 +1,25 @@
 import { ChevronRight } from "lucide-react";
-import { Group } from "../../../packages/ui/src";
-import { STRENGTH } from "../../../src/copy";
 import type {
   StrengthBlock,
   StrengthRow,
 } from "../../../src/team/strength/shown";
 import { Styles } from "../../shell/styles";
+import type { Visit } from "./data";
 import css from "./strength.css?url";
+import { coachingSetup } from "./training-choice";
+
+/** The drill "Manage the gap". */
+const CLOSE_GAP = 25;
+
+/** The work on a row of our own. Only what exists: there is none against penalties. */
+export const workOn =
+  (leave: (visit: Visit) => void) =>
+  ({ key, side }: StrengthRow) => {
+    if (key === "goalsAgainst" && side === "high")
+      return () => leave({ page: CLOSE_GAP, detail: coachingSetup(CLOSE_GAP) });
+    if (key === "goalsFor" && side === "low")
+      return () => leave({ page: "path", detail: "shooting" });
+  };
 
 /** What the division's scores say of a team, one line of strength and up to three figures. */
 export function Strength({
@@ -18,7 +31,7 @@ export function Strength({
   work?: (row: StrengthRow) => (() => void) | undefined;
 }) {
   return (
-    <Group name={STRENGTH.heading} className="hone-strength">
+    <div className="hone-strength">
       <Styles href={css} />
       {block.lead && (
         <p className="hone-strength__lead">
@@ -54,6 +67,6 @@ export function Strength({
           })}
         </ul>
       )}
-    </Group>
+    </div>
   );
 }

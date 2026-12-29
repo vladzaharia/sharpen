@@ -277,6 +277,11 @@ export function gameDay(startsAt: number, now: number, timeZone?: string) {
   return startsAt - now > 6 * 86400 ? day : day.split(" ")[0];
 }
 
+/** A habit of the other club that nobody of ours has been seen in: there is no
+ * film of it to practice from. */
+export const filmless = ({ finding, subject }: Read) =>
+  subject.kind === "scout" && !finding.hits;
+
 /** The part a goalie has in a habit of the other club. */
 export const keeperOf = ({ finding, subject }: Read) =>
   subject.kind === "scout" && finding.hits

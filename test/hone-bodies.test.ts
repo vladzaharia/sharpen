@@ -1,4 +1,5 @@
 import {
+  createExecutionContext,
   evictDurableObject,
   runDurableObjectAlarm,
   runInDurableObject,
@@ -16,9 +17,16 @@ import {
 } from "vitest";
 import type { Core } from "../src/core/module";
 import type { Env } from "../src/env";
+import worker from "../src/index";
+import { sha256Hex } from "../src/sha256";
 import { bodyCosts, budgetMonth, holdBody } from "../src/team/coaching/budget";
-import { computeMicrosPerSecond } from "../src/team/coaching/budget-pricing";
+import {
+  computeMicrosPerSecond,
+  filmProtocol,
+} from "../src/team/coaching/budget-pricing";
 import { forgetFilm } from "../src/team/coaching/forget";
+import type { Choosing } from "../src/team/coaching/places/choose";
+import type { Answer, Message } from "../src/team/coaching/places/lease";
 import {
   awaitOldBodies,
   type BodyJob,
@@ -60,10 +68,12 @@ import {
   replayPartLimit,
 } from "../src/team/coaching/replay-format";
 import { keyOf } from "../src/team/coaching/resources";
+import type { HoneRunner } from "../src/team/coaching/runner";
 import { kitChoices, updateKits } from "../src/team/coaching/study-library";
 import { liveWeights } from "../src/team/coaching/weights";
 import { teamModule } from "../src/team/module";
 import calls from "./fixtures/bodies/calls.json" with { type: "json" };
+import said from "./fixtures/places-report.json";
 import {
   aside,
   gz,
@@ -259,6 +269,40 @@ async function machine(files?: Record<string, Uint8Array>, of = film) {
     host.left = undefined;
     host.holds.clear();
   };
+  /** What the program answers, wherever it runs. */
+  const reply = async (method: string, path: string, body: string) => {
+    host.traffic.push(`${method} ${path}`);
+    if (path === "/status")
+      return (
+        host.status?.() ??
+        Response.json(
+          !host.left
+            ? { state: "empty" }
+            : host.left.length
+              ? { state: "film", next: host.left[0] }
+              : { state: "done", body: host.body },
+          { headers: { [calls.program]: String(host.program) } },
+        )
+      );
+    if (path === "/bodies") {
+      const post = JSON.parse(body);
+      // As the real one: without the whole record there is no job.
+      for (const [part, { files }] of Object.entries<{ files: number }>({
+        paths: post.head.parts.paths,
+        places: post.head.parts.places,
+      }))
+        for (let n = 0; n < files; n++)
+          expect(host.holds).toContain(`/record/${part}/${n}`);
+      host.posts.push(post);
+      host.left = post.pieces.map(({ n }: { n: number }) => n);
+    }
+    if (method === "PUT") host.holds.add(path);
+    if (path.startsWith("/film/")) host.left?.shift();
+    const file = host.files[path.split("/")[3] as string];
+    if (path.startsWith("/record/body/"))
+      return new Response(file ?? null, { status: file ? 200 : 404 });
+    return new Response(null, { status: 204 });
+  };
   const container = {
     running: false,
     start: vi.fn((_options: ContainerStartupOptions) => {
@@ -272,39 +316,12 @@ async function machine(files?: Record<string, Uint8Array>, of = film) {
     getTcpPort: () => ({
       async fetch(url: string, init: RequestInit) {
         const path = new URL(url).pathname;
-        host.traffic.push(`${init.method ?? "GET"} ${path}`);
         host.auth.add(new Headers(init.headers).get("Authorization"));
-        const body = await new Response(init.body).text();
-        if (path === "/status")
-          return (
-            host.status?.() ??
-            Response.json(
-              !host.left
-                ? { state: "empty" }
-                : host.left.length
-                  ? { state: "film", next: host.left[0] }
-                  : { state: "done", body: host.body },
-              { headers: { [calls.program]: String(host.program) } },
-            )
-          );
-        if (path === "/bodies") {
-          const post = JSON.parse(body);
-          // As the real one: without the whole record there is no job.
-          for (const [part, { files }] of Object.entries<{ files: number }>({
-            paths: post.head.parts.paths,
-            places: post.head.parts.places,
-          }))
-            for (let n = 0; n < files; n++)
-              expect(host.holds).toContain(`/record/${part}/${n}`);
-          host.posts.push(post);
-          host.left = post.pieces.map(({ n }: { n: number }) => n);
-        }
-        if (init.method === "PUT") host.holds.add(path);
-        if (path.startsWith("/film/")) host.left?.shift();
-        const file = host.files[path.split("/")[3] as string];
-        if (path.startsWith("/record/body/"))
-          return new Response(file ?? null, { status: file ? 200 : 404 });
-        return new Response(null, { status: 204 });
+        return reply(
+          init.method ?? "GET",
+          path,
+          await new Response(init.body).text(),
+        );
       },
     }),
   };
@@ -339,6 +356,7 @@ async function machine(files?: Record<string, Uint8Array>, of = film) {
       body: storage.kv.get<{
         stage: string;
         token: string;
+        own?: true;
         job: BodyJob;
         end?: { why: string };
         late?: number;
@@ -348,7 +366,8 @@ async function machine(files?: Record<string, Uint8Array>, of = film) {
     await dress();
     const { alarm } = await work();
     if (alarm !== null && alarm > Date.now()) vi.setSystemTime(alarm);
-    return runDurableObjectAlarm(stub);
+    await mini.turn();
+    return mini.beside(runDurableObjectAlarm(stub));
   };
   /** Until `there` holds, or nothing is left to do. */
   const go = async (
@@ -364,7 +383,138 @@ async function machine(files?: Record<string, Uint8Array>, of = film) {
     throw new Error("It goes on for ever");
   };
   await dress();
-  return { stub, host, container, restart, dress, work, step, go };
+  const mini = own({ reply, restart });
+  return { stub, host, container, mini, restart, dress, work, step, go };
+}
+const key = "k".repeat(43);
+/** Our machine: its courier at the real doors, and the film program beside it. It is there once it is turned on. */
+function own({
+  reply,
+  restart,
+}: {
+  reply(method: string, path: string, body: string): Promise<Response>;
+  restart(): void;
+}) {
+  const it = {
+    on: false,
+    courier: 3,
+    paused: false,
+    lease: undefined as { n: number; hash: string } | undefined,
+    stub: undefined as DurableObjectStub<HoneRunner> | undefined,
+    leases: 0,
+    say: async (message: Message): Promise<Answer> =>
+      it.lease && it.stub
+        ? it.stub.lease(it.lease.n, it.lease.hash, message)
+        : { status: 410 },
+    turn: async () => {
+      if (!it.on || it.lease) return;
+      const body = JSON.stringify({
+        ...{
+          protocol: filmProtocol,
+          state: "free",
+          package: real.HONE_PACKAGE,
+        },
+        report: { ...(said.good[0] as object), courier: it.courier },
+      });
+      const answer = await worker.fetch(
+        new Request("https://sharpen.here/api/film/work", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${key}`,
+            "Content-Length": String(body.length),
+          },
+          body,
+        }),
+        {
+          ...real,
+          HONE_OWN_KEY_HASH: sha256Hex(new TextEncoder().encode(key)),
+        },
+        createExecutionContext(),
+      );
+      if (answer.status !== 200) return;
+      const { lease, pass } = await answer.json<{
+        lease: string;
+        pass: string;
+      }>();
+      const [id = "", n] = lease.split(".");
+      it.leases++;
+      it.stub = real.HONE_RUNNERS.get(
+        real.HONE_RUNNERS.idFromString(id),
+      ) as unknown as DurableObjectStub<HoneRunner>;
+      it.lease = {
+        n: Number(n),
+        hash: sha256Hex(new TextEncoder().encode(pass)),
+      };
+      restart();
+      await it.say({
+        ...{ do: "begin", walls: true, program: "d".repeat(32) },
+        package: real.HONE_PACKAGE ?? "",
+      });
+    },
+    /** Whether it is paused, said without waiting for a call. */
+    tell: () => it.say({ do: "calls", have: ["none"], paused: it.paused }),
+    /** It goes silent: what the runner still asks of it ends by its time. */
+    dies: () => {
+      it.on = false;
+      it.lease = undefined;
+      vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
+      vi.spyOn(AbortSignal, "timeout").mockImplementation(() => {
+        const limit = new AbortController();
+        setTimeout(() => limit.abort(new Error("Late")), 20);
+        return limit.signal;
+      });
+    },
+    /** Answers what the runner asks until this is over. */
+    beside: async <T>(work: Promise<T>) => {
+      if (!it.lease) return work;
+      let over = false;
+      const pump = (async () => {
+        while (!over) {
+          const { status, json } = await it.say({
+            ...{ do: "calls", have: [], paused: it.paused },
+          });
+          if (status === 410) {
+            it.lease = undefined;
+            return;
+          }
+          const { calls = [] } = (json ?? {}) as {
+            calls?: {
+              id: string;
+              method: string;
+              path: string;
+              length: number;
+            }[];
+          };
+          await Promise.all(
+            calls.map(async ({ id, method, path, length }) => {
+              const given = length
+                ? await new Response(
+                    (await it.say({ do: "body", id })).body as ReadableStream,
+                  ).text()
+                : "";
+              const answer = await reply(method, path, given);
+              const bytes = new Uint8Array(await answer.arrayBuffer());
+              const piece = {
+                ...{ k: 0, of: 1, size: bytes.length, status: answer.status },
+                type: answer.headers.get("Content-Type") ?? "",
+                headers: {},
+              };
+              await it.say({ do: "piece", id, piece });
+              await it.say({
+                ...{ do: "landed", id, piece, held: { mark: "mark", bytes } },
+              });
+            }),
+          );
+        }
+      })();
+      const done = await work;
+      over = true;
+      await it.tell();
+      await pump;
+      return done;
+    },
+  };
+  return it;
 }
 /** An hour after the review the Workshop begins the try. */
 async function begun(files?: Record<string, Uint8Array>) {
@@ -373,6 +523,32 @@ async function begun(files?: Record<string, Uint8Array>) {
   await tick();
   return m;
 }
+/** As a film we recorded on a sheet of the building, which is what a place of our own may have. */
+const recorded = (more: object = {}) =>
+  db((sql) =>
+    sql.exec(
+      "UPDATE hone_jobs SET request=?",
+      JSON.stringify({
+        recording: { venue: "Sno-King Renton", surface: "Large Ice" },
+        ...more,
+      }),
+    ),
+  );
+/** The same, with our machine there. */
+async function beside(files?: Record<string, Uint8Array>) {
+  const m = await machine(files);
+  await recorded();
+  m.mini.on = true;
+  later(3600);
+  await m.mini.turn();
+  await tick();
+  return m;
+}
+/** The month's room is taken by others. */
+const full = () =>
+  db((sql) =>
+    holdBody(sql, { teamId: "t", run: "others", micros: 20_000_000 }, now),
+  );
 const at = (stage: string) => (body: { stage: string }) => body.stage === stage;
 const ended = (body: { late?: number }) => body.late !== undefined;
 
@@ -387,6 +563,9 @@ describe("the bodies of a film", () => {
     later(1);
     await tick();
     expect(await row()).toMatchObject({ state: "running", tries: 0 });
+    // Held once the container is about to start, and not before.
+    expect((await costs()).held).toBe(0);
+    await m.go(at("film"));
     expect((await costs()).held).toBe(3 * 3600 * computeMicrosPerSecond);
     await m.go();
     expect(await stored()).toEqual(head);
@@ -720,22 +899,22 @@ describe("the queue", () => {
   });
 
   it("waits a day, and counts no try, while the month has no room", async () => {
-    await db((sql) =>
-      holdBody(
-        sql,
-        { teamId: "t", run: "others", micros: 20 * 1_000_000 },
-        now,
-      ),
-    );
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    await full();
     const m = await begun();
-    expect((await m.work()).body).toBeUndefined();
-    expect(await row()).toEqual({
-      ...{ state: "waiting", tries: 0, run: null, shut: "[]" },
-      next_at: now + 3600 + 86400,
-    });
+    await m.go();
+    expect(m.container.start).not.toHaveBeenCalled();
+    const waits = await row();
+    expect(waits).toMatchObject({ state: "waiting", tries: 0 });
+    expect(waits?.next_at).toBeGreaterThanOrEqual(now + 3600 + 86400);
+    expect((await costs()).spent).toBe(0);
+    expect(log.mock.calls).toEqual([
+      ['{"event":"film_bodies_wait","code":"room"}'],
+    ]);
     vi.setSystemTime(Date.UTC(2030, 1, 2));
     await tick();
-    expect(await row()).toMatchObject({ state: "running" });
+    await m.go();
+    expect(await row()).toMatchObject({ state: "done", tries: 0 });
   });
 
   it("begins nothing for a team that turned Hone+ off, or without a processor", async () => {
@@ -768,25 +947,19 @@ describe("the queue", () => {
     expect(films).toEqual([{ film: "game-second" }]);
   });
 
-  it("frees the room of a film that went before its start arrived", async () => {
-    await machine();
-    later(3600);
-    // The runner cannot be reached.
-    await runInDurableObject(workshop(), async (_, { storage }) => {
-      const core = {
-        ...{ storage, league: { guildId } },
-        env: {
-          ...{ ...real, ...policy },
-          HONE_RUNNERS: {
-            getByName: () => ({ startBody: () => Promise.reject(Error()) }),
-          },
-        },
-      } as unknown as Core;
-      await expect(deliverBodies(core)).rejects.toThrow();
-    });
+  it("holds the room once, and frees it when the runner died and the film went", async () => {
+    const m = await begun();
+    let lost = 0;
+    m.host.after = ({ action }) => {
+      if (action === "hold" && lost++ < 2) throw new Error("Lost");
+    };
+    const held = 3 * 3600 * computeMicrosPerSecond;
+    await m.go(() => lost === 2);
+    expect(m.container.start).not.toHaveBeenCalled();
+    expect((await costs()).held).toBe(held);
     await db((sql) => sql.exec("DELETE FROM hone_path_films"));
     await tick();
-    expect((await costs()).held).toBeGreaterThan(0);
+    expect((await costs()).held).toBe(held);
     later(6 * 3600);
     await tick();
     expect(await costs()).toEqual({ held: 0, spent: 0 });
@@ -1022,6 +1195,270 @@ describe("a review beside them", () => {
     await expect(c.enterBody("b", until())).resolves.toBe(false);
     await c.leaveBody("a");
     await expect(c.enterBody("b", until())).resolves.toBe(true);
+  });
+});
+
+describe("on a place of our own", () => {
+  const free = { held: 0, spent: 0 };
+  /** Until the program there has its order. */
+  const ordered = (m: Awaited<ReturnType<typeof begun>>) =>
+    m.go(() => m.host.posts.length > 0);
+  const paid = async () => {
+    const { held, spent } = await costs();
+    expect(held).toBe(0);
+    expect(spent).toBeGreaterThan(0);
+  };
+
+  it("are made for nothing, and no container starts", async () => {
+    const m = await beside();
+    await m.go((body) => body.stage === "take");
+    expect(await costs()).toEqual(free);
+    await m.go();
+    expect(m.container.start).not.toHaveBeenCalled();
+    expect(m.mini.leases).toBe(1);
+    expect(await stored()).toEqual(head);
+    expect(await bodies()).toHaveLength(2);
+    expect(await row()).toMatchObject({ state: "done", tries: 0 });
+    expect(await costs()).toEqual(free);
+    expect(await m.work()).toEqual({ alarm: null, body: undefined });
+    await expect(
+      coordinator().enterBody("another", Date.now() + 60_000),
+    ).resolves.toBe(true);
+  });
+
+  it("are made there again when another part is read anew", async () => {
+    const m = await beside();
+    await m.go();
+    await db((sql) =>
+      sql.exec("UPDATE hone_bodies SET state='waiting',next_at=?", seconds()),
+    );
+    await m.mini.turn();
+    await tick();
+    await m.go();
+    expect(m.mini.leases).toBe(2);
+    expect(m.container.start).not.toHaveBeenCalled();
+    expect(await row()).toMatchObject({ state: "done" });
+  });
+
+  it("get the network of the release with its form for the chip", async () => {
+    const [network] = liveWeights("bodies");
+    const m = await beside();
+    m.host.weights = {
+      get: async (sha: string) => ({
+        size: sha === network?.sha256 ? network.bytes : network?.form?.bytes,
+        body: new Response("x").body,
+      }),
+    } as unknown as R2Bucket;
+    await m.go();
+    expect(m.host.traffic.filter((t) => t.startsWith("PUT /weights/"))).toEqual(
+      [network?.sha256, network?.form?.sha256].map(
+        (file) => `PUT /weights/${file}`,
+      ),
+    );
+  });
+
+  it.each([
+    ["it is not there", { on: false }],
+    ["its courier hands over no record", { courier: 2 }],
+  ])("are the container's when %s", async (_, state) => {
+    const m = await machine();
+    await recorded();
+    Object.assign(m.mini, { on: true, ...state });
+    later(3600);
+    await m.mini.turn();
+    await tick();
+    await m.go();
+    expect(m.mini.leases).toBe(0);
+    expect(m.container.start).toHaveBeenCalledOnce();
+    expect(await row()).toMatchObject({ state: "done", tries: 0 });
+    await paid();
+  });
+
+  it("are the container's when somebody uploaded the film", async () => {
+    const m = await machine();
+    await recorded({ feeds: ["one"] });
+    m.mini.on = true;
+    later(3600);
+    await m.mini.turn();
+    await tick();
+    await m.go();
+    expect(m.mini.leases).toBe(0);
+    expect(m.container.start).toHaveBeenCalledOnce();
+  });
+
+  it.each(["film", "take"])(
+    "go to the container when it falls silent at the step %s, with one result",
+    async (stage) => {
+      const m = await beside();
+      await ordered(m);
+      await m.go(at(stage));
+      const first = (await m.work()).body?.token;
+      m.mini.dies();
+      await m.go((body) => body.token !== first);
+      await m.go();
+      expect(m.container.start).toHaveBeenCalledOnce();
+      expect(m.mini.leases).toBe(1);
+      expect(await stored()).toEqual(head);
+      expect(await bodies()).toHaveLength(2);
+      expect(await row()).toMatchObject({ state: "done", tries: 0 });
+      await paid();
+    },
+  );
+
+  it("wait while our machine is paused for a minute, and go on there", async () => {
+    const m = await beside();
+    await ordered(m);
+    m.mini.paused = true;
+    await m.mini.tell();
+    const since = Date.now();
+    for (let n = 0; n < 5; n++) await m.step();
+    expect(Date.now() - since).toBeGreaterThanOrEqual(60_000);
+    m.mini.paused = false;
+    await m.mini.tell();
+    await m.go();
+    expect(m.container.start).not.toHaveBeenCalled();
+    expect(m.mini.leases).toBe(1);
+    expect(await row()).toMatchObject({ state: "done", tries: 0 });
+    expect(await costs()).toEqual(free);
+  });
+
+  it("go at once when somebody is left out while our machine is paused", async () => {
+    const m = await beside();
+    await ordered(m);
+    m.mini.paused = true;
+    await m.mini.tell();
+    for (let n = 0; n < 3; n++) await m.step();
+    expect((await m.work()).body?.end).toBeUndefined();
+    await db((sql) =>
+      sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES('t-a',1)"),
+    );
+    const since = Date.now();
+    await m.go(({ end }) => !!end);
+    expect((await m.work()).body?.end).toMatchObject({ why: "changed" });
+    expect(Date.now() - since).toBeLessThanOrEqual(45_000);
+    await m.go();
+    expect(m.container.start).not.toHaveBeenCalled();
+    expect(await bodies()).toEqual([]);
+    expect(await row()).toMatchObject({ state: "waiting", tries: 0 });
+  });
+
+  it("go to the container once when the pause lasts as long as a review allows", async () => {
+    const m = await beside();
+    await ordered(m);
+    m.mini.paused = true;
+    await m.mini.tell();
+    const since = Date.now();
+    await m.go((body) => !body.own);
+    expect(Date.now() - since).toBeGreaterThanOrEqual(15 * 60_000);
+    expect(Date.now() - since).toBeLessThan(16 * 60_000);
+    await m.go();
+    expect(m.container.start).toHaveBeenCalledOnce();
+    expect(m.mini.leases).toBe(1);
+    expect(await bodies()).toHaveLength(2);
+    expect(await row()).toMatchObject({ state: "done", tries: 0 });
+    await paid();
+  });
+
+  it("go to the container when its program fails, and that counts no try", async () => {
+    const m = await beside();
+    await ordered(m);
+    const own = vi.fn(() => Response.json({ state: "failed" }));
+    m.host.status = own;
+    await m.go((body) => !body.own);
+    m.host.status = undefined;
+    await m.go();
+    expect(own).toHaveBeenCalledOnce();
+    expect(m.container.start).toHaveBeenCalledOnce();
+    expect(await row()).toMatchObject({ state: "done", tries: 0 });
+  });
+
+  it("need no room in the month", async () => {
+    await full();
+    const before = await costs();
+    const m = await beside();
+    await m.go();
+    expect(m.container.start).not.toHaveBeenCalled();
+    expect(await row()).toMatchObject({ state: "done", tries: 0 });
+    expect(await costs()).toEqual(before);
+  });
+
+  it("wait for a day without room when it falls silent, and never start a container", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    await full();
+    const m = await beside();
+    await ordered(m);
+    m.mini.dies();
+    await m.go(ended);
+    expect(m.container.start).not.toHaveBeenCalled();
+    const waits = await row();
+    expect(waits).toMatchObject({ state: "waiting", tries: 0 });
+    expect(waits?.next_at).toBeGreaterThan(seconds() + 86000);
+    expect((await costs()).spent).toBe(0);
+    await m.go();
+    await nothing();
+  });
+
+  it("give way to a review, which gets the place, and are due again", async () => {
+    const m = await beside();
+    await ordered(m);
+    const until = Date.now() + 6 * 3600_000;
+    const token = real.HONE_RUNNERS.newUniqueId().toString();
+    await expect(coordinator().enter(token, false, until)).resolves.toBe(true);
+    const job = {
+      request: { recording: "recording", feeds: [] },
+      ...{ startsAt: 0, endsAt: 75 * 60 },
+    } as unknown as Parameters<Choosing["choose"]>[1];
+    expect(await coordinator().choose(token, job, until)).toMatchObject({
+      place: "own",
+    });
+    await m.go(ended);
+    expect(m.container.start).not.toHaveBeenCalled();
+    expect(await row()).toMatchObject({ state: "waiting", tries: 0 });
+    expect(await costs()).toEqual(free);
+    await nothing();
+  });
+
+  it("say nothing of an earlier try's place to a review that comes before theirs is open", async () => {
+    const m = await beside();
+    await m.go();
+    later(3600);
+    await db((sql) =>
+      sql.exec("UPDATE hone_bodies SET state='waiting',next_at=?", seconds()),
+    );
+    await m.mini.turn();
+    await tick();
+    await m.go(at("open"));
+    // Its courier is named the runner, which has no lease for it yet.
+    await m.mini.turn();
+    expect(m.mini.leases).toBe(1);
+    await expect(m.stub.yieldBody()).resolves.toBeUndefined();
+  });
+
+  it("keep nothing when somebody is forgotten in the middle", async () => {
+    const m = await beside();
+    await ordered(m);
+    await db((sql) => forgetFilm(sql, "t-a", now));
+    await m.go(ended);
+    await nothing();
+    expect(m.container.start).not.toHaveBeenCalled();
+    expect(await row()).toMatchObject({ state: "waiting", tries: 0 });
+    expect(await costs()).toEqual(free);
+  });
+
+  it("go on there after a restart at any step", async () => {
+    const m = await beside();
+    let restarts = 0;
+    while ((await m.work()).body) {
+      await evictDurableObject(m.stub);
+      await m.step();
+      if (++restarts > 60) throw new Error("It goes on for ever");
+    }
+    expect(restarts).toBeGreaterThan(6);
+    expect(m.mini.leases).toBe(1);
+    expect(m.container.start).not.toHaveBeenCalled();
+    expect(await stored()).toEqual(head);
+    expect(await row()).toMatchObject({ state: "done", tries: 0 });
+    expect(await costs()).toEqual(free);
   });
 });
 
