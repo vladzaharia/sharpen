@@ -108,7 +108,7 @@ class ChipTests(unittest.TestCase):
 
     def test_a_refused_graphics_chip_leaves_the_onnx_file_and_a_word(self) -> None:
         metal = Mock()
-        metal.MTLCreateSystemDefaultDevice.return_value = None
+        metal.MTLCopyAllDevices.return_value = None
         self.enterContext(patch.object(chip.ctypes, "CDLL", return_value=metal))
         self.enterContext(patch.object(chip, "_Model", _OPENS))
         said = self.enterContext(patch("sys.stderr", new_callable=io.StringIO))

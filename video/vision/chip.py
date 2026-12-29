@@ -196,10 +196,14 @@ def _numbers(row: int) -> tuple[int, ...]:
 @cache
 def _graphics() -> bool:
     """Whether Metal gives this process its graphics chip. Without it Core ML runs a form on
-    processors and says nothing, and no form was tried there: none is opened then."""
+    processors and says nothing, and no form was tried there: none is opened then.
+
+    All devices are asked for, not the system's default one: that needs no window server,
+    which the film's user does not have."""
     metal = ctypes.CDLL("/System/Library/Frameworks/Metal.framework/Metal")
-    metal.MTLCreateSystemDefaultDevice.restype = c_void_p
-    if metal.MTLCreateSystemDefaultDevice():
+    metal.MTLCopyAllDevices.restype = c_void_p
+    devices = metal.MTLCopyAllDevices()
+    if devices and _tell(devices, "count", gives=c_long):
         return True
     print("graphics_refused", file=sys.stderr)
     return False
