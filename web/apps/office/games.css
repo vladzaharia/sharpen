@@ -341,6 +341,17 @@
       overflow-wrap: anywhere;
     }
   }
+  /* A state under the name, in a row of the touch height: both targets stay in their row. */
+  @container office-games (27.5em < inline-size <= 53.75em) {
+    .office-games
+      .office-games__who
+      a.office-games__name:has(+ small:not(:empty))::after {
+      inset-block-start: -4px;
+    }
+    .office-games .office-games__who a.office-games__change::after {
+      block-size: calc(100% + 4px);
+    }
+  }
   @container office-games (inline-size <= 43.75em) {
     .office-games__table[data-seats] :is(th, td):nth-last-child(-n + 2) {
       display: none;
