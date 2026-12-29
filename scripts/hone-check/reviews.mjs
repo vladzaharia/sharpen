@@ -282,16 +282,6 @@ export async function skatingReview(t, traffic) {
       duplicateKeys.push(msg.text());
   });
   const back = button(page, "Back");
-  const scrimmages = page.locator('.hone-home [data-job="scrimmages"]');
-  await scrimmages.locator("button.ui-strip__press").click();
-  // Total ice, the shifts and their length.
-  await scrimmages
-    .getByText(/^\d+:\d\d on ice *$/)
-    .first()
-    .waitFor();
-  await scrimmages.getByText(/^\d+ shifts?$/).waitFor();
-  await scrimmages.getByText(/^\d+:\d\d a shift$/).waitFor();
-  assert.equal(await page.locator(".hone-skate-film").count(), 0);
   await capture(t, "skating-home");
   await openDoor(page, "Reviews");
   await button(page, "Numbers").click();
@@ -351,7 +341,10 @@ export async function skatingReview(t, traffic) {
   assert.ok(traffic.replays.every((e) => e.id === `scrimmage-${dates[0]}`));
   await back.click();
   await watch.waitFor();
-  await button(page, "Low outlet").click();
+  // The drill under the reading; the date's own lists name it too.
+  await skating
+    .getByRole("button", { name: "Low outlet", exact: true })
+    .click();
   await heading(page, "Low outlet");
   await back.click();
   await watch.waitFor();

@@ -67,17 +67,31 @@ export async function checkSessions({ page }, traffic, { staff, tier }) {
       })
       .click();
   };
-  const drill = await block("drill");
+  // With Hone+ the Overview holds the one drill; without it, the home's
+  // stack does, with other drills under it.
+  const startDrill = async () =>
+    tier === "plus" ? page.locator(".hone-overview") : await block("drill");
   // Start runs the drill at once, and the way out leads back to the home.
-  await drill.getByRole("button", { name: /^Start drill/ }).click();
+  await (await startDrill())
+    .getByRole("button", { name: /^Start drill/ })
+    .click();
   await heading("Drill 1 of 1");
   await leave();
-  await block("drill");
-  // A drill under it opens its page, where the group is chosen.
-  await rows("More drills").first().click();
-  await button("Back").waitFor();
-  assert.equal(await radio(paired ? "Pair" : "Solo").isChecked(), true);
-  await button("Back").click();
+  await (await startDrill())
+    .getByRole("button", { name: /^Start drill/ })
+    .waitFor();
+  if (tier !== "plus") {
+    // A drill under it opens its page, where the group is chosen.
+    await rows("More drills").first().click();
+    await button("Back").waitFor();
+    assert.equal(await radio(paired ? "Pair" : "Solo").isChecked(), true);
+    await button("Back").click();
+  }
+  // Rally without Hone+ is here for that page alone.
+  if (staff && tier !== "plus") {
+    assert.deepEqual(traffic.writes, []);
+    return;
+  }
 
   if (tier === "plus") await visitHone(page, "OnIce Training");
   else await block("sessions");
@@ -115,7 +129,7 @@ export async function checkSessions({ page }, traffic, { staff, tier }) {
   const { filter, title, drills, count } = staff ? goalie : basics;
   if (staff) {
     await visitHone(page, "OnIce Training");
-    await button("Goalie").click();
+    await button(filter).click();
   } else await button(filter).click();
   await heading(`${count} sessions`, 2);
   // A filter lists every session; a page of its own leads with the first.
