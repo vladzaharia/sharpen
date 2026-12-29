@@ -99,6 +99,7 @@ import type { ReviewedClip, RunRequest } from "../src/team/coaching/video-api";
 import { liveWeights } from "../src/team/coaching/weights";
 import { teamModule } from "../src/team/module";
 import { forget as forgetLineupRows } from "../src/team/smartmatch/store";
+import released from "../video/weights.json";
 import questions from "./fixtures/asks/example.json" with { type: "json" };
 import madeUp from "./fixtures/record/made-up.json";
 import sheeted from "./fixtures/sheets/job.json";
@@ -1042,6 +1043,46 @@ describe("Hone+ model files", () => {
     await restartBeforeDispatch(h);
     await stepUntilRun(h);
     expect(sent(h)).toEqual(store.paths);
+  });
+
+  it("keeps the networks it began with when the store switches", async () => {
+    const coordinator = () =>
+      (env as unknown as Env).HONE_COORDINATOR.getByName("installation");
+    const keeps = (c: string) =>
+      runInDurableObject(coordinator(), (_, { storage }) =>
+        storage.kv.put("networks", {
+          v: 1,
+          count: null,
+          networks: [
+            {
+              part: "puck-judge",
+              floor: released["puck-judge"].live,
+              net: { sha256: c.repeat(64), bytes: 1 },
+              since: 1,
+              settled: true,
+            },
+          ],
+        }),
+      );
+    const h = await setup();
+    const store = weightStore();
+    h.host.weights = {
+      get: async (key: string) =>
+        /^(a{64}|b{64})$/.test(key)
+          ? { size: 1, body: new Response("x").body }
+          : store.bucket.get(key),
+    } as unknown as R2Bucket;
+    await keeps("a");
+    await h.start();
+    for (let i = 0; i < 12 && !sent(h).length; i++) await h.step();
+    await keeps("b");
+    const most = 6 + liveWeights("review").length;
+    for (let i = 0; i < most && !h.posts().length; i++) await h.step();
+    expect(sent(h)).toContain(`/weights/${"a".repeat(64)}`);
+    expect(sent(h)).not.toContain(`/weights/${"b".repeat(64)}`);
+    await runInDurableObject(coordinator(), (_, { storage }) =>
+      storage.kv.delete("networks"),
+    );
   });
 
   it("goes on to the review with an older container", async () => {
@@ -9438,6 +9479,63 @@ describe("Hone+ growing film index", () => {
     );
     expect(await stored(h)).toEqual(whole);
     await finishes(h);
+  });
+
+  it.each([
+    ["did not arrive", 1],
+    ["broke a job the released ones then finished", 1],
+    ["and the released ones both broke a job", 0],
+  ])("counts a network that %s", async (what, times) => {
+    const coordinator = (env as Env).HONE_COORDINATOR.getByName("installation");
+    const judge = {
+      part: "puck-judge",
+      floor: released["puck-judge"].live,
+      net: { sha256: "a".repeat(64), bytes: 1 },
+      since: 1,
+      settled: true,
+    };
+    await runInDurableObject(coordinator, (_, { storage }) =>
+      storage.kv.put("networks", { v: 1, count: null, networks: [judge] }),
+    );
+    const h = await setup();
+    const store = weightStore();
+    h.host.weights = {
+      get: async (key: string) =>
+        key === judge.net.sha256
+          ? what === "did not arrive"
+            ? null
+            : { size: 1, body: new Response("x").body }
+          : store.bucket.get(key),
+    } as unknown as R2Bucket;
+    // One step for each file the program is handed, then the job.
+    await h.start();
+    for (let i = 0; i < 20 && !h.posts().length; i++) await h.step();
+    expect(h.posts()).toHaveLength(1);
+    h.host.status = reading(1);
+    await h.step();
+    await h.step();
+    if (what === "did not arrive") {
+      h.host.status = reading(2);
+      await h.step();
+      await h.step();
+      await finishes(h);
+    } else {
+      await lose(h);
+      if (times) {
+        for (let i = 0; i < 20 && h.posts().length < 2; i++) await h.step();
+        await hand(h, 1);
+        await finishes(h);
+      } else {
+        h.container.running = false;
+        for (let i = 0; i < 3 && !(await h.snapshot()).closed; i++)
+          await h.step();
+        expect(await h.job()).toMatchObject({ state: "failed" });
+      }
+    }
+    await runInDurableObject(coordinator, (_, { storage }) => {
+      expect(storage.kv.get("networks-failed") ?? []).toHaveLength(times);
+      return storage.deleteAll();
+    });
   });
 
   it("does not begin again to buy the rest while sign-in is held", async () => {

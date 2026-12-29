@@ -34,7 +34,7 @@ import { changeTick, changeWake } from "./change-notices";
 import { clipNoticeReady } from "./coaching/clip-sends";
 import { jobSheetsResponse } from "./coaching/job-sheets";
 import { deliverReserved, reservedWake } from "./coaching/jobs";
-import { againWake, deliverAgain } from "./coaching/record/again";
+import { againWake, deliverAgain, type Settled } from "./coaching/record/again";
 import { bodiesWake, deliverBodies } from "./coaching/record/bodies";
 import { deliverGoals, goalsWake } from "./coaching/record/goals";
 import { savedSheetsResponse } from "./coaching/saved-sheets";
@@ -218,7 +218,13 @@ export const teamModule: Module = {
       () => eveningWake(core, Math.floor(Date.now() / 1000)),
       () => reservedWake(core.storage.sql),
       () => bodiesWake(core.storage.sql),
-      () => againWake(core.storage.sql),
+      () =>
+        againWake(
+          core.storage.sql,
+          Date.now(),
+          core.storage.kv.get<Settled>("again-nets"),
+          !!core.env?.HONE_LEARNING,
+        ),
       () => goalsWake(core.storage.sql),
       () => rinkWake(core),
       () => modelWake(core, Date.now()),

@@ -301,7 +301,7 @@ describe("spare time for the learning store", () => {
       gaveWay: 2,
       teaching: [{ part: "numbers", done: 1500, of: 1500 }],
     },
-    exceptions: [{ what: "review", part: "numbers" }],
+    exceptions: [{ what: "back", part: "numbers", bar: null }],
     stuck: null,
     why: "no_film",
   };

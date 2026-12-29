@@ -58,6 +58,7 @@ import { honeView } from "../src/team/coaching/view";
 import { hideLeaguePlayer } from "../src/team/league/hidden";
 import { leagueSources, stageKey } from "../src/team/league/source";
 import { teamModule } from "../src/team/module";
+import manifest from "../video/weights.json";
 import dressedPage from "./fixtures/khl/g53470_game_53470_scoresheet_complete.html?raw";
 import summaryPage from "./fixtures/khl/g53470_game_53470_summary.html?raw";
 import statsPage from "./fixtures/khl/g53470_game_53470_team_stats.html?raw";
@@ -497,6 +498,8 @@ async function night() {
   const h = {
     mini,
     used,
+    /** What the bucket of networks holds, a byte each. */
+    networks: new Set<string>(),
     container,
     bought,
     deaths,
@@ -593,7 +596,12 @@ async function night() {
           });
         const its = {
           HONE_FILM: file,
-          HONE_WEIGHTS: { get: async () => null },
+          HONE_WEIGHTS: {
+            get: async (key: string) =>
+              h.networks.has(key)
+                ? { size: 1, body: new Response("x").body }
+                : null,
+          },
           HONE_PACKAGE: h.package,
           WORKSHOPS: {
             getByName: (id: string) =>
@@ -889,6 +897,74 @@ describe("a night with one film", () => {
     while (!h.mini.ran.length) await h.step();
     expect(h.mini.ran[0]).not.toHaveProperty("rink");
   });
+
+  it("keeps the list of networks it was ordered with when the store switches", async () => {
+    const h = await night();
+    const keeps = (c: string) =>
+      runInDurableObject(coordinator(), (_, { storage }) =>
+        storage.kv.put("networks", {
+          v: 1,
+          count: null,
+          networks: [
+            {
+              part: "puck-judge",
+              floor: manifest["puck-judge"].live,
+              net: { sha256: c.repeat(64), bytes: 1 },
+              since: 1,
+              settled: true,
+            },
+          ],
+        }),
+      );
+    for (const c of ["a", "b"]) h.networks.add(c.repeat(64));
+    await keeps("a");
+    await h.begin();
+    await keeps("b");
+    await h.until("film");
+    while (!h.mini.ran.length) await h.step();
+    const sent = Object.keys(h.mini.pieces).filter((p) =>
+      p.startsWith("/weights/"),
+    );
+    expect(sent).toContain(`/weights/${"a".repeat(64)}`);
+    expect(sent).not.toContain(`/weights/${"b".repeat(64)}`);
+    await runInDurableObject(coordinator(), (_, { storage }) =>
+      storage.kv.delete("networks"),
+    );
+  });
+
+  it.each(["its own", "left out of the last try"])(
+    "counts a network %s when the film is done",
+    async (which) => {
+      const h = await night();
+      const judge = {
+        part: "puck-judge" as const,
+        floor: manifest["puck-judge"].live,
+        net: { sha256: "a".repeat(64), bytes: 1 },
+        since: 1,
+        settled: true,
+      };
+      await runInDurableObject(coordinator(), (_, { storage }) =>
+        storage.kv.put("networks", { v: 1, count: null, networks: [judge] }),
+      );
+      await h.begin();
+      // Its own is refused: the bucket has none. Left out, it is not even asked for.
+      if (which !== "its own")
+        await runInDurableObject(h.stub, (_, { storage }) => {
+          const work = storage.kv.get<{ job: AgainJob }>("again");
+          if (!work) throw new Error("No work");
+          work.job.nets = [];
+          work.job.doubted = [judge];
+          storage.kv.put("again", work);
+        });
+      await h.until("forgotten");
+      await runInDurableObject(coordinator(), (_, { storage }) => {
+        expect(storage.kv.get("networks-failed")).toEqual([
+          { part: "puck-judge", sha256: judge.net.sha256, inRow: 1 },
+        ]);
+        return storage.deleteAll();
+      });
+    },
+  );
 
   it("buys nothing, spends nothing and tells nobody", async () => {
     const h = await night();
