@@ -597,7 +597,6 @@
         block-size: calc(var(--to) - var(--from) + var(--rise));
         margin-block-start: calc(var(--from) - var(--rise));
         padding-block-start: var(--rise);
-        background: var(--hone-ice);
         clip-path: polygon(
           var(--lean) var(--rise),
           100% 0,

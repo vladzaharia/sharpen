@@ -153,7 +153,7 @@ function EveryDate(props: Props & { results?: Results }) {
     () => subjectOf(data, staff, asked),
     [data, staff, asked],
   );
-  const { findings, reviews, film } = useMemo(
+  const { findings, reviews, counted, film } = useMemo(
     () => reviewsModel(data, subject),
     [data, subject],
   );
@@ -411,10 +411,7 @@ function EveryDate(props: Props & { results?: Results }) {
                 },
               (habit || reviews.length > 0) && {
                 label: "Numbers",
-                fact:
-                  mine && reviews.length
-                    ? plural(reviews.length, "game")
-                    : undefined,
+                fact: mine && counted ? plural(counted, "game") : undefined,
                 sign: ChartColumn,
                 go: () =>
                   inside(

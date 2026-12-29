@@ -4,6 +4,7 @@ import {
   isMetric,
   type Metric,
   teaching,
+  topics,
 } from "../../../../src/team/coaching/topics";
 import type { HoneData } from "../../../../src/team/coaching/view";
 import type { Visit } from "../data";
@@ -16,7 +17,7 @@ import {
 import { personalIce } from "../ice/model";
 import { type Dated, datedReplay } from "../one/dates";
 import { clipsOf, type Seen } from "../review/clips";
-import { resolve } from "../review/model";
+import { gameDates, resolve } from "../review/model";
 
 export type List = "all" | "games" | "scrimmages" | "ice";
 
@@ -102,6 +103,11 @@ export function reviewsModel(data: HoneData, subject: DateSubject) {
   return {
     findings,
     reviews,
+    // The games of the numbers behind this page: what is only scouted is none.
+    counted: gameDates(
+      findings.filter((f) => f.seen > 0 && topics[f.key].kind !== "scout"),
+      reviews,
+    ).length,
     film: [...film.values()].sort((a, b) => b.at - a.at),
   };
 }
