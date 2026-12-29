@@ -1658,6 +1658,7 @@ export async function operatorReads(page) {
         },
       },
     ],
+    [/\/platform\/film\/learning$/, { learned: null }],
     [
       /\/deletions$/,
       {
