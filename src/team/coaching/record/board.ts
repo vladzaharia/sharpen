@@ -418,3 +418,70 @@ export function agree(
   }
   return found ?? { goals: [], late: 0, board: count(board) };
 }
+
+/** A league's final score of one of our games. */
+export type Final = { ours: number; theirs: number; shootout: boolean };
+
+/**
+ * Without a sheet: the board's goals of the one game on the film whose two sides add up exactly to the final, which also
+ * says which side is ours. A final of two equal numbers cannot say that, and shows none. A goal is shown where its change
+ * is of one, the window at most `LAG` long, and the film has something that says when. `sums`: home and guest of each game.
+ */
+export function byFinal(board: BoardGoal[], { ours, theirs, shootout }: Final) {
+  const games = [...new Set(board.map((b) => b.game))].map((game) =>
+    board.filter((b) => b.game === game).sort((a, b) => a.by - b.by),
+  );
+  const sums = games.map((goals) =>
+    (["home", "guest"] as const).map((side) =>
+      count(goals.filter((g) => g.side === side)),
+    ),
+  );
+  const none = { proven: false, sums, goals: [] as AgreedGoal[] };
+  // A shootout adds one goal to the winner's final, and to no other.
+  if (ours === theirs || (shootout && Math.abs(ours - theirs) !== 1))
+    return none;
+  const fit = games.flatMap((goals, i) => {
+    const [home, guest] = sums[i] as number[];
+    if (home === ours && guest === theirs)
+      return { goals, us: "home" as const };
+    if (home === theirs && guest === ours)
+      return { goals, us: "guest" as const };
+    return [];
+  });
+  const [only] = fit;
+  if (!only || fit.length > 1) return none;
+  const { us } = only;
+  let { goals } = only;
+  if (shootout) {
+    // The winner's last number is the shootout's, put up after all else: it is no goal on the film.
+    const [before, last] = [goals.at(-2), goals.at(-1) as BoardGoal];
+    if (
+      (last.side === us) !== ours > theirs ||
+      (before && last.after < before.by)
+    )
+      return none;
+    goals = goals.slice(0, -1);
+  }
+  let [mine, other, from] = [0, 0, -1];
+  const shown = goals.flatMap((goal): AgreedGoal[] => {
+    const side = goal.side === us ? "ours" : "theirs";
+    if (side === "ours") mine += goal.count;
+    else other += goal.count;
+    const { marks, stood, rest, after, by } = goal;
+    if (goal.count !== 1 || !marks || by - after > LAG) return [];
+    // A stop says when only if the clock still reads it at the change: else play went on after it.
+    const at = [
+      stood && Math.abs(stood.left - marks[1].left) <= SPARE ? stood.at : null,
+      goal.puck.at(-1),
+      rest,
+    ].find((t): t is number => t != null && t > from);
+    if (at === undefined) return [];
+    from = at;
+    // Where a change of the other side may have come first or after, nobody knows the score here.
+    const ordered = goals.every(
+      (o) => o.side === goal.side || o.by <= after || o.after >= by,
+    );
+    return [{ side, at, ...(ordered && { score: `${mine}–${other}` }) }];
+  });
+  return { proven: true, sums, goals: shown };
+}

@@ -1,6 +1,7 @@
 // The goals of our games on their film: a row for each film with the stops and the scoreboard's goals its record shows, and
-// the score sheet's goals tied to them. Only goals that sheet and scoreboard both have are shown; those tied to the stops
-// alone are kept. Film and sheet change by themselves, so the tie is made again without the film. Goals
+// the score sheet's goals tied to them. Shown are the goals that sheet and scoreboard both have, or without a sheet those
+// of a scoreboard that adds up to the league's final; those tied to the stops alone are kept. Film, sheet and final change
+// by themselves, so this is done again without the film. Goals
 // set by hand belong to scrimmages, whose films have no job and no sheet: they get no row.
 import type { Core } from "../../../core/module";
 import { lineupSettings } from "../../smartmatch/method";
@@ -9,7 +10,14 @@ import { filmReady } from "../resources";
 import { recordOnly } from "../storage";
 import { filmFolder } from "./again";
 import { anchorsOf, goalStops, sheetOf, tieGoals } from "./anchors";
-import { type AgreedGoal, agree, type BoardGoal, boardGoals } from "./board";
+import {
+  type AgreedGoal,
+  agree,
+  type BoardGoal,
+  boardGoals,
+  byFinal,
+  type Final,
+} from "./board";
 import { goalFilm } from "./goal-film";
 import { madeIn } from "./making";
 import { type Moments, momentsOf, playOf } from "./moments";
@@ -24,7 +32,7 @@ const nextDay = 86_400;
 /**
  * `made`: the reading of the film it is from. `moments` empty: the film tells nothing. `tied` empty: there is no sheet, or
  * one that does not fit the film for sure. `board` empty: no scoreboard could be read. `agreed`: the sheet's goals that it
- * shows too. `ties`: the counts of them that were logged last.
+ * shows too, or without a sheet its own that the final proves. `ties`: the counts of them that were logged last.
  * `next_at` empty: nothing is to be done. `tries`: readings begun and not finished.
  */
 export function initGoals(sql: Sql) {
@@ -85,6 +93,15 @@ export function initGoals(sql: Sql) {
     );
 }
 
+/** Whether there is a final of the league's counts too, and films read before are held against it. */
+export function initGoalsByFinal(sql: Sql) {
+  sql.exec(`CREATE TRIGGER IF NOT EXISTS hone_goals_final AFTER UPDATE OF status,result_source ON games
+    WHEN (old.status,old.result_source) IS NOT (new.status,new.result_source) BEGIN
+    UPDATE hone_goal_moments SET tied=NULL,agreed=NULL,next_at=0 WHERE (moments IS NOT NULL OR board IS NOT NULL) AND (team_id,film) IN (
+      SELECT j.team_id,'game-'||j.id FROM hone_jobs j WHERE j.game_id=new.id); END`);
+  sql.exec("UPDATE hone_goal_moments SET next_at=0 WHERE board IS NOT NULL");
+}
+
 type Film = {
   team_id: string;
   film: string;
@@ -129,7 +146,7 @@ const hasGoals = (sql: Sql) =>
 /** Seconds a film starts before a goal's moment, which can be said late. */
 const before = 25;
 
-/** The goals of this film that the score sheet and the scoreboard both have, as its page shows them. */
+/** The goals of this film that are proven, as its page shows them. */
 export function shownGoals(sql: Sql, team: string, film: string): ReplayGoal[] {
   if (!hasGoals(sql)) return [];
   const [row] = sql
@@ -192,9 +209,20 @@ function tie(sql: Sql, game: string, moments: Moments) {
   return goals;
 }
 
+/** The league's final of a game that was played: a forfeit, or a result entered by hand, is none. */
+const finalOf = (sql: Sql, game: string) =>
+  sql
+    .exec<Omit<Final, "shootout"> & { shootout: number | null }>(
+      `SELECT goals_for ours,goals_against theirs,decided_in='SO' shootout FROM games WHERE id=? AND status='final'
+        AND result_source='league' AND goals_for IS NOT NULL AND goals_against IS NOT NULL`,
+      game,
+    )
+    .toArray()[0];
+
 /**
- * The goals that sheet and scoreboard both have. Undefined: there is no sheet or no board. The log line is the count of how
- * often they agree: once for a game, and again where it comes out otherwise.
+ * The goals that sheet and scoreboard both have, or without a sheet the board's that the final proves. Undefined: there is
+ * neither sheet nor final. The log line says how a film was proven and in numbers how far: once for a game, and again
+ * where it comes out otherwise.
  */
 function check(
   sql: Sql,
@@ -202,7 +230,33 @@ function check(
   board: BoardGoal[] | null,
 ) {
   const { goals: sheet, clock, all } = sheetOf(sql, game_id);
-  if (!sheet.length) return;
+  const told = (proof: string, counts: object) => {
+    if (JSON.stringify(counts) !== before)
+      console.log(
+        JSON.stringify({
+          event: "goal_ties",
+          proof,
+          ...counts,
+          ...(before && { again: true }),
+        }),
+      );
+  };
+  if (!sheet.length) {
+    const final = finalOf(sql, game_id);
+    if (!final) return;
+    const { ours, theirs, shootout } = final;
+    const found = byFinal(board ?? [], {
+      ...{ ours, theirs },
+      shootout: !!shootout,
+    });
+    const counts = {
+      final: [ours, theirs],
+      board: found.sums,
+      shown: found.goals.length,
+    };
+    told(found.proven ? "final" : "none", counts);
+    return { goals: board ? found.goals : undefined, counts };
+  }
   const found = board && agree(board, sheet, clock, all);
   const agreed = found?.goals.length ?? 0;
   const counts = {
@@ -211,14 +265,7 @@ function check(
     sheet_only: found ? sheet.length - agreed : 0,
     no_board: found ? 0 : sheet.length,
   };
-  if (JSON.stringify(counts) !== before)
-    console.log(
-      JSON.stringify({
-        event: "goal_ties",
-        ...counts,
-        ...(before && { again: true }),
-      }),
-    );
+  told(agreed ? "sheet" : "none", counts);
   return { goals: found?.goals, counts };
 }
 

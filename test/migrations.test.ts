@@ -142,6 +142,7 @@ describe("migrations", () => {
         "sheet_DELETE_old",
         "game",
         "league",
+        "final",
         "link_INSERT_new",
         "link_UPDATE_old",
         "link_UPDATE_new",
