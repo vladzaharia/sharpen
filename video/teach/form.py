@@ -214,7 +214,8 @@ def compare(data: bytes, form: bytes) -> dict:
         batch = np.ascontiguousarray(x[i : i + SHAPE[0]])
         want = session.run(None, {'input': batch})[0]
         got = chip.within(ANSWER, lambda batch=batch: model.read(batch))
-        if not ((got >= 0) & (got <= 1.001)).all(): raise Unfit('chances')
+        # `max` would pass over a NaN, so neither side may hold one.
+        if not (np.isfinite(want).all() and ((got >= 0) & (got <= 1.001)).all()): raise Unfit('chances')
         far = max(far, float(np.abs(got - want).max()))
         high = want.max(axis=1) >= SURE
         sure += int(high.sum())

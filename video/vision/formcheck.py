@@ -82,7 +82,8 @@ def check(network: bytes, form: bytes) -> dict[str, Any]:
         batch = np.ascontiguousarray(cuts[i : i + spec.shape[0]])
         want = session.run(None, {spec.name: batch})[0]
         got = chip.within(chip._ANSWER, lambda batch=batch: model.read(batch))
-        if not ((got >= 0) & (got <= 1.001)).all():
+        # `max` would pass over a NaN, so neither side may hold one.
+        if not (np.isfinite(want).all() and ((got >= 0) & (got <= 1.001)).all()):
             raise Unfit("chances")
         far = max(far, float(np.abs(got - want).max()))
         high = want.max(axis=1) >= _SURE

@@ -13,6 +13,8 @@ from pathlib import Path
 from typing import ClassVar
 from unittest import mock
 
+import numpy as np
+
 INSTALLED = all(importlib.util.find_spec(name) for name in ("torch", "coremltools", "onnx"))
 
 from teach import form
@@ -91,6 +93,40 @@ class Turn(unittest.TestCase):
             _, said, files = self.turn()
         self.assertEqual(files, [])
         self.assertIn("PyTorch 9.9 has no torch.jit._trace.trace", said["line"])
+
+
+class Compared(unittest.TestCase):
+    """`compare` itself, with stand-ins for the ONNX file and the form."""
+
+    def compare(self, network: float, chip: float) -> dict:
+        def answers(sure: float) -> np.ndarray:
+            out = np.zeros((form.SHAPE[0], form.WIDTH), np.float32)
+            out[:, 7] = sure
+            return out
+
+        ort = mock.MagicMock()
+        ort.InferenceSession.return_value.run.return_value = [answers(network)]
+        model = mock.MagicMock()
+        model.read.return_value = answers(chip)
+        with (
+            mock.patch.dict("sys.modules", {"onnxruntime": ort}),
+            mock.patch.object(form.chip, "_Model", return_value=model),
+        ):
+            return form.compare(b"network", b"form")
+
+    def test_equal_answers_pass(self) -> None:
+        found = self.compare(0.9, 0.9)
+        self.assertEqual((found["far"], found["sure"], found["same"]), (0.0, 64, 64))
+        form.judged(found)
+
+    def test_answers_too_far_apart_fail(self) -> None:
+        with self.assertRaisesRegex(form.Unfit, "answers differ"):
+            form.judged(self.compare(0.9, 0.86))
+
+    def test_an_answer_that_is_not_finite_fails(self) -> None:
+        for network, chip in ((float("nan"), 0.9), (float("inf"), 0.9), (0.9, float("nan"))):
+            with self.assertRaisesRegex(form.Unfit, "chances"):
+                self.compare(network, chip)
 
 
 @unittest.skipUnless(INSTALLED, "Needs what teaching needs installed (teach/requirements.txt)")
