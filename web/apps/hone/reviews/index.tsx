@@ -698,7 +698,7 @@ function Drill({
   const focus = card && (() => leave({ page: "focus", detail: card.id }));
   return (
     <div className="hone-reviews__drill">
-      <DrillFilm key={habit} habit={habit} />
+      <DrillFilm key={habit} habit={habit} title={setup.x.title} />
       <div className="hone-reviews__do">
         <div>
           <h3>{setup.x.title}</h3>

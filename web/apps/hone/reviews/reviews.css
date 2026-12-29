@@ -303,6 +303,7 @@
     display: grid;
     place-items: center start;
     background: none;
+    color: inherit;
   }
   .hone-reviews__still .hone-reviews__plate > .crest {
     position: static;
@@ -356,6 +357,9 @@
     .hone-reviews .hone-date__poster {
       min-block-size: 130px;
     }
+  }
+  /* By its own column, which an open side makes narrow on a wide window. */
+  @container (min-width: 36em) {
     .hone-reviews__do {
       grid-template-columns: minmax(0, 1fr) auto;
       align-items: center;
@@ -368,7 +372,7 @@
   @media (min-width: 75em) {
     @container shell-main (min-width: 56em) {
       .hone-reviews .hone-date__head {
-        --reel: clamp(20cqi + 34px, 100dvh - 688px, 520px);
+        --reel: clamp(20cqi + 34px, 100dvh - 736px, 520px);
       }
       .hone-reviews .hone-date__poster {
         min-block-size: 120px;
