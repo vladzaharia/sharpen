@@ -305,7 +305,7 @@ describe("the numbers of a saved league game", () => {
       expect([...ctx.to.kept.keys()]).toEqual([FILMED]);
       expect(ctx.sent).toHaveLength(2);
       vi.setSystemTime(listedFrom(next) - 1);
-      ctx.core.storage.kv.put("saved-sheets-next", 0);
+      ctx.core.storage.kv.put("saved-numbers-next", 0);
       await ctx.day();
       expect(ctx.sent).toHaveLength(2);
       later(DAY);
