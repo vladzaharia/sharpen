@@ -508,6 +508,7 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
         ))
     )
       return false;
+    if (body?.own) this.places.yielding();
     // Outlive a stopped runner and its container, as a review's place does.
     kv.put<Body>("body", { token, until: until + 120000 });
     return true;

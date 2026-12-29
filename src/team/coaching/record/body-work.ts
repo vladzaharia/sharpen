@@ -131,8 +131,10 @@ export class BodyWork {
    * answer is that of `AgainWork`, for a place of our own. */
   async yield(): Promise<boolean | undefined> {
     const { env, leases } = this.on();
-    const there = leases.there(env.HONE_PACKAGE);
     const work = this.stored();
+    // Before that the newest lease is an earlier try's.
+    const there =
+      work?.n === undefined ? undefined : leases.there(env.HONE_PACKAGE);
     if (work && !work.end && work.stage !== "name" && work.stage !== "done")
       await this.end(work, "busy");
     await this.shut();
@@ -267,8 +269,9 @@ export class BodyWork {
     if (work.stage === "open") return this.open(work);
     if (work.own) {
       const lease = this.on().leases.last();
-      if (lease?.n !== work.n || lease?.ended || lease?.paused)
-        return this.fall(work);
+      if (lease?.n !== work.n || lease?.ended) return this.fall(work);
+      // A pause has its own limit, at which the lease ends.
+      if (lease?.paused) return this.next(work, waitFor);
       // It begins in its own time. Its lease ends by itself when it does not.
       if (!lease?.program) return this.next(work, 3 * second);
     } else if (!this.on().ctx.container?.running)

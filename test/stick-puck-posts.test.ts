@@ -25,6 +25,7 @@ import { SEATTLE } from "../src/stick-puck/packs/index";
 import { spWeek, weekPostId } from "../src/stick-puck/posts";
 import { saveSpSettings } from "../src/stick-puck/settings";
 import { stickPuckTick, stickPuckWake } from "../src/stick-puck/tick";
+import { localDate } from "../src/stick-puck/time";
 import {
   type Session,
   sessionKey,
@@ -44,6 +45,7 @@ import {
   arenaWeek,
   dropInWeek,
   fakeRinks,
+  saidTimes,
   seattleStatuses,
 } from "./stick-puck-fixtures";
 import { fakeDrawing } from "./support/drawing";
@@ -153,10 +155,12 @@ const card = (call: Call | undefined, id = "kraken") => {
     .filter((words) => words.includes(name))
     .join();
 };
-/** How many times a card says: the ones it names and the ones it counts. */
+/** How many times a card lists. */
 const open = (words: string) =>
-  (words.match(/\d{1,2}:\d{2} [AP]M/g)?.length ?? 0) +
-  Number(words.match(/(\d+) more/)?.[1] ?? 0);
+  saidTimes(
+    words.replaceAll("\\n", "\n"),
+    localDate(Date.now() / 1000, SEATTLE.timeZone),
+  ).length;
 
 const configure = async (patch: Parameters<typeof saveSpSettings>[1] = {}) => {
   await runInDurableObject(workshop(), (_instance, state) => {
@@ -680,13 +684,14 @@ describe("weekly posts", () => {
     await pass();
     const old = await messagesOf(WEEK);
     const first = card(sent("POST").at(-1));
-    expect(first).toContain("Tomorrow 5:00 AM");
+    expect(first).toContain("**Tomorrow** 5:00, 7:00 and 9:00 AM");
+    const before = open(first);
     calls.length = 0;
     now("2026-12-16T08:00:01Z");
     await pass();
     const edited = card(sent("PATCH")[0]);
-    expect(open(edited)).toBeLessThan(open(first));
-    expect(edited).toContain("Today 5:00 AM");
+    expect(open(edited)).toBeLessThan(before);
+    expect(edited).toContain("**Today to Sun** 5:00 and 7:00 AM");
     calls.length = 0;
     now("2026-12-21T02:00:00Z");
     await pass();

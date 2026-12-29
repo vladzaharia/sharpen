@@ -398,6 +398,7 @@ function own({
   const it = {
     on: false,
     courier: 3,
+    paused: false,
     lease: undefined as { n: number; hash: string } | undefined,
     stub: undefined as DurableObjectStub<HoneRunner> | undefined,
     leases: 0,
@@ -450,6 +451,8 @@ function own({
         package: real.HONE_PACKAGE ?? "",
       });
     },
+    /** Whether it is paused, said without waiting for a call. */
+    tell: () => it.say({ do: "calls", have: ["none"], paused: it.paused }),
     /** It goes silent: what the runner still asks of it ends by its time. */
     dies: () => {
       it.on = false;
@@ -468,7 +471,7 @@ function own({
       const pump = (async () => {
         while (!over) {
           const { status, json } = await it.say({
-            ...{ do: "calls", have: [], paused: false },
+            ...{ do: "calls", have: [], paused: it.paused },
           });
           if (status === 410) {
             it.lease = undefined;
@@ -506,7 +509,7 @@ function own({
       })();
       const done = await work;
       over = true;
-      await it.say({ do: "calls", have: ["none"], paused: false });
+      await it.tell();
       await pump;
       return done;
     },
@@ -1302,6 +1305,40 @@ describe("on a place of our own", () => {
     },
   );
 
+  it("wait while our machine is paused for a minute, and go on there", async () => {
+    const m = await beside();
+    await ordered(m);
+    m.mini.paused = true;
+    await m.mini.tell();
+    const since = Date.now();
+    for (let n = 0; n < 5; n++) await m.step();
+    expect(Date.now() - since).toBeGreaterThanOrEqual(60_000);
+    m.mini.paused = false;
+    await m.mini.tell();
+    await m.go();
+    expect(m.container.start).not.toHaveBeenCalled();
+    expect(m.mini.leases).toBe(1);
+    expect(await row()).toMatchObject({ state: "done", tries: 0 });
+    expect(await costs()).toEqual(free);
+  });
+
+  it("go to the container once when the pause lasts as long as a review allows", async () => {
+    const m = await beside();
+    await ordered(m);
+    m.mini.paused = true;
+    await m.mini.tell();
+    const since = Date.now();
+    await m.go((body) => !body.own);
+    expect(Date.now() - since).toBeGreaterThanOrEqual(15 * 60_000);
+    expect(Date.now() - since).toBeLessThan(16 * 60_000);
+    await m.go();
+    expect(m.container.start).toHaveBeenCalledOnce();
+    expect(m.mini.leases).toBe(1);
+    expect(await bodies()).toHaveLength(2);
+    expect(await row()).toMatchObject({ state: "done", tries: 0 });
+    await paid();
+  });
+
   it("go to the container when its program fails, and that counts no try", async () => {
     const m = await beside();
     await ordered(m);
@@ -1359,6 +1396,22 @@ describe("on a place of our own", () => {
     expect(await row()).toMatchObject({ state: "waiting", tries: 0 });
     expect(await costs()).toEqual(free);
     await nothing();
+  });
+
+  it("say nothing of an earlier try's place to a review that comes before theirs is open", async () => {
+    const m = await beside();
+    await m.go();
+    later(3600);
+    await db((sql) =>
+      sql.exec("UPDATE hone_bodies SET state='waiting',next_at=?", seconds()),
+    );
+    await m.mini.turn();
+    await tick();
+    await m.go(at("open"));
+    // Its courier is named the runner, which has no lease for it yet.
+    await m.mini.turn();
+    expect(m.mini.leases).toBe(1);
+    await expect(m.stub.yieldBody()).resolves.toBeUndefined();
   });
 
   it("keep nothing when somebody is forgotten in the middle", async () => {
