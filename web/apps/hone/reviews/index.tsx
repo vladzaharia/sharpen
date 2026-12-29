@@ -314,7 +314,7 @@ export function Reviews(props: Props) {
           start={visit.list}
           open={leave}
         />
-        {staff && film.length > 0 && (
+        {staff && (film.length > 0 || topic) && (
           <div>
             <Button onClick={() => leave({ page: "video" })}>
               <Upload aria-hidden /> {MANAGE_FILM}

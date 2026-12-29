@@ -9,6 +9,8 @@ import {
   topics,
 } from "../../../../src/team/coaching/topics";
 import type { HoneGame } from "../../../../src/team/coaching/view";
+import { activeSheet } from "../../../../src/training/away/session";
+import { nextSet } from "../../../../src/training/away/workout";
 import type { HubData } from "../data";
 
 /** The habit that went well least often. One that went well every time needs no work. */
@@ -71,4 +73,20 @@ export function reviewed(data: HubData, staff: boolean, { id }: HoneGame) {
   );
   if (seen || own) return true;
   return replays?.some(({ game }) => game === id) ? false : undefined;
+}
+
+/** A workout left in the middle, and where in it one stands. */
+export function startedWorkout({ practice }: Pick<HubData, "practice">) {
+  const active = practice.strength?.active;
+  if (!active) return;
+  const sheet = activeSheet(active);
+  const next = sheet && active.done > 0 ? nextSet(sheet) : undefined;
+  const fact = [
+    active.paused !== undefined && "Paused",
+    next && `Set ${next.n} of ${next.line.sets.length}`,
+  ];
+  return {
+    name: sheet?.name ?? "Workout",
+    fact: fact.filter(Boolean).join(", ") || "Started",
+  };
 }

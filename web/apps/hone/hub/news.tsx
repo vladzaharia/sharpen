@@ -1,4 +1,11 @@
-import { ChevronRight, Swords, Target, TrafficCone, Users } from "lucide-react";
+import {
+  ChevronRight,
+  Dumbbell,
+  Swords,
+  Target,
+  TrafficCone,
+  Users,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { Button, Crest } from "../../../../packages/ui/src";
 import {
@@ -30,6 +37,7 @@ import {
   ofTeam,
   reviewed,
   shownOn,
+  startedWorkout,
   toWorkOn,
 } from "./news-model";
 import { useAside } from "./overview-waiting";
@@ -80,7 +88,8 @@ function New(props: HomeProps) {
     : staff
       ? ofTeam(data)
       : toWorkOn(data.evidence?.personal, trainingPosition(data, false));
-  if (!play && !meets && !last && !habit && !player)
+  const work = staff ? undefined : startedWorkout(data);
+  if (!play && !meets && !last && !habit && !player && !work)
     return (
       <Part name="New">
         <p className="hone-overview__quiet">No film yet</p>
@@ -92,8 +101,19 @@ function New(props: HomeProps) {
   const has = last && reviewed(data, staff, last);
   const date = film && datedReplay(film.game);
   const kind = date && dateName(date);
+  const workout = work && (
+    <Row
+      item="workout"
+      still={<Dumbbell aria-hidden />}
+      name={work.name}
+      fact={work.fact}
+      end="Resume"
+      onOpen={() => go("away", "active")}
+    />
+  );
   return (
     <Part name="New">
+      {play && workout && <Rows label="Workout">{workout}</Rows>}
       {film && play && date && (
         <button
           type="button"
@@ -116,6 +136,7 @@ function New(props: HomeProps) {
         </button>
       )}
       <Rows label="New">
+        {!play && workout}
         {meets && (
           <Row
             item={meets.id}
