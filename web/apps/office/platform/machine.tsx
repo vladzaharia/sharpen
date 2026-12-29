@@ -80,6 +80,11 @@ const UPDATE: Record<
   walls: "Update failed its safety check",
   failed: "Update failed",
   foreign: "Update has a change that isn’t signed",
+  late: "Couldn’t update for 2 days",
+  late_walls:
+    "Couldn’t update for 2 days, the last try failed its safety check",
+  late_failed: "Couldn’t update for 2 days, the last try failed",
+  late_foreign: "Couldn’t update for 2 days, a change isn’t signed",
 };
 const FAILED: Record<
   NonNullable<MachineNow["failures"]>[number]["what"],

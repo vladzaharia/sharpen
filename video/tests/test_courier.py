@@ -1799,17 +1799,50 @@ class Refusals(Case):
         self.assertTrue(report.allowed(self.courier.report("none")))
 
     def test_only_a_failed_update_is_told(self) -> None:
-        said = self.home.parent / "said"
-        self.courier.update_said = said
-        self.assertNotIn("update", self.courier.report("none"))
+        said = self.follows() / "said"
+        self.assertIsNone(self.update_told())
         for word in ("walls", "failed", "foreign"):
-            said.write_text(f"{word} {'a' * 40} 1 1\n")
-            told = self.courier.report("none")
-            self.assertEqual(told["update"], word)
-            self.assertTrue(report.allowed(told))
-        for text in (b"updated a 1 0\n", b"waits a 1 0\n", b"", b"\xff walls", b"walls" * 100):
+            for now in (word, "waits", "begun"):
+                said.write_text(f"{now} {'a' * 40} 1 1 {word}\n")
+                self.assertEqual(self.update_told(), word)
+        good = f"updated {'a' * 40} 1 0 none\n".encode()
+        for text in (good, b"walls", b"", b"\xff a 1 1 walls", b"a a 1 1 walls" * 100):
             said.write_bytes(text)
-            self.assertNotIn("update", self.courier.report("none"))
+            self.assertIsNone(self.update_told())
+
+    def test_two_days_without_a_clear_end_are_told(self) -> None:
+        folder = self.follows()
+        clear, said = folder / "clear", folder / "said"
+        now = 1_893_000_000
+        self.courier.now = lambda: now
+        for since in (0, 2 * 86400, -60):
+            clear.write_text(f"{now - since}\n")
+            self.assertIsNone(self.update_told())
+        # The updater itself may never have run: nobody but the courier can tell then.
+        for text in (f"{now - 2 * 86400 - 1}\n", f"{now + 3 * 86400}\n", "", "soon\n", "9" * 100):
+            clear.write_text(text)
+            self.assertEqual(self.update_told(), "late")
+        for word in ("walls", "failed", "foreign"):
+            said.write_text(f"waits {'a' * 40} 1 1 {word}\n")
+            self.assertEqual(self.update_told(), f"late_{word}")
+        said.write_text(f"waits {'a' * 40} 1 0 none\n")
+        clear.unlink()
+        self.assertEqual(self.update_told(), "late")
+        (folder / "signers").unlink()
+        self.assertIsNone(self.update_told())
+
+    def follows(self) -> Path:
+        """Where the updater writes, on a machine that follows the releases since now."""
+        folder = self.courier.follow = self.home.parent / "follow"
+        folder.mkdir()
+        (folder / "signers").touch()
+        (folder / "clear").write_text(f"{int(self.courier.now())}\n")
+        return folder
+
+    def update_told(self) -> object:
+        told = self.courier.report("none")
+        self.assertTrue(report.allowed(told))
+        return told.get("update")
 
     def test_nothing_new_is_taken_while_an_update_waits(self) -> None:
         self.install()

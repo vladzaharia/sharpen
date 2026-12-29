@@ -48,7 +48,7 @@ class Courier:
     stops: tuple[Path, ...] = ()
     app_stop: Path | None = None  # One of `stops`: where the app's word is written.
     updating: Path = settings.UPDATING
-    update_said: Path = settings.UPDATE_SAID
+    follow: Path = settings.FOLLOW
     macos: int = 0
     up: int = 0
     store: Link | None = None  # The learning store, and its key. No key: it is never asked.
@@ -181,7 +181,7 @@ class Courier:
             "left": self.dirty and any(self.jobs.iterdir()),
             "last": self.last,
         }
-        if update := update_failure(self.update_said):
+        if update := update_failure(self.follow, self.now()):
             said["update"] = update
         return said
 
@@ -463,14 +463,28 @@ def stop_word(path: Path, again: bool = True) -> str:
     return said if said in ("all", "games", "none") else "none"
 
 
-def update_failure(path: Path) -> str | None:
-    """How the last update by itself failed. None when it did not, or nothing can be read."""
+def update_failure(folder: Path, now: float) -> str | None:
+    """How the last update by itself failed, and `late` when none has come to a clear end for long.
+
+    That one is told by the time alone: an updater that never runs can write down no word.
+    """
+    if not (folder / "signers").exists():  # It follows no releases.
+        return None
+    said = first_bytes(folder / "said").split()
+    fault = said[4] if len(said) == 5 and said[4] in ("walls", "failed", "foreign") else None
+    clear = first_bytes(folder / "clear").strip()
+    if clear.isdecimal() and abs(now - int(clear)) <= settings.UPDATE_LATE:
+        return fault
+    return f"late_{fault}" if fault else "late"
+
+
+def first_bytes(path: Path) -> str:
+    """Nothing when it cannot be read."""
     try:
         with path.open("rb") as file:
-            word = file.read(64).split(b" ", 1)[0].decode("ascii")
+            return file.read(128).decode("ascii")
     except (OSError, UnicodeDecodeError):
-        return None
-    return word if word in report.WORDS["update"] else None
+        return ""
 
 
 def shared_folder(path: Path) -> Path:

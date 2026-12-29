@@ -54,7 +54,11 @@
       "update": [
         "walls",
         "failed",
-        "foreign"
+        "foreign",
+        "late",
+        "late_walls",
+        "late_failed",
+        "late_foreign"
       ]
     },
     "flags": [
@@ -130,9 +134,45 @@
       "left": false,
       "last": null,
       "update": "walls"
+    },
+    {
+      "courier": 1,
+      "macos": 260100,
+      "up": 1893000000,
+      "why": "none",
+      "disk": 40,
+      "memory": 16,
+      "heat": "cool",
+      "left": false,
+      "last": null,
+      "update": "late"
+    },
+    {
+      "courier": 1,
+      "macos": 260100,
+      "up": 1893000000,
+      "why": "none",
+      "disk": 40,
+      "memory": 16,
+      "heat": "cool",
+      "left": false,
+      "last": null,
+      "update": "late_failed"
     }
   ],
   "bad": [
+    {
+      "courier": 1,
+      "macos": 260100,
+      "up": 1893000000,
+      "why": "none",
+      "disk": 40,
+      "memory": 16,
+      "heat": "cool",
+      "left": false,
+      "last": null,
+      "update": "late_updated"
+    },
     {
       "courier": 1,
       "macos": 260100,
