@@ -53,6 +53,18 @@ def hold(folder: Path, name: str, *, shared: bool = False) -> int | None:
         return None
 
 
+def updating(mark: Path) -> bool:
+    """Whether root holds its mark: an update waits or runs. No mark, no update."""
+    try:
+        descriptor = _try(mark.parent, mark.name, shared=True)
+    except OSError:
+        return False
+    if descriptor is None:
+        return True
+    os.close(descriptor)
+    return False
+
+
 def held(folder: Path, name: str) -> bool:
     """Whether somebody holds it. One that cannot be tried counts as held.
 

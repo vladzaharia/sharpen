@@ -466,7 +466,7 @@ it("goes on teaching after a game went that an earlier network was taught", asyn
     expect(
       rounds.some((one) => one.part === part && one.began > (gone ?? 0)),
     ).toBe(true);
-}, 60_000);
+});
 
 it.each(["round", "record"] as const)(
   "names and ends a round whose every %s is cut off, and begins the next",

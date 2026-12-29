@@ -71,6 +71,20 @@ const BUSY: Record<string, string> = {
   disk: "Low on space",
   heat: "Too warm",
   test: "Running a test",
+  update: "Updating",
+};
+const UPDATE: Record<
+  NonNullable<NonNullable<NonNullable<MachineNow["last"]>["report"]>["update"]>,
+  string
+> = {
+  walls: "Update failed its safety check",
+  failed: "Update failed",
+  foreign: "Update has a change that isn’t signed",
+  late: "Couldn’t update for 2 days",
+  late_walls:
+    "Couldn’t update for 2 days, the last try failed its safety check",
+  late_failed: "Couldn’t update for 2 days, the last try failed",
+  late_foreign: "Couldn’t update for 2 days, a change isn’t signed",
 };
 const FAILED: Record<
   NonNullable<MachineNow["failures"]>[number]["what"],
@@ -217,8 +231,10 @@ function now({ reading, word, last, tooOld }: MachineNow) {
 /** What is wrong with the room or the program; nothing when both are right. */
 function wrong({ last, tooOld }: MachineNow) {
   const disk = last?.report?.disk;
+  const update = last?.report?.update;
   return [
     tooOld && "The machine needs the new program",
+    update && UPDATE[update],
     disk !== undefined &&
       disk < room &&
       // The line above may already say what the number is of.

@@ -34,6 +34,7 @@
         "unclean",
       "port",
         "stopped",
+        "update",
         "unknown"
       ],
       "heat": [
@@ -49,6 +50,15 @@
         "stopped",
         "stuck",
       "silent"
+      ],
+      "update": [
+        "walls",
+        "failed",
+        "foreign",
+        "late",
+        "late_walls",
+        "late_failed",
+        "late_foreign"
       ]
     },
     "flags": [
@@ -112,9 +122,69 @@
         "others": 2,
         "ended": "app"
       }
+    },
+    {
+      "courier": 1,
+      "macos": 260100,
+      "up": 1893000000,
+      "why": "update",
+      "disk": 40,
+      "memory": 16,
+      "heat": "cool",
+      "left": false,
+      "last": null,
+      "update": "walls"
+    },
+    {
+      "courier": 1,
+      "macos": 260100,
+      "up": 1893000000,
+      "why": "none",
+      "disk": 40,
+      "memory": 16,
+      "heat": "cool",
+      "left": false,
+      "last": null,
+      "update": "late"
+    },
+    {
+      "courier": 1,
+      "macos": 260100,
+      "up": 1893000000,
+      "why": "none",
+      "disk": 40,
+      "memory": 16,
+      "heat": "cool",
+      "left": false,
+      "last": null,
+      "update": "late_failed"
     }
   ],
   "bad": [
+    {
+      "courier": 1,
+      "macos": 260100,
+      "up": 1893000000,
+      "why": "none",
+      "disk": 40,
+      "memory": 16,
+      "heat": "cool",
+      "left": false,
+      "last": null,
+      "update": "late_updated"
+    },
+    {
+      "courier": 1,
+      "macos": 260100,
+      "up": 1893000000,
+      "why": "none",
+      "disk": 40,
+      "memory": 16,
+      "heat": "cool",
+      "left": false,
+      "last": null,
+      "update": "updated"
+    },
     {
       "courier": 0,
       "macos": 260100,

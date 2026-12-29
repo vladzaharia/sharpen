@@ -47,6 +47,8 @@ class Courier:
     shared: Path | None = None
     stops: tuple[Path, ...] = ()
     app_stop: Path | None = None  # One of `stops`: where the app's word is written.
+    updating: Path = settings.UPDATING
+    follow: Path = settings.FOLLOW
     macos: int = 0
     up: int = 0
     store: Link | None = None  # The learning store, and its key. No key: it is never asked.
@@ -179,6 +181,8 @@ class Courier:
             "left": self.dirty and any(self.jobs.iterdir()),
             "last": self.last,
         }
+        if update := update_failure(self.follow, self.now()):
+            said["update"] = update
         return said
 
     def work(
@@ -230,6 +234,8 @@ class Courier:
         why = "test" if not held else "unclean" if not clean or self.dirty else "none"
         if why == "none" and not self.port_free():
             why = "port"
+        elif why == "none" and locks.updating(self.updating):
+            why = "update"
         elif why == "none" and self.now() < self.rests_until:
             why = self.rest_why
         state = self.machine.state() if why == "none" else "busy"
@@ -373,7 +379,12 @@ class Courier:
                     target=self.tending, args=(job, package), name="tend", daemon=True
                 )
                 tender.start()
-            if self.want() and self.tests_gone():
+            if self.want() and locks.updating(self.updating):
+                # Root looks at `game` once it holds its mark: one of the two sees the other.
+                log("update_waits")
+                wait = settings.ASK_EVERY
+                job.stop("busy")
+            elif self.want() and self.tests_gone():
                 job.run(package, program)
             else:
                 log("test_stays")
@@ -450,6 +461,30 @@ def stop_word(path: Path, again: bool = True) -> str:
         time.sleep(settings.STOP_AGAIN)
         return stop_word(path, again=False)
     return said if said in ("all", "games", "none") else "none"
+
+
+def update_failure(folder: Path, now: float) -> str | None:
+    """How the last update by itself failed, and `late` when none has come to a clear end for long.
+
+    That one is told by the time alone: an updater that never runs can write down no word.
+    """
+    if not (folder / "signers").exists():  # It follows no releases.
+        return None
+    said = first_bytes(folder / "said").split()
+    fault = said[4] if len(said) == 5 and said[4] in ("walls", "failed", "foreign") else None
+    clear = first_bytes(folder / "clear").strip()
+    if clear.isdecimal() and abs(now - int(clear)) <= settings.UPDATE_LATE:
+        return fault
+    return f"late_{fault}" if fault else "late"
+
+
+def first_bytes(path: Path) -> str:
+    """Nothing when it cannot be read."""
+    try:
+        with path.open("rb") as file:
+            return file.read(128).decode("ascii")
+    except (OSError, UnicodeDecodeError):
+        return ""
 
 
 def shared_folder(path: Path) -> Path:

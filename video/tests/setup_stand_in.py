@@ -75,6 +75,12 @@ def answer(name: str, words: list[str], state: dict, top: Path) -> int:
             else:
                 owner = state["owners"].get(path.removeprefix(root), "root 755")
                 print(owner if form == "%Su %Lp" else owner.split()[0])
+        case ["chown", who, path] if path.endswith("/kept/stop-here"):
+            state["owners"][path.removeprefix(root)] = f"{who} 755"
+        case ["crontab", "-u", user, "-l"]:
+            return 0 if user in state["tables"] else 1
+        case ["crontab", "-u", user, "-r"]:
+            state["tables"].remove(user)
         case ["pgrep", "-u", user]:
             if state["left"] and user == "hone-courier":  # One that comes back.
                 print(4242)
@@ -91,7 +97,9 @@ def answer(name: str, words: list[str], state: dict, top: Path) -> int:
                 return 5
             state["loaded"].append(label)
             if label.endswith(".trial"):
-                said = "walls_held" if state["walls"] else "walls_failed read"
+                said = state["walls"] or "walls_failed read"
+                if said is True:
+                    said = "walls_held"
                 if not state["chip"]:
                     said = f"chip_not_used\n{said}"
                 Path(root, "var/log/hone-courier/trial.log").write_text(said + "\n")
@@ -105,7 +113,7 @@ def answer(name: str, words: list[str], state: dict, top: Path) -> int:
                     del state["ending"][label]
                     state["loaded"].remove(label)
                 return 0
-            print(f"\tlast exit code = {0 if state['walls'] else 1}")
+            print(f"\tlast exit code = {0 if state['walls'] is True else 1}")
         case ["launchctl", "bootout", label]:
             label = label.split("/")[1]
             if label not in state["loaded"]:

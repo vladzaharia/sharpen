@@ -127,11 +127,11 @@ export function inputs(files, read) {
       ),
     ],
   };
-  // What the set-up of our own machine installs, its rehearsal and the walls' tests.
+  // What the set-up of our own machine installs, its rehearsal and the tests it runs.
   jobs["film-house"] = [
     ...how,
     ...files.filter((file) =>
-      /^video\/(places|teach|vision|livebarn|processor|reviewer)\/|^video\/tests\/(test_walls|test_teach_round|tiny_onnx)\.py$/.test(
+      /^video\/(places|teach|vision|livebarn|processor|reviewer)\/|^video\/tests\/(test_walls|test_teach_round|tiny_onnx|test_follow)\.py$/.test(
         file,
       ),
     ),

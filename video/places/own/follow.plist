@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Root's. No update touches it: it starts what lies in `programs`, which an update exchanges whole.
+     What an update that was cut off left is put back first, before anything asks the network. -->
+<plist version="1.0">
+<dict>
+    <key>Label</key><string>here.sharpen.hone-courier.follow</string>
+    <key>WorkingDirectory</key><string>/</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/sh</string>
+        <string>-c</string>
+        <string>/bin/sh /opt/hone/kept/follow/programs/setup.sh recover &amp;&amp; exec /opt/hone/live/python/bin/python3 -I -B /opt/hone/kept/follow/programs/follow.py</string>
+    </array>
+    <key>RunAtLoad</key><true/>
+    <key>StartInterval</key><integer>600</integer>
+    <key>ProcessType</key><string>Background</string>
+    <key>LowPriorityIO</key><true/>
+    <key>Nice</key><integer>10</integer>
+    <key>ExitTimeOut</key><integer>700</integer>
+    <key>StandardOutPath</key><string>/var/log/hone-courier/follow.log</string>
+    <key>StandardErrorPath</key><string>/var/log/hone-courier/follow.log</string>
+</dict>
+</plist>
