@@ -18,6 +18,7 @@ import {
   roleOf,
   unitOf,
 } from "../../../src/team/coaching/reads";
+import { keyOf } from "../../../src/team/coaching/report-key";
 import { sampleTime } from "../../../src/team/coaching/time";
 import { topics } from "../../../src/team/coaching/topics";
 import { playerPaths } from "../../routes";
@@ -85,7 +86,8 @@ export function HoneLink({
     role,
     replay,
     game,
-    player,
+    // An address says a player by a key, never by the id.
+    player: player && keyOf(player),
   });
   return staff ? (
     <Link

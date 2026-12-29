@@ -1,5 +1,6 @@
 // @ts-check
 import assert from "node:assert/strict";
+import { keyOf } from "../src/team/coaching/report-key.ts";
 import { url } from "./gameday-harness.mjs";
 import { gameName } from "./hone-browser-fixture.mjs";
 import { mockDesk } from "./hone-desk-fixture.mjs";
@@ -446,7 +447,7 @@ export function checkLearning(capture) {
       await coaching.waitFor();
       const coachingUrl = new URL(await coaching.evaluate((el) => el.href));
       assert.equal(coachingUrl.searchParams.get("team"), "t1");
-      assert.equal(coachingUrl.searchParams.get("player"), "p1");
+      assert.equal(coachingUrl.searchParams.get("player"), keyOf("p1"));
       assert.equal(coachingUrl.searchParams.get("section"), "players");
       assert.equal(coachingUrl.searchParams.get("game"), "g-final");
       await capture(t, "player-coaching-link");
@@ -456,7 +457,7 @@ export function checkLearning(capture) {
       await date.locator(".hone-head").first().waitFor();
       await date.getByText("Hollander", { exact: true }).first().waitFor();
       await date.getByRole("heading", { name: "On the ice" }).waitFor();
-      assert.equal(new URL(page.url()).searchParams.get("player"), "p1");
+      assert.equal(new URL(page.url()).searchParams.get("player"), keyOf("p1"));
       await capture(t, "player-coaching");
       assert.deepEqual(
         traffic.writes.map((w) => w.action),

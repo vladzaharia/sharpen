@@ -1,6 +1,7 @@
 // @ts-check
 
 import assert from "node:assert/strict";
+import { keyOf } from "../src/team/coaching/report-key.ts";
 import {
   addExercise,
   counted,
@@ -451,7 +452,7 @@ export function checkCoaching(capture) {
       await button("Players").click();
       await page.getByRole("button", { name: /You/ }).first().click();
       await own.waitFor();
-      assert.equal(param("player"), "p1");
+      assert.equal(param("player"), keyOf("p1"));
       await page.getByRole("button", { name: /^Numbers/ }).click();
       await page
         .getByRole("dialog", { name: "Numbers", exact: true })
