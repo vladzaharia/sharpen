@@ -529,7 +529,6 @@ describe("the night", () => {
       [NOW + 5 * HOUR, {}],
       [NOW, { state: "busy" }],
       [NOW, { package: null }],
-      [NOW, { package: "b".repeat(64) }],
     ] as const) {
       vi.setSystemTime(now);
       expect((await ask(more)).status).toBe(204);
@@ -539,6 +538,21 @@ describe("the night", () => {
     vi.setSystemTime(NOW + 4.5 * HOUR);
     await idle();
     expect(await rows("nights")).toMatchObject([{ idle_why: "no_time" }]);
+  });
+
+  it("says that the machine has another film program, until it has this one", async () => {
+    const other = { package: "b".repeat(64) };
+    await ask(other);
+    expect(await rows("nights")).toMatchObject([{ idle_why: "behind" }]);
+    expect(await learned()).toMatchObject({ why: "behind" });
+    // Nothing to read is what the updated machine hears.
+    await idle();
+    expect(await learned()).toMatchObject({ why: "no_film" });
+    await ask(other);
+    await saved(1);
+    await taken();
+    expect(await rows("nights")).toMatchObject([{ idle_why: null }]);
+    expect(await learned()).not.toHaveProperty("why");
   });
 
   it("is told in one line when it is over", async () => {

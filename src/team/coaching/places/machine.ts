@@ -59,7 +59,7 @@ export type Trouble = keyof typeof messages;
 type Owed = { what: Trouble; since: number; tries: number; next: number };
 export type Part = "numbers" | "puck";
 /** Why the store last gave the machine no film to read. */
-export type Idle = "no_film" | "no_time" | "resting" | "no_map";
+export type Idle = "no_film" | "no_time" | "resting" | "no_map" | "behind";
 /** What the learning store says of itself: numbers and fixed words, nothing of any film. */
 type Bar =
   | "answered"
