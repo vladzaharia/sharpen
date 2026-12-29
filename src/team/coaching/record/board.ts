@@ -473,7 +473,8 @@ export type Final = { ours: number; theirs: number; shootout: boolean };
 /**
  * Without a sheet: the board's goals of the one game on the film whose two sides add up exactly to the final, which also
  * says which side is ours. A final of two equal numbers cannot say that, and shows none. A goal is shown where its change
- * is of one, no number fell around it, the window is at most `LAG` long, and the film has something that says when. `sums`: home and guest of each game.
+ * is of one, no number fell around it, the window is at most `LAG` long, and the film has something that says when.
+ * `sums`: home and guest of each game.
  */
 export function byFinal(board: BoardGoal[], { ours, theirs, shootout }: Final) {
   const games = [...new Set(board.map((b) => b.game))].map((game) =>

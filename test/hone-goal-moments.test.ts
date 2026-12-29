@@ -1140,6 +1140,27 @@ describe("in the Workshop", () => {
     expect(await shown()).toEqual([]);
   });
 
+  it("leaves a film that has a sheet alone when finals begin to count", async () => {
+    await record("", board);
+    await played();
+    await db((sql) =>
+      sheet(sql, [
+        { period: 1, left: 655 },
+        { period: 1, left: 620, ref: "them" },
+      ]),
+    );
+    await tick();
+    const before = await row();
+    expect(before?.agreed).toHaveLength(2);
+    await db((sql) =>
+      TEAM_SCHEMA_MIGRATIONS.find(
+        (step) => step.name === "team-0130-goals-by-final",
+      )?.run(sql),
+    );
+    expect(await row()).toEqual(before);
+    expect(await wake()).toBeUndefined();
+  });
+
   it("keeps the goals of a film without a readable board, and shows none", async () => {
     const none = scoreboard.none as Scoreboard;
     for (const part of [undefined, none]) {
