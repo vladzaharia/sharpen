@@ -1,14 +1,14 @@
 @layer features {
   /* The page paints its own field up to the top of the screen. */
-  .old-page:has(.hone-over) > .old-page__back {
+  .old-page:has(.hone-overview) > .old-page__back {
     display: none;
   }
-  .old-page.old-page--own:has(.hone-over) {
+  .old-page.old-page--own:has(.hone-overview) {
     padding-block: 0;
   }
 }
 @layer screens {
-  .hone-over {
+  .hone-overview {
     --band-top: calc(var(--head) + var(--safe-top));
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -16,80 +16,112 @@
     min-inline-size: 0;
     outline: none;
   }
-  .hone-over > * {
+  .hone-overview > * {
     min-inline-size: 0;
   }
-  .hone-over__field {
+  .hone-overview__field {
     --reel-least: 0px;
     --reel: clamp(132px, calc(100dvh - 625px), 62.5cqi);
   }
-  .hone-over__body {
+  .hone-overview__body {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
   }
-  .hone-over__reel {
+  .hone-overview__reel {
     min-inline-size: 0;
     margin-block-start: -34px;
   }
   /* The labels at the upper edge keep clear of the cut. */
-  .hone-over__reel .hone-reel--drill > .hone-reel__cut {
+  .hone-overview__reel .hone-reel--drill > .hone-reel__cut {
     --w: min(118cqw, (var(--tall) - 100cqw * var(--tan) * 1.25) * 1.667);
   }
-  .hone-over__field:has(.hone-head__bar) .hone-over__reel {
+  .hone-overview__field:has(.hone-head__bar) .hone-overview__reel {
     margin-block-start: -20px;
   }
-  .hone-over__body .ui-poster,
-  .hone-over__field .hone-head__body > .ui-poster {
+  .hone-overview__body .ui-poster,
+  .hone-overview__field .hone-head__body > .ui-poster {
     --tall: 0.135;
   }
-  .hone-over__say {
+  .hone-overview__say {
     min-block-size: 2.7em;
     font-size: var(--t-body);
     line-height: 1.35;
   }
-  .hone-over__say p {
+  .hone-overview__say p {
     margin: 0;
     text-wrap: pretty;
   }
-  .hone-over__say > p:first-child {
+  .hone-overview__say > p:first-child {
     font-weight: 650;
   }
+  /* What is being read holds the place it will take. */
+  .hone-overview__reel[data-waits] {
+    display: grid;
+    block-size: calc(var(--reel) + 62px);
+  }
+  .hone-overview__reel[data-waits] > .hone-frame__ice {
+    block-size: var(--reel);
+    margin-block-start: 0;
+  }
+  .hone-overview__wait {
+    display: block;
+    border-radius: 2px;
+    background: color-mix(in srgb, currentColor 14%, transparent);
+  }
+  .hone-overview__wait[data-of="end"] {
+    inline-size: 7em;
+    block-size: 1.1em;
+  }
+  .hone-overview__wait[data-of="bar"] {
+    block-size: 44px;
+  }
+  .hone-overview__wait[data-of="poster"] {
+    inline-size: min(100%, 15em);
+    block-size: calc(100cqi * var(--wait-poster, 0.39));
+  }
+  .hone-overview__wait[data-of="words"] {
+    inline-size: 80%;
+    block-size: 2.7em;
+  }
+  .hone-overview__wait[data-of="go"] {
+    block-size: 122px;
+  }
   /* The steps to go on with stand where the buttons were. */
-  .hone-over__next {
+  .hone-overview__next {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
   }
-  .hone-over__next > .button {
+  .hone-overview__next > .button {
     min-block-size: 48px;
   }
-  .hone-over__next > .button:first-child {
+  .hone-overview__next > .button:first-child {
     grid-column: 1 / -1;
     justify-content: space-between;
     min-block-size: 60px;
   }
-  .hone-over__next small {
+  .hone-overview__next small {
     font-size: 1rem;
   }
-  .hone-over__none {
+  .hone-overview__none {
     display: grid;
     justify-items: start;
     gap: 24px;
     padding-block: 28px;
   }
-  .hone-over__none > .ui-poster {
+  .hone-overview__none > .ui-poster {
     justify-self: stretch;
   }
 
-  .hone-over__aside {
+  .hone-overview__aside {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
     gap: 26px;
     padding: 18px var(--pad-r) 40px var(--pad);
   }
-  .hone-over__aside > section {
+  .hone-overview__aside > section {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
@@ -97,25 +129,25 @@
     gap: 8px;
     min-inline-size: 0;
   }
-  .hone-over__aside > section > * {
+  .hone-overview__aside > section > * {
     inline-size: 100%;
   }
-  .hone-over__aside > section > .button {
+  .hone-overview__aside > section > .button {
     inline-size: auto;
   }
-  .hone-over__h {
+  .hone-overview__h {
     margin: 0;
     font: 900 1.75rem / 1 var(--heading);
     font-stretch: 78%;
     transform: skewY(var(--slope));
     transform-origin: 0 100%;
   }
-  .hone-over__quiet {
+  .hone-overview__quiet {
     margin: 0;
     color: var(--muted);
   }
   /* The newest play, the one large picture beside the drill. */
-  .hone-over__play {
+  .hone-overview__play {
     display: grid;
     gap: 2px;
     margin: 0;
@@ -127,19 +159,19 @@
     text-align: start;
     cursor: pointer;
   }
-  .hone-over__play > b {
+  .hone-overview__play > b {
     margin-block-start: 4px;
     font-weight: 650;
   }
-  .hone-over__play > span:last-child {
+  .hone-overview__play > span:last-child {
     color: var(--muted);
     font-size: 0.875rem;
   }
-  .hone-over__play:focus-visible {
+  .hone-overview__play:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 4px;
   }
-  .hone-over__number {
+  .hone-overview__number {
     display: grid;
     place-items: center;
     min-inline-size: 40px;
@@ -150,18 +182,18 @@
     font: 900 1.25rem / 1 var(--heading);
     font-stretch: 78%;
   }
-  .hone-over__open {
+  .hone-overview__open {
     inline-size: calc(18 * var(--icon));
     block-size: calc(18 * var(--icon));
     color: var(--muted);
   }
-  .hone-over__about {
+  .hone-overview__about {
     display: flex;
     flex-wrap: wrap;
     gap: 4px 22px;
     min-block-size: 44px;
   }
-  .hone-over__about > :is(a, button) {
+  .hone-overview__about > :is(a, button) {
     display: inline-flex;
     align-items: center;
     gap: 8px;
@@ -174,11 +206,11 @@
     text-decoration: none;
     cursor: pointer;
   }
-  .hone-over__about svg {
+  .hone-overview__about svg {
     inline-size: calc(20 * var(--icon));
     block-size: calc(20 * var(--icon));
   }
-  .hone-over__changed {
+  .hone-overview__changed {
     display: flex;
     flex: 1 1 100%;
     flex-wrap: wrap;
@@ -186,41 +218,48 @@
     justify-content: space-between;
     gap: 8px 16px;
   }
-  .hone-over__changed > p {
+  .hone-overview__changed > p {
     margin: 0;
   }
   @media (hover: hover) {
-    .hone-over__play:hover > b,
-    .hone-over__about > :is(a, button):hover {
+    .hone-overview__play:hover > b,
+    .hone-overview__about > :is(a, button):hover {
       text-decoration: underline;
       text-underline-offset: 3px;
     }
   }
 
+  /* A phone on its side scrolls anyway; the drill keeps its size. */
+  @media (max-height: 500px) {
+    .hone-overview__field {
+      --reel: 200px;
+    }
+  }
   @container shell-main (min-width: 48em) {
-    .hone-over__aside {
+    .hone-overview__aside {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 26px 28px;
     }
-    .hone-over__aside > section:first-child:has(.hone-over__play) {
+    .hone-overview__aside > section:first-child:has(.hone-overview__play) {
       grid-column: 1 / -1;
     }
   }
   @media (min-width: 75em) {
     @container shell-main (min-width: 56em) {
-      .hone-over {
+      .hone-overview {
         --band-top: 14px;
         min-block-size: 100dvh;
         align-content: stretch;
         grid-template-columns: minmax(0, 1fr) clamp(400px, 31vw, 560px);
       }
-      .hone-over__field {
+      .hone-overview__field {
         --pad-r: 104px;
-        --reel: clamp(200px, calc(100dvh - 662px), 560px);
+        --reel: clamp(200px, calc(100dvh - 459px - 29.3cqi), 560px);
+        --wait-poster: 0.293;
         position: relative;
       }
       /* The long cut between the two columns. */
-      .hone-over__field::after {
+      .hone-overview__field::after {
         content: "";
         position: absolute;
         z-index: 3;
@@ -231,26 +270,26 @@
         transform-origin: 0 0;
         pointer-events: none;
       }
-      .hone-over__reel {
+      .hone-overview__reel {
         margin-block: -48px 8px;
       }
       /* The field goes on to the lower edge of the window. */
-      .hone-over__field > .hone-head,
-      .hone-over__field .hone-head__field {
+      .hone-overview__field > .hone-head,
+      .hone-overview__field .hone-head__field {
         block-size: 100%;
       }
-      .hone-over__field .hone-head__field {
+      .hone-overview__field .hone-head__field {
         padding-block-end: 24px;
         clip-path: none;
       }
-      .hone-over__aside {
+      .hone-overview__aside {
         z-index: 4;
         grid-template-columns: minmax(0, 1fr);
         gap: 26px;
         padding: 78px max(28px, var(--pad-r)) 40px 8px;
       }
-      .hone-over__body .ui-poster,
-      .hone-over__field .hone-head__body > .ui-poster {
+      .hone-overview__body .ui-poster,
+      .hone-overview__field .hone-head__body > .ui-poster {
         --tall: 0.17;
       }
     }

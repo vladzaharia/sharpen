@@ -1,20 +1,11 @@
-import { useQuery } from "@tanstack/react-query";
-import {
-  BookOpenText,
-  ChevronRight,
-  LockKeyhole,
-  Target,
-  Users,
-} from "lucide-react";
+import { ChevronRight, Target, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button, Crest } from "../../../../packages/ui/src";
 import {
   GAME_FOCUS,
   GAME_PREP,
-  HONE_PRIVACY_CHANGED,
   MY_FOCUS,
   ONLY_YOU_SEE_IT,
-  PRIVACY,
   REVIEWS,
   SCOUTING,
 } from "../../../../src/copy";
@@ -24,18 +15,15 @@ import { trainingPosition } from "../../../../src/team/coaching/practice-reads";
 import { count } from "../../../../src/team/coaching/reads";
 import { type Finding, topics } from "../../../../src/team/coaching/topics";
 import type { HoneGame } from "../../../../src/team/coaching/view";
-import { appHref } from "../../../client";
-import { useMedia } from "../../../shell/standing";
-import { ExternalLink } from "../../../workspace";
 import { clubDay } from "../club-zone";
 import { DrillStill } from "../film/drills";
 import { momentStills } from "../film/stills";
 import type { HomeProps } from "../hub";
 import { datedReplay, dateName } from "../one/dates";
 import { Row, Rows } from "../one/row";
-import { privacyChanged, privacyQuery } from "../privacy-read";
 import { answerWords } from "../replay/answer-words";
 import { Still } from "../replay/clips-list";
+import { About } from "./about";
 import { drillOf, latestClips } from "./clips";
 import {
   newestPlayer,
@@ -44,13 +32,12 @@ import {
   shownOn,
   toWorkOn,
 } from "./news-model";
+import { useAside } from "./overview-waiting";
 
 /** What came since the last time, the focus, and the two pages about Hone+. */
 export function News(props: HomeProps) {
-  // Beside the drill it carries the right end of the header.
-  const wide = useMedia("(min-width: 75em)");
   return (
-    <aside className="hone-over__aside" data-head={wide ? "ground" : undefined}>
+    <aside className="hone-overview__aside" {...useAside()}>
       <New {...props} />
       <Focus {...props} />
       <About {...props} />
@@ -60,7 +47,7 @@ export function News(props: HomeProps) {
 
 const Part = ({ name, children }: { name: string; children: ReactNode }) => (
   <section aria-label={name}>
-    <h2 className="hone-over__h">{name}</h2>
+    <h2 className="hone-overview__h">{name}</h2>
     {children}
   </section>
 );
@@ -68,13 +55,9 @@ const Part = ({ name, children }: { name: string; children: ReactNode }) => (
 const session = (kind: string) =>
   kind === "scrimmage" || kind === "practice" ? kind : undefined;
 
-const crest = ({ opponent, color }: HoneGame) =>
-  opponent && (
-    <Crest
-      team={{ name: opponent, colour: color ?? null }}
-      size={44}
-      decorative
-    />
+const crest = ({ title, kind, color }: HoneGame) =>
+  !session(kind) && (
+    <Crest team={{ name: title, colour: color ?? null }} size={44} decorative />
   );
 
 function New(props: HomeProps) {
@@ -93,7 +76,7 @@ function New(props: HomeProps) {
   if (!play && !meets && !last && !habit && !player)
     return (
       <Part name="New">
-        <p className="hone-over__quiet">No film yet</p>
+        <p className="hone-overview__quiet">No film yet</p>
         <Button onClick={() => go(staff ? "team" : "findings")}>
           {REVIEWS}
         </Button>
@@ -107,7 +90,7 @@ function New(props: HomeProps) {
       {film && play && date && (
         <button
           type="button"
-          className="hone-over__play"
+          className="hone-overview__play"
           onClick={() =>
             visit?.({
               page: "date",
@@ -138,7 +121,7 @@ function New(props: HomeProps) {
           <Row
             item={meets.id}
             still={crest(meets)}
-            name={meets.opponent || meets.title}
+            name={meets.title}
             fact={dayAndTime(meets.startsAt, data.now)}
             end={staff ? SCOUTING : GAME_PREP}
             onOpen={() => go(staff ? "scouting" : "prep")}
@@ -149,7 +132,7 @@ function New(props: HomeProps) {
             item={last.id}
             still={crest(last)}
             name={dateName({
-              title: last.opponent || last.title,
+              title: last.title,
               session: session(last.kind),
             })}
             fact={clubDay(last.startsAt)}
@@ -181,7 +164,7 @@ function New(props: HomeProps) {
           <Row
             item={player.player.id}
             still={
-              <b className="hone-over__number">
+              <b className="hone-overview__number">
                 {player.player.number ?? player.player.name[0]}
               </b>
             }
@@ -227,7 +210,7 @@ function Focus({ data, staff, go }: HomeProps) {
   const { personal, team, cards = [] } = data.learning ?? {};
   const named = (id?: string) => cards.find((card) => card.id === id)?.title;
   if (!personal && !team && !cards.length) return null;
-  const open = <ChevronRight className="hone-over__open" aria-hidden />;
+  const open = <ChevronRight className="hone-overview__open" aria-hidden />;
   const mine = staff ? team : personal;
   return (
     <Part name="Focus">
@@ -262,29 +245,5 @@ function Focus({ data, staff, go }: HomeProps) {
         )}
       </Rows>
     </Part>
-  );
-}
-
-/** The guide and the addendum, or the word that it changed. */
-function About({ data: { guildId }, staff, go }: HomeProps) {
-  const { data } = useQuery(privacyQuery(guildId, staff));
-  const open = () => go("privacy");
-  return (
-    <div className="hone-over__about">
-      <ExternalLink
-        href={appHref(`/docs/hone+/${staff ? "captain" : "player"}`)}
-      >
-        <BookOpenText aria-hidden /> Hone+ guide
-      </ExternalLink>
-      <button type="button" onClick={open}>
-        <LockKeyhole aria-hidden /> {PRIVACY}
-      </button>
-      {data && privacyChanged(data) && (
-        <div className="hone-over__changed" role="status">
-          <p>{HONE_PRIVACY_CHANGED}</p>
-          <Button onClick={open}>Read</Button>
-        </div>
-      )}
-    </div>
   );
 }

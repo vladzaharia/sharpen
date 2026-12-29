@@ -33,22 +33,19 @@ import { choices, setupCode } from "../training-choice";
 import { drillFact, startNow } from "./drill";
 import { News } from "./news";
 import css from "./overview.css?url";
-
-/** The name of the page in the menu; it heads the page for a screen reader. */
-export const OVERVIEW = "Overview";
-const NEXT_PRACTICE = "Next practice";
+import { NEXT_PRACTICE, OVERVIEW } from "./overview-waiting";
 
 /** What to do next stands large, what is new beside it. */
 export function Overview(props: HomeProps) {
   return (
     <div
       ref={useOrigin(props.origin)}
-      className="hone-home hone-over"
+      className="hone-home hone-overview"
       style={iceStyle}
       tabIndex={-1}
     >
       <FilmStyles href={css} />
-      <div className="hone-over__field">
+      <div className="hone-overview__field">
         {props.staff ? <Practice {...props} /> : <Step {...props} />}
       </div>
       <News {...props} />
@@ -68,7 +65,7 @@ function Field({
 }) {
   return (
     <>
-      <div className="hone-over__reel">
+      <div className="hone-overview__reel">
         <DrillPreview key={drill.title} drill={drill} />
       </div>
       <Poster lines={lines} as="h2" />
@@ -88,7 +85,7 @@ function Nothing({
   onPress(): void;
 }) {
   return (
-    <div className="hone-over__none">
+    <div className="hone-overview__none">
       <Poster lines={broken(says)} as="h2" />
       <Button variant="ink" size="big" onClick={onPress}>
         {label}
@@ -164,9 +161,9 @@ function Step(props: HomeProps) {
         )
       }
     >
-      <div ref={body} className="hone-over__body">
+      <div ref={body} className="hone-overview__body">
         <Field drill={x} lines={broken(step.name)}>
-          <div className="hone-over__say">
+          <div className="hone-overview__say">
             <p>{step.cue}</p>
             <Rated kind="step" subject={stepKey(step.id, drill.id)}>
               <p>{step.question}</p>
@@ -175,7 +172,7 @@ function Step(props: HomeProps) {
         </Field>
       </div>
       {next.length ? (
-        <div className="hone-over__next">
+        <div className="hone-overview__next">
           {next.map(({ step: to, stream: of }, i) => (
             <Button
               key={to.id}
@@ -248,7 +245,7 @@ function Practice(props: HomeProps) {
       }
     >
       <Field drill={x} lines={broken(x.title)}>
-        <div className="hone-over__say">
+        <div className="hone-overview__say">
           <p>{taught?.cue ?? rinkCue(x.pair.show.title, x.pair.show, kit)}</p>
           {known && <p>{known}</p>}
         </div>

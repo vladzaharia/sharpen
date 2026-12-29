@@ -38,6 +38,7 @@ import { DateWaiting } from "./date/waiting";
 import { type FilmTrouble, troubleOf } from "./film/playhead";
 import { Hub } from "./hub";
 import { startNow } from "./hub/drill";
+import { OverviewWaiting } from "./hub/overview-waiting";
 import { draftExample, learningVisit } from "./learning";
 import { TrainingUnread } from "./library-unread";
 import { filmLink, viewPosition } from "./links";
@@ -245,6 +246,8 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
       <DateWaiting visit={visit} onBack={back} />
     ) : findings ? (
       <FindingsWaiting head={findings} onBack={back} />
+    ) : page === "hub" && name === trainingName("plus") ? (
+      <OverviewWaiting staff={staff} />
     ) : (
       <HoneWaiting back={page === "hub" ? undefined : back} />
     );
