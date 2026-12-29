@@ -9,7 +9,7 @@ import { hubHeading, openDoor, openGoalie, visitHone } from "./hone-menu.mjs";
 import { checkAutoplay, frame } from "./hone-replay-check.mjs";
 import { gameId } from "./hone-replay-fixture.mjs";
 import { unfold } from "./hone-training-check.mjs";
-import { guildId, PINNED_NOW as now } from "./player-checks/fixture.mjs";
+import { guildId } from "./player-checks/fixture.mjs";
 import { asSaid } from "./said.mjs";
 
 /** @typedef {import("./hone-browser-fixture.mjs").Harness} Harness */
@@ -476,17 +476,28 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
     await mineList.getByRole("button", { name: /^Stick and Puck, / }).waitFor();
     await button("Back").click();
     await hubHeading(page, "Hone+");
+    assert.deepEqual(traffic.clips, [], "Open ice reads no clip of a game");
     if (!staff) {
       await visitHone(page, "Reviews");
       await page.getByText("No film of you yet", { exact: true }).waitFor();
-      const position = page.getByRole("group", { name: "Position" });
-      const skater = position.getByRole("button", { name: "Skater" });
-      await skater.waitFor();
+      const whose = page.getByRole("group", { name: "Whose clips" });
+      /** @param {import("playwright").Locator} group @param {string} name */
+      const chosen = (group, name) =>
+        group.getByRole("button", { name, exact: true, pressed: true });
+      await chosen(whose, "Goalie").waitFor();
+      const film = page.locator(".hone-date__below").getByRole("listitem");
+      // Nobody went to the drop-in in goal.
+      await film.filter({ hasText: "Paper Lake Arena" }).waitFor();
+      assert.equal(await film.count(), 1);
       await page.screenshot({
         path: `${output}/hone-review-position-goalie-${size[0]}.png`,
         animations: "disabled",
       });
-      await skater.click();
+      await whose.getByRole("button", { name: "Skater" }).click();
+      await film.filter({ hasText: "Drop-in, Blue Lake Arena" }).waitFor();
+      await film.filter({ hasText: "Paper Lake Arena" }).waitFor();
+      await button("Numbers").click();
+      const position = page.getByRole("group", { name: "Position" });
       const overall = page.getByRole("region", { name: "Overall review" });
       await unfold(page, "My open ice");
       await page
@@ -495,7 +506,7 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
         .waitFor();
       await unfold(page, "Numbers");
       await overall.waitFor();
-      assert.equal(await skater.getAttribute("aria-pressed"), "true");
+      await chosen(position, "Skater").waitFor();
       await page.screenshot({
         path: `${output}/hone-review-position-skater-${size[0]}.png`,
         animations: "disabled",
@@ -504,10 +515,9 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
       await period.getByRole("button").last().click();
       await page.waitForURL((url) => url.searchParams.has("game"));
       await overall.waitFor({ state: "hidden" });
-      assert.equal(await skater.getAttribute("aria-pressed"), "true");
-      await period
-        .getByRole("button", { name: "All dates", exact: true })
-        .click();
+      // One date is the page of that date, still as a skater.
+      await chosen(whose, "Skater").waitFor();
+      await button("Back").click();
       await unfold(page, "Numbers");
       await overall.waitFor();
       if (size[0] === "phone")
@@ -561,7 +571,8 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
       ]);
       onlyFilmOf(reads, going.replay, attending.replay);
       await position.getByRole("button", { name: "Goalie" }).click();
-      await page.getByText("No film of you yet", { exact: true }).waitFor();
+      await chosen(position, "Goalie").waitFor();
+      await page.getByText("No film yet", { exact: true }).waitFor();
       assert.equal(await overall.count(), 0);
       // The roster changed during this visit; the account is read on the next one.
       await page.reload();
@@ -569,7 +580,9 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
       await closeAccount(page);
     }
     assert.deepEqual(traffic.writes, []);
-    assert.deepEqual(traffic.clips, []);
+    // The large clip of Reviews is a file of its own, read once when it is seen.
+    assert.ok(traffic.clips.length <= 1, "One clip is read once");
+    assert.ok(traffic.clips.every((id) => id === "second"));
   } finally {
     await page.unroute(routePattern, handle);
   }
