@@ -70,9 +70,7 @@ export async function checkSessions({ page }, traffic, { staff, tier }) {
   // With Hone+ the Overview holds the one drill; without it, the home's
   // stack does, with other drills under it.
   const startDrill = async () =>
-    tier === "plus"
-      ? page.locator(".hone-overview")
-      : await block("drill");
+    tier === "plus" ? page.locator(".hone-overview") : await block("drill");
   // Start runs the drill at once, and the way out leads back to the home.
   await (await startDrill())
     .getByRole("button", { name: /^Start drill/ })
