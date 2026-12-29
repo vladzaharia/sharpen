@@ -172,7 +172,7 @@ describe("the page of one date", () => {
 
   it("brings the film into view when a clip is chosen", () => {
     page({ detail: "support" });
-    (seen.rows[0]?.onOpen as () => void)();
+    (seen.rows[0]!.onOpen as () => void)();
     expect(seen.scroll).toHaveBeenCalledWith({ top: 0 });
   });
 
