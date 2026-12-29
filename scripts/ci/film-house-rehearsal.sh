@@ -64,13 +64,17 @@ step() { # name, function
 # Runs the set-up as a person does, with sudo from the everyday account. All it says is shown.
 # A courier that just started holds the game lock while it cleans up, and the set-up then says a
 # game is being read. It is asked again, as it says to, except where a game is what is rehearsed.
+# So it is after a run that was cut off: what that one had started holds its lock until it ends.
 setup() {
     local status left=30
     while :; do
         status=0
         (cd / && sudo sh "$TMP/setup.sh" "$@") </dev/null >"$SAID" 2>&1 || status=$?
-        if [ -n "$READING" ] || [ "$left" = 0 ] || ! said "A game is being read"; then break; fi
-        echo "setup.sh $*: the courier holds the game lock, asked again"
+        if [ -n "$READING" ] || [ "$left" = 0 ] ||
+            ! { said "A game is being read" || said "Another set-up is under way"; }; then
+            break
+        fi
+        echo "setup.sh $*: a lock is held, asked again"
         sleep 2
         left=$((left - 1))
     done

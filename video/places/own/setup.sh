@@ -283,7 +283,7 @@ within() {
         exit($? & 127 ? 128 + ($? & 127) : $? >> 8)' "$@"
 }
 
-# One set-up at a time. The lock falls with the run that holds it, however that one ends.
+# One set-up at a time. The lock falls with the run that holds it and all it started, however they end.
 alone() { # seconds it waits for the other
     [ -z "$ALONE" ] || return 0
     [ -f "$HERE_PROGRAMS/lock" ] || (umask 077 && : >>"$HERE_PROGRAMS/lock")
