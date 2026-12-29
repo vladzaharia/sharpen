@@ -1,24 +1,15 @@
 import { slotKind } from "../lineup-slots";
 import { publishedSpot } from "../roster";
-import { iceRead } from "./ice-prints";
 import { iceRoster } from "./ice-roster";
 import { enough, him, type NumberRow } from "./record/carry";
 import { printKey, validColor } from "./replay-print";
 import { chartAssignments } from "./scrimmage-conflicts";
 import { present, wordsOf } from "./sweater-asks";
-import type { AnalysisResult } from "./video-api";
 
 type Sql = Pick<SqlStorage, "exec">;
-type Reads = {
-  clips: AnalysisResult["clips"];
-  /** The numbers of the film's record, where there is one. */
-  rows?: readonly NumberRow[];
-};
 type Print = {
   number: number;
   color: number;
-  /** Two readers agreed on a clip. */
-  reviewed: boolean;
   /** The measurements in looks that are sure enough to name somebody, when the first look ended and the last began. */
   looked: number;
   first: number;
@@ -33,14 +24,13 @@ const apart = 20;
  * Every sweater the film shows, also one not sure enough to name anybody: it still counts against a roster number.
  * `twice`: read on two paths at the same moment, so two people wear it.
  */
-function read({ clips, rows }: Reads) {
+function read(rows: readonly NumberRow[] | undefined) {
   const prints = new Map<number, Print>();
   const seen = (number: number, color: number) => {
     const key = printKey(number, color);
     const print = prints.get(key) ?? {
       number,
       color,
-      reviewed: false,
       looked: 0,
       first: Number.POSITIVE_INFINITY,
       last: Number.NEGATIVE_INFINITY,
@@ -48,12 +38,6 @@ function read({ clips, rows }: Reads) {
     prints.set(key, print);
     return print;
   };
-  for (const clip of clips) {
-    if (!Array.isArray(clip?.reads) || clip.score < 75) continue;
-    for (const r of clip.reads)
-      if (iceRead(clip, r))
-        seen(r.number as number, r.sweater as number).reviewed = true;
-  }
   const places = new Map<number, NumberRow[]>();
   const twice = new Set<number>();
   // Rows out of form cost the record elsewhere. Here they are passed over.
@@ -100,7 +84,8 @@ export function nameScrimmage(
   team: string,
   job: string,
   game: string,
-  reads: Reads,
+  /** The numbers of the film's record, where there is one. */
+  rows: readonly NumberRow[] | undefined,
 ) {
   // Numbers somebody put there win.
   if (
@@ -108,11 +93,12 @@ export function nameScrimmage(
       .length
   )
     return;
-  const { prints, twice } = read(reads);
+  const { prints, twice } = read(rows);
   const sure = [...prints.values()].filter(
     (p) =>
       !twice.has(printKey(p.number, p.color)) &&
-      (p.reviewed || (p.looked >= 2 * lookReads && p.last - p.first >= apart)),
+      p.looked >= 2 * lookReads &&
+      p.last - p.first >= apart,
   );
   if (!sure.length) return;
   // Somebody can ask to be forgotten while the film is being read.
