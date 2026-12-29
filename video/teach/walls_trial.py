@@ -69,17 +69,18 @@ print(json.dumps([said(does[do], value) for do, value in json.loads(sys.argv[1])
 """
 
 
-def walled(command: list[str], job: Path, **how: object) -> subprocess.CompletedProcess[str]:
+def walled(
+    command: list[str], job: Path, cwd: Path | None = None
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         film.walled(command, PROGRAM, job, "teach"),
         env=film.environment(job, "teach"),
-        cwd=job,
+        cwd=cwd or job,
         stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,
         timeout=200,
         check=False,
-        **how,  # type: ignore[arg-type]
     )
 
 
@@ -106,8 +107,8 @@ def probed(job: Path, tries: list[tuple[str, str, object, str]]) -> list[bool]:
     ]
 
 
-def starts(job: Path, name: str, code: str) -> bool:
-    done = walled([str(Path(sys.executable).resolve()), "-P", "-c", code], job)
+def starts(job: Path, name: str, command: list[str], cwd: Path | None = None) -> bool:
+    done = walled(command, job, cwd)
     return line(name, last(done.stderr) if done.returncode else "")
 
 
@@ -149,7 +150,8 @@ def trial(folder: Path) -> bool:
     for job in (own, before):
         (job / "tmp").mkdir(parents=True)
         (job / "file").write_bytes(b"kept")
-    held = [starts(own, "what teaching needs loads", f"import {film.TAUGHT_BY}")]
+    needs = film.command("teach_needs", "")
+    held = [starts(own, "what teaching needs loads", needs, PROGRAM / "video")]
     tries: list[tuple[str, str, object, str]] = [
         ("reads in its own job", "read", str(own / "file"), "done"),
         ("writes in its own job", "write", str(own / "file"), "done"),
@@ -178,7 +180,8 @@ def trial(folder: Path) -> bool:
             ("cannot send a datagram", "send", here, "refused"),
         ]
         held += probed(own, tries) + missing
-    held.append(starts(own, "the graphics chip answers", CHIP))
+    chip = [str(Path(sys.executable).resolve()), "-P", "-c", CHIP]
+    held.append(starts(own, "the graphics chip answers", chip))
     held.append(answers(own))
     return all(held)
 

@@ -38,10 +38,10 @@ STARTS = {
     "teach_refusals": "teach.sb",
     "teach_needs": "teach.sb",
 }
-# All that `teach_needs` imports: what a round of teaching cannot do without.
-TAUGHT_BY = (
-    "coremltools, cv2, numpy, onnx, onnx2torch, onnxruntime, onnxslim, safetensors, scipy, torch"
-)
+# What `teach_needs` imports, a round of teaching's needs. onnx2torch is loaded as the form turn
+# loads it, without torchvision, which is not installed.
+TAUGHT_BY = "coremltools, cv2, numpy, onnx, onnxruntime, onnxslim, safetensors, scipy, torch"
+TAUGHT = f"from teach import form; form.onnx_to_torch(); import {TAUGHT_BY}; print('held')"
 LOW = 15  # What else the machine does goes first.
 
 
@@ -91,7 +91,8 @@ def command(what: str, about: str) -> list[str]:
         if what == "teach":
             return [python, "-m", "teach.server"]
         if what == "teach_needs":
-            return [python, "-P", "-c", f"import {TAUGHT_BY}; print('held')"]
+            # No -P: started in the program's folder, as `teach.server` is.
+            return [python, "-c", TAUGHT]
         # These walls open no file of the courier's copy, so the trial is handed over as text.
         return [python, "-I", "-S", "-c", (HERE / "trial.py").read_text(), "refusals", about]
     # Only `needs` may see the package: a bad one cannot answer for the rest.
