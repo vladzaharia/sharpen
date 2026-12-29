@@ -81,12 +81,9 @@ export function startedWorkout({ practice }: Pick<HubData, "practice">) {
   if (!active) return;
   const sheet = activeSheet(active);
   const next = sheet && active.done > 0 ? nextSet(sheet) : undefined;
-  const fact = [
-    active.paused !== undefined && "Paused",
-    next && `Set ${next.n} of ${next.line.sets.length}`,
-  ];
-  return {
-    name: sheet?.name ?? "Workout",
-    fact: fact.filter(Boolean).join(", ") || "Started",
-  };
+  return next
+    ? `Set ${next.n} of ${next.line.sets.length}`
+    : active.paused === undefined
+      ? "Started"
+      : "Paused";
 }

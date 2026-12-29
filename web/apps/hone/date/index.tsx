@@ -675,11 +675,7 @@ export function DatePage(props: Props) {
       <div className="hone-date__head">
         <Head
           id="hone-date"
-          title={
-            date
-              ? `${clubDay(date.at)}, ${dateName(date)}`
-              : `${REVIEWS}, ${isScrimmage(game) ? "scrimmage" : "game"}`
-          }
+          title={date ? `${clubDay(date.at)}, ${dateName(date)}` : REVIEWS}
           name={REVIEWS}
           tone={looks ? "happened" : "todo"}
           end={

@@ -32,6 +32,7 @@ import { nextUp } from "../river/moves";
 import { choices, setupCode } from "../training-choice";
 import { drillFact, startNow } from "./drill";
 import { News } from "./news";
+import { startedWorkout } from "./news-model";
 import css from "./overview.css?url";
 import { NEXT_PRACTICE, OVERVIEW } from "./overview-waiting";
 
@@ -102,6 +103,21 @@ function Nothing({
   );
 }
 
+/** A workout left in the middle goes before the plan: it stands where the steps are counted. */
+function Underway({ data, go, busy }: HomeProps) {
+  return (
+    <Button
+      wide
+      className="hone-overview__underway"
+      disabled={busy}
+      onClick={() => go("away", "active")}
+    >
+      <Dumbbell aria-hidden /> <span>Resume workout</span>{" "}
+      <small>{startedWorkout(data)}</small>
+    </Button>
+  );
+}
+
 function Step(props: HomeProps) {
   const { data, go, busy } = props;
   const online = useSignal().on;
@@ -123,9 +139,10 @@ function Step(props: HomeProps) {
       );
   }, [id]);
   const head = { id: "hone-hub", title: OVERVIEW, name: NEXT_STEP } as const;
+  const underway = startedWorkout(data) && <Underway {...props} />;
   if (!id || !card)
     return (
-      <Head {...head} tone="todo">
+      <Head {...head} tone="todo" bar={underway}>
         {id ? (
           <Nothing
             says="No drills yet"
@@ -159,14 +176,15 @@ function Step(props: HomeProps) {
       tone="todo"
       end={drillFact(x)}
       bar={
-        stops && (
+        underway ||
+        (stops && (
           <Rail
             steps={stops}
             at={stops.findIndex((s) => s.id === id)}
             name={stream?.name}
             onOpen={() => go("development")}
           />
-        )
+        ))
       }
     >
       <div ref={body} className="hone-overview__body">

@@ -17,6 +17,7 @@ import { reviewHistory } from "../../../../src/team/coaching/review-summary";
 import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
 import { linkedSession } from "../../../../src/team/coaching/skating-review";
 import { clubDates } from "../club-zone";
+import { subjectKey } from "../date/model";
 import { personalIce } from "../ice/model";
 import { Bare, Coaching, NoFilm } from "./coaching";
 import { FilmCoaching } from "./film-coaching";
@@ -96,9 +97,15 @@ export function reportScope(props: Props) {
       id: "recordings",
       name: onlyFilm ? data.name : "Scrimmage reviews",
     });
-  const key =
+  const asked =
     filters.subject ?? (onlyFilm && staff ? "recordings" : options[0]?.id);
-  const subject = all.find((p) => profileKey(p) === key);
+  // A page of a player leads here by the key that stands in an address.
+  const subject = all.find(
+    (p) =>
+      profileKey(p) === asked ||
+      (p.subject.kind === "player" && subjectKey(p.subject) === asked),
+  );
+  const key = subject ? profileKey(subject) : asked;
   const team = personal
     ? options.find((o) => o.id !== "personal")?.id
     : undefined;

@@ -90,7 +90,7 @@ export function Choice({
       aria-haspopup="dialog"
       onClick={wide ? undefined : () => setOpen(true)}
     >
-      <span className="sr-only">{label}: </span>
+      {words !== label && <span className="sr-only">{label}: </span>}
       <span className="hone-choice__words">{words}</span>
       <ChevronDown aria-hidden />
     </button>

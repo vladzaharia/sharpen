@@ -84,17 +84,12 @@ describe("a workout left in the middle", () => {
   const about = (active?: object) => startedWorkout(data(active));
   it("says where one stands in it", () => {
     const active = { key: "steady-start", done: 0 };
-    const name = about(active)?.name;
-    expect(name).not.toBe("Workout");
-    expect(about(active)).toEqual({ name, fact: "Started" });
-    expect(about({ ...active, done: 1 })?.fact).toMatch(/^Set \d+ of \d+$/);
-    expect(about({ ...active, paused: 0 })?.fact).toBe("Paused");
+    expect(about(active)).toBe("Started");
+    expect(about({ ...active, done: 1 })).toMatch(/^Set \d+ of \d+$/);
+    expect(about({ ...active, paused: 0 })).toBe("Paused");
   });
-  it("is nothing without one, and has a name when its plan is unknown", () => {
+  it("is nothing without one, and is told also when its plan is unknown", () => {
     expect(about()).toBeUndefined();
-    expect(about({ key: "gone", done: 2 })).toEqual({
-      name: "Workout",
-      fact: "Started",
-    });
+    expect(about({ key: "gone", done: 2 })).toBe("Started");
   });
 });

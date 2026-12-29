@@ -40,9 +40,34 @@
   .hone-overview__field:has(.hone-head__bar) .hone-overview__reel {
     margin-block-start: -20px;
   }
+  @media (max-width: 74.99em) {
+    .hone-overview__field:has(.hone-overview__underway) {
+      --reel: clamp(132px, calc(100dvh - 652px), 62.5cqi);
+    }
+    .hone-overview__field:has(.hone-overview__underway) .hone-overview__reel {
+      margin-block-start: -8px;
+    }
+  }
   .hone-overview__body .ui-poster,
   .hone-overview__field .hone-head__body > .ui-poster {
     --tall: 0.135;
+  }
+  /* As tall as the line of steps it stands for. */
+  .hone-overview__underway {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 0 10px;
+    min-block-size: 44px;
+    text-align: start;
+  }
+  .hone-overview__underway > svg {
+    inline-size: calc(20 * var(--icon));
+    block-size: calc(20 * var(--icon));
+  }
+  .hone-overview__underway > small {
+    margin-inline-start: auto;
+    font-size: 0.86em;
+    font-variant-numeric: tabular-nums;
   }
   .hone-overview__say {
     min-block-size: 2.7em;

@@ -717,7 +717,7 @@ export function checkCoaching(capture) {
       await page.goto(gone.href);
       await page.getByText("Nothing from this game yet").waitFor();
       const on = await page
-        .getByRole("button", { name: /^Dates:/ })
+        .getByRole("button", { name: "Dates", exact: true })
         .boundingBox();
       const tall = page.viewportSize()?.height ?? 0;
       assert.ok(on && on.y + on.height <= tall, `Dates ends below ${tall}`);
@@ -1081,14 +1081,15 @@ export function checkAway(capture) {
     await named(page, "Exercise", "Bodyweight squat");
     await visitHone(page, "Overview");
     await heading(home);
-    // The workout left half way stands on the Overview.
-    const workout = page.getByRole("list", { name: "Workout", exact: true });
-    await workout.getByText("Resume", { exact: true }).waitFor();
-    const resume = workout.getByRole("button", { name: /Bodyweight squat/ });
-    // First of what is new: above the film.
-    const row = await resume.boundingBox();
-    const film = await page.locator(".hone-overview__play").boundingBox();
-    assert.ok(row && film && row.y < film.y);
+    // The workout left half way stands on the first screen of the Overview.
+    const resume = button(/^Resume workout/);
+    await resume.waitFor();
+    assert.ok(
+      await resume.evaluate((button) => {
+        const rect = button.getBoundingClientRect();
+        return rect.top >= 0 && rect.bottom <= innerHeight;
+      }),
+    );
     await resume.click();
     await button("Undo set 1, Bodyweight squat").waitFor();
     await button("Undo set 1, Bodyweight squat").click();
