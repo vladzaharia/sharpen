@@ -8,6 +8,30 @@
     margin-block-start: 14px;
     color: var(--snow);
   }
+  /* The drawing gives way before the button leaves a small screen. */
+  @media (max-height: 700px) and (max-width: 47.99em), (max-height: 480px) {
+    .hone-log__empty > .hone-art--bare {
+      max-block-size: 124px;
+    }
+    .hone-log__empty > .ui-poster[data-capped]:not(:first-child) {
+      --tall: 0.12;
+    }
+  }
+  @media (max-height: 480px) and (min-width: 40em) {
+    .hone-log__empty {
+      display: grid;
+      grid-template: auto 1fr / repeat(2, minmax(0, 1fr));
+      align-items: start;
+      column-gap: 18px;
+    }
+    .hone-log__empty > * {
+      grid-column: 2;
+    }
+    .hone-log__empty > .hone-art--bare {
+      grid-area: 1 / 1 / span 2;
+      margin-inline-end: 0;
+    }
+  }
   .hone-log__facts {
     display: flex;
     flex-wrap: wrap;

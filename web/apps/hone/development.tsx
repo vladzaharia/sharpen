@@ -26,8 +26,6 @@ import {
   StepWords,
 } from "./learn/step";
 import { iceStyle } from "./lesson/ice";
-import { PlusMark } from "./mark";
-import { HeavyName } from "./on-ice";
 import { Head } from "./one/head";
 import practice from "./practice/practice.css?url";
 import { useWide } from "./replay/use-wide";
@@ -93,12 +91,6 @@ export function SkillPlan({
       <Head
         id="hone.development"
         title={SKILL_PLAN}
-        name={
-          <>
-            <PlusMark label="Hone+" />
-            <HeavyName name={SKILL_PLAN} />
-          </>
-        }
         tone="todo"
         end={steps.total ? `${steps.total} done` : undefined}
       />

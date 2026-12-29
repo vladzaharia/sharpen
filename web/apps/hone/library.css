@@ -1044,7 +1044,7 @@
       --foot: 64px;
     }
     .hone-library__place .hone-library__clip {
-      --reel: 104px;
+      --reel: 76px;
     }
     .hone-library__place .hone-library__first > .hone-library__ice {
       --h: 84px;
@@ -1052,9 +1052,8 @@
     .hone-library__first > :is(.hone-start, .hone-library__duo) {
       display: contents;
     }
-    .hone-library__clip ~ .ui-poster[data-capped],
-    .hone-library__ice + .ui-poster[data-capped] {
-      --tall: 0.12;
+    .hone-library__first .ui-poster[data-capped] {
+      --tall: 0.085;
     }
     .hone-library__first > .hone-library__duo > .button--primary,
     .hone-library__first > .button--primary,
@@ -1087,11 +1086,26 @@
     .hone-library__first > :is(.hone-start, .hone-library__duo) > * {
       grid-column: 2;
     }
-    .hone-library__first > .ui-poster[data-capped] {
-      --tall: 0.085;
+    /* The name, then the button, then what to think of. */
+    .hone-library__first > .hone-step__say {
+      display: contents;
     }
-    .hone-library__first > .hone-marks__rail ~ .ui-poster {
-      margin-block-start: 28px;
+    .hone-library__first > .hone-step__say > * {
+      grid-column: 2;
+    }
+    .hone-library__first > .hone-step__say > .ui-poster {
+      margin-block-start: 12px;
+    }
+    .hone-library__first > .hone-step__say > :not(.ui-poster) {
+      order: 1;
+      margin-block-start: 8px;
+    }
+    .hone-library__place .hone-head__line {
+      padding-block-start: 24px;
+    }
+    /* The plan stands at the end of the page: the bar would take a sixth of the screen. */
+    .hone-library:has(.hone-library__planfoot) {
+      --foot: 0px;
     }
     .hone-library__place
       .hone-library__first
@@ -1114,6 +1128,11 @@
     inset-block-end: calc(var(--nav, 0px) + var(--safe-bottom, 0px));
     background: var(--black);
     color: var(--white);
+  }
+  @media (max-height: 480px) {
+    .hone-library__planfoot {
+      position: static;
+    }
   }
   .hone-library__planfoot > button {
     border: 0;
