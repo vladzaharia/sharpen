@@ -694,6 +694,7 @@ function Drill({
     );
   const drill = setupOf(setup);
   const plan = planned(props, setup);
+  const skill = relatedSkill(setup.i, !!drill.detail?.endsWith("g"));
   const focus = card && (() => leave({ page: "focus", detail: card.id }));
   return (
     <div className="hone-reviews__drill">
@@ -761,6 +762,17 @@ function Drill({
               },
         ]}
       />
+      {skill && (
+        <button
+          type="button"
+          className="hone-reviews__skill"
+          onClick={() => leave({ page: "path", detail: skill.id })}
+        >
+          <Waypoints aria-hidden />
+          {skill.title}
+          <ChevronRight aria-hidden />
+        </button>
+      )}
     </div>
   );
 }

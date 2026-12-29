@@ -236,6 +236,33 @@
     line-height: 1.35;
     text-wrap: pretty;
   }
+  /* The road this drill is a step of. */
+  .hone-reviews__skill {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-block-size: 44px;
+    padding: 0;
+    border: 0;
+    border-block-start: 1.5px solid var(--faint);
+    background: none;
+    color: inherit;
+    font: 650 1rem / 1.2 var(--body);
+    text-align: start;
+    cursor: pointer;
+  }
+  .hone-reviews__skill > svg {
+    flex: none;
+    inline-size: calc(20 * var(--icon));
+    block-size: calc(20 * var(--icon));
+  }
+  .hone-reviews__skill > :last-child {
+    margin-inline-start: auto;
+  }
+  .hone-reviews__skill:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+  }
   .hone-reviews__film {
     scroll-margin-block-start: calc(var(--head) + var(--safe-top) + 12px);
   }
