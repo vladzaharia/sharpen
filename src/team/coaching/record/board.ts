@@ -10,7 +10,9 @@ type Pictures = {
   clock: (number | null)[];
   period: (number | null)[];
 };
-type Mark = { at: number; period: number; left: number };
+/** `period` null: the board's was never read. */
+type Mark = { at: number; period: number | null; left: number };
+type Timed = Mark & { period: number };
 /** A number that went up. */
 export type BoardGoal = {
   side: "home" | "guest";
@@ -210,7 +212,6 @@ export function boardGoals(
       known(pictures, period, left.i, step) ??
       known(pictures, period, left.i, step === 1 ? -1 : 1);
     const number = shown?.value ?? change;
-    if (number === null) return;
     return { at: times[left.i] as number, period: number, left: left.value };
   };
   const seen = part.changes.map((change) => {
@@ -240,10 +241,12 @@ export function boardGoals(
     };
   });
   // A side shoots at one net in periods 1 and 3 and at the other in 2: the net where the puck was last, most often.
-  const turned = ({ side, marks }: BoardGoal) =>
-    marks && marks[1].period <= 3
-      ? (side === "home") === (marks[1].period !== 2)
+  const turned = ({ side, marks }: BoardGoal) => {
+    const period = marks?.[0].period === null ? null : marks?.[1].period;
+    return period != null && period <= 3
+      ? (side === "home") === (period !== 2)
       : undefined;
+  };
   let votes = 0;
   for (const { goal, nets } of seen) {
     const turn = turned(goal);
@@ -269,8 +272,11 @@ const played = ({ period, left }: { period: number; left: number }) =>
 type Goal = SheetGoal & { left: number; i: number };
 type Slot = { goal: BoardGoal };
 
+const timed = (marks: BoardGoal["marks"]): marks is [Timed, Timed] =>
+  marks?.every(({ period }) => period !== null) === true;
+
 const fits = (goal: Goal, { goal: { marks } }: Slot) =>
-  marks !== null &&
+  timed(marks) &&
   goal.period >= marks[0].period &&
   goal.period <= marks[1].period &&
   played(goal) >= Math.min(played(marks[0]), played(marks[1]) - LAG) - SPARE &&
@@ -295,7 +301,7 @@ const count = (goals: BoardGoal[]) => goals.reduce((n, g) => n + g.count, 0);
 /** When a goal was, by its change. `from`: it was later than this. */
 function moment({ left, period }: Goal, { goal }: Slot, from: number) {
   const { stood, rest, after, by } = goal;
-  const [first, last] = goal.marks as [Mark, Mark];
+  const [first, last] = goal.marks as [Timed, Timed];
   if (stood && period === last.period && Math.abs(stood.left - left) <= SPARE)
     return stood.at;
   const puck = goal.puck.filter((t) => t > from);
@@ -390,7 +396,7 @@ export function agree(
             );
             at.set(goal.i, second);
             last = { goal, at: second };
-            const [first] = slot.goal.marks as [Mark, Mark];
+            const [first] = slot.goal.marks as [Timed, Timed];
             if (played(goal) < played(first)) late++;
           }
           const whole =

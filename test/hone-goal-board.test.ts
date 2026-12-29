@@ -644,4 +644,38 @@ describe("a board without a sheet", () => {
     // Put up 12 s after play went on: the stop may have been for anything.
     expect(at(552)).toBe(541);
   });
+
+  it("shows the goals of a board whose period is never read, but none of a break", () => {
+    // The break's own clock counts down from 1:30.
+    const lines: Line[] = [
+      ...running.slice(0, 2),
+      { at: 1090, left: 90, runs: true },
+      ...running.slice(2),
+    ];
+    const read = part(lines, 3480, [
+      change("home", 0, 1, 200),
+      change("guest", 0, 1, 1130),
+      change("home", 1, 2, 1500),
+    ]);
+    const board = boardGoals(
+      {
+        ...read,
+        period: [[read.at.length, "dark"]],
+        changes: read.changes.map((c) => ({ ...c, period: null })),
+      },
+      ...around(3480),
+    );
+    expect(board.map((g) => g.marks?.[1].period)).toEqual([
+      null,
+      undefined,
+      null,
+    ]);
+    expect(
+      told(byFinal(board, { ours: 2, theirs: 1, shootout: false })),
+    ).toEqual(["ours 194 1–0", "ours 1494 2–1"]);
+    // A goal of the sheet fits only where the board has its period.
+    expect(agree(board, [goal(1, 880), goal(2, 780)], "left").goals).toEqual(
+      [],
+    );
+  });
 });
