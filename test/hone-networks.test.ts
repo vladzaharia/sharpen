@@ -146,6 +146,13 @@ describe("the list of networks a job takes", () => {
       { part: "numbers", sha256: released.net.sha256, inRow: 2 },
     ]);
     expect(await named()).toContainEqual({ what: "released", part: "numbers" });
+    // A learned one takes its place, and then the way back.
+    await asks(answer(numbers));
+    expect((await named()) ?? []).not.toContainEqual(
+      expect.objectContaining({ what: "released" }),
+    );
+    await asks(answer(released));
+    expect(await named()).toContainEqual({ what: "released", part: "numbers" });
     await ran("3", released.net.sha256);
     expect((await named()) ?? []).not.toContainEqual(
       expect.objectContaining({ what: "released" }),
