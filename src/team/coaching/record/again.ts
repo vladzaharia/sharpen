@@ -247,7 +247,11 @@ export const filmFolder = ({
 }: Pick<Again, "guildId" | "teamId" | "film">) =>
   `replays/${keyOf(guildId, teamId)}/${film}/`;
 
-/** What the files say: the length of a film that is due, or that it never is. It throws when they cannot be read. */
+/**
+ * What the files say: the length of a film that is due, or that it never is. It throws when they cannot be read.
+ * A film four times as wide as high loses numbers when its stored pieces are read again, so it never is. A raise of the
+ * skeletons for its shape is for the job of its bodies alone: "bodies".
+ */
 async function look(
   bucket: R2Bucket,
   guild: string,
@@ -275,8 +279,13 @@ async function look(
   if (!index || !head) return;
   try {
     const film: unknown = JSON.parse(new TextDecoder().decode(index));
-    return validReplayManifest(film) &&
-      film.lens &&
+    if (!validReplayManifest(film)) return;
+    if (
+      film.view?.join() === "180,45" &&
+      dueParts(readHead(head).versions, "4:1").includes("skeletons")
+    )
+      return "bodies";
+    return film.lens &&
       !film.view &&
       film.seconds <= longest &&
       film.parts.length <= replayPartLimit &&
@@ -345,7 +354,7 @@ export async function deliverAgain(core: Core) {
     const made = madeOf(sql, team_id, film);
     const ready =
       filmReady(env) && lineupSettings(sql, team_id).honePlusEnabled;
-    let length: number | undefined;
+    let length: Awaited<ReturnType<typeof look>>;
     let read = true;
     if (ready && order)
       try {
@@ -365,7 +374,16 @@ export async function deliverAgain(core: Core) {
         return;
       if (!ready) put(sql, next, "waiting", { at: nextNight(now), tries });
       else if (!read) put(sql, next, "waiting", { at: at + later, tries });
-      else if (!order || length === undefined) put(sql, next, "rests", {});
+      else if (length === "bodies") {
+        // Given up while the program could not cut such a film.
+        sql.exec(
+          "UPDATE hone_bodies SET state='waiting',tries=0,next_at=? WHERE team_id=? AND film=? AND state='without'",
+          at,
+          team_id,
+          film,
+        );
+        put(sql, next, "rests", {});
+      } else if (!order || length === undefined) put(sql, next, "rests", {});
       else if (!fitsNight(length, Date.now(), night.until))
         put(sql, next, "waiting", { at: nextNight(now), tries });
       else {
