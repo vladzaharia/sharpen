@@ -137,8 +137,8 @@ export function Still({ clip }: { clip: Seen }) {
   );
 }
 
-/** A date in the list: a picture of it, or whom it was against on the same
- * plate until there is one. */
+/** A date in the list: a picture of it, or whom it was against in the same
+ * place until there is one. */
 export function DateStill({
   date: { clip, replay },
   crest,

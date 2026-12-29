@@ -278,6 +278,14 @@ async function manualOpen(page, reason) {
   let attempts;
   try {
     await button(page, "Game replays").click();
+    await page.locator(".hone-reviews").waitFor();
+    // Without a reload, which would lose the policy.
+    await page.evaluate((id) => {
+      const replay = new URL(location.href);
+      replay.searchParams.set("section", "replays");
+      replay.searchParams.set("game", id);
+      history.pushState({}, "", replay.href);
+    }, gameId);
     await frame(page, "blue");
     await playback(page, "Play").waitFor();
     assert.equal(await seconds(page), 0);
@@ -403,10 +411,25 @@ const whose = (page, name) =>
     .getByRole("radio", { name, exact: typeof name === "string" })
     .check({ force: true });
 
-/** @param {Harness} t @param {Traffic} traffic @param {string} action @param {string} id @param {number} at */
-async function openReplay({ page, errors }, traffic, action, id, at) {
+/** @param {Harness} t @param {Traffic} traffic @param {string} action @param {string} id @param {number} at @param {boolean} [list] */
+async function openReplay(
+  { page, errors },
+  traffic,
+  action,
+  id,
+  at,
+  list = false,
+) {
   const start = traffic.replays.length;
   await button(page, action).click();
+  // In Stride the games stand in a list, and the game keeps its own address.
+  if (list) {
+    await page.locator(".hone-reviews").waitFor();
+    const replay = new URL(page.url());
+    replay.searchParams.set("section", "replays");
+    replay.searchParams.set("game", id);
+    await page.goto(replay.href);
+  }
   const title = page.locator(".hone-room__name b");
   await title.waitFor();
   assert.ok(
@@ -864,7 +887,7 @@ async function wear(page, color) {
 
 /** @param {Harness} t @param {Traffic} traffic @param {import("./hone-browser-fixture.mjs").Scenario} [options] @param {(t:Harness, name: string)=>Promise<void>} [capture] */
 export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
-  await openReplay(t, traffic, "Game replays", gameId, 0);
+  await openReplay(t, traffic, "Game replays", gameId, 0, !staff);
   await gameLong(t.page);
   if (!staff && t.size[0] === "phone") {
     // Losing the viewer grant on the next part must also remove prior pixels.

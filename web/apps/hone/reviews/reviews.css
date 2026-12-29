@@ -6,8 +6,9 @@
   .hone-reviews .hone-head__under {
     margin-block-end: 12px;
   }
-  .hone-reviews .hone-head__under > .ui-slab {
+  .hone-reviews.hone-date .hone-head__under > .ui-slab {
     inline-size: 100%;
+    min-inline-size: 0;
   }
   .hone-reviews .hone-date__poster {
     min-block-size: 92px;
@@ -39,6 +40,7 @@
     --cells: 20% minmax(0, 1fr);
     position: relative;
     isolation: isolate;
+    container: dates / inline-size;
   }
   .hone-reviews__table[data-columns="1"] {
     --who: minmax(0, 1fr);
@@ -66,8 +68,9 @@
   }
   .hone-reviews__heads > :first-child {
     grid-column: 2;
+    justify-self: end;
     padding-inline-end: 12px;
-    text-align: end;
+    white-space: nowrap;
   }
   .hone-reviews__heads > :last-child:not(:first-child) {
     padding-inline-start: 14px;
@@ -260,9 +263,11 @@
     --ratio: 1.75;
     --still: 100%;
   }
+  /* A crest without a picture stands by itself, not on an empty field. */
   .hone-reviews__still .hone-reviews__plate {
     display: grid;
-    place-items: center;
+    place-items: center start;
+    background: none;
   }
   .hone-reviews__still .hone-reviews__plate > .crest {
     position: static;
@@ -283,10 +288,33 @@
     color: var(--muted);
   }
 
-  /* On the smallest phones the name needs the room of the crest. */
-  @container shell-main (max-width: 22em) {
+  /* Where the dates are narrow the name needs the room of the crest. */
+  @container dates (max-width: 20em) {
     .hone-reviews__crest {
       display: none;
+    }
+  }
+  /* With large text the name has a line of its own. */
+  @container dates (max-width: 14em) {
+    .hone-reviews__table li {
+      row-gap: 4px;
+      padding-block: 8px;
+    }
+    .hone-reviews__table li > button {
+      grid-column: 1 / -1;
+    }
+    .hone-reviews__cell,
+    .hone-reviews__table li > strong {
+      grid-row: 2;
+    }
+    .hone-reviews__table li > :nth-child(2) {
+      grid-column: 2;
+    }
+    .hone-reviews__cell + .hone-reviews__cell {
+      grid-column: 3;
+    }
+    .hone-reviews__table li > strong {
+      grid-column: -2 / -1;
     }
   }
   @container shell-main (min-width: 48em) {
@@ -314,6 +342,17 @@
       .hone-reviews .hone-date__poster .ui-poster {
         --tall: 0.16;
       }
+    }
+  }
+  /* A tall number leans higher, a flat window has no height to give away. */
+  @media (min-height: 1000px) {
+    .hone-reviews .hone-date__poster {
+      margin-block-start: 32px;
+    }
+  }
+  @media (max-height: 500px) {
+    .hone-reviews .hone-date__poster {
+      min-block-size: 0;
     }
   }
 }
