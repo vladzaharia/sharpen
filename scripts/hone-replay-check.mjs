@@ -836,7 +836,7 @@ async function scoutReplay(page, traffic, capture) {
   await advancing(page, 226);
   await button(page, "Exit full screen").click();
   await page.locator(".hone-clip__whole").waitFor({ state: "detached" });
-  await page.getByRole("radio", { name: "What to do", exact: true }).click();
+  await page.getByRole("button", { name: "What to do", exact: true }).click();
   // The drawn play takes the film's place, so the film must have stopped.
   await page
     .locator('.hone-finding[data-side="do"]')

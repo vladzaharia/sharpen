@@ -12,16 +12,13 @@ import {
   frame as replayFrame,
 } from "../hone-replay-check.mjs";
 import { dates, gameId } from "../hone-replay-fixture.mjs";
-import { scrimmagePage } from "../hone-scrimmage-page.mjs";
 import { unfold } from "../hone-training-check.mjs";
-import { asSaid } from "../said.mjs";
 import {
   button,
   capture,
   gameOnNext,
   heading,
   openJob,
-  radio,
   until,
 } from "./frame.mjs";
 
@@ -171,15 +168,15 @@ export async function staffReview(t, traffic) {
   assert.ok((await page.evaluate(() => history.length)) <= visits);
   await page.getByRole("button", { name: "Examples, Inside pressure" }).click();
   await page.getByText("How to counter", { exact: true }).waitFor();
-  const choice = radio(page, "What to do");
-  assert.equal(await choice.isChecked(), true);
+  const choice = button(page, "What to do");
+  assert.equal(await choice.getAttribute("aria-pressed"), "true");
   // The film and the drawn play stand in one place, one of them at a time.
   const film = page.locator('.hone-finding[data-side="film"]');
-  await radio(page, "What happened").click();
+  await button(page, "What happened").click();
   await film.waitFor();
   await choice.click();
   await film.waitFor({ state: "detached" });
-  assert.equal(await choice.isChecked(), true);
+  assert.equal(await choice.getAttribute("aria-pressed"), "true");
   const last = page.locator(".hone-finding__strip button").last();
   await last.click();
   await page

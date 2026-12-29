@@ -275,10 +275,11 @@ export function checkLearning(capture) {
     const screen = page.locator(".hone-film-focus");
     // Under the film, and beside the page where there is room.
     const side = page.locator(".hone-frame__side");
-    // One of the actions under the film that leads the home.
-    const entry = page
-      .locator('.hone-home [data-job="clips"]')
-      .getByRole("button", { name: focus, exact: true });
+    // Under the film of a habit: for a player on Follow-up of Reviews, for a
+    // Captain on What to do of the team's Reviews.
+    await visitHone(page, "Reviews");
+    await button(staff ? "What to do" : "Follow-up").click();
+    const entry = button(focus);
     await entry.waitFor();
     await capture(t, `${name}-hub`);
     await entry.click();
@@ -428,11 +429,17 @@ export function checkLearning(capture) {
     await heading(focus);
     await screen.getByRole("heading", { name: "Pass", exact: true }).waitFor();
     await button("Back").click();
+    await heading(staff ? "Reviews" : "What to practice");
+    await visitHone(page, "Overview");
     await hubHeading(page, "Hone+");
     if (staff) {
       const desk = await mockDesk(page, new URL(page.url()).origin);
       try {
-        await openDoor(page, "Manage film");
+        // No menu entry and no action on a team with film leads to the desk:
+        // it is opened by its address.
+        const address = new URL(page.url());
+        address.searchParams.set("section", "video");
+        await page.goto(address.href);
         // With no room at its side, the desk keeps these under its history line.
         if (page.viewportSize().width < 1100)
           await page
@@ -465,6 +472,37 @@ export function checkLearning(capture) {
       } finally {
         await desk.close();
       }
+      await page.goto(url("/team/players"));
+      // A player is a page of its own, opened from the sweaters.
+      await page.locator('[data-player="p1"]').click();
+      await heading("Hollander");
+      const coaching = page.locator(".hone-footer").getByRole("link", {
+        name: /Player reviews/,
+      });
+      await coaching.waitFor();
+      const coachingUrl = new URL(await coaching.evaluate((el) => el.href));
+      assert.equal(coachingUrl.searchParams.get("team"), "t1");
+      assert.equal(coachingUrl.searchParams.get("player"), "p1");
+      assert.equal(coachingUrl.searchParams.get("section"), "players");
+      assert.equal(coachingUrl.searchParams.get("game"), "g-final");
+      await capture(t, "player-coaching-link");
+      await coaching.click();
+      // One date of one player is a page of its own.
+      const date = page.locator(".hone-date");
+      await date.locator(".hone-head").first().waitFor();
+      await date.getByText("Hollander", { exact: true }).first().waitFor();
+      await date.getByRole("heading", { name: "On the ice" }).waitFor();
+      assert.equal(new URL(page.url()).searchParams.get("player"), "p1");
+      await capture(t, "player-coaching");
+      assert.deepEqual(
+        traffic.writes.map((w) => w.action),
+        ["focus", "study-colors"],
+      );
+    }
+    assert.deepEqual(t.errors, []);
+    // Last: "Why these lines" left this home, and nothing below depends on it.
+    if (staff) {
+      await page.goto(url("/team/hone"));
       await page
         .locator('.hone-home [data-job="games"] button.ui-strip__press')
         .click();
@@ -505,34 +543,6 @@ export function checkLearning(capture) {
         .locator(".hone-clip__cut")
         .evaluate((e) => ({ film: e.dataset.film }));
       assert.ok(film && traffic.replays.some((r) => r.id === film), film);
-
-      await page.goto(url("/team/players"));
-      // A player is a page of its own, opened from the sweaters.
-      await page.locator('[data-player="p1"]').click();
-      await heading("Hollander");
-      const coaching = page.locator(".hone-footer").getByRole("link", {
-        name: /Player reviews/,
-      });
-      await coaching.waitFor();
-      const coachingUrl = new URL(await coaching.evaluate((el) => el.href));
-      assert.equal(coachingUrl.searchParams.get("team"), "t1");
-      assert.equal(coachingUrl.searchParams.get("player"), "p1");
-      assert.equal(coachingUrl.searchParams.get("section"), "players");
-      assert.equal(coachingUrl.searchParams.get("game"), "g-final");
-      await capture(t, "player-coaching-link");
-      await coaching.click();
-      // One date of one player is a page of its own.
-      const date = page.locator(".hone-date");
-      await date.locator(".hone-head").first().waitFor();
-      await date.getByText("Hollander", { exact: true }).first().waitFor();
-      await date.getByRole("heading", { name: "On the ice" }).waitFor();
-      assert.equal(new URL(page.url()).searchParams.get("player"), "p1");
-      await capture(t, "player-coaching");
-      assert.deepEqual(
-        traffic.writes.map((w) => w.action),
-        ["focus", "study-colors"],
-      );
     }
-    assert.deepEqual(t.errors, []);
   };
 }

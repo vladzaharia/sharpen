@@ -38,10 +38,12 @@ export function checkGoalie(capture) {
     /** @param {string} name */
     const stream = (name) =>
       page.locator(".hone-river").getByRole("heading", { name });
-    // The skill plan stands behind the home's drill library.
+    // The skill plan has no menu entry: its address leads to it.
     const skillPlan = async () => {
       await visitHone(page, "Overview");
-      await openDoor(page, "Skill plan");
+      const plan = new URL(page.url());
+      plan.searchParams.set("section", "development");
+      await page.goto(plan.href);
     };
     if (!staff) {
       assert.equal(
