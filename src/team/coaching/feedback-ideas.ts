@@ -1,5 +1,11 @@
 import type { Ai } from "../rules/meaning";
-import { askModel, LIMIT, nightBegins, readFeedback } from "./feedback-read";
+import {
+  askModel,
+  LIMIT,
+  nightBegins,
+  readFeedback,
+  readsAtAll,
+} from "./feedback-read";
 
 /**
  * Ideas a model draws from one server's comments, for the platform's operator alone. They are never put into another
@@ -141,7 +147,7 @@ export function serverIdeas(sql: Sql): ServerIdea[] {
   }));
 }
 
-/** Once a night, after the reading: true when the model answered. `now` is in seconds. */
+/** Once a night, after the reading. `now` is in seconds. */
 export async function feedbackIdeas(storage: Storage, ai: Ai, now: number) {
   const { sql, kv } = storage;
   // Empties what no longer stands, also on a night that asks nothing.
@@ -194,7 +200,6 @@ export async function feedbackIdeas(storage: Storage, ai: Ai, now: number) {
   );
   // Too slow: the ideas of the night before stay while their comments do.
   if (text === undefined) return;
-  const answered = typeof text === "string";
   const ideas = ideasFrom(text, rows.length);
   empty(sql);
   // A comment changed or taken back during the request: nothing of this answer is kept.
@@ -202,7 +207,7 @@ export async function feedbackIdeas(storage: Storage, ai: Ai, now: number) {
     !ideas.length ||
     rows.some((row) => standing(sql, row.id, row.at) === undefined)
   )
-    return answered;
+    return;
   sql.exec(
     "INSERT INTO hone_ratings_ideas(id,at,version,made_of,ideas) VALUES(1,?,?,?,?)",
     now,
@@ -210,17 +215,7 @@ export async function feedbackIdeas(storage: Storage, ai: Ai, now: number) {
     JSON.stringify(rows.map((row) => [row.id, row.at])),
     JSON.stringify(ideas),
   );
-  return answered;
 }
-
-/** Whether the model answers at all: the request holds nothing of anybody. */
-const answers = async (ai: Ai) =>
-  typeof (await askModel(ai, "Set ok to true.", "{}", "probe", {
-    type: "object",
-    properties: { ok: { type: "boolean" } },
-    required: ["ok"],
-    additionalProperties: false,
-  })) === "string";
 
 /**
  * The night's reading and then the ideas. The alarm runs it last, and gives way to what is `due`: a slow model holds
@@ -248,16 +243,16 @@ export async function feedbackNight(
     failed("feedback_read_failed"),
   );
   // Asked also after a night without one reading: a comment that always makes the model throw holds back no ideas.
-  if (!(await due(LIMIT))) {
-    const answered = await feedbackIdeas(storage, ai, now).catch(
+  if (!(await due(LIMIT)))
+    await feedbackIdeas(storage, ai, now).catch(
       failed("feedback_ideas_failed"),
     );
-    // Every comment threw and no ideas were had: a request that carries nothing shows whether the model is there.
-    if (
-      count &&
-      (answered || (await answers(ai).catch(failed("feedback_probe_failed"))))
-    )
-      count();
-  }
+  // Every comment threw: only a comment of nobody's, read the same way, shows that the fault is theirs.
+  if (
+    count &&
+    !(await due(LIMIT)) &&
+    (await readsAtAll(ai).catch(failed("feedback_probe_failed")))
+  )
+    count();
   return true;
 }

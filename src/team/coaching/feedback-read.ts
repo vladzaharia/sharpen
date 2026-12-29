@@ -266,6 +266,25 @@ export async function askModel(
   return typeof content === "string" ? content : null;
 }
 
+/** Whether the model reads at all: a reading like any other, of a comment that is nobody's. */
+export const readsAtAll = async (ai: Ai) =>
+  !!reading(
+    (await askModel(
+      ai,
+      SYSTEM,
+      JSON.stringify({
+        kind: "play",
+        advice: "Keep your stick on the ice.",
+        thumb: "up",
+        reason: "",
+        division: "",
+        comment: "That helped, thanks.",
+      }),
+      "reading",
+      schema,
+    )) ?? null,
+  );
+
 /** A comment a request was made for, with the try stored for it before the request. */
 type Asked = {
   row: Row;
@@ -418,7 +437,7 @@ export function feedbackWake({ sql, kv }: Storage, now: number): number[] {
  * Once a night: at most 200 comments, each stored by itself. Only a comment of a rating first made since `SINCE` goes: a
  * changed reason keeps an old comment and renews `at`, never `first`. `now` is in seconds. `due` says whether something
  * else of the server has to run within so many milliseconds: what is left then waits for the next night. Where every
- * request threw, it returns what to call once the model is seen to answer: that counts the tries after all.
+ * request threw, it returns what to call once the model is seen to read: that counts the tries after all.
  */
 export async function readFeedback(
   storage: Storage,
@@ -474,7 +493,7 @@ export async function readFeedback(
         error: made.find((one) => one.error !== undefined)?.error ?? "",
       }),
     );
-    // Where every request threw and the model then answers another, the fault is the comments' own.
+    // Where every request threw and the model then reads another, the fault is the comments' own.
     if (made.every((one) => one.outcome === "threw"))
       return () => {
         for (const { row, tries } of made)
