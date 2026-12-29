@@ -757,8 +757,9 @@ export async function recordPlayer(t) {
   assert.deepEqual(asked, ["names", "mate 9", "mate 23"]);
 }
 
-/** The ice beside the clips on the home. A phone has no room for it and reads
- * nothing; a desktop reads the parts of its clip and no more.
+/** The play from above beside the clip on the page of its date. A phone has no
+ * room for it and reads nothing; a desktop reads the parts of its clip and no
+ * more, and the place keeps its size whatever comes.
  * @param {Harness} t @param {Traffic} traffic */
 export async function clipIce(t, traffic) {
   const { page } = t;
@@ -769,7 +770,7 @@ export async function clipIce(t, traffic) {
     .getByRole("button", { name: /^Lane covered / })
     .click();
   await page.getByText("Clip 1 of 2").waitFor();
-  const ice = page.locator(".hone-home__ice");
+  const ice = page.locator(".hone-date__aside .hone-home__ice");
   if (t.size[0] === "phone") {
     assert.equal(await ice.count(), 0);
     assert.deepEqual(traffic.replays, [], "A phone reads no replay");
@@ -780,6 +781,7 @@ export async function clipIce(t, traffic) {
     .first()
     .waitFor();
   await page.getByRole("img", { name: /^On the ice at / }).waitFor();
+  const place = await ice.boundingBox();
   const maps = traffic.replays.filter((read) => read.kind === "map");
   // The first clip runs from 88 to 98 seconds.
   assert.deepEqual(maps.map((read) => read.part).sort(), [8, 9]);
@@ -793,6 +795,7 @@ export async function clipIce(t, traffic) {
   await t.context.setOffline(true);
   await page.getByRole("button", { name: "Next clip", exact: true }).click();
   await ice.locator(".hone-drills__still").waitFor();
+  assert.deepEqual(await ice.boundingBox(), place, "The place keeps its size");
   await t.context.setOffline(false);
   // Where nobody was seen, the picture of the drill has the place.
   await page.route(
@@ -802,6 +805,10 @@ export async function clipIce(t, traffic) {
   await page.reload();
   await ice.locator(".hone-drills__still").waitFor();
   assert.equal(await ice.getAttribute("data-map"), null);
+  assert.deepEqual(await ice.boundingBox(), place, "The place keeps its size");
+  // A narrow window has no second column, so the place goes with it.
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await ice.waitFor({ state: "detached" });
 }
 
 /** @param {"iOS"|"Android"} platform @param {boolean} staff */

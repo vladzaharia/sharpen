@@ -582,6 +582,42 @@
         z-index: 4;
         padding: 78px max(28px, var(--pad-r)) 40px 8px;
       }
+      /* The play from above goes on where the film ends at the cut. */
+      .hone-date__play {
+        container-type: inline-size;
+        margin: -78px calc(max(28px, var(--pad-r)) * -1) 0
+          calc(4px - var(--to) * var(--tan));
+      }
+      .hone-date__play > .hone-home__ice {
+        --rise: calc(100cqi * var(--tan));
+        --lean: calc((var(--to) - var(--from)) * var(--tan));
+        position: relative;
+        overflow: clip;
+        box-sizing: border-box;
+        block-size: calc(var(--to) - var(--from) + var(--rise));
+        margin-block-start: calc(var(--from) - var(--rise));
+        padding-block-start: var(--rise);
+        background: var(--hone-ice);
+        clip-path: polygon(
+          var(--lean) var(--rise),
+          100% 0,
+          100% calc(100% - var(--rise)),
+          0 100%
+        );
+      }
+      .hone-date__play > .hone-home__ice > * {
+        display: block;
+        overflow: visible;
+        inline-size: 100%;
+        block-size: 100%;
+        transform: skewY(var(--slope));
+        transform-origin: 0 0;
+      }
+      .hone-date__play .hone-drills__still > * {
+        inset: 0;
+        block-size: 100%;
+        transform: none;
+      }
       .hone-date__aside .hone-scrimmage__example {
         grid-template-columns: minmax(0, 1fr);
       }
