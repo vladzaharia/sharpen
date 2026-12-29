@@ -282,6 +282,8 @@ export function checkLearning(capture) {
     const entry = button(focus);
     await entry.waitFor();
     await capture(t, `${name}-hub`);
+    // The film of the page before reads its clip when it comes into view.
+    const read = traffic.clips.length;
     await entry.click();
     await heading(focus);
     await screen
@@ -291,7 +293,7 @@ export function checkLearning(capture) {
       })
       .waitFor();
     await capture(t, `${name}-focus`);
-    assert.deepEqual(traffic.clips, []);
+    assert.deepEqual(traffic.clips.slice(read), []);
     // The small pictures are drawn from the film of the habit, and from no other.
     assert.ok(
       traffic.replays.every(
@@ -332,7 +334,7 @@ export function checkLearning(capture) {
         .first()
         .waitFor();
       await page.getByRole("slider", { name: "Time of the clip" }).waitFor();
-      assert.ok(traffic.clips.every((id) => id === "first"));
+      assert.ok(traffic.clips.slice(read).every((id) => id === "first"));
       await button("Back").click();
       await heading(focus);
     }
@@ -500,12 +502,10 @@ export function checkLearning(capture) {
       );
     }
     assert.deepEqual(t.errors, []);
-    // Last: "Why these lines" left this home, and nothing below depends on it.
+    // Last: nothing below depends on it. Rally's lineup board offers the reasons.
     if (staff) {
-      await page.goto(url("/team/hone"));
-      await page
-        .locator('.hone-home [data-job="games"] button.ui-strip__press')
-        .click();
+      await page.goto(`${url("/g-hero")}&team=t1&tab=lineup`);
+      await button("Lineup setup").click();
       await page.getByRole("button", { name: /^Why these lines/ }).click();
       // At the side from 1100 px, a sheet below it.
       const sheet = page
@@ -513,7 +513,7 @@ export function checkLearning(capture) {
         .or(page.getByRole("region", { name: "Why these lines" }));
       await sheet.getByText("Past plays together").waitFor();
       await sheet
-        .getByText("Dunlop, Hollander, Shoresy", { exact: true })
+        .getByText("Hollander, Dolo, Dunlop", { exact: true })
         .waitFor();
       await sheet.getByText("Practice together", { exact: true }).waitFor();
       const drillUrl = new URL(
