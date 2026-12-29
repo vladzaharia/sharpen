@@ -9,6 +9,10 @@ import { watchVisit } from "./model";
 const seen = vi.hoisted(() => ({
   rows: [] as Record<string, unknown>[],
   send: [] as Record<string, unknown>[],
+  scroll: vi.fn(),
+}));
+vi.mock("../../scroller", () => ({
+  scrollerOf: () => ({ scrollTo: seen.scroll }),
 }));
 vi.mock("../review/clip-send", async (original) => ({
   ...(await original<object>()),
@@ -147,7 +151,11 @@ describe("the page of one date", () => {
       },
     } as unknown as HubData;
     page(
-      { filters: { subject: "player-two" }, detail: "support", watch: "second" },
+      {
+        filters: { subject: "player-two" },
+        detail: "support",
+        watch: "second",
+      },
       true,
       two,
     );
@@ -159,5 +167,11 @@ describe("the page of one date", () => {
       page: "watch",
       filters: { subject: "scout-lakers", game: "g1" },
     });
+  });
+
+  it("brings the film into view when a clip is chosen", () => {
+    page({ detail: "support" });
+    (seen.rows[0]?.onOpen as () => void)();
+    expect(seen.scroll).toHaveBeenCalledWith({ top: 0 });
   });
 });

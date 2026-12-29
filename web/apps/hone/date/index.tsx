@@ -53,6 +53,7 @@ import { useMedia } from "../../../shell/standing";
 import { plural } from "../../../team/format";
 import { gamesQuery } from "../../player/api";
 import { opponentTeam } from "../../player/shared";
+import { scrollerOf } from "../../scroller";
 import { clubDay } from "../club-zone";
 import { type HubData, opened, type Visit } from "../data";
 import {
@@ -796,9 +797,7 @@ export function DatePage(props: Props) {
                   here={c.id === clip?.id && c.habit === clip.habit}
                   onOpen={() => {
                     pick(c);
-                    root.current
-                      ?.closest(".shell-place")
-                      ?.scrollTo?.({ top: 0 });
+                    scrollerOf(root.current)?.scrollTo({ top: 0 });
                   }}
                 />
               ))}
