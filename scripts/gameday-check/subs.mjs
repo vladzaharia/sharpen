@@ -665,7 +665,7 @@ export async function run(h, size) {
   }
 
   {
-    // Who will come stands in the head for a skater; the time to ask by moves to the foot.
+    // Who will come stands in the head for a skater; the time to ask by is in the foot.
     const fake = server(h);
     fake.state.will = 9;
     const t = await open(size, later);
@@ -682,7 +682,8 @@ export async function run(h, size) {
     await noOverflow(t, "who will come");
     await shot(t, "find-will");
     await t.page.goto(`${url("/team/find-sub")}&game=g1&kind=goalie`);
-    await t.page.getByText(/^Ask by /).waitFor();
+    await by.waitFor();
+    assert.equal(await t.page.getByText(/^Ask by /).count(), 1);
     assert.equal(await t.page.getByText(/will come$/).count(), 0);
     await t.context.close();
   }

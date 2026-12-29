@@ -148,15 +148,16 @@ export const NO_FACT = "\u00a0";
 
 /** Ask for a sub: how, whom and in what order, and then how each answered. */
 export function AskTask(props: Props) {
-  const { accepted, asking, closed, until, mode, onClose } = props;
+  const { accepted, asking, closed, mode, onClose } = props;
   const winner = accepted?.acceptedBy;
   const shown = accepted ?? asking;
   const { askable, off, available, dress } = props;
   const nobody = !shown && askable.length === 0;
   const frozen = props.busy || props.starting;
-  const ask =
-    props.will === undefined ? askBy(until) : willComeWords(props.will);
-  const fact = closed || accepted || asking ? NO_FACT : ask;
+  const fact =
+    closed || accepted || asking || props.will === undefined
+      ? NO_FACT
+      : willComeWords(props.will);
   const foot = (
     <Foot className="gd-ask-foot">
       <AskFoot {...props} />
@@ -498,7 +499,6 @@ function AskFoot({
   stops,
   zone,
   now,
-  will,
   until,
   start,
   again,
@@ -556,10 +556,13 @@ function AskFoot({
         ? ASK_CLOSED
         : ended &&
           `${SUB_ASK_ENDED[ended.state as "stopped" | "ended"]}, ${midLine(askedOf(ended.asked, ended.of, kind, position))}`;
+  // Right above the button: beside another fact it wraps.
+  const by = !closed && <Facts items={[{ text: askBy(until) }]} />;
   if (askable.length === 0 && !starting)
     return (
       <>
         {said && <Facts items={[{ text: said }]} />}
+        {by}
         <SideLink
           className={buttonClass({
             variant: again && !closed ? "secondary" : "primary",
@@ -594,14 +597,10 @@ function AskFoot({
         <Facts items={[{ text: said }]} />
       ) : (
         askable.length > 0 && (
-          <>
-            {/* The head says who will come, so the time to ask by stands here,
-                on a line of its own: beside the other fact it wraps. */}
-            {will !== undefined && <Facts items={[{ text: askBy(until) }]} />}
-            <Facts items={[{ icon: MessageSquare, text: dutyTold("They") }]} />
-          </>
+          <Facts items={[{ icon: MessageSquare, text: dutyTold("They") }]} />
         )
       )}
+      {by}
       <Button
         variant="primary"
         size="big"
