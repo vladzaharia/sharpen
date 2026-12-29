@@ -5,7 +5,7 @@ import { closeAccount, openAccount } from "./account-controls.mjs";
 import { assertTouchLink } from "./browser-media.mjs";
 import { origin } from "./gameday-harness.mjs";
 import { teamKits } from "./hone-browser-fixture.mjs";
-import { openDoor, openGoalie, setGoalie, visitHone } from "./hone-menu.mjs";
+import { openGoalie, setGoalie, visitHone } from "./hone-menu.mjs";
 import {
   angleIs,
   chooseAngle,
@@ -510,7 +510,8 @@ export function checkHeld(capture) {
       }),
     );
     if (staff) {
-      await openDoor(page, "Manage film");
+      await visitHone(page, "Reviews");
+      await button("Manage film").click();
       const row = page.getByText("Gaffney, in goal", { exact: true });
       // A wide window has the history open beside the page; a narrow one opens it.
       const history = page.getByRole("button", { name: /Analysis history/ });

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { url } from "./gameday-harness.mjs";
 import { gameName } from "./hone-browser-fixture.mjs";
 import { mockDesk } from "./hone-desk-fixture.mjs";
-import { hubHeading, openDoor, visitHone } from "./hone-menu.mjs";
+import { hubHeading, visitHone } from "./hone-menu.mjs";
 import { checkAutoplay, frame } from "./hone-replay-check.mjs";
 import { dates, gameId, outlet } from "./hone-replay-fixture.mjs";
 import { dayName, scrimmagePage } from "./hone-scrimmage-page.mjs";
@@ -19,43 +19,27 @@ export function checkTeaching(capture) {
   /** @param {Harness} t @param {Traffic} traffic @param {Scenario} scenario */
   return async function teachingPlay(t, traffic, { staff }) {
     const { page } = t;
-    const lesson = page
-      .locator(".hone-home__from")
-      .filter({ hasText: "Completed pass" });
-    // A player's home opens on the next step, with the drill folded under it.
-    if (!staff)
-      await page
-        .locator('.hone-home [data-job="drill"] button.ui-strip__press')
-        .click();
-    await lesson.waitFor();
-    const body = (await lesson.textContent()) ?? "";
-    assert.match(body, /Jan 12, 2025/);
-    assert.doesNotMatch(body, /My focus|Game focus/);
-    assert.equal(body.includes("During shift 1"), !staff);
-    // What to train stands first, the scrimmages under it, and the film review
-    // is behind the drill library.
-    const drill = page.locator('.hone-home [data-job="drill"]');
-    const scrimmages = page.locator('.hone-home [data-job="scrimmages"]');
-    const drillBox = await drill.boundingBox();
-    const datesBox = await scrimmages.boundingBox();
-    assert.ok(drillBox && datesBox && datesBox.y > drillBox.y);
+    // A Captain's Overview names the play the next practice comes from; a
+    // player's opens on the next step, and their focus has a row of its own.
+    const overview = page.locator(".hone-overview");
+    await overview.locator(".hone-overview__say").first().waitFor();
+    if (staff)
+      await overview.getByText("Completed pass", { exact: true }).waitFor();
     await capture(t, staff ? "rally-teaching" : "stride-teaching");
     const review = "Reviews";
-    await openDoor(page, review);
+    await visitHone(page, review);
     await page.getByRole("heading", { name: review, exact: true }).waitFor();
-    // From a tablet up the open menu holds the way back to Hone+.
-    const listed = staff && (page.viewportSize()?.width ?? 0) >= 768;
-    await (listed
-      ? page
-          .getByRole("navigation")
-          .getByRole("link", { name: "Overview", exact: true })
-      : page.getByRole("button", { name: "Back", exact: true })
-    ).click();
-    await hubHeading(page, "Hone+");
-    await scrimmages.locator("button.ui-strip__press").click();
-    await scrimmages
-      .getByRole("button", { name: `View all ${dates.length}`, exact: true })
-      .click();
+    /** From the list of film to the page of one date. @param {string} iso */
+    const fromList = async (iso) => {
+      await page
+        .getByRole("list", { name: "Film", exact: true })
+        .getByRole("listitem")
+        .filter({ hasText: dayName(iso) })
+        .getByRole("button")
+        .click();
+      await scrimmagePage(page).shows(iso);
+    };
+    await fromList(dates[0]);
     const resources = page.getByRole("region", { name: "Team film" });
     const picker = resources.getByRole("combobox", { name: "Team example" });
     const scrim = scrimmagePage(page);
@@ -139,14 +123,21 @@ export function checkTeaching(capture) {
     await back.click();
     assert.equal(await picker.textContent(), selected);
     assert.equal(await scrim.jersey(), "0");
-    await back.click();
+    await visitHone(page, "Overview");
+    await hubHeading(page, "Hone+");
     const opened = traffic.replays.length;
-    await drill.locator("button.ui-strip__press").click();
-    // A Captain's second button is another drill: the play is behind its row.
-    if (staff) {
-      await lesson.getByRole("button").click();
-      await page.getByRole("button", { name: "Full screen" }).click();
-    } else await page.getByRole("button", { name: /^Watch \d+:\d\d$/ }).click();
+    if (staff)
+      await overview
+        .getByRole("button", { name: "Watch play", exact: true })
+        .click();
+    else {
+      await page
+        .getByRole("list", { name: "Focus", exact: true })
+        .getByRole("button", { name: "My focus", exact: true })
+        .click();
+      await page.getByRole("button", { name: "Completed pass" }).click();
+      await page.getByRole("button", { name: /^Watch .*\d:\d\d/ }).click();
+    }
     await checkAutoplay(page, 10.2);
     await frame(page, "blue");
     const clock = page.getByRole("slider", { name: /^The whole game/ });
@@ -173,69 +164,40 @@ export function checkTeaching(capture) {
     );
     assert.deepEqual(traffic.writes, []);
     if (!staff) {
-      for (const screen of ["Reviews", "Coaching"]) {
-        await visitHone(page, screen);
-        if (screen === "Reviews") {
-          const summary = page.getByRole("region", { name: "Overall review" });
-          await unfold(page, "Numbers");
-          await summary.getByText("10:21", { exact: true }).waitFor();
-          // All three reviewed scrimmages: the row's count and the numbers'.
-          await page
-            .locator(".hone-frame__also summary", { hasText: "Numbers" })
-            .getByText("3 games", { exact: true })
-            .waitFor();
-          assert.match(
-            (await summary.textContent()) ?? "",
-            /^Scrimmages3Total/,
-          );
-          await capture(t, "stride-archive-overall");
-          await page
-            .getByRole("button", { name: "Choose a game", exact: true })
-            .click();
-          await page.getByRole("menuitem", { name: /Jan 12/ }).click();
-          await scrim.date.waitFor();
-          assert.equal(await scrim.jersey(), "0");
-          await page.getByRole("button", { name: "Back", exact: true }).click();
-          await page
-            .getByRole("heading", { name: "Reviews", exact: true })
-            .waitFor();
-        }
-        // A player's own review keeps the team's film behind its own row.
-        if (screen === "Reviews") {
-          await page
-            .getByRole("group", { name: "Game", exact: true })
-            .getByRole("button", { name: "All dates", exact: true })
-            .click();
-          await page
-            .getByRole("button", { name: "Team film", exact: true })
-            .click();
-        }
-        await page
-          .getByRole("heading", { name: "Team film", exact: true })
-          .waitFor();
-        await page.getByText("During your shift 1").waitFor();
-        assert.doesNotMatch(
-          (await page.locator(".hone-root").textContent()) ?? "",
-          /No clips yet|No clips from this game yet/,
-        );
-        await capture(t, `stride-archive-${screen.toLowerCase()}`);
-      }
-      await visitHone(page, "Overview");
-      const shut = scrimmages.locator(
-        'button.ui-strip__press[aria-expanded="false"]',
-      );
-      await drill.waitFor();
-      if (await shut.count()) await shut.click();
-      await scrimmages.getByText(/^10:21 on ice *$/).waitFor();
-      const mine = page.getByRole("list", {
-        name: "My scrimmages",
-        exact: true,
-      });
-      assert.equal(await mine.getByRole("listitem").count(), 3);
-      assert.match((await mine.textContent()) ?? "", /#8, light blue/);
-      // A reviewed date opens its page.
-      await mine.getByRole("button", { name: /Jan 12/ }).click();
+      await visitHone(page, "Reviews");
+      await page.getByRole("button", { name: /^Numbers/ }).click();
+      const summary = page.getByRole("region", { name: "Overall review" });
+      await unfold(page, "Numbers");
+      await summary.getByText("10:21", { exact: true }).waitFor();
+      // All three reviewed scrimmages: the row's count and the numbers'.
+      await page
+        .locator(".hone-frame__also summary", { hasText: "Numbers" })
+        .getByText("3 games", { exact: true })
+        .waitFor();
+      assert.match((await summary.textContent()) ?? "", /^Scrimmages3Total/);
+      await capture(t, "stride-archive-overall");
+      await page
+        .getByRole("button", { name: "Choose a game", exact: true })
+        .click();
+      await page.getByRole("menuitem", { name: /Jan 12/ }).click();
       await scrim.date.waitFor();
+      assert.equal(await scrim.jersey(), "0");
+      await page.getByRole("button", { name: "Back", exact: true }).click();
+      await page
+        .getByRole("heading", { name: "Reviews", exact: true })
+        .waitFor();
+      // A player's own numbers keep a way to the team's film: its scrimmages,
+      // and on each date the play of their own shift.
+      await page
+        .getByRole("group", { name: "Game", exact: true })
+        .getByRole("button", { name: "All dates", exact: true })
+        .click();
+      await page
+        .getByRole("button", { name: "Team film", exact: true })
+        .click();
+      await fromList(dates[0]);
+      await resources.getByText("During your shift 1").waitFor();
+      await capture(t, "stride-archive-reviews");
       const report = page.getByRole("button", {
         name: "Report a wrong jersey",
       });
