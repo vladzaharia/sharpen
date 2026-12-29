@@ -416,6 +416,8 @@ class InstallTests(MadeUpMac):
         self.assertEqual(len(installs), 2)
         (teaching,) = [line for line in installs if "/teaching " in line]
         self.assertIn("--require-hashes --only-binary=:all:", teaching)
+        # The list is whole but for torchvision, which onnx2torch names.
+        self.assertIn("--no-deps", teaching)
         self.assertTrue(teaching.endswith("/source/video/teach/requirements.txt"))
 
     def test_the_trial_package_holds_the_teaching_program(self) -> None:

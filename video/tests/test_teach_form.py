@@ -7,6 +7,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -15,7 +16,7 @@ from unittest import mock
 
 import numpy as np
 
-INSTALLED = all(importlib.util.find_spec(name) for name in ("torch", "coremltools", "onnx"))
+INSTALLED = all(importlib.util.find_spec(name) for name in ("torch", "coremltools", "onnx", "onnx2torch"))
 
 from teach import form
 
@@ -133,6 +134,14 @@ class Compared(unittest.TestCase):
 class Installed(unittest.TestCase):
     def test_the_private_tracer_is_there(self) -> None:
         self.assertTrue(callable(form.tracer()[1]))
+
+    def test_onnx2torch_loads_without_torchvision(self) -> None:
+        form.onnx_to_torch()
+        from onnx2torch.node_converters import roialign
+
+        self.assertNotIn("torchvision", sys.modules)
+        with self.assertRaisesRegex(form.Unfit, "needs torchvision"):
+            roialign.roi_align()
 
 
 if __name__ == "__main__":
