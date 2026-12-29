@@ -59,7 +59,7 @@ export type Trouble = keyof typeof messages;
 type Owed = { what: Trouble; since: number; tries: number; next: number };
 export type Part = "numbers" | "puck";
 /** Why the store last gave the machine no film to read. */
-export type Idle = "no_film" | "no_time" | "resting";
+export type Idle = "no_film" | "no_time" | "resting" | "no_map";
 /** What the learning store says of itself: numbers and fixed words, nothing of any film. */
 type Bar =
   | "answered"
@@ -98,6 +98,8 @@ export type Learned = {
     | { what: "failed"; part: Part; bar: Bar | null; trial?: true }
     /** A network that went live was taken back. */
     | { what: "back"; part: Part; bar: Bar | null }
+    /** It has no network or open set to start from. */
+    | { what: "empty"; part: Part }
     /** So many nights its form for the machine's graphics was tried, and none came. */
     | { what: "form"; part: Part; nights: number }
     /** So many nights in a row its teaching, its trial or its watch got no step further. */
