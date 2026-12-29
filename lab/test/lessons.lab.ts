@@ -238,11 +238,20 @@ describe("a reading", () => {
     await taken();
   });
 
+  it("tells of the failed tries where only some films lack a map", async () => {
+    await saved(1, "2026-12-03", 6);
+    await saved(2);
+    for (let n = 0; n < 3; n++) await fail();
+    await idle();
+    expect(await learned()).toMatchObject({ why: "resting" });
+  });
+
   it("rests from a rink known to have no map, and holds up no other", async () => {
     await saved(1, "2026-12-03", 6);
     await idle();
-    expect(await rows("nights")).toMatchObject([{ idle_why: "resting" }]);
-    expect(await learned()).toMatchObject({ stuck: null, why: "resting" });
+    expect(await rows("nights")).toMatchObject([{ idle_why: "no_map" }]);
+    // No failure: nothing was tried.
+    expect(await learned()).toMatchObject({ stuck: null, why: "no_map" });
     const film = await saved(2);
     await taken();
     expect(await rows("readings")).toMatchObject([{ film_id: film }]);

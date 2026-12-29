@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Learned } from "../../../../src/team/coaching/places/machine";
-import { besideLines, exceptionLines } from "./machine";
+import { besideLines, exceptionLines, WHY } from "./machine";
 
 vi.hoisted(() => {
   vi.stubGlobal("location", new URL("https://office.example/platform/film"));
@@ -35,6 +35,11 @@ describe("what the learning store says is wrong", () => {
       "Numbers: nothing to start from",
       "Puck: nothing to start from",
     ]);
+  });
+
+  it("tells films without a rink map from films that failed", () => {
+    expect(WHY.resting).toBe("Films failed three times");
+    expect(WHY.no_map).toBe("Only films without a rink map");
   });
 
   it("says what each missing game is for", () => {

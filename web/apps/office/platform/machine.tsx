@@ -170,10 +170,11 @@ export const besideLines = (all: Learned["beside"], part: Part) =>
         : `${stage} ${count(done)} of ${count(of)} games`,
     );
 
-const WHY: Record<NonNullable<Learned["why"]>, string> = {
+export const WHY: Record<NonNullable<Learned["why"]>, string> = {
   no_film: "Nothing to read",
   no_time: "No time left",
   resting: "Films failed three times",
+  no_map: "Only films without a rink map",
 };
 
 /** "Last night" only when it is; an older one by its day. */
