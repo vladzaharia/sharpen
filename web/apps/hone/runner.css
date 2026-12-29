@@ -167,7 +167,8 @@
     all: unset;
     box-sizing: border-box;
     position: absolute;
-    inset-block-end: calc(var(--up) * 0.6 + 6px);
+    /* The lower edge climbs: at this side it stands a whole rise above the corner. */
+    inset-block-end: calc(var(--up) + 6px);
     inset-inline-end: var(--pad);
     display: grid;
     place-items: center;

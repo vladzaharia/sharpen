@@ -59,6 +59,9 @@
   .hl-drills p {
     margin: 0;
   }
+  .hl-drills > p {
+    padding-block-end: var(--space-sm);
+  }
   .hl-start {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

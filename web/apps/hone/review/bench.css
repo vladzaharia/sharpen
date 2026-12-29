@@ -271,13 +271,18 @@
     border-block-start: 0;
   }
   .hone-bench__units .hone-drills__still {
-    --frame: 172px;
+    --frame: calc(140px + 100cqi * var(--tan));
     clip-path: polygon(
       0 calc(100cqi * var(--tan)),
       100% 0,
       100% calc(100% - 100cqi * var(--tan)),
       0 100%
     );
+  }
+  /* The skaters stand clear of both leaning edges, however wide it is. */
+  .hone-bench__units .hone-drills__still > svg {
+    inset-block: calc(50cqi * var(--tan));
+    block-size: calc(100% - 100cqi * var(--tan));
   }
   .hone-bench__units-top {
     display: flex;
