@@ -102,6 +102,7 @@ const go = async (between: () => unknown = () => {}) => {
 
 let asked: typeof reader | null = reader;
 let beside: unknown[] | undefined;
+let exceptions: unknown[] = [];
 const said: unknown[] = [];
 let log: ReturnType<typeof vi.spyOn>;
 const store = () =>
@@ -113,7 +114,7 @@ const store = () =>
           said.push(word.counted);
           return { v: 1, networks: [], count: asked };
         },
-        now: async () => ({ night: null, exceptions: [], stuck: null, beside }),
+        now: async () => ({ night: null, exceptions, stuck: null, beside }),
       },
     });
   });
@@ -169,6 +170,7 @@ beforeEach(async () => {
   host.auth.clear();
   host.start.mockClear();
   asked = reader;
+  exceptions = [];
   said.length = 0;
   held.clear();
   held.set(reader.sha256, reader.bytes);
@@ -395,6 +397,10 @@ describe("the count of a number reader in the app's container", () => {
     expect(await uncounted()).toEqual([]);
     vi.setSystemTime(Date.now() + 2000);
     expect(await uncounted()).toEqual(["uncounted"]);
+    // The store names it too, of a yes that waits for it.
+    exceptions = [{ what: "uncounted" }];
+    expect(await uncounted()).toEqual(["uncounted"]);
+    exceptions = [];
     // The rest of what the store said stays beside it.
     const trial = { part: "numbers", stage: "trial", done: 5, of: 5 };
     beside = [{ ...trial, passed: true }];
