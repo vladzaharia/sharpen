@@ -22,7 +22,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from places import settings, walls
-from places.own import first_trial
+from places.own import first_trial, follow
 
 SCRIPT = Path(__file__).parents[1] / "places" / "own" / "setup.sh"
 
@@ -60,6 +60,11 @@ NAMES = [
     "netstat",
     "xcode-select",
 ]
+
+
+def follow_ends(word: str) -> int:
+    """How the set-up ends for the updater to say this word."""
+    return next(status for status, said in follow.FAULTS.items() if said == word)
 
 
 @contextmanager
@@ -110,6 +115,7 @@ class LookTests(unittest.TestCase):
         self.assertEqual(said["/opt/hone is free"], "no")
         self.assertEqual(said["/usr/local/bin/hone is free"], "yes")
         self.assertEqual(said["port 8787 is free here"], "no")
+        self.assertEqual(said["it follows the releases"], "no")
         self.assertEqual(sorted(self.top.rglob("*")), sorted([*before, self.calls]))
         reading = (
             "fdesetup status",
@@ -136,6 +142,7 @@ VIDEO = Path(__file__).parents[1]
 ONE, TWO = "1" * 40, "2" * 40
 STOOD_IN = [
     "chown",
+    "crontab",
     "curl",
     "defaults",
     "diskutil",
@@ -202,6 +209,7 @@ class MadeUpMac(unittest.TestCase):
             cut=None,
             owners={},
             running=[],
+            tables=[],
             left=None,
             deaf=None,
             lingers=0,
@@ -213,10 +221,13 @@ class MadeUpMac(unittest.TestCase):
         parts = self.top / "parts"
         parts.mkdir()
         (parts / "python/bin").mkdir(parents=True)
-        # It does nothing, but for the one step that swaps two folders.
+        # It does nothing, but for the one step that swaps two folders. The updater answers what a
+        # file of this name says.
         (parts / "python/bin/python3").write_text(
             f'#!/bin/sh\nprintf "python3 %s\\n" "$*" >>"{self.top}/calls"\n'
-            f'case "$*" in *renamex_np*) exec {sys.executable} "$@" ;; esac\n'
+            f'case "$*" in *renamex_np*) exec {sys.executable} "$@" ;;\n'
+            f'*follow.py*) exit "$(cat "{self.top}/updater" 2>/dev/null || echo 0)" ;;\n'
+            f'*" --target "*) into="$*" && into=${{into#* --target }} && mkdir -p "${{into%% *}}" ;; esac\n'
         )
         (parts / "python/bin/python3").chmod(0o755)
         subprocess.run(["tar", "-czf", "python.tar.gz", "python"], cwd=parts, check=True)
@@ -250,14 +261,17 @@ class MadeUpMac(unittest.TestCase):
     def state(self) -> dict:
         return json.loads((self.top / "state.json").read_text())
 
-    def run_script(self, *words: str) -> subprocess.CompletedProcess[str]:
+    def run_script(
+        self, *words: str, user: str | None = "everyday"
+    ) -> subprocess.CompletedProcess[str]:
         env = {
             "PATH": f"{self.top}/stubs:/usr/bin:/bin",
             "HOME": str(self.top),
             "HONE_ROOT": str(self.root),
             "STAND_IN": str(self.top),
-            "SUDO_USER": "everyday",
         }
+        if user is not None:
+            env["SUDO_USER"] = user
         return subprocess.run(
             ["/bin/sh", str(SCRIPT), *words], env=env, capture_output=True, text=True, check=False
         )
@@ -277,7 +291,7 @@ class MadeUpMac(unittest.TestCase):
             and str(path.relative_to(self.root)) != "var/log"
         )
         kept = ("power", "excluded", "accounts", "loaded")
-        return (files, *(state[name] for name in kept))
+        return (files, *(state[name] for name in kept[:-1]), sorted(state["loaded"]))
 
     def changed_nothing(self, before: tuple, said: str, *words: str) -> None:
         done = self.run_script(*words)
@@ -693,7 +707,9 @@ class UpdateTests(MadeUpMac):
     def test_update_writes_the_sudo_rule_and_a_failed_trial_takes_it_back(self) -> None:
         self.installed()
         (rule,) = (self.root / "etc/sudoers.d").iterdir()
-        before = "".join(line for line in rule.read_text().splitlines(True) if "!use_pty" not in line)
+        before = "".join(
+            line for line in rule.read_text().splitlines(True) if "!use_pty" not in line
+        )
         rule.chmod(0o600)
         rule.write_text(before)
         self.newer()
@@ -794,7 +810,9 @@ class UpdateTests(MadeUpMac):
     def test_after_a_cut_the_sudo_rule_from_before_is_back_too(self) -> None:
         self.installed()
         (rule,) = (self.root / "etc/sudoers.d").iterdir()
-        before = "".join(line for line in rule.read_text().splitlines(True) if "!use_pty" not in line)
+        before = "".join(
+            line for line in rule.read_text().splitlines(True) if "!use_pty" not in line
+        )
         rule.chmod(0o600)
         rule.write_text(before)
         _, old = self.newer()
@@ -827,6 +845,274 @@ class UpdateTests(MadeUpMac):
         self.done("install", ONE)
         self.whole(ONE, (VIDEO / "places/settings.py").read_text())
         self.assertFalse((self.root / "opt/hone/live/live").exists())
+
+
+@unittest.skipUnless(sys.platform == "darwin" and os.getuid() != 0, "A Mac's script, not as root")
+class FollowTests(MadeUpMac):
+    """The updater's place on the machine, and the updates it starts."""
+
+    KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI" + "B" * 43
+    OTHER = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI" + "C" * 43
+    LABEL = "here.sharpen.hone-courier.follow"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.kept = self.root / "opt/hone/kept"
+        self.pin = self.top / "key.pub"
+        self.pin.write_text(f"{self.KEY} somebody\n")
+
+    def following(self) -> None:
+        self.installed()
+        self.done("follow", "on", str(self.pin))
+
+    def by_itself(self, commit: str = TWO) -> subprocess.CompletedProcess[str]:
+        return self.run_script("update", commit, "followed", user=None)
+
+    def test_on_writes_the_pin_and_off_takes_all_of_it_away(self) -> None:
+        self.installed()
+        before = self.machine()
+        said = self.done("follow", "on", str(self.pin))
+        self.assertRegex(said, r"signed by SHA256:[A-Za-z0-9+/]{43}\n$")
+        own = self.kept / "follow"
+        self.assertEqual((own / "signers").read_text(), f'hone namespaces="git" {self.KEY}\n')
+        self.assertEqual(
+            sorted(path.name for path in (own / "programs").iterdir()), ["follow.py", "setup.sh"]
+        )
+        self.assertIn(self.LABEL, self.state()["loaded"])
+        self.assertIn("it follows the releases: yes", self.done("look"))
+        on = self.machine()
+        self.done("follow", "on", str(self.pin))
+        self.assertEqual(self.machine(), on)
+        self.done("follow", "off")
+        self.assertEqual(self.machine(), before)
+        self.assertIn("it follows the releases: no", self.done("look"))
+
+    def test_remove_takes_the_updater_away_first(self) -> None:
+        before = self.machine()
+        self.following()
+        (self.top / "calls").unlink()
+        self.assertEqual(self.done("remove"), "left: nothing\n")
+        self.assertEqual(self.machine(), before)
+        ends = [call for call in self.calls() if call.startswith("launchctl bootout")]
+        self.assertTrue(ends[0].endswith(self.LABEL))
+
+    def test_the_starter_puts_back_what_a_cut_left_before_it_asks_anybody(self) -> None:
+        starter = plistlib.loads((SCRIPT.parent / "follow.plist").read_bytes())
+        self.assertEqual(starter["Label"], self.LABEL)
+        self.assertEqual(
+            starter["ProgramArguments"],
+            [
+                "/bin/sh",
+                "-c",
+                (
+                    f"/bin/sh {follow.SETUP} recover && exec {follow.LIVE}/python/bin/python3"
+                    f" -I -B {follow.FOLLOW}/programs/follow.py"
+                ),
+            ],
+        )
+        # An update that is broken off has the time to put the old code back.
+        self.assertGreater(starter["ExitTimeOut"], follow.BACK_LIMIT)
+
+    def test_a_file_that_is_not_one_key_is_no_pin(self) -> None:
+        self.installed()
+        before = self.machine()
+        for text in (
+            "",
+            f"{self.KEY}\n{self.OTHER}\n",
+            f'namespaces="file" {self.KEY}\n',
+            f"* {self.KEY}\n",
+            self.KEY.replace("ssh-ed25519", "ssh-rsa"),
+            self.KEY[:-1],
+            self.KEY + "B",
+            self.KEY.replace("BBB", "B$B"),
+        ):
+            with self.subTest(text):
+                self.pin.write_text(text)
+                self.changed_nothing(before, "one ssh-ed25519 key", "follow", "on", str(self.pin))
+        self.changed_nothing(before, "whole path", "follow", "on", "key.pub")
+
+    def test_a_key_that_does_not_hold_for_what_is_installed_is_no_pin(self) -> None:
+        self.installed()
+        before = self.machine()
+        (self.top / "updater").write_text("3")
+        self.changed_nothing(before, "not by this key", "follow", "on", str(self.pin))
+
+    def test_another_key_is_never_taken_over(self) -> None:
+        self.following()
+        before = self.machine()
+        self.pin.write_text(self.OTHER)
+        self.changed_nothing(before, "Another key is pinned", "follow", "on", str(self.pin))
+        self.assertIn(self.KEY, (self.kept / "follow/signers").read_text())
+
+    def test_an_update_by_itself_takes_the_name_from_the_machine(self) -> None:
+        self.following()
+        _, old = self.newer()
+        changed = self.top / "tree/video/places/own/follow.py"
+        changed.write_text(changed.read_text() + "# newer\n")
+        before = self.machine()
+        self.assertNotEqual(self.run_script("update", TWO, "followed").returncode, 0)
+        self.assertEqual(self.machine(), before)
+        done = self.by_itself()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.whole(TWO, old + "# newer\n")
+        programs = self.kept / "follow/programs"
+        self.assertTrue((programs / "follow.py").read_text().endswith("# newer\n"))
+        self.assertIn(self.KEY, (self.kept / "follow/signers").read_text())
+        self.assertFalse((self.root / "opt/hone/new").exists())
+        calls = self.calls()
+        # The exam asks the ffmpeg in use here, not one that somebody else renews.
+        asked = [
+            call for call in calls if call.startswith("sudo -n -u everyday") and "ffmpeg" in call
+        ]
+        self.assertTrue(asked)
+        self.assertTrue(all("/opt/hone/live/bin/ffmpeg" in call for call in asked))
+
+    def test_who_types_an_update_is_the_one_who_set_this_up(self) -> None:
+        self.following()
+        before = self.machine()
+        for user, said in (
+            ("another", "Another account"),
+            ("hone-courier", "everyday"),
+            (None, ""),
+        ):
+            done = self.run_script("update", TWO, user=user)
+            self.assertEqual(done.returncode, 1)
+            self.assertIn(said, done.stderr)
+        done = self.run_script("update", TWO, "followed")
+        self.assertIn("for the program", done.stderr)
+        self.assertEqual(self.machine(), before)
+
+    def test_how_it_ends_says_whose_fault_it_is(self) -> None:
+        self.following()
+        _, old = self.newer()
+        before = self.machine()
+
+        def ends(status: int) -> None:
+            done = self.by_itself()
+            self.assertEqual(done.returncode, status, done.stdout + done.stderr)
+            self.whole(ONE, old)
+            self.assertEqual(self.machine(), before)
+
+        self.tell(walls=False)
+        ends(follow_ends("walls"))
+        self.tell(walls=True, fail="otool -L")
+        ends(1)
+        for updater, status in (
+            ("1", follow_ends("failed")),
+            ("3", follow_ends("failed")),
+            ("75", 1),
+        ):
+            (self.top / "updater").write_text(updater)
+            ends(status)
+        (self.top / "updater").unlink()
+        parts = self.top / "tree/video/places/own/parts.txt"
+        parts.write_text(parts.read_text().replace("ffmpeg 1", "ffmpeg 2"))
+        ends_with = parts.read_text()
+        self.tell(outside=True)
+        ends(follow_ends("failed"))
+        self.tell(outside=False)
+        parts.write_text(
+            ends_with.replace("https://example.invalid/ffmpeg.zip", "https://example.invalid/none")
+        )
+        ends(1)
+
+    def test_only_what_changed_is_fetched(self) -> None:
+        self.installed()
+        self.newer()
+        (self.top / "calls").unlink()
+        self.done("update", TWO)
+        said = "\n".join(self.calls())
+        self.assertNotIn("curl", said)
+        self.assertNotIn(" pip ", said)
+
+        self.tell(on_main=[ONE, TWO, "3" * 40])
+        needs = self.top / "tree/video/teach/requirements.txt"
+        needs.write_text(needs.read_text() + "# newer\n")
+        (self.top / "calls").unlink()
+        self.done("update", "3" * 40)
+        said = "\n".join(self.calls())
+        self.assertNotIn("curl", said)
+        self.assertEqual(said.count(" pip "), 1)
+        self.assertIn("--target", said)
+
+    def test_one_set_up_at_a_time(self) -> None:
+        self.following()
+        before = self.machine()
+        with (self.root / "opt/hone/lock").open("a") as lock:
+            self.assertEqual((self.root / "opt/hone/lock").stat().st_mode & 0o777, 0o600)
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            for words in (
+                ("update", TWO),
+                ("install", ONE),
+                ("key",),
+                ("follow", "on", str(self.pin)),
+                ("recover",),
+            ):
+                self.changed_nothing(before, "Another set-up is under way", *words)
+        self.done("update", TWO)
+
+    def test_the_starter_brings_back_what_a_cut_update_left(self) -> None:
+        self.following()
+        _, old = self.newer()
+        self.tell(cut="launchctl bootstrap system")
+        self.by_itself()
+        self.assertEqual((self.root / "opt/hone/live/commit").read_text(), TWO + "\n")
+        self.done("recover")
+        self.whole(ONE, old)
+        self.assertIn("here.sharpen.hone-courier", self.state()["loaded"])
+        self.assertEqual(self.done("recover"), "")
+
+    def test_a_full_disk_never_empties_the_record(self) -> None:
+        self.installed()
+        record = self.root / "opt/hone/record"
+        before = record.read_text()
+        (record.parent / "record.new").mkdir()  # What is written there fails.
+        self.newer()
+        done = self.run_script("update", TWO)
+        self.assertNotEqual(done.returncode, 0)
+        for line in before.splitlines():
+            self.assertIn(line, record.read_text().splitlines())
+
+    def test_a_table_of_crons_is_taken_away(self) -> None:
+        self.installed()
+        self.newer()
+        self.tell(tables=["hone-courier", "somebody"])
+        self.done("update", TWO)
+        self.assertEqual(self.state()["tables"], ["somebody"])
+        self.tell(tables=["hone-film"])
+        self.done("remove")
+        self.assertEqual(self.state()["tables"], [])
+
+    def test_a_stop_word_that_never_answers_is_a_game_under_way(self) -> None:
+        self.installed()
+        shared = self.root / "Users/Shared/hone-courier"
+        (shared / "locks").mkdir()
+        lock = shared / "locks/game"
+        with lock.open("w") as held:
+            self.assertEqual(self.run_script("idle").returncode, 0)
+            fcntl.flock(held, fcntl.LOCK_EX)
+            word = self.kept / "stop-app/word"
+            word.write_text("none\n")
+            self.assertEqual(self.run_script("idle").returncode, 0)
+            word.unlink()
+            os.mkfifo(word)
+            self.assertEqual(self.run_script("idle").returncode, 1)
+            self.changed_nothing(self.machine(), "A game is being read", "update", TWO)
+
+    def test_the_mark_is_locked_from_the_question_to_the_end(self) -> None:
+        self.installed()
+        self.newer()
+        stub = self.top / "stubs/visudo"
+        stub.unlink()
+        stub.write_text(
+            f"#!{sys.executable} -IS\nimport fcntl, sys\nmark = open({str(self.kept / 'updating')!r})\n"
+            "try:\n    fcntl.flock(mark, fcntl.LOCK_SH | fcntl.LOCK_NB)\n"
+            f"except BlockingIOError:\n    open({str(self.top / 'marked')!r}, 'w')\n"
+        )
+        stub.chmod(0o755)
+        self.done("update", TWO)
+        self.assertTrue((self.top / "marked").exists())
+        self.assertEqual((self.kept / "updating").stat().st_mode & 0o777, 0o644)
 
 
 if __name__ == "__main__":

@@ -10,6 +10,8 @@ COURIER_ACCOUNT=hone-courier
 PROGRAMS=/opt/hone
 SHARED=/Users/Shared/hone-courier
 WORD=/usr/local/bin/hone
+FOLLOW_LABEL=$LABEL.follow
+FOLLOW_PLIST=/Library/LaunchDaemons/$FOLLOW_LABEL.plist
 
 # Tests give a made-up root and stand-ins on PATH. Root never takes either.
 ROOT=${HONE_ROOT:-}
@@ -172,6 +174,7 @@ look_places() {
     *"state = running"*) say "the courier runs" yes ;;
     *) say "the courier runs" no ;;
     esac
+    if taken "$FOLLOW_PLIST"; then say "it follows the releases" yes; else say "it follows the releases" no; fi
     if listed=$(netstat -an -p tcp 2>/dev/null); then
         if printf '%s\n' "$listed" |
             awk -v port="[.:]$PORT\$" '$NF == "LISTEN" && $4 ~ port { found = 1 } END { exit !found }'; then
@@ -212,12 +215,34 @@ TRIAL_PLIST=$PROGRAMS/new/$TRIAL_LABEL.plist
 STOP_APP="/Applications/Stop Hone.app"
 TRIAL_SECONDS=900
 STOP_SECONDS=90
+# What installs each new release by itself (`follow.py`), with the key it believes. Like all of
+# `kept` it outlives a commit; its programs change as the last step of an update.
+FOLLOW=$OWN/follow
+# As long as an update of its own needs to put the old code back.
+FOLLOW_SECONDS=900
+# Locked while an update waits for the machine to rest or runs: the courier then takes nothing new.
+UPDATING=$OWN/updating
+ASK_SECONDS=5
+GIT_SECONDS=1800
+FILE_BLOCKS=4000000 # Of 512 bytes: no file that is fetched grows past 2 GB.
 STOPPED=
+ALONE=
+FOLLOWED=
+# How an update ends when the fault is the new code's: the walls, or another check of it.
+WALLS=110
+CHECKS=111
+FAULT=
 RUN=
 
 die() {
     echo "$*" >&2
     exit 1
+}
+
+fault() { # how it ends, what is said
+    FAULT=$1
+    shift
+    die "$*"
 }
 
 has() { grep -qxF -- "$1" "$RECORD" 2>/dev/null; }
@@ -231,8 +256,8 @@ note() {
 
 forget() {
     [ -f "$RECORD" ] || return 0
-    grep -vxF -- "$1" "$RECORD" >"$RECORD.new" || true
-    mv -f "$RECORD.new" "$RECORD"
+    awk -v line="$1" '$0 != line' "$RECORD" >"$RECORD.new" || return 1
+    mv -f "$RECORD.new" "$RECORD" || return 1
     sync
 }
 
@@ -242,12 +267,36 @@ as() {
     sudo -n -u "$who" -- "$@"
 }
 
+# Ends a program that takes longer than so many seconds, with all it started: what lives on would
+# keep the pipe open that its answer is read from. A signal to this set-up ends them too.
+within() {
+    perl -e '
+        my $seconds = shift;
+        my $child = fork // exit 126;
+        if (!$child) { setpgrp; exec @ARGV or exit 126 }
+        setpgrp $child, $child;
+        my $end = sub { kill "KILL", -$child; waitpid $child, 0; exit 124 };
+        $SIG{$_} = $end for qw(ALRM TERM INT HUP);
+        alarm $seconds;
+        waitpid $child, 0;
+        exit($? & 127 ? 128 + ($? & 127) : $? >> 8)' "$@"
+}
+
+# One set-up at a time. The lock falls with the run that holds it, however that one ends.
+alone() { # seconds it waits for the other
+    [ -z "$ALONE" ] || return 0
+    [ -f "$HERE_PROGRAMS/lock" ] || (umask 077 && : >>"$HERE_PROGRAMS/lock")
+    exec 9>>"$HERE_PROGRAMS/lock"
+    lockf -s -t "${1:-0}" 9 || die "Another set-up is under way: nothing changed."
+    ALONE=1
+}
+
 # Returns once it has ended: it cannot be started again before that.
-stop_daemon() {
+stop_daemon() { # label, seconds
     launchctl bootout "system/$1" >/dev/null 2>&1 || true
     waited=0
     while launchctl print "system/$1" >/dev/null 2>&1; do
-        [ "$waited" -lt "$STOP_SECONDS" ] || return 1
+        [ "$waited" -lt "${2:-$STOP_SECONDS}" ] || return 1
         sleep 1
         waited=$((waited + 1))
     done
@@ -287,29 +336,53 @@ end_ours() {
     done
 }
 
+# Neither account has a table of cron's. One that is there would start programs outside of all this.
+end_cron() {
+    for name in "$COURIER_ACCOUNT" "$FILM_ACCOUNT"; do
+        if has "user:$name" && crontab -u "$name" -l >/dev/null 2>&1; then
+            crontab -u "$name" -r </dev/null || return 1
+        fi
+    done
+}
+
 stop_ours() {
     STOPPED=1
     stop_daemon "$LABEL" || die "The courier does not end."
     stop_daemon "$TRIAL_LABEL" || die "The trial does not end."
+    end_cron || die "A table of cron's could not be taken away."
     end_ours || die "Processes of ours do not end."
 }
+
+# A question to a file of the courier's, asked as the courier. Whoever has taken it over may have
+# laid down there what never answers. 0 and 1 are answers, all else is none.
+courier_says() { within "$ASK_SECONDS" sudo -n -u "$COURIER_ACCOUNT" -- "$@" 2>/dev/null; }
 
 # The courier holds the lock `game` while it reads one, and also while a stop word is set.
 game_under_way() {
     lock=$ROOT$SHARED/locks/game
     has "user:$COURIER_ACCOUNT" && [ -f "$lock" ] && [ ! -L "$lock" ] || return 1
-    ! as "$COURIER_ACCOUNT" lockf -s -t 0 -k "$lock" true || return 1
+    ! courier_says lockf -s -t 0 -k "$lock" true || return 1
     words=
     for word in "$ROOT$OWN/stop-here/word" "$ROOT$OWN/stop-app/word"; do
-        words="$words $(as "$COURIER_ACCOUNT" cat "$word" 2>/dev/null || true)"
+        words="$words $(courier_says head -c 100 "$word")" || [ $? = 1 ] || return 0
     done
     # `none` ends a game: what still lies in `jobs` then is left over.
     case "$words " in *" none "*) return 1 ;; esac
-    [ -z "$(as "$COURIER_ACCOUNT" ls -A "$ROOT$SHARED/jobs" 2>/dev/null)" ] || return 0
+    jobs=$(courier_says ls -A "$ROOT$SHARED/jobs") || [ $? = 1 ] || return 0
+    [ -z "$jobs" ] || return 0
     case $words in *games*) return 1 ;; esac
 }
 
+# From here on the courier takes nothing new. One that has been taken over can hold the lock itself:
+# an update that somebody types goes on without it.
+hold_off() {
+    [ -f "$ROOT$UPDATING" ] || return 0
+    exec 8<"$ROOT$UPDATING"
+    lockf -s -t "$ASK_SECONDS" 8 || true
+}
+
 idle() {
+    hold_off
     ! game_under_way || die "A game is being read: nothing changed. Try again when it is done, or first: hone stop"
 }
 
@@ -349,6 +422,11 @@ undo() {
         stop_daemon "$TRIAL_LABEL"
         rm -f "$ROOT$TRIAL_PLIST"
         ;;
+    follow)
+        stop_daemon "$FOLLOW_LABEL" "$FOLLOW_SECONDS"
+        rm -f "$ROOT$FOLLOW_PLIST"
+        rm -rf "$ROOT$FOLLOW"
+        ;;
     localbin) rmdir "$ROOT/usr/local/bin" 2>/dev/null ;;
     word) rm -f "$ROOT$WORD" ;;
     app) rm -rf "$ROOT$STOP_APP" ;;
@@ -374,6 +452,9 @@ there() {
     logs) taken "$LOGS" ;;
     daemon) taken "$PLIST" || launchctl print "system/$LABEL" >/dev/null 2>&1 ;;
     trialdaemon) taken "$TRIAL_PLIST" || launchctl print "system/$TRIAL_LABEL" >/dev/null 2>&1 ;;
+    follow)
+        taken "$FOLLOW_PLIST" || taken "$FOLLOW" || launchctl print "system/$FOLLOW_LABEL" >/dev/null 2>&1
+        ;;
     word) taken "$WORD" ;;
     app) taken "$STOP_APP" ;;
     programs) taken "$PROGRAMS" ;;
@@ -440,8 +521,19 @@ guarded() {
     umask 022
 }
 
-everyday() {
-    [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ] || die "Run this with sudo from the everyday account."
+# The account of every day is whoever root gave the folder of the stop word. An update that nobody
+# typed takes the name from there; whoever types one has to be that same one.
+everyday() { # "followed" when nobody typed it
+    known=
+    ! taken "$OWN/stop-here" || known=$(stat -f %Su "$ROOT$OWN/stop-here") || die "The everyday account cannot be told."
+    if [ -n "${1:-}" ]; then
+        [ -z "${SUDO_USER:-}" ] || die "This word is for the program that follows the releases."
+        SUDO_USER=$known
+    fi
+    case ${SUDO_USER:-} in
+    '' | root | "$COURIER_ACCOUNT" | "$FILM_ACCOUNT") die "Run this with sudo from the everyday account." ;;
+    esac
+    [ -z "$known" ] || [ "$known" = "$SUDO_USER" ] || die "Another account set this up: nothing changed."
 }
 
 # Film must never stay in a copy of the disk.
@@ -494,6 +586,7 @@ nothing_foreign() {
     mine sudoers "$SUDOERS"
     mine logs "$LOGS"
     mine daemon "$PLIST"
+    mine follow "$FOLLOW_PLIST"
     mine word "$WORD"
     mine app "$STOP_APP"
     roots_own /opt
@@ -519,11 +612,13 @@ make_programs() {
 }
 
 git_here() {
-    HOME="$NEW/repo" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null git --git-dir="$NEW/repo" "$@"
+    within "$GIT_SECONDS" env HOME="$NEW/repo" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null \
+        GIT_ATTR_NOSYSTEM=1 GIT_NO_REPLACE_OBJECTS=1 GIT_TERMINAL_PROMPT=0 \
+        git --git-dir="$NEW/repo" "$@"
 }
 
 fetch_code() {
-    git_here init -q --bare
+    git_here init -q --bare --template=
     git_here -c fetch.fsckObjects=true fetch -q --no-tags "$REPOSITORY" "$BRANCH" || die "The code could not be fetched."
     git_here merge-base --is-ancestor "$1" FETCH_HEAD || die "The commit is not on $BRANCH."
     before=$(installed)
@@ -536,9 +631,18 @@ fetch_code() {
     tar -xf "$NEW/source.tar" -C "$NEW/source"
 }
 
+line_of() { awk -v name="$1" '$1 == name { print $3, $4 }' "$2/video/places/own/parts.txt"; }
+
+# Whether a part is the one in use, which has passed its hash and its trial: it is copied then, not
+# fetched again.
+same_part() {
+    [ -n "$(installed)" ] && ! has "untried:$(installed)" || return 1
+    [ "$(line_of "$1" "$LIVE")" = "$(line_of "$1" "$NEW/source")" ]
+}
+
 # $1 names a line of parts.txt, $2 is where it goes. Nothing is used before its hash holds.
 part() {
-    line=$(awk -v name="$1" '$1 == name { print $3, $4 }' "$NEW/source/video/places/own/parts.txt")
+    line=$(line_of "$1" "$NEW/source")
     [ -n "$line" ] || die "No part named $1."
     curl -q --fail --location --proto '=https' --retry 3 --connect-timeout 30 --max-time 900 \
         --silent --show-error -o "$2" "${line#* }"
@@ -610,15 +714,17 @@ links_outside() {
 frames() { "$@" -f framemd5 - </dev/null | awk -F', *' '!/^#/ { print $NF }'; }
 
 # Drawn film, cut and read by the new ffmpeg and by the one of today: the same pictures. The
-# other one belongs to whoever installed it, so it never runs as root.
+# other one belongs to whoever installed it, so it never runs as root. Where nobody watches, it is
+# the one in use here: one that somebody else renews could hold every update up.
 exam() {
     new=$NEW/live/bin/ffmpeg
     old=$ROOT/opt/homebrew/bin/ffmpeg
+    [ -z "$FOLLOWED" ] || old=$LIVE/bin/ffmpeg
     set -- -nostdin -v error -f lavfi -i testsrc2=size=320x240:rate=10:duration=1 -c:v libx264 -pix_fmt yuv420p
-    "$new" "$@" -f matroska - >"$NEW/drawn-new" </dev/null || die "The new ffmpeg could not cut a film."
+    "$new" "$@" -f matroska - >"$NEW/drawn-new" </dev/null || fault "$CHECKS" "The new ffmpeg could not cut a film."
     one=$(frames "$new" -nostdin -v error -i "$NEW/drawn-new")
-    [ "$(printf '%s\n' "$one" | grep -c .)" = 10 ] || die "The new ffmpeg did not read its film."
-    "$NEW/live/bin/ffprobe" -v error "$NEW/drawn-new" </dev/null || die "The new ffprobe did not read a film."
+    [ "$(printf '%s\n' "$one" | grep -c .)" = 10 ] || fault "$CHECKS" "The new ffmpeg did not read its film."
+    "$NEW/live/bin/ffprobe" -v error "$NEW/drawn-new" </dev/null || fault "$CHECKS" "The new ffprobe did not read a film."
     if [ ! -x "$old" ]; then
         echo "exam: no other ffmpeg here, the new one alone"
         return 0
@@ -627,35 +733,76 @@ exam() {
     for film in drawn-new drawn-old; do
         one=$(frames "$new" -nostdin -v error -i "$NEW/$film")
         two=$(frames as "$SUDO_USER" "$old" -nostdin -v error -i "$NEW/$film")
-        [ -n "$one" ] && [ "$one" = "$two" ] || die "The two ffmpeg read different pictures."
+        [ -n "$one" ] && [ "$one" = "$two" ] || fault "$CHECKS" "The two ffmpeg read different pictures."
     done
     echo "exam: the same pictures"
 }
 
 installed() { cat "$LIVE/commit" 2>/dev/null || true; }
 
+# The programs that follow the releases lie apart from the release they came with.
+follow_programs() { # the folder of a release, where they go
+    mkdir "$2"
+    cp "$1/video/places/own/follow.py" "$1/video/places/own/setup.sh" "$2"
+}
+
+# The new one of them, before it may take the place of the old: it has to name what it would do, know
+# the pinned key and refuse another. One that cannot would be the last to come by itself.
+follow_exam() {
+    ended=0
+    "$NEW/live/python/bin/python3" -I -B "$NEW/live/video/places/own/follow.py" try \
+        ${FOLLOWED:+"$FOLLOWED"} </dev/null || ended=$?
+    case $ended in
+    0) ;;
+    75) die "The new updater could not be tried now." ;;
+    *) fault "$CHECKS" "The new updater did not pass. To update without it, first: follow off" ;;
+    esac
+}
+
+# Python packages by their hashes, with nobody's settings.
+packages() {
+    PIP_CONFIG_FILE=/dev/null "$made/python/bin/python3" -I -B -m pip --isolated install --quiet \
+        --require-hashes --only-binary=:all: --no-cache-dir --disable-pip-version-check --retries 8 \
+        "$@" </dev/null
+}
+
 # All of one commit, made and checked beside the folder in use.
 build() {
     rm -rf "$NEW"
+    ulimit -f "$FILE_BLOCKS"
     made=$NEW/live
     mkdir -p "$NEW/repo" "$made/bin" "$made/video" "$made/weights" "$made/trial/video" \
         "$made/trial/src/team/coaching"
     fetch_code "$1"
     own=$NEW/source/video/places/own
-    part python "$NEW/python.tar.gz"
-    tar -xzf "$NEW/python.tar.gz" -C "$made"
+    taught=$NEW/source/video/teach/requirements.txt
+    if same_part python && cmp -s "$own/requirements.txt" "$LIVE/video/places/own/requirements.txt"; then
+        cp -Rc "$LIVE/python" "$made/python"
+    else
+        part python "$NEW/python.tar.gz"
+        tar -xzf "$NEW/python.tar.gz" -C "$made"
+        packages -r "$own/requirements.txt"
+    fi
+    # What teaching needs lies apart: the film program never sees it.
+    if same_part python && [ -d "$LIVE/teaching" ] && cmp -s "$taught" "$LIVE/trial/video/teach/requirements.txt"; then
+        cp -Rc "$LIVE/teaching" "$made/teaching"
+    else
+        packages --no-deps --target "$made/teaching" -r "$taught"
+    fi
     for name in ffmpeg ffprobe; do
-        part "$name" "$NEW/$name.zip"
-        unzip -q -o "$NEW/$name.zip" "$name" -d "$made/bin"
+        if same_part "$name"; then
+            cp -c "$LIVE/bin/$name" "$made/bin/$name"
+        else
+            part "$name" "$NEW/$name.zip"
+            unzip -q -o "$NEW/$name.zip" "$name" -d "$made/bin"
+        fi
         chmod 755 "$made/bin/$name"
     done
-    "$made/python/bin/python3" -I -B -m pip --isolated install --quiet --require-hashes --only-binary=:all: \
-        --no-cache-dir --disable-pip-version-check --retries 8 -r "$own/requirements.txt" </dev/null
-    # What teaching needs lies apart: the film program never sees it.
-    "$made/python/bin/python3" -I -B -m pip --isolated install --quiet --require-hashes --only-binary=:all: \
-        --no-cache-dir --disable-pip-version-check --retries 8 --no-deps --target "$made/teaching" \
-        -r "$NEW/source/video/teach/requirements.txt" </dev/null
-    part weights "$made/weights/yolox.onnx"
+    if same_part weights; then
+        cp -c "$LIVE/weights/yolox.onnx" "$made/weights/yolox.onnx"
+    else
+        part weights "$made/weights/yolox.onnx"
+    fi
     # The courier's own modules reach into the film program's, so root's copy holds both.
     cp -R "$NEW/source/video/places" "$made/video/places"
     for name in livebarn processor reviewer vision; do
@@ -669,19 +816,23 @@ build() {
     chown -R root:wheel "$NEW"
     chmod -R go-w,a+rX "$NEW"
     found=$(links_outside "$made")
-    [ -z "$found" ] || die "Links lead outside: $found"
+    [ -z "$found" ] || fault "$CHECKS" "Links lead outside: $found"
     found=$(outside "$made")
-    [ -z "$found" ] || die "Libraries lead outside: $found"
+    [ -z "$found" ] || fault "$CHECKS" "Libraries lead outside: $found"
     exam
     rm -f "$NEW/drawn-new" "$NEW/drawn-old"
+    if has follow; then
+        follow_exam
+        follow_programs "$made" "$NEW/follow"
+    fi
 }
 
 # The two folders change places in one step: `mv` cannot, and two renames have a gap between.
-swap() { # the folder whose Python does it: always the one that has passed its trial
+swap() { # the folder whose Python does it: always the one that has passed its trial; the two
     "$1/python/bin/python3" -I -B -c 'import ctypes, os, sys
 here, there = map(os.fsencode, sys.argv[1:])
 sys.exit(1 if ctypes.CDLL(None).renamex_np(here, there, 2) else 0)  # RENAME_SWAP
-' "$NEW/live" "$LIVE"
+' "$2" "$3"
 }
 
 # The rule for sudo that was there before the update, put back whole. Where there is no copy,
@@ -697,7 +848,7 @@ recover() {
     [ -f "$RECORD" ] && grep -q -e '^untried:' -e '^old:' "$RECORD" || return 0
     if has "untried:$(installed)" && [ -f "$NEW/live/commit" ] && has "old:$(cat "$NEW/live/commit")"; then
         stop_ours
-        swap "$NEW/live" || die "What was there before could not be put back: the courier stays off."
+        swap "$NEW/live" "$NEW/live" "$LIVE" || die "What was there before could not be put back: the courier stays off."
         supplies
         echo "The last update did not finish: what was there before is back."
     fi
@@ -827,6 +978,7 @@ logs_and_words() {
     # launchd opens it as the courier, who can make no file here: without it the courier never starts.
     : >>"$ROOT$LOGS/courier.log"
     chown "$COURIER_ACCOUNT" "$ROOT$LOGS/courier.log"
+    : >>"$ROOT$UPDATING"
     if ! taken /usr/local/bin; then
         note localbin
         mkdir -p "$ROOT/usr/local/bin"
@@ -925,7 +1077,7 @@ trial() {
     esac
     case $ended:$said in
     0:*walls_held*) ;;
-    *) die "The walls did not hold around this code." ;;
+    *) fault "$WALLS" "The walls did not hold around this code." ;;
     esac
 }
 
@@ -946,6 +1098,7 @@ install() {
     everyday
     no_copies
     nothing_foreign
+    [ ! -f "$RECORD" ] || alone
     idle
     recover
     before=$(installed)
@@ -953,6 +1106,7 @@ install() {
     trap back EXIT
     trap 'exit 1' INT TERM HUP
     make_programs
+    alone
     if [ -z "$before" ]; then
         build "$1"
         note live
@@ -990,31 +1144,34 @@ swap_back() {
     set +e
     ! has trialdaemon || { undo trialdaemon && forget trialdaemon; }
     if [ "$(installed)" != "$before" ]; then
-        if ! swap "$NEW/live"; then
+        if ! swap "$NEW/live" "$NEW/live" "$LIVE"; then
             echo "What was there before could not be put back: the courier stays off. Run again." >&2
-            exit "$status"
+            exit "${FAULT:-1}"
         fi
         supplies
     fi
     if ! rule_back; then
         echo "The rule for sudo from before could not be put back. Run again." >&2
-        exit "$status"
+        exit "${FAULT:-1}"
     fi
     forget "old:$before"
     forget "untried:$newer"
     rm -rf "$NEW"
     restart
-    exit "$status"
+    exit "${FAULT:-1}"
 }
 
-update() {
+update() { # commit, "followed" when nobody typed it
     guarded
     commit_named "$1"
-    everyday
+    case ${2:-} in '' | followed) FOLLOWED=${2:-} ;; *) die "Name the commit alone." ;; esac
+    everyday "$FOLLOWED"
     [ -n "$(installed)" ] || die "Nothing is installed: use install."
     no_copies
     nothing_foreign
-    idle
+    alone
+    # Who follows has seen to it that nothing is taken and nothing runs, or has waited long enough.
+    [ -n "$FOLLOWED" ] || idle
     recover
     before=$(installed)
     newer=$1
@@ -1031,7 +1188,7 @@ update() {
     stop_ours
     has "untried:$before" || note "old:$before"
     note "untried:$newer"
-    swap "$LIVE" || die "The new code could not be put in place."
+    swap "$LIVE" "$NEW/live" "$LIVE" || die "The new code could not be put in place."
     supplies
     # The new set-up's rule for sudo, with the one before at hand for a failed trial.
     [ ! -f "$ROOT$SUDOERS" ] || cp -p "$ROOT$SUDOERS" "$NEW/sudoers.before"
@@ -1043,6 +1200,7 @@ update() {
     ! has_key || start_courier
     # What is deleted now is the old code: a signal from here on must not put it back.
     trap - EXIT INT TERM HUP
+    ! has follow || swap "$LIVE" "$NEW/follow" "$ROOT$FOLLOW/programs"
     rm -rf "$NEW"
     echo "updated to $1"
 }
@@ -1053,6 +1211,7 @@ key() {
     guarded
     [ -n "$(installed)" ] || die "Nothing is installed."
     [ ! -L "$ROOT$KEPT" ] || die "$KEPT is a link: nothing more is done there."
+    alone
     name=key
     if [ "${1:-}" = store ]; then
         name=store-key
@@ -1075,6 +1234,64 @@ key() {
     esac
 }
 
+# The one line of who may sign, of a file with one public key. Whatever else it says is left out.
+signer() {
+    as "$SUDO_USER" head -c 1000 "$1" | awk '
+        NF { lines++; key = $1 " " $2 }
+        END {
+            if (lines != 1 || key !~ /^ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI[A-Za-z0-9+\/]+$/ || length(key) != 80) exit 1
+            print "hone namespaces=\"git\" " key
+        }'
+}
+
+# From now on each new release is installed by itself, once all since this one is by this key.
+follow_on() { # the file with the public key
+    guarded
+    everyday
+    case $1 in /*) ;; *) die "Name the file with the public key by its whole path." ;; esac
+    [ -n "$(installed)" ] || die "Nothing is installed: use install."
+    nothing_foreign
+    alone
+    recover
+    ! has "untried:$(installed)" || die "What is installed has not passed its trial."
+    signs=$(signer "$1") || die "The file has to hold one ssh-ed25519 key and nothing else."
+    own=$ROOT$FOLLOW
+    if [ -f "$own/signers" ] && [ "$signs" != "$(cat "$own/signers")" ]; then
+        die "Another key is pinned: nothing changed. First: follow off"
+    fi
+    trap back EXIT
+    trap 'exit 1' INT TERM HUP
+    note follow
+    folder "$FOLLOW" root:wheel 755
+    printf '%s\n' "$signs" >"$own/signers.new"
+    "$LIVE/python/bin/python3" -I -B "$LIVE/video/places/own/follow.py" holds </dev/null ||
+        die "What is installed is not by this key, or it cannot be told."
+    stop_daemon "$FOLLOW_LABEL" "$FOLLOW_SECONDS" || die "The updater does not end."
+    mv -f "$own/signers.new" "$own/signers"
+    rm -rf "$own/programs"
+    follow_programs "$LIVE" "$own/programs"
+    cp "$LIVE/video/places/own/follow.plist" "$ROOT$FOLLOW_PLIST.new"
+    chmod 644 "$ROOT$FOLLOW_PLIST.new"
+    mv -f "$ROOT$FOLLOW_PLIST.new" "$ROOT$FOLLOW_PLIST"
+    launchctl bootstrap system "$ROOT$FOLLOW_PLIST" || die "The updater could not be started."
+    trap - EXIT INT TERM HUP
+    echo "follows the releases signed by $(echo "${signs#* * }" | ssh-keygen -l -f - | awk '{ print $2 }')"
+}
+
+# An update of its own that runs is broken off first, and has put the old code back.
+follow_off() {
+    guarded
+    [ -f "$RECORD" ] || die "Nothing is installed."
+    stop_daemon "$FOLLOW_LABEL" "$FOLLOW_SECONDS" || die "The updater does not end: nothing changed."
+    alone "$STOP_SECONDS"
+    recover
+    has follow || die "It does not follow the releases."
+    undo follow
+    ! there follow || die "The updater could not be taken away."
+    forget follow
+    echo "follows no releases"
+}
+
 remove() {
     guarded
     set +e
@@ -1082,7 +1299,9 @@ remove() {
         echo "Nothing was set up here."
         return 0
     fi
-    if ! stop_daemon "$LABEL" || ! stop_daemon "$TRIAL_LABEL" || ! end_ours; then
+    stop_daemon "$FOLLOW_LABEL" "$FOLLOW_SECONDS" || die "The updater does not end: nothing was removed."
+    alone "$STOP_SECONDS"
+    if ! stop_daemon "$LABEL" || ! stop_daemon "$TRIAL_LABEL" || ! end_cron || ! end_ours; then
         die "Processes of ours do not end: nothing was removed."
     fi
     # shellcheck disable=SC2046 # The keys are words.
@@ -1098,11 +1317,29 @@ main() {
     case ${1:-} in
     look) look ;;
     install) install "${2:-}" ;;
-    update) update "${2:-}" ;;
+    update) update "${2:-}" "${3:-}" ;;
     key) key "${2:-}" "${3:-}" ;;
+    follow)
+        case ${2:-} in
+        on) follow_on "${3:-}" ;;
+        off) follow_off ;;
+        *) die "usage: setup.sh follow on <file with the public key> | off" ;;
+        esac
+        ;;
     remove) remove ;;
+    # For `follow.py`: puts back what an update that was cut off left, and whether nothing is read.
+    recover)
+        guarded
+        [ -f "$RECORD" ] || return 0
+        alone
+        recover
+        ;;
+    idle)
+        guarded
+        ! game_under_way
+        ;;
     *)
-        echo "usage: setup.sh look | install <commit> | update <commit> | key [store] [use] | remove" >&2
+        echo "usage: setup.sh look | install <commit> | update <commit> | key [store] [use] | follow on <file> | follow off | remove" >&2
         exit 64
         ;;
     esac

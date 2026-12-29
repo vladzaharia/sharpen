@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import fcntl
 import io
 import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
+from collections.abc import Callable
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
@@ -31,6 +35,31 @@ https://api.github.com/*) cat "$STAND_IN/runs" ;;
 *) exit 7 ;;
 esac
 """
+# The set-up of each release here: it writes its words down, and whether the mark is locked, then
+# answers what the test has laid down. An update it lets through is in place at once.
+PROGRAM = """#!/bin/sh
+held=no
+"$STAND_IN/locked" && held=yes
+echo "$1${2:+ }${2:-} ${3:-} $held" >>"$STAND_IN/did"
+[ ! -f "$STAND_IN/hangs-$1" ] || {
+    trap 'echo back >>"$STAND_IN/did"; exit 1' TERM
+    [ ! -f "$STAND_IN/deaf" ] || trap '' TERM
+    echo ready >"$STAND_IN/ready"
+    while :; do sleep 0.05; done
+}
+ended=$(cat "$STAND_IN/ends-$1" 2>/dev/null || echo 0)
+[ "$1$ended" != update0 ] || echo "$2" >"$HONE_ROOT/opt/hone/live/commit"
+exit "$ended"
+"""
+LOCKED = f"""#!{sys.executable} -IS
+import fcntl, os, sys
+mark = open(os.environ["HONE_ROOT"] + "/opt/hone/kept/updating")
+try:
+    fcntl.flock(mark, fcntl.LOCK_SH | fcntl.LOCK_NB)
+except BlockingIOError:
+    sys.exit(0)
+sys.exit(1)
+"""
 
 
 class MadeUpLine(unittest.TestCase):
@@ -47,7 +76,8 @@ class MadeUpLine(unittest.TestCase):
         self.when = NOW
         self.code.mkdir()
         self.git("init", "-q", "-b", "main")
-        self.commit({FILM: "1", "web/page": "1", "both": "a\nb\nc\n"}, key=None)
+        program = {"video/places/own/setup.sh": PROGRAM}
+        self.commit({FILM: "1", "web/page": "1", "both": "a\nb\nc\n", **program}, key=None)
         self.first = self.release({FILM: "2"})
         self.second = self.release({FILM: "3"})
         self.lay()
@@ -65,6 +95,7 @@ class MadeUpLine(unittest.TestCase):
         self.program(stubs / "xcode-select", "#!/bin/sh\n")
         env = {
             "PATH": f"{stubs}:/usr/bin:/bin",
+            "HONE_ROOT": str(self.root),
             "HONE_REPO": str(self.code),
             "STAND_IN": str(self.top),
             "HOME": str(self.top / "home"),
@@ -459,6 +490,280 @@ class PinTests(MadeUpLine):
         status, said = self.said("try")
         self.assertEqual(status, 0)
         self.assertIn("not ours", said)
+
+
+class Clock:
+    """Time that passes only while the program sleeps."""
+
+    def __init__(self) -> None:
+        self.now = float(NOW)
+        self.slept: list[Callable[[], None]] = []  # One of them after each sleep.
+
+    def time(self) -> float:
+        return self.now
+
+    monotonic = time
+
+    def strftime(self, _form: str) -> str:
+        return "now"
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+        time.sleep(0.01)
+        if self.slept:
+            self.slept.pop(0)()
+
+
+class RunTests(MadeUpLine):
+    def setUp(self) -> None:
+        super().setUp()
+        kept = self.root / "opt/hone/kept"
+        (kept / "stop-here").mkdir()
+        (kept / "follow/programs").mkdir()
+        (kept / "follow/programs/setup.sh").write_text(PROGRAM)
+        self.said = kept / "follow/said"
+        self.stop = kept / "stop-here/word"
+        self.program(self.top / "locked", LOCKED)
+        self.clock = Clock()
+        for held in (
+            patch.object(follow, "time", self.clock),
+            patch.object(follow.signal, "signal"),
+        ):
+            held.start()
+            self.addCleanup(held.stop)
+
+    def follows(self, status: int = 0) -> str:
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(follow.main([]), status, out.getvalue())
+        return out.getvalue()
+
+    def did(self) -> list[str]:
+        path = self.top / "did"
+        done = path.read_text().splitlines() if path.exists() else []
+        path.unlink(missing_ok=True)
+        return done
+
+    def ends(self, word: str, status: int) -> None:
+        (self.top / f"ends-{word}").write_text(str(status))
+
+    def says(self, word: str, commit: str, tries: int) -> None:
+        said = self.said.read_text()
+        self.assertRegex(said, rf"^{word} {commit} [0-9]+ {tries}\n$")
+
+    def nothing(self) -> None:
+        self.follows()
+        self.assertEqual([line for line in self.did() if line.startswith("update")], [])
+
+    def test_the_release_is_installed_while_nothing_new_is_taken(self) -> None:
+        self.follows()
+        self.assertEqual(self.did(), ["idle  yes", f"update {self.second} followed yes"])
+        self.assertFalse(self.locked())
+        self.says("updated", self.second, 0)
+        self.assertEqual(self.said.stat().st_mode & 0o777, 0o644)
+        self.clock.now += 2 * 3600
+        self.assertEqual(self.follows(), "")
+
+    def locked(self) -> bool:
+        with (self.root / "opt/hone/kept/updating").open() as mark:
+            try:
+                fcntl.flock(mark, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return True
+        return False
+
+    def test_a_release_of_the_web_alone_does_nothing_and_says_nothing(self) -> None:
+        self.install(self.second)
+        self.live(self.release({"web/page": "2"}))
+        self.assertEqual(self.follows(), "")
+        self.assertEqual(self.did(), [])
+        self.assertFalse(self.said.exists())
+
+    def test_no_clear_yes_says_so_and_keeps_what_was_said(self) -> None:
+        self.said.write_text(f"walls {self.first} {NOW - DAY} 1\n")
+        self.runs()
+        self.assertIn("its checks have not passed", self.follows(follow.LATER))
+        self.says("walls", self.first, 1)
+        self.assertEqual(self.did(), [])
+
+    def test_a_film_is_read_to_its_end_and_the_newest_release_is_taken(self) -> None:
+        self.ends("idle", 1)
+        third = self.release({FILM: "4"})
+        self.clock.slept = [lambda: self.live(third), lambda: self.ends("idle", 0)]
+        self.follows()
+        self.assertEqual(self.did(), ["idle  yes"] * 3 + [f"update {third} followed yes"])
+
+    def test_a_film_that_never_ends_and_a_mark_that_is_never_free_hold_it_twelve_hours(
+        self,
+    ) -> None:
+        with (self.root / "opt/hone/kept/updating").open("a") as taken:
+            fcntl.flock(taken, fcntl.LOCK_SH)
+            self.follows()
+        self.assertEqual(self.did(), [f"update {self.second} followed no"])
+        self.assertAlmostEqual(self.clock.now - NOW, 12 * 3600, delta=120)
+
+        self.live(self.release({FILM: "4"}))
+        self.ends("idle", 1)
+        self.clock.now = NOW + 14 * 3600
+        with patch.object(follow, "MINUTE", 3600):  # Fewer questions.
+            self.follows()
+        self.assertEqual(self.did()[-1].split()[0], "update")
+
+    def test_a_question_without_an_answer_is_a_film_under_way(self) -> None:
+        (self.top / "hangs-idle").touch()
+        with patch.object(follow, "MINUTE", 0.5):
+            self.assertTrue(follow.under_way())
+
+    def test_stop_hone_holds_it(self) -> None:
+        for text in ("none\n", "", "something\n"):
+            with self.subTest(text):
+                self.stop.write_text(text)
+                self.nothing()
+        self.stop.unlink()
+        self.stop.symlink_to(self.root / "opt/hone/live/commit")
+        self.nothing()
+        self.stop.unlink()
+        os.mkfifo(self.stop)
+        self.nothing()
+        self.stop.unlink()
+        self.assertFalse(self.said.exists())
+        self.stop.write_text("games\n")
+        self.follows()
+        self.says("updated", self.second, 0)
+
+    def test_stop_hone_while_it_waits(self) -> None:
+        self.ends("idle", 1)
+        self.clock.slept = [lambda: None, lambda: self.stop.write_text("none\n") and None]
+        self.nothing()
+        self.assertLess(self.clock.now - NOW, 600)
+        self.assertFalse(self.said.exists())
+        self.assertFalse(self.locked())
+
+    def broken_off(self, by: Callable[[], None]) -> None:
+        (self.top / "hangs-update").touch()
+
+        def ready() -> None:
+            if (self.top / "ready").exists():
+                by()
+            else:
+                self.clock.slept = [ready]
+
+        self.clock.slept = [ready]
+
+    def test_stop_hone_and_too_long_a_time_break_an_update_off(self) -> None:
+        def later() -> None:
+            self.clock.now += follow.UPDATE_LIMIT
+
+        stop = lambda: self.stop.write_text("none\n") and None
+        for by, longest in ((stop, 600), (later, follow.UPDATE_LIMIT + 600)):
+            began = self.clock.now
+            self.broken_off(by)
+            self.follows()
+            self.assertLess(self.clock.now - began, longest)
+            self.assertEqual(self.did()[-1], "back")
+            self.says("waits", self.second, 0)
+            self.stop.unlink(missing_ok=True)
+            (self.top / "ready").unlink()
+            self.clock.now += 2 * 3600
+
+    def test_an_update_that_does_not_end_is_killed(self) -> None:
+        (self.top / "deaf").touch()
+        self.broken_off(lambda: self.stop.write_text("none\n") and None)
+        with patch.object(follow, "BACK_LIMIT", 0.3):
+            self.follows()
+        self.assertNotIn("back", self.did())
+        self.says("waits", self.second, 0)
+
+    def test_the_end_of_the_updater_ends_its_update_first(self) -> None:
+        def ended() -> None:
+            told, does = follow.signal.signal.call_args_list[0].args
+            self.assertEqual(told, signal.SIGTERM)
+            does()
+
+        self.broken_off(ended)
+        with redirect_stdout(io.StringIO()), self.assertRaises(SystemExit):
+            follow.main([])
+        self.assertEqual(self.did()[-1], "back")
+
+    def test_a_release_whose_walls_do_not_hold_is_tried_once_more_and_then_left(self) -> None:
+        for status, word in follow.FAULTS.items():
+            with self.subTest(word):
+                self.ends("update", status)
+                self.follows()
+                self.says(word, self.second, 1)
+                self.clock.now += 3500
+                self.did()
+                self.nothing()
+                self.clock.now += 200
+                self.follows()
+                self.says(word, self.second, 2)
+                self.did()
+                self.clock.now += 30 * DAY
+                self.nothing()
+                self.said.unlink()
+
+    def test_only_a_release_that_changes_something_here_is_a_new_try(self) -> None:
+        self.said.write_text(f"walls {self.second} {NOW - DAY} 2\n")
+        self.live(self.release({"web/page": "2"}))
+        self.nothing()
+        self.says("walls", self.second, 2)
+        third = self.release({FILM: "4"})
+        self.live(third)
+        self.follows()
+        self.says("updated", third, 0)
+
+    def test_another_end_is_tried_each_hour_and_keeps_the_count(self) -> None:
+        self.said.write_text(f"walls {self.second} {NOW - DAY} 1\n")
+        self.ends("update", 1)
+        for _ in range(4):
+            self.did()
+            self.follows()
+            self.assertIn("update", self.did()[-1])
+            self.says("waits", self.second, 1)
+            self.nothing()
+            self.clock.now += 3700
+        self.ends("update", 110)
+        self.follows()
+        self.says("walls", self.second, 2)
+
+    def test_one_that_was_cut_off_is_tried_again_after_an_hour(self) -> None:
+        self.said.write_text(f"started {self.second} {NOW - 60} 0\n")
+        self.nothing()
+        self.clock.now += 3600
+        self.follows()
+        self.says("updated", self.second, 0)
+
+    def test_a_time_ahead_and_rubbish_hold_nothing_up(self) -> None:
+        for said in (f"waits {self.second} {NOW + DAY} 0\n", "rubbish\n", "x y z 1\n", ""):
+            with self.subTest(said):
+                self.install(self.first)
+                self.said.write_text(said)
+                self.follows()
+                self.says("updated", self.second, 0)
+
+    def test_what_is_not_ours_is_said_once_and_waits_for_somebody(self) -> None:
+        merged = self.release({FILM: "4"}, key=None)
+        self.live(merged)
+        self.assertIn("foreign", self.follows())
+        self.says("foreign", self.git("rev-parse", f"{merged}^2"), 0)
+        self.assertEqual(self.follows(), "")
+        self.assertEqual(self.did(), [])
+        self.install(merged)
+        self.follows()
+        self.assertFalse(self.said.exists())
+
+    def test_a_disk_that_is_nearly_full(self) -> None:
+        full = shutil._ntuple_diskusage(10**12, 10**12, 10**9)
+        with patch.object(follow.shutil, "disk_usage", return_value=full):
+            self.assertIn("too little free disk", self.follows(follow.LATER))
+        self.assertEqual(self.did(), [])
+        self.assertFalse((self.root / "opt/hone/kept/follow/repo").exists())
+
+    def test_a_disk_with_room_to_fetch_and_none_to_build(self) -> None:
+        full = shutil._ntuple_diskusage(10**12, 10**12, follow.BUILD_ROOM - 1)
+        with patch.object(follow.shutil, "disk_usage", return_value=full):
+            self.assertIn("too little free disk", self.follows(follow.LATER))
+        self.assertEqual(self.did(), ["idle  yes"])
+        self.assertFalse(self.said.exists())
 
 
 if __name__ == "__main__":

@@ -75,6 +75,12 @@ def answer(name: str, words: list[str], state: dict, top: Path) -> int:
             else:
                 owner = state["owners"].get(path.removeprefix(root), "root 755")
                 print(owner if form == "%Su %Lp" else owner.split()[0])
+        case ["chown", who, path] if path.endswith("/kept/stop-here"):
+            state["owners"][path.removeprefix(root)] = f"{who} 755"
+        case ["crontab", "-u", user, "-l"]:
+            return 0 if user in state["tables"] else 1
+        case ["crontab", "-u", user, "-r"]:
+            state["tables"].remove(user)
         case ["pgrep", "-u", user]:
             if state["left"] and user == "hone-courier":  # One that comes back.
                 print(4242)

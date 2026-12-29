@@ -9,15 +9,22 @@ It runs while the folder it was started from is exchanged: all it needs is loade
 
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import re
 import resource
 import shutil
+import signal
+import stat
 import subprocess
 import sys
 import tempfile
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
+from typing import BinaryIO, NamedTuple
 
 # Tests give a made-up root and stand-ins on PATH. Root never takes either.
 ROOT = os.environ.get("HONE_ROOT", "")
@@ -37,6 +44,11 @@ LIVE = f"{PROGRAMS}/live"
 RECORD = f"{PROGRAMS}/record"
 FOLLOW = f"{PROGRAMS}/kept/follow"
 SIGNERS = f"{FOLLOW}/signers"
+SAID = f"{FOLLOW}/said"  # One line for all to read: a word, a commit, when, how often it failed.
+SETUP = f"{FOLLOW}/programs/setup.sh"
+NEXT = f"{FOLLOW}/next.sh"
+UPDATING = f"{PROGRAMS}/kept/updating"
+STOP = f"{PROGRAMS}/kept/stop-here/word"
 
 # What `fetch_code` in `setup.sh` packs. A release that changes none of it is not for this machine.
 PACKED = (
@@ -58,6 +70,20 @@ FILE_ROOM = 2 * 10**9  # No file of git's grows past this, whatever the reposito
 # A signed commit this much older than the installed one is one we gave up.
 OLDEST = 30 * 24 * 3600
 SAMPLES = 50  # Merges looked through for one the pin holds for.
+
+MINUTE = 60
+BETWEEN = 3600  # From one try to the next, whatever came of it.
+TRIES = 2
+# A film that is read is waited for, but never by a taken-over courier's leave.
+PATIENCE = 12 * 3600
+UPDATE_LIMIT = 2 * 3600
+BACK_LIMIT = 600  # For an update that was broken off to put the old code back.
+FETCH_ROOM = 10 * 10**9
+BUILD_ROOM = 15 * 10**9
+# How `update` ends when the fault is the new release's.
+FAULTS = {110: "walls", 111: "failed"}
+FOREIGN = "foreign"
+WORDS = (*FAULTS.values(), FOREIGN, "started", "waits", "updated")
 
 LATER = 75
 NOT_OURS = 3
@@ -131,7 +157,20 @@ def small() -> None:
     resource.setrlimit(resource.RLIMIT_FSIZE, (FILE_ROOM, FILE_ROOM))
 
 
-def git(*words: str, signers: str = SIGNERS, limit: float = GIT_LIMIT) -> tuple[int, str]:
+def room(needed: int) -> None:
+    if shutil.disk_usage(at(PROGRAMS)).free < needed:
+        raise Later("too little free disk")
+
+
+@contextmanager
+def repository() -> Iterator[None]:
+    """One at a time: an update that somebody types tries its new updater on the same one."""
+    with at(f"{FOLLOW}/repo.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def git(*words: str, signers: str = SIGNERS, limit: float = GIT_LIMIT) -> tuple[int, bytes]:
     """Every call of git: in root's own bare repository, with no setting of anybody else's."""
     home = at(f"{FOLLOW}/empty")
     home.mkdir(mode=0o700, exist_ok=True)
@@ -161,8 +200,6 @@ def git(*words: str, signers: str = SIGNERS, limit: float = GIT_LIMIT) -> tuple[
             env=env,
             stdin=subprocess.DEVNULL,
             capture_output=True,
-            text=True,
-            errors="replace",
             timeout=limit,
             preexec_fn=small,
             check=False,
@@ -178,7 +215,7 @@ def lines(*words: str) -> list[str]:
     status, said = git(*words)
     if status:
         raise Later(f"git {words[0]} failed")
-    return said.splitlines()
+    return said.decode(errors="replace").splitlines()
 
 
 def line_of(tip: str) -> list[str]:
@@ -197,6 +234,7 @@ def fetch() -> None:
     )
     if tools.returncode:
         raise Later("no developer tools")  # Without them `git` only asks for them at the screen.
+    room(FETCH_ROOM)
     repo = at(f"{FOLLOW}/repo")
     address = os.environ.get("HONE_REPO", REPOSITORY) if ROOT else REPOSITORY
     try:
@@ -234,7 +272,7 @@ def packed(commit: str) -> list[str]:
 def merges_cleanly(tree: str, parents: list[str]) -> bool:
     """Whether git makes exactly this tree of the two. A conflict also prints a tree, and says 1."""
     status, said = git("merge-tree", "--write-tree", *parents)
-    return status == 0 and said.split("\n")[0] == tree
+    return status == 0 and said.split(b"\n")[0].decode() == tree
 
 
 def signed(commit: str, signers: str) -> bool:
@@ -336,26 +374,193 @@ def tried(followed: bool) -> str:
     raise Rubbish("another key than the pinned one was believed")
 
 
+class Said(NamedTuple):
+    word: str
+    commit: str
+    when: int
+    tries: int
+
+
+def said_before() -> Said | None:
+    try:
+        word, commit, when, tries = at(SAID).read_text().split()
+        said = Said(word, commit, int(when), int(tries))
+    except (OSError, ValueError):
+        return None
+    return said if word in WORDS and COMMIT.fullmatch(commit) else None
+
+
+def tell(word: str, commit: str, tries: int = 0) -> None:
+    new = at(f"{SAID}.new")
+    new.write_text(f"{word} {commit} {int(time.time())} {tries}\n")
+    new.chmod(0o644)
+    new.replace(at(SAID))
+    log(f"{word}: {commit}")
+
+
+def log(text: object) -> None:
+    print(time.strftime("%Y-%m-%d %H:%M:%S"), text, flush=True)
+
+
+def failures(before: Said | None, live: str) -> int:
+    """How often this release has failed. One that brings this machine the same is the same."""
+    if not before or not before.tries:
+        return 0
+    try:
+        same = packed(before.commit) == packed(live)
+    except Later:  # That commit is gone.
+        return 0
+    return before.tries if same else 0
+
+
+def wanted() -> tuple[str, int] | None:
+    """The release to install now, and how often it has failed before."""
+    before = said_before()
+    with repository():
+        try:
+            live = judge()
+        except NotOurs as commit:
+            if not before or before[:2] != (FOREIGN, str(commit)):
+                tell(FOREIGN, str(commit))
+            return None
+        if not live:
+            if before and before.word in (*FAULTS.values(), FOREIGN):
+                at(SAID).unlink()
+            return None
+        failed = failures(before, live)
+    if failed >= TRIES:
+        return None
+    # A time that lies ahead is of a clock that went wrong.
+    if before and before.word != FOREIGN and 0 <= time.time() - before.when < BETWEEN:
+        return None
+    return live, failed
+
+
+def stopped() -> bool:
+    """Whether somebody here has stopped all work. What cannot be read stops it too."""
+    try:
+        word = os.open(at(STOP), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+    with os.fdopen(word, "rb") as file:
+        if not stat.S_ISREG(os.fstat(word).st_mode):
+            return True
+        return file.read(100).strip() not in (b"games", b"all")
+
+
+def under_way() -> bool:
+    """Whether a film is read or taught. No answer counts as yes."""
+    words = ["/bin/sh", str(at(SETUP)), "idle"]
+    try:
+        done = subprocess.run(
+            words, env=clean(), stdin=subprocess.DEVNULL, timeout=MINUTE, check=False
+        )
+    except subprocess.TimeoutExpired:
+        return True
+    return done.returncode != 0
+
+
+def rests(mark: BinaryIO) -> bool:
+    """Waits until nothing is read. While the mark is locked the courier takes nothing new."""
+    until = time.monotonic() + PATIENCE
+    held = False
+    while not stopped():
+        if not held:
+            try:
+                fcntl.flock(mark, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                held = True
+            except BlockingIOError:
+                pass
+        if (held and not under_way()) or time.monotonic() >= until:
+            return True
+        time.sleep(MINUTE)
+    return False
+
+
+def end(running: subprocess.Popen[bytes]) -> None:
+    """Breaks an update off. It puts the old code back by itself; if it cannot, the next start does."""
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    os.killpg(running.pid, signal.SIGTERM)
+    try:
+        running.wait(BACK_LIMIT)
+    except subprocess.TimeoutExpired:
+        os.killpg(running.pid, signal.SIGKILL)
+
+
+def update(live: str) -> int:
+    """The release's own set-up, out of the checked code, puts it in place."""
+    with repository():
+        status, program = git("show", f"{live}:video/places/own/setup.sh")
+    if status:
+        raise Later("git show failed")
+    at(NEXT).write_bytes(program)
+    words = ["/bin/sh", str(at(NEXT)), "update", live, "followed"]
+    until = time.monotonic() + UPDATE_LIMIT
+    with subprocess.Popen(
+        words, env=clean(), stdin=subprocess.DEVNULL, start_new_session=True
+    ) as running:
+        try:
+            while running.poll() is None and time.monotonic() < until and not stopped():
+                time.sleep(1)
+        finally:
+            if running.poll() is None:
+                end(running)
+    return running.returncode
+
+
+def follow() -> None:
+    if not wanted():
+        return
+    with at(UPDATING).open("ab") as mark:
+        if not rests(mark):
+            return
+        room(BUILD_ROOM)
+        found = wanted()  # The newest one: hours may have passed.
+        if not found:
+            return
+        live, failed = found
+        tell("started", live, failed)
+        status = update(live)
+        try:
+            done = installed() == live
+        except Later:
+            done = False
+        if done:
+            tell("updated", live)
+        elif status in FAULTS:
+            tell(FAULTS[status], live, failed + 1)
+        else:
+            tell("waits", live, failed)
+
+
 def main(words: list[str]) -> int:
     os.umask(0o022)
     try:
         match words:
+            case []:
+                signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
+                follow()
             case ["holds"]:
-                holds(f"{SIGNERS}.new")
+                with repository():
+                    holds(f"{SIGNERS}.new")
             case ["try"]:
-                print(tried(followed=False))
+                with repository():
+                    print(tried(followed=False))
             case ["try", "followed"]:
-                print(tried(followed=True))
+                with repository():
+                    print(tried(followed=True))
             case _:
                 return 64
     except Rubbish as why:
-        print(why)
+        log(why)
         return 1
     except Later as why:
-        print(why)
+        log(why)
         return LATER
     except NotOurs as commit:
-        print(f"not ours: {commit}")
+        log(f"not ours: {commit}")
         return NOT_OURS
     return 0
 
