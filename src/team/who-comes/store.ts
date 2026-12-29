@@ -149,6 +149,8 @@ function records(sql: Sql, teamId: string) {
   const waiting = new Set<string>();
   /** Answers that stand at Maybe or Out: whatever place they waited for is forgotten. */
   const left = new Set<string>();
+  /** Games where the records show a wait: an answer waiting, or moved up. */
+  const queued = new Set<string>();
   for (const row of sql
     .exec<{
       game_id: string;
@@ -156,8 +158,10 @@ function records(sql: Sql, teamId: string) {
       status: string;
       guest: number;
       wait_seq: number | null;
+      moved_up_at: number | null;
     }>(
-      `SELECT a.game_id, a.person_id, a.status, a.guest, a.wait_seq FROM availability a JOIN games g ON g.id = a.game_id
+      `SELECT a.game_id, a.person_id, a.status, a.guest, a.wait_seq, a.moved_up_at
+       FROM availability a JOIN games g ON g.id = a.game_id
        WHERE g.team_id = ?`,
       teamId,
     )
@@ -166,6 +170,8 @@ function records(sql: Sql, teamId: string) {
     held.add(at);
     if (row.wait_seq !== null) waiting.add(at);
     if (row.status !== "in") left.add(at);
+    if (row.wait_seq !== null || row.moved_up_at !== null)
+      queued.add(row.game_id);
     if (!row.guest) continue;
     guests.add(at);
     // Somebody from outside counts only in the games they answered.
@@ -196,6 +202,7 @@ function records(sql: Sql, teamId: string) {
     held,
     waiting,
     left,
+    queued,
     most: maximums(sql, teamId).skaters,
     suspended,
     goalie,
@@ -260,7 +267,7 @@ function crowdThen(data: Records, game: Game, at: number): Seat[] {
     out.push({ personId, kind });
   }
   const { most } = data;
-  if (most === null) return out;
+  if (most === null || !data.queued.has(game.id)) return out;
   // Somebody who has since left kept no mark of a wait: they waited if the places were taken before their In.
   return out.filter(({ personId, kind }) => {
     const mine = began.get(personId);
@@ -626,6 +633,24 @@ function estimate(
         game.season_ref,
       )
       .toArray().length;
+    // Games of that season with no sheet of the team's and no roll call: anyone may have played in them.
+    const uncounted = sql
+      .exec<{ games: number }>(
+        `SELECT COUNT(*) AS games FROM games g
+         WHERE g.team_id = ?1 AND g.provider = ?2 AND g.league_ref = ?3 AND g.kind = 'game'
+           AND g.status IN ('scheduled','final') AND g.archived_at IS NULL AND g.roll_call_confirmed_at IS NULL
+           AND g.season_ref = COALESCE((SELECT regular_ref FROM league_seasons
+             WHERE provider = ?2 AND league_ref = ?3 AND season_ref = ?4), ?4)
+           AND NOT EXISTS (SELECT 1 FROM game_player_stats s JOIN team_league_links l
+             ON l.team_id = g.team_id AND l.provider = g.provider AND l.league_ref = g.league_ref
+             AND l.league_team_ref = s.league_team_ref
+             WHERE s.provider = g.provider AND s.league_ref = g.league_ref AND s.game_ref = g.game_ref)`,
+        game.team_id,
+        game.provider,
+        game.league_ref,
+        game.season_ref,
+      )
+      .one().games;
     const linked = new Set(
       sql
         .exec<{ person_id: string }>(
@@ -644,7 +669,12 @@ function estimate(
       game.local_date,
       seasonKey(game),
     ) ?? [])
-      if (sheets && counter !== "exempt" && linked.has(personId))
+      if (
+        sheets &&
+        counter !== "exempt" &&
+        counter.games + uncounted < counter.minimum &&
+        linked.has(personId)
+      )
         out.add(personId);
   }
   const counted = crowd.filter((seat) => !out.has(seat.personId));

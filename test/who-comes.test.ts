@@ -306,6 +306,67 @@ describe("the records", () => {
       expect(teamRow(w).kinds).toEqual({ in: [10, 10] });
     }));
 
+  it.each([
+    ["set", null],
+    ["lowered", 12],
+  ])(
+    "counts everybody who left where the maximum was %s after the answers",
+    (_, before) =>
+      inServer((w) => {
+        saveGameSettings(w.sql, "t", { max_skaters: before });
+        w.game("g0", starts(0));
+        for (const [j, person] of PEOPLE.entries()) {
+          w.answer("g0", person, starts(0) - 6 * DAY + j);
+          w.mark("g0", person, j < 10 ? "here" : "no_show", starts(0) + HOUR);
+        }
+        // Nobody ever waited: p10 and p11 held places until they said Out.
+        for (const person of ["p10", "p11"])
+          w.answer("g0", person, starts(0) - DAY, "out");
+        saveGameSettings(w.sql, "t", { max_skaters: 10 });
+        w.tick(dayAfter(0));
+        expect(teamRow(w).kinds).toEqual({ in: [12, 10] });
+      }),
+  );
+
+  it("keeps a linked player in a playoff while uncounted games could reach the minimum", () =>
+    inServer((w) => {
+      for (let i = 0; i < 20; i++) w.week(i);
+      seedRules(w.core.storage);
+      chooseBook(w.sql, "t");
+      w.sql.exec(
+        "INSERT INTO league_seasons (provider, league_ref, season_ref, name, state, season_type, started_at, started_by, discovered_at) VALUES ('khl', '9941', '77', 'Fall', 'imported', 'fw', 1, 'm', 1)",
+      );
+      w.sql.exec(
+        "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES ('t', 'khl', '9941', '77', 'L1', 'm', 1)",
+      );
+      w.game("next", starts(20), "scheduled");
+      w.sql.exec(
+        "UPDATE games SET kind = 'playoff', provider = 'khl', league_ref = '9941', season_ref = '77' WHERE id = 'next'",
+      );
+      for (const person of PEOPLE.slice(0, 9))
+        w.answer("next", person, starts(20) - 6 * DAY);
+      const now = starts(20) - 2 * DAY;
+      w.tick(now);
+      // One sheet lists all nine; no other game has a sheet or a roll call.
+      w.sql.exec("DELETE FROM attendance");
+      w.sql.exec(
+        "UPDATE games SET provider = 'khl', league_ref = '9941', season_ref = '77', game_ref = id, roll_call_confirmed_at = NULL WHERE kind = 'game'",
+      );
+      for (const person of PEOPLE.slice(0, 9)) {
+        w.sql.exec(
+          "INSERT INTO player_league_links (person_id, provider, league_ref, player_ref, confirmed_by, confirmed_at) VALUES (?, 'khl', '9941', ?, 'm', 1)",
+          person,
+          person,
+        );
+        w.sql.exec(
+          `INSERT INTO game_player_stats (provider, league_ref, game_ref, player_ref, league_team_ref, sheet_name, source,
+             sheet_hash, fetched_at) VALUES ('khl', '9941', 'g0', ?, 'L1', 'x', 'upload', 'h', 1)`,
+          person,
+        );
+      }
+      expect(willCome(w.sql, "next", now)?.will).toBeGreaterThanOrEqual(5);
+    }));
+
   it("keeps a linked player in a playoff while the season has no sheets", () =>
     inServer((w) => {
       for (let i = 0; i < 20; i++) w.week(i);
