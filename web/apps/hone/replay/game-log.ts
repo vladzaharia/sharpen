@@ -115,9 +115,9 @@ function possession(jumps: Jump[], spans: Window[]) {
   }
   return combine(samples);
 }
-/** Seconds between a goal of the score sheet and the same one seen on the film. */
+/** Seconds between a goal of the game and the same one seen on the film. */
 const near = 15;
-/** A goal found from the score sheet and the one seen on the film are one row, which plays the clip of the one seen. */
+/** A goal of the game and the one seen on the film are one row, which plays the clip of the one seen. */
 function together(jumps: Jump[], highlights: ReplayHighlight[]) {
   const left = new Set(highlights);
   // One set by hand has its own id, and stays as it was set.

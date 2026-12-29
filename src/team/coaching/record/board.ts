@@ -10,7 +10,9 @@ type Pictures = {
   clock: (number | null)[];
   period: (number | null)[];
 };
-type Mark = { at: number; period: number; left: number };
+/** `period` null: the board's was never read. */
+type Mark = { at: number; period: number | null; left: number };
+type Timed = Mark & { period: number };
 /** A number that went up. */
 export type BoardGoal = {
   side: "home" | "guest";
@@ -27,6 +29,10 @@ export type BoardGoal = {
   /** When the puck left the net, each time, and when play came to rest. */
   puck: number[];
   rest: number | null;
+  /** A number fell around it, so that it may only be that number put right: entered wrong, or read low for long. */
+  fell?: boolean;
+  /** It came while a number stood that did not stay: the score here may be wrong. */
+  unsure?: boolean;
 };
 /** A goal both have. `at` in seconds of the film. The score only where every goal of the sheet has a clock and a side. */
 export type AgreedGoal = {
@@ -178,6 +184,43 @@ function stays(
   return out;
 }
 
+/** Where a side's number fell: since when it had shown the higher one, and when it was lower. */
+type Fall = { side: BoardGoal["side"]; since: number; at: number };
+
+function falls(part: Scoreboard, times: number[]) {
+  return (["home", "guest"] as const).flatMap((side) => {
+    const out: Fall[] = [];
+    let [high, since] = [-1, 0];
+    for (const [i, value] of spread(part[side]).entries()) {
+      if (value === null || value === high) continue;
+      if (value < high) out.push({ side, since, at: times[i] as number });
+      [high, since] = [value, times[i] as number];
+    }
+    return out;
+  });
+}
+
+/** The marks of the goals, in their order, that a fallen number throws into doubt. */
+const doubted = (goals: BoardGoal[], down: Fall[]) =>
+  goals.map((goal, i): BoardGoal => {
+    const before = goals[i - 1]?.by ?? 0;
+    const own = goals.slice(0, i).findLast((g) => g.side === goal.side);
+    // Either side's since the change before, or its own since its last: that one is back where it was.
+    const fell = down.some(
+      ({ side, at }) =>
+        at <= goal.by + LAG &&
+        at > (side === goal.side ? (own?.by ?? 0) : before),
+    );
+    // It is set right by that side's next number, or else by the next of the other.
+    const unsure = down.some(({ side, since, at }) => {
+      const right =
+        goals.find((g) => g.side === side && g.by >= at) ??
+        goals.find((g) => g.by >= at);
+      return goal.by >= since && goal.by < (right?.by ?? at);
+    });
+    return { ...goal, ...(fell && { fell }), ...(unsure && { unsure }) };
+  });
+
 /** The board's goals with what the film shows around each. `play`: the usual skater's pace at every look. */
 export function boardGoals(
   part: Scoreboard,
@@ -210,7 +253,6 @@ export function boardGoals(
       known(pictures, period, left.i, step) ??
       known(pictures, period, left.i, step === 1 ? -1 : 1);
     const number = shown?.value ?? change;
-    if (number === null) return;
     return { at: times[left.i] as number, period: number, left: left.value };
   };
   const seen = part.changes.map((change) => {
@@ -240,17 +282,19 @@ export function boardGoals(
     };
   });
   // A side shoots at one net in periods 1 and 3 and at the other in 2: the net where the puck was last, most often.
-  const turned = ({ side, marks }: BoardGoal) =>
-    marks && marks[1].period <= 3
-      ? (side === "home") === (marks[1].period !== 2)
+  const turned = ({ side, marks }: BoardGoal) => {
+    const period = marks?.[0].period === null ? null : marks?.[1].period;
+    return period != null && period <= 3
+      ? (side === "home") === (period !== 2)
       : undefined;
+  };
   let votes = 0;
   for (const { goal, nets } of seen) {
     const turn = turned(goal);
     const [l, r] = nets.map((net) => net.at(-1) ?? 0) as [number, number];
     if (turn !== undefined && l !== r) votes += r > l === turn ? 1 : -1;
   }
-  return seen.map(({ goal, nets }) => {
+  const goals = seen.map(({ goal, nets }) => {
     const turn = turned(goal);
     return {
       ...goal,
@@ -260,6 +304,7 @@ export function boardGoals(
           : (nets[turn === votes > 0 ? 1 : 0] as number[]),
     };
   });
+  return doubted(goals, falls(part, times));
 }
 
 /** Game time, from the first faceoff on. Overtime follows the third period, however long it is. */
@@ -269,8 +314,11 @@ const played = ({ period, left }: { period: number; left: number }) =>
 type Goal = SheetGoal & { left: number; i: number };
 type Slot = { goal: BoardGoal };
 
+const timed = (marks: BoardGoal["marks"]): marks is [Timed, Timed] =>
+  marks?.every(({ period }) => period !== null) === true;
+
 const fits = (goal: Goal, { goal: { marks } }: Slot) =>
-  marks !== null &&
+  timed(marks) &&
   goal.period >= marks[0].period &&
   goal.period <= marks[1].period &&
   played(goal) >= Math.min(played(marks[0]), played(marks[1]) - LAG) - SPARE &&
@@ -295,7 +343,7 @@ const count = (goals: BoardGoal[]) => goals.reduce((n, g) => n + g.count, 0);
 /** When a goal was, by its change. `from`: it was later than this. */
 function moment({ left, period }: Goal, { goal }: Slot, from: number) {
   const { stood, rest, after, by } = goal;
-  const [first, last] = goal.marks as [Mark, Mark];
+  const [first, last] = goal.marks as [Timed, Timed];
   if (stood && period === last.period && Math.abs(stood.left - left) <= SPARE)
     return stood.at;
   const puck = goal.puck.filter((t) => t > from);
@@ -390,7 +438,7 @@ export function agree(
             );
             at.set(goal.i, second);
             last = { goal, at: second };
-            const [first] = slot.goal.marks as [Mark, Mark];
+            const [first] = slot.goal.marks as [Timed, Timed];
             if (played(goal) < played(first)) late++;
           }
           const whole =
@@ -417,4 +465,74 @@ export function agree(
       }
   }
   return found ?? { goals: [], late: 0, board: count(board) };
+}
+
+/** A league's final score of one of our games. */
+export type Final = { ours: number; theirs: number; shootout: boolean };
+
+/**
+ * Without a sheet: the board's goals of the one game on the film whose two sides add up exactly to the final, which also
+ * says which side is ours. A final of two equal numbers cannot say that, and shows none. A goal is shown where its change
+ * is of one, no number fell around it, the window is at most `LAG` long, and the film has something that says when.
+ * `sums`: home and guest of each game.
+ */
+export function byFinal(board: BoardGoal[], { ours, theirs, shootout }: Final) {
+  const games = [...new Set(board.map((b) => b.game))].map((game) =>
+    board.filter((b) => b.game === game).sort((a, b) => a.by - b.by),
+  );
+  const sums = games.map((goals) =>
+    (["home", "guest"] as const).map((side) =>
+      count(goals.filter((g) => g.side === side)),
+    ),
+  );
+  const none = { proven: false, sums, goals: [] as AgreedGoal[] };
+  // A shootout adds one goal to the winner's final, and to no other.
+  if (ours === theirs || (shootout && Math.abs(ours - theirs) !== 1))
+    return none;
+  const fit = games.flatMap((goals, i) => {
+    const [home, guest] = sums[i] as number[];
+    if (home === ours && guest === theirs)
+      return { goals, us: "home" as const };
+    if (home === theirs && guest === ours)
+      return { goals, us: "guest" as const };
+    return [];
+  });
+  const [only] = fit;
+  if (!only || fit.length > 1) return none;
+  const { us } = only;
+  let { goals } = only;
+  if (shootout) {
+    // The winner's last number is the shootout's, put up after all else: it is no goal on the film.
+    const [before, last] = [goals.at(-2), goals.at(-1) as BoardGoal];
+    if (
+      (last.side === us) !== ours > theirs ||
+      (before && last.after < before.by)
+    )
+      return none;
+    goals = goals.slice(0, -1);
+  }
+  let [mine, other, from] = [0, 0, -1];
+  const shown = goals.flatMap((goal): AgreedGoal[] => {
+    const side = goal.side === us ? "ours" : "theirs";
+    if (side === "ours") mine += goal.count;
+    else other += goal.count;
+    const { marks, stood, rest, after, by } = goal;
+    if (goal.count !== 1 || goal.fell || !marks || by - after > LAG) return [];
+    // A stop says when only if the clock still reads it at the change: else play went on after it.
+    const at = [
+      stood && Math.abs(stood.left - marks[1].left) <= SPARE ? stood.at : null,
+      goal.puck.at(-1),
+      rest,
+    ].find((t): t is number => t != null && t > from);
+    if (at === undefined) return [];
+    from = at;
+    // Where a change of the other side may have come first or after, nobody knows the score here.
+    const ordered =
+      !goal.unsure &&
+      goals.every(
+        (o) => o.side === goal.side || o.by <= after || o.after >= by,
+      );
+    return [{ side, at, ...(ordered && { score: `${mine}–${other}` }) }];
+  });
+  return { proven: true, sums, goals: shown };
 }

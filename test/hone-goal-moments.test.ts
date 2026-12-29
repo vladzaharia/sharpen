@@ -40,6 +40,7 @@ import {
 import { keyOf } from "../src/team/coaching/resources";
 import { runGameMerged } from "../src/team/league/game-merged";
 import { teamModule } from "../src/team/module";
+import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { part as boardPart, change } from "./fixtures/record/board";
 import { head } from "./fixtures/record/readings";
 import scoreboard from "./fixtures/record/scoreboard.json";
@@ -1049,6 +1050,7 @@ describe("in the Workshop", () => {
     expect(logged("goal_ties")).toEqual([
       {
         event: "goal_ties",
+        proof: "sheet",
         ...{ sheet: 4, agreed: 3, late: 3 },
         ...{ board_only: 0, sheet_only: 1, no_board: 0 },
       },
@@ -1083,6 +1085,80 @@ describe("in the Workshop", () => {
     expect(await shown()).toEqual([]);
     await db((sql) => sql.exec("DROP TABLE hone_goal_moments"));
     expect(await shown()).toEqual([]);
+  });
+
+  it("shows the board's goals that the league's final proves, until a sheet comes", async () => {
+    await record("", board);
+    await played();
+    const shown = async () => {
+      expect(await tick()).toBe(0);
+      return (await db((sql) => shownGoals(sql, "t", "game-one"))).map(
+        (g) => `${g.forTeam} ${g.score}`,
+      );
+    };
+    const set = (change: string) =>
+      db((sql) => sql.exec(`UPDATE games SET ${change} WHERE id='one'`));
+    await tick();
+    expect((await row())?.agreed).toBeNull();
+    // Films read before the final counted are gone through again, by the step, from their record.
+    await db((sql) => {
+      sql.exec("UPDATE games SET result_source='league' WHERE id='one'");
+      sql.exec("UPDATE hone_goal_moments SET next_at=NULL");
+      TEAM_SCHEMA_MIGRATIONS.find(
+        (step) => step.name === "team-0130-goals-by-final",
+      )?.run(sql);
+    });
+    expect((await row())?.board).toBeNull();
+    expect(await tick()).toBeGreaterThan(100);
+    // 4–0 is not what the board has.
+    expect(await shown()).toEqual([]);
+    await set("goals_for=2,goals_against=1");
+    const proven = ["true 1–0", "false 1–1", "true 2–1"];
+    expect(await shown()).toEqual(proven);
+    expect(logged("goal_ties")).toMatchObject([
+      { proof: "none", final: [4, 0], board: [[2, 1]], shown: 0 },
+      { proof: "final", final: [2, 1], board: [[2, 1]], shown: 3 },
+    ]);
+    for (const no of ["status='forfeit'", "result_source='ca'"]) {
+      await set(no);
+      expect(await shown()).toEqual([]);
+      await set("status='final',result_source='league'");
+      expect(await shown()).toEqual(proven);
+    }
+    // The sheet comes, and says who scored by its own goals alone.
+    await db((sql) =>
+      sheet(sql, [
+        { period: 1, left: 655 },
+        { period: 1, left: 620, ref: "them" },
+      ]),
+    );
+    expect(await shown()).toEqual(["true 1–0", "false 1–1"]);
+    await db((sql) => sheet(sql, []));
+    expect(await shown()).toEqual(proven);
+    // The final is corrected.
+    await set("goals_for=3");
+    expect(await shown()).toEqual([]);
+  });
+
+  it("leaves a film that has a sheet alone when finals begin to count", async () => {
+    await record("", board);
+    await played();
+    await db((sql) =>
+      sheet(sql, [
+        { period: 1, left: 655 },
+        { period: 1, left: 620, ref: "them" },
+      ]),
+    );
+    await tick();
+    const before = await row();
+    expect(before?.agreed).toHaveLength(2);
+    await db((sql) =>
+      TEAM_SCHEMA_MIGRATIONS.find(
+        (step) => step.name === "team-0130-goals-by-final",
+      )?.run(sql),
+    );
+    expect(await row()).toEqual(before);
+    expect(await wake()).toBeUndefined();
   });
 
   it("keeps the goals of a film without a readable board, and shows none", async () => {
