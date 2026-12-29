@@ -35,8 +35,8 @@ TOKEN = "a-run"
 class Drawn(Bodies):
     """The drawn rink, and at the end what a network without a fault would have read, if it read any."""
 
-    def __init__(self, *args: Any) -> None:
-        super().__init__(*args, known=[RINK], use=USE)
+    def __init__(self, *args: Any, **more: Any) -> None:
+        super().__init__(*args, known=[RINK], use=USE, **more)
 
     def finish(self):
         for ident, (first, kind, spots) in places().items():
@@ -65,6 +65,12 @@ class Spans(unittest.TestCase):
         ):
             with self.subTest(other=other), self.assertRaises(contract.JobError):
                 contract.bodies_order(order(**other))
+
+    def test_a_map_drawn_from_a_film_comes_along(self) -> None:
+        self.assertEqual(contract.bodies_order(order(rink="{}")).rink, "{}")
+        for rink in (1, "x" * (contract.RINK_BYTES + 1)):
+            with self.assertRaises(contract.JobError):
+                contract.bodies_order(order(rink=rink))
 
 
 class Job(unittest.TestCase):

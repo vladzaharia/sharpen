@@ -14,6 +14,7 @@ import { type Handover, handover, handWeights, liveWeights } from "../weights";
 import { type BodyJob, type BodyUpdate, bodyLimit } from "./bodies";
 import { type Head, headKey, type Made, recordKey, validHead } from "./form";
 import { madeIn } from "./making";
+import { isMapOf, keptRink } from "./rinks";
 import {
   lateWait,
   nameBody,
@@ -55,6 +56,9 @@ type Work = {
   etag?: string;
   head?: Head;
   lens?: ReplayManifest["lens"];
+  view?: ReplayManifest["view"];
+  /** The kept map, where the record's rink was drawn from a film. */
+  rink?: string;
   pieces: Piece[];
   /** The program in the container, by the mark of its start, and how many there were. */
   program?: string;
@@ -258,13 +262,19 @@ export class BodyWork {
     ]);
     if (!validHead(head) || !validReplayManifest(replay))
       return this.end(work, "failed");
-    // The program cuts 2:1 pictures only, whose index has a lens and no span, and knows the maps it is built with: none
-    // that was found in a film. Said before a container is paid for.
-    if (!replay.lens || replay.view || head.rink.id.startsWith("found-"))
+    // The program cuts whole-rink pictures, whose index has a lens. It is built with its maps: one drawn from a film it
+    // has to be handed, the very one the record was made with. Said before a container is paid for.
+    const found = head.rink.id.startsWith("found-");
+    const rink = found
+      ? await keptRink(env.HONE_FILM, work.job.sheet)
+      : undefined;
+    if (!replay.lens || (found && !isMapOf(rink, head.rink)))
       return this.end(work, "uncut");
     work.etag = record.etag;
     work.head = head;
     work.lens = replay.lens;
+    work.view = replay.view;
+    work.rink = rink;
     // A piece from a flat camera has no map: nobody's place in it is known.
     work.pieces = replay.parts.flatMap(({ start, seconds, plain }, n) =>
       plain ? [] : [{ n, start, seconds }],
@@ -418,6 +428,8 @@ export class BodyWork {
         body: JSON.stringify({
           head,
           lens: work.lens,
+          view: work.view,
+          rink: work.rink,
           pieces: work.pieces,
           closed,
         }),

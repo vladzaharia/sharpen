@@ -45,6 +45,7 @@ import {
   outdateBodies,
   writeNumbers,
 } from "../src/team/coaching/record/numbers";
+import { keepRink } from "../src/team/coaching/record/rinks";
 import {
   bodyBytes,
   lateWait,
@@ -444,13 +445,34 @@ describe("the bodies of a film", () => {
     ]);
   });
 
-  // It cuts 2:1 pictures only, and knows only the maps it is built with.
+  const drawn = { ...made.rink, id: "found-0123456789ab" };
+  const sheet = { venue: "Sno-King Renton", surface: "Large Ice" };
+
+  it("hand the program a picture's own span and the map drawn from its film", async () => {
+    const map = JSON.stringify({ sheet_id: drawn.id, version: drawn.version });
+    // Kept under the names the building's directory uses, which are what an order asks for.
+    await keepRink(real.HONE_FILM, { ...sheet, surface: "Rink #1" }, map);
+    await db((sql) =>
+      sql.exec(
+        "UPDATE hone_jobs SET request=?",
+        JSON.stringify({ recording: sheet }),
+      ),
+    );
+    const m = await begun();
+    await real.HONE_FILM.put(
+      `${prefix}index.json`,
+      JSON.stringify({ ...replay, view: [180, 45] }),
+    );
+    await real.HONE_FILM.put(
+      headKey(prefix),
+      JSON.stringify({ ...(await stored()), rink: drawn }),
+    );
+    await m.go();
+    expect(m.host.posts[0]).toMatchObject({ view: [180, 45], rink: map });
+  });
+
+  // It is built with its maps: one drawn from a film must be the one that is kept for the sheet.
   it.each([
-    [
-      "of a picture with a span of its own",
-      "index.json",
-      { ...replay, view: [180, 45] },
-    ],
     [
       "of a picture the replay has no lens for",
       "index.json",

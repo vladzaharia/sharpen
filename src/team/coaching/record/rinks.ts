@@ -12,6 +12,19 @@ const mapBytes = 16 * 1024;
 const fileOf = ({ venue, surface }: Sheet) =>
   `rinks/${sha256Hex(new TextEncoder().encode(JSON.stringify([venue, surface])))}.json`;
 
+/** Whether a kept map is the one a record's rink was named by: another drawing of the sheet has another name. */
+export function isMapOf(
+  map: string | undefined,
+  rink: { id: string; version: number },
+) {
+  try {
+    const drawn = JSON.parse(map ?? "null");
+    return drawn?.sheet_id === rink.id && drawn?.version === rink.version;
+  } catch {
+    return false;
+  }
+}
+
 /** Without one the program draws the sheet afresh, so no film waits or fails for it. */
 export async function keptRink(bucket: R2Bucket, sheet?: Sheet) {
   if (!sheet) return;
