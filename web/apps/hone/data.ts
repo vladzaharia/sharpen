@@ -97,7 +97,9 @@ export type Visit = {
   watch?: string;
 };
 
-export type Opened = "numbers" | "follow-up" | "dates";
+/** The pages of old that open by themselves, as an address marks them. */
+export const openedViews = ["numbers", "follow-up", "dates"] as const;
+export type Opened = (typeof openedViews)[number];
 
 /** A visit that stays the page it asks for: Reviews does not take it back. */
 export const opened = (view: Opened, visit: Visit): Visit => ({
