@@ -29,7 +29,6 @@ import {
 } from "../hone-replay-check.mjs";
 import { dates, gameId } from "../hone-replay-fixture.mjs";
 import { scrimmagePage } from "../hone-scrimmage-page.mjs";
-import { unfold } from "../hone-training-check.mjs";
 import {
   installPhone,
   phoneAgenda,
@@ -190,9 +189,8 @@ export async function enter(t, options, traffic) {
     // That page has its film in it. What is read from here on is the hub's own.
     if (traffic) traffic.replays.length = 0;
     await review.click();
-    await heading(page, "Reviews");
-    await unfold(page, "Skating");
-    await heading(page, "Shifts");
+    await scrimmagePage(page).shows(dates[0], "0");
+    await scrimmagePage(page).shifts.waitFor();
     assert.equal(
       new URL(page.url()).searchParams.get("game"),
       `scrimmage-${dates[0]}`,
