@@ -1,5 +1,6 @@
 import { runInDurableObject } from "cloudflare:test";
 import { env as bindings } from "cloudflare:workers";
+import { Temporal } from "@js-temporal/polyfill";
 import {
   afterAll,
   afterEach,
