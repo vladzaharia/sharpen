@@ -458,6 +458,21 @@ describe("films and the networks", () => {
     expect(await only()).toEqual(job);
   });
 
+  it("are read with the released network once the operator says released only", async () => {
+    await game("read", { versions: versionsNow(), nets: { numbers: other } });
+    await keeps(other, 1, true);
+    const coordinator = real.HONE_COORDINATOR.getByName("installation");
+    await coordinator.setNetworksWord(
+      "released",
+      "itself",
+      "100000000000000900",
+    );
+    expect((await only()).nets).toEqual([]);
+    await runInDurableObject(coordinator, (_, { storage }) =>
+      storage.deleteAll(),
+    );
+  });
+
   it("are due for a settled network other than theirs, but not where nothing asked it", async () => {
     const versions = versionsNow();
     await game("asked", { versions });

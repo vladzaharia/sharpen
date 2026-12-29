@@ -96,6 +96,11 @@ type Last = {
   /** Absent where its numbers were refused. */
   report?: Report;
 };
+/** For each part, what a new job takes and since when; no day where only the released one was ever live. */
+export type NetworksNow = {
+  word: Word["word"];
+  parts: { part: Part; learned: boolean; since?: number }[];
+};
 export type MachineNow = {
   word: StopWord;
   last?: Omit<Last, "origin">;
@@ -187,6 +192,24 @@ export class MachineNotes {
       if (from === to) return "saved";
       if (from !== seen) return "changed";
       this.#storage.kv.put("word", to);
+      this.#storage.kv.put("untold", [
+        ...this.untold(),
+        { id: crypto.randomUUID(), operatorId, at: Date.now(), from, to },
+      ]);
+      return "saved";
+    });
+  }
+  /** As `setWord`, for which networks new jobs take. */
+  setNetworks(
+    to: Word["word"],
+    seen: Word["word"],
+    operatorId: string,
+  ): "saved" | "changed" {
+    return this.#storage.transactionSync(() => {
+      const from = this.netsWord();
+      if (from === to) return "saved";
+      if (from !== seen) return "changed";
+      this.#storage.kv.put("networks-word", to);
       this.#storage.kv.put("untold", [
         ...this.untold(),
         { id: crypto.randomUUID(), operatorId, at: Date.now(), from, to },
@@ -346,6 +369,20 @@ export class MachineNotes {
             f.inRow >= failedTwice,
         ),
     );
+  }
+  networksNow(): NetworksNow {
+    const live = this.netsNow();
+    return {
+      word: this.netsWord(),
+      parts: (["numbers", "puck-judge"] as const).map((part) => {
+        const row = live.find((one) => one.part === part);
+        return {
+          part: part === "numbers" ? "numbers" : "puck",
+          learned: !!row && row.net.sha256 !== row.floor,
+          ...(row?.since && { since: row.since }),
+        };
+      }),
+    };
   }
   /** Counts the failures in a row of each network a job had. The second one is told to the store at once. */
   async netsRan(job: string, { nets, said, refused = [] }: NetsRan) {

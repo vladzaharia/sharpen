@@ -1085,6 +1085,41 @@ describe("Hone+ model files", () => {
     );
   });
 
+  it("takes the released network once the operator says released only", async () => {
+    const coordinator = () =>
+      (env as unknown as Env).HONE_COORDINATOR.getByName("installation");
+    await runInDurableObject(coordinator(), (_, { storage }) =>
+      storage.kv.put("networks", {
+        v: 1,
+        count: null,
+        networks: [
+          {
+            part: "puck-judge",
+            floor: released["puck-judge"].live,
+            net: { sha256: "a".repeat(64), bytes: 1 },
+            since: 1,
+            settled: true,
+          },
+        ],
+      }),
+    );
+    expect(await coordinator().netsNow()).toHaveLength(1);
+    await coordinator().setNetworksWord(
+      "released",
+      "itself",
+      "100000000000000900",
+    );
+    const h = await setup();
+    const store = weightStore();
+    h.host.weights = store.bucket;
+    await h.start();
+    for (let i = 0; i < 12 && !sent(h).length; i++) await h.step();
+    expect((await h.snapshot()).run).toMatchObject({ nets: [] });
+    await runInDurableObject(coordinator(), (_, { storage }) =>
+      storage.deleteAll(),
+    );
+  });
+
   it("goes on to the review with an older container", async () => {
     const h = await setup();
     const store = weightStore();

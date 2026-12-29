@@ -13,6 +13,7 @@ import {
   counted,
   FILM_WORK,
   FIND_ACTION,
+  NETWORKS_WORD,
 } from "../../../../src/copy";
 import { dayOfDate } from "../../../../src/core/game-clock";
 import type { PlatformAudit } from "../../../../src/core/platform";
@@ -50,8 +51,10 @@ const ACTIONS: Record<string, string> = {
   "app-minimum": "Set the oldest version",
   "app-newest": "Corrected the newest build",
   "film-work": "Changed film work",
+  "networks-word": "Changed new networks",
 };
 
+const FILM_WORDS = { ...FILM_WORK, ...NETWORKS_WORD };
 const actionLabel = (action: string) => ACTIONS[action] ?? "Unknown action";
 const normalize = (text: string) => text.trim().normalize("NFKC").toLowerCase();
 
@@ -178,7 +181,7 @@ export function Log({ audit }: { audit: PlatformAudit[] }) {
               const on = app
                 ? `${app.app} on ${systemName(app.system)}: ${changed(app)}`
                 : film
-                  ? `${FILM_WORK[film.from]} to ${FILM_WORK[film.to]}`
+                  ? `${FILM_WORDS[film.from]} to ${FILM_WORDS[film.to]}`
                   : (entry.name ??
                     (entry.accountId ? "Unknown account" : "Unknown server"));
               const to = app

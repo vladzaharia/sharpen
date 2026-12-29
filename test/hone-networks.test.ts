@@ -84,6 +84,16 @@ describe("the list of networks a job takes", () => {
     expectLogs("film_networks_failed");
   });
 
+  it("says for each part whether it is learned and since when", async () => {
+    await asks(
+      answer(numbers, { ...judge, net: { sha256: judge.floor, bytes: 5 } }),
+    );
+    expect((await coordinator().networksNow()).parts).toEqual([
+      { part: "numbers", learned: true, since: 7 },
+      { part: "puck", learned: false, since: 7 },
+    ]);
+  });
+
   it("is empty under the word released", async () => {
     await asks(answer(numbers, judge));
     await runInDurableObject(coordinator(), (_, { storage }) =>

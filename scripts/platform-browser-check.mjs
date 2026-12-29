@@ -333,6 +333,11 @@ try {
     };
     let machine = null;
     let learned = null;
+    const released = [
+      { part: "numbers", learned: false },
+      { part: "puck", learned: false },
+    ];
+    let networks = { word: "itself", parts: released };
     const comment = { kind: "play", verdict: "down", reason: null };
     let ratings = {
       counts: [
@@ -459,7 +464,9 @@ try {
             : { status: 503, json: { error: "Couldn’t load" } },
         );
       if (path === "/api/platform/film")
-        return route.fulfill({ json: { csrf: "csrf-token", machine } });
+        return route.fulfill({
+          json: { csrf: "csrf-token", machine, networks },
+        });
       if (path === "/api/platform/film/learning")
         return route.fulfill({ json: { learned } });
       if (path === "/api/platform/ratings")
@@ -1912,6 +1919,39 @@ try {
       // Now, the last night, two exceptions, the failure and the two lines of the month.
       await shows("learning", "Films failed three times", 7);
       await film.getByText("Last night", { exact: true }).waitFor();
+      const parts = page.getByRole("list", { name: "Networks", exact: true });
+      machine = { ...machine, failures: [], reading: undefined };
+      learned = { night: null, exceptions: [], stuck: null };
+      await shows("released", filled, 3);
+      assert.equal(await parts.getByText("Released").count(), 2);
+      networks = {
+        word: "itself",
+        parts: [
+          { part: "numbers", learned: true, since: now - 2 * day },
+          released[1],
+        ],
+      };
+      await shows("learned", filled, 3);
+      await parts.getByText("Learned").waitFor();
+      learned = {
+        night: null,
+        stuck: null,
+        exceptions: [
+          { what: "back", part: "numbers", bar: "sure" },
+          { what: "games", part: "puck", side: "teach", needed: 3 },
+          { what: "games", part: "numbers", side: "trial", needed: 1 },
+          { what: "long", films: 2 },
+        ],
+      };
+      await shows("exceptions", "Numbers: went back, fewer sure numbers", 7);
+      learned = null;
+      await shows("silent", filled, 3);
+      await page.getByRole("radio", { name: "Released only" }).check();
+      await page.getByRole("button", { name: "Save", exact: true }).waitFor();
+      await noOverflow("new networks chosen");
+      await page.screenshot({
+        path: `${output}/saved-film-chosen-${name}.png`,
+      });
     }
     if (runs("ratings")) {
       const shows = async (state, text) => {

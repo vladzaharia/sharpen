@@ -11,7 +11,7 @@ import {
   Segmented,
   toast,
 } from "../../../../packages/ui/src";
-import { FILM_WORK } from "../../../../src/copy";
+import { FILM_WORK, NETWORKS_WORD } from "../../../../src/copy";
 import {
   dayLabel,
   daysAway,
@@ -22,6 +22,7 @@ import {
 import type {
   Learned,
   MachineNow,
+  NetworksNow,
   Part,
 } from "../../../../src/team/coaching/places/machine";
 import type { StopWord } from "../../../../src/team/coaching/places/report";
@@ -36,7 +37,7 @@ import { inside, lately } from "./days";
 import { Screen } from "./parts";
 import { SavedFilm, useSavedFilm } from "./saved-film";
 
-type Read = { csrf: string; machine: MachineNow | null };
+type Read = { csrf: string; machine: MachineNow | null; networks: NetworksNow };
 
 /** The courier asks every few seconds: three missed asks and it is not there. */
 const gone = 90_000;
@@ -47,6 +48,10 @@ const WORDS = (Object.keys(FILM_WORK) as StopWord[]).map((value) => ({
   value,
   label: FILM_WORK[value],
 }));
+type NetworksWord = NetworksNow["word"];
+const NETWORKS = (Object.keys(NETWORKS_WORD) as NetworksWord[]).map(
+  (value) => ({ value, label: NETWORKS_WORD[value] }),
+);
 const BUSY: Record<string, string> = {
   house: "Busy with something else",
   memory: "Low on memory",
@@ -88,15 +93,55 @@ const BAR: Record<
   open: "too much left open",
 };
 
+/** Why a network was taken back. */
+const BACK: Record<
+  NonNullable<Extract<Exception, { what: "back" }>["bar"]>,
+  string
+> = {
+  answered: "fewer sure numbers",
+  sure: "fewer sure numbers",
+  offRoster: "more off the roster",
+  agree: "agrees less",
+  open: "more left open",
+  seen: "puck seen less",
+  tooFast: "puck too fast",
+  twoPlaces: "puck in two places",
+  outside: "puck off the ice",
+  hidden: "puck hidden more",
+};
+/** What games are still needed for. */
+const SIDE: Record<
+  NonNullable<Extract<Exception, { what: "games" }>["side"]>,
+  string
+> = {
+  teach: "teaching",
+  choose: "choosing",
+  exam: "the exam",
+  trial: "the trial",
+};
+
+const games = (needed: number) =>
+  `${count(needed)} more ${needed === 1 ? "game" : "games"} needed for`;
+
 /** Nothing for a word this page does not know: the store may be newer than the page. */
 function exception(one: Exception) {
   switch (one.what) {
-    case "games":
-      // This line speaks of the exam's games only.
-      if (one.side && one.side !== "exam") return;
-      return `Nothing to do: ${one.needed} more ${one.needed === 1 ? "game" : "games"} needed for the exam`;
+    case "games": {
+      // The older form names no part and means the exam.
+      const side = SIDE[one.side ?? "exam"];
+      if (!side) return;
+      return one.part
+        ? `${PART[one.part]}: ${games(one.needed)} ${side}`
+        : `Nothing to do: ${games(one.needed)} ${side}`;
+    }
     case "heads":
       return `${count(one.missing)} game ${one.missing === 1 ? "record" : "records"} can’t be read`;
+    case "long":
+      return `${count(one.films)} ${one.films === 1 ? "film" : "films"} too long to read`;
+    case "back":
+      return [`${PART[one.part]}: went back`, one.bar && BACK[one.bar]]
+        .filter(Boolean)
+        .join(", ");
     case "failed":
       return [`${PART[one.part]}: exam failed`, one.bar && BAR[one.bar]]
         .filter(Boolean)
@@ -191,25 +236,23 @@ export function MachinePage() {
   return (
     <Screen title="Film" sign={<Sign of="film" />}>
       <PrivateRead query={query} what="film">
-        {({ machine, csrf }) =>
-          machine ? <Machine machine={machine} csrf={csrf} /> : <NoMachine />
-        }
+        {({ machine, networks, csrf }) => (
+          <Film machine={machine} networks={networks} csrf={csrf} />
+        )}
       </PrivateRead>
     </Screen>
   );
 }
 
-function NoMachine() {
-  const saved = useSavedFilm();
-  return (
-    <RowList label="Film" cells={{ action: saved.isError }}>
-      <ListRow item="now" name="No film machine" />
-      <SavedFilm query={saved} />
-    </RowList>
-  );
-}
-
-function Machine({ machine, csrf }: { machine: MachineNow; csrf: string }) {
+function Film({
+  machine,
+  networks,
+  csrf,
+}: {
+  machine: MachineNow | null;
+  networks: NetworksNow;
+  csrf: string;
+}) {
   const client = useQueryClient();
   const form = useId();
   const saved = useSavedFilm();
@@ -224,34 +267,58 @@ function Machine({ machine, csrf }: { machine: MachineNow; csrf: string }) {
   }).data?.learned;
   // What is chosen and not saved, and the saved word it was chosen over.
   const [draft, setDraft] = useState<{ word: StopWord; from: StopWord }>();
+  const [nets, setNets] = useState<{
+    word: NetworksWord;
+    from: NetworksWord;
+  }>();
   const [asked, setAsked] = useState(false);
   const read = ["platform", "film"];
   const refresh = () => client.invalidateQueries({ queryKey: read });
+  const clear = () => {
+    setDraft(undefined);
+    setNets(undefined);
+  };
   const write = useMutation({
-    mutationFn: (change: { word: StopWord; seen: StopWord }) =>
-      post<{ saved: true }>("/api/platform/film", "", csrf, change),
+    mutationFn: async (change: {
+      work?: { word: StopWord; seen: StopWord };
+      networks?: { word: NetworksWord; seen: NetworksWord };
+    }) => {
+      if (change.work) await post("/api/platform/film", "", csrf, change.work);
+      if (change.networks)
+        await post("/api/platform/film/networks", "", csrf, change.networks);
+    },
     onSuccess: async () => {
       await refresh();
       void client.invalidateQueries({ queryKey: ["platform", "audit"] });
-      setDraft(undefined);
+      clear();
       toast("Film saved", "success", "platform:film");
     },
     onError: async (error) => {
       if (!(error instanceof ApiError) || error.status !== 409) return;
       toast(error.message, "error", "platform:film");
-      setDraft(undefined);
+      clear();
       write.reset();
       await refresh();
     },
   });
-  // Another operator changed the word: what was chosen over the old one goes.
-  if (draft && !write.isPending && draft.from !== machine.word)
+  // Another operator changed a word: what was chosen over the old one goes.
+  if (draft && !write.isPending && draft.from !== machine?.word)
     setDraft(undefined);
-  const word = draft?.word ?? machine.word;
+  if (nets && !write.isPending && nets.from !== networks.word)
+    setNets(undefined);
+  const word = draft?.word ?? machine?.word;
+  const netsWord = nets?.word ?? networks.word;
+  const workDirty = !!machine && word !== machine.word;
+  const netsDirty = netsWord !== networks.word;
   const save = () => {
-    if (draft) write.mutate({ word: draft.word, seen: draft.from });
+    write.mutate({
+      ...(workDirty &&
+        draft && { work: { word: draft.word, seen: draft.from } }),
+      ...(netsDirty &&
+        nets && { networks: { word: nets.word, seen: nets.from } }),
+    });
   };
-  const dirty = word !== machine.word;
+  const dirty = workDirty || netsDirty;
   const blocked = useBlocker({
     withResolver: true,
     disabled: !dirty || write.isPending,
@@ -259,29 +326,46 @@ function Machine({ machine, csrf }: { machine: MachineNow; csrf: string }) {
     shouldBlockFn: ({ current, next }) => current.pathname !== next.pathname,
   });
   useSaveShortcut(form);
-  const diffs = dirty
-    ? [
-        {
-          id: "word",
-          field: "word",
-          label: "Work",
-          was: FILM_WORK[machine.word],
-          now: FILM_WORK[word],
-        },
-      ]
-    : [];
+  const diffs = [
+    ...(machine && draft && workDirty
+      ? [
+          {
+            id: "word",
+            field: "word",
+            label: "Work",
+            was: FILM_WORK[machine.word],
+            now: FILM_WORK[draft.word],
+          },
+        ]
+      : []),
+    ...(netsDirty
+      ? [
+          {
+            id: "networks",
+            field: "networks",
+            label: "New networks",
+            was: NETWORKS_WORD[networks.word],
+            now: NETWORKS_WORD[netsWord],
+          },
+        ]
+      : []),
+  ];
   const discard = () => {
     write.reset();
-    setDraft(undefined);
+    clear();
     toast("Changes discarded", "neutral", {
       scope: "platform:film",
-      undo: () => setDraft(draft),
+      undo: () => {
+        setDraft(draft);
+        setNets(nets);
+      },
     });
   };
-  const { line, failed } = now(machine);
-  const last = machine.last?.report?.last;
-  const failures = machine.failures.slice(-5).reverse();
+  const state = machine && now(machine);
+  const last = machine?.last?.report?.last;
+  const failures = machine?.failures.slice(-5).reverse() ?? [];
   const untaught = failures.find(({ what }) => what === "learning");
+  const exceptions = exceptionLines(learned?.exceptions ?? []);
   return (
     <>
       {/* Read with the page: a bar styled only once it shows changes size as it is measured. */}
@@ -292,29 +376,67 @@ function Machine({ machine, csrf }: { machine: MachineNow; csrf: string }) {
           onSubmit={(event) => {
             event.preventDefault();
             if (!dirty || write.isPending) return;
-            if (word === "none" && machine.reading) setAsked(true);
+            if (workDirty && word === "none" && machine?.reading)
+              setAsked(true);
             else save();
           }}
         >
-          <Segmented
-            label="Work"
-            options={WORDS}
-            value={word}
-            disabled={write.isPending}
-            onValueChange={(next) => {
-              write.reset();
-              setDraft({ word: next as StopWord, from: machine.word });
-            }}
-          />
+          <div className="platform-choices">
+            {machine && (
+              <Segmented
+                label="Work"
+                options={WORDS}
+                value={word}
+                disabled={write.isPending}
+                onValueChange={(next) => {
+                  write.reset();
+                  setDraft({ word: next as StopWord, from: machine.word });
+                }}
+              />
+            )}
+            <Segmented
+              label="New networks"
+              options={NETWORKS}
+              value={netsWord}
+              disabled={write.isPending}
+              onValueChange={(next) => {
+                write.reset();
+                setNets({ word: next as NetworksWord, from: networks.word });
+              }}
+            />
+          </div>
         </Form>
-        <RowList label="Film" cells={{ badge: failed, action: saved.isError }}>
-          <ListRow
-            item="now"
-            className="list-row--wrap"
-            name={line}
-            meta={wrong(machine)}
-            badge={failed && <Badge tone="error">Failed</Badge>}
-          />
+        <RowList label="Networks">
+          {networks.parts.map(({ part, learned: taught, since: from }) => (
+            <ListRow
+              key={part}
+              item={part}
+              className="list-row--wrap"
+              name={PART[part]}
+              meta={[
+                taught ? "Learned" : "Released",
+                from && dayLabel(from / 1000, Date.now() / 1000),
+              ]
+                .filter(Boolean)
+                .join(", ")}
+            />
+          ))}
+        </RowList>
+        <RowList
+          label="Film"
+          cells={{ badge: !!state?.failed, action: saved.isError }}
+        >
+          {machine && state ? (
+            <ListRow
+              item="now"
+              className="list-row--wrap"
+              name={state.line}
+              meta={wrong(machine)}
+              badge={state.failed && <Badge tone="error">Failed</Badge>}
+            />
+          ) : (
+            <ListRow item="now" name="No film machine" />
+          )}
           {last && (
             <ListRow
               item="last"
@@ -336,7 +458,7 @@ function Machine({ machine, csrf }: { machine: MachineNow; csrf: string }) {
               meta={night(learned.night)}
             />
           )}
-          {exceptionLines(learned?.exceptions ?? []).map((line) => (
+          {exceptions.map((line) => (
             <ListRow
               key={line}
               item={line}

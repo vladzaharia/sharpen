@@ -20,8 +20,40 @@ describe("what the learning store says is wrong", () => {
     expect(
       exceptionLines([
         { what: "later" },
-        { what: "games", side: "teach", needed: 2 },
+        { what: "games", side: "later", needed: 2 },
       ] as unknown as Learned["exceptions"]),
     ).toEqual([]);
+  });
+
+  it("says what each missing game is for", () => {
+    expect(
+      exceptionLines([
+        { what: "games", part: "numbers", side: "teach", needed: 3 },
+        { what: "games", part: "puck", side: "choose", needed: 1 },
+        { what: "games", part: "numbers", side: "exam", needed: 2 },
+        { what: "games", part: "puck", side: "trial", needed: 4 },
+        { what: "games", needed: 2 },
+      ]),
+    ).toEqual([
+      "Numbers: 3 more games needed for teaching",
+      "Puck: 1 more game needed for choosing",
+      "Numbers: 2 more games needed for the exam",
+      "Puck: 4 more games needed for the trial",
+      "Nothing to do: 2 more games needed for the exam",
+    ]);
+  });
+
+  it("says what went back and what is too long", () => {
+    expect(
+      exceptionLines([
+        { what: "back", part: "numbers", bar: "sure" },
+        { what: "back", part: "puck", bar: null },
+        { what: "long", films: 1 },
+      ]),
+    ).toEqual([
+      "Numbers: went back, fewer sure numbers",
+      "Puck: went back",
+      "1 film too long to read",
+    ]);
   });
 });
