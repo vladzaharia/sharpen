@@ -13,11 +13,11 @@ export const CUTS = 2;
 /** Failed this often with one film program, a film rests until there is another. */
 export const TRIES = 3;
 /**
- * The sheet each map of video/vision/rinks is of. A reading that finds no map gives no puck and fails at its very end,
- * so a film from any other sheet rests until a release brings its map.
+ * Kent Valley and Everett's main arena: no map of them came of their films so far (video/vision/rinks). Without one a
+ * reading fails at its very end, so their films rest until the release that brings the map takes the sheet from here.
+ * Any other sheet is tried.
  */
-export const MAPS: Record<string, number> = { r1: 3, r3: 7, r4: 1, r5: 2 };
-export const isMapped = (sheet: number) => Object.values(MAPS).includes(sheet);
+export const UNMAPPED = [6, 9];
 /** Not to be read in so many nights in a row, a head counts as missing. */
 export const HEAD_NIGHTS = 5;
 

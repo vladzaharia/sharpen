@@ -39,7 +39,6 @@ import {
   type Beside,
   HEAD_NIGHTS,
   type Idle,
-  isMapped,
   lessonsOrder,
   type Made,
   type Night,
@@ -50,6 +49,7 @@ import {
   type Spot,
   type Told,
   TRIES,
+  UNMAPPED,
   type Unread,
 } from "./orders";
 import { casesOf, type Rated, sums, type Tallied } from "./ratings";
@@ -1946,7 +1946,7 @@ export class HoneLab extends DurableObject<Env> {
             seconds: one.piece_length ?? length - (one.piece_offset ?? 0),
             ...(one.piece_length === null && { nominal: true as const }),
           })),
-          tries: !isMapped(row.sheet)
+          tries: UNMAPPED.includes(row.sheet)
             ? TRIES
             : row.package === this.env.HONE_PACKAGE
               ? (row.tries ?? 0)

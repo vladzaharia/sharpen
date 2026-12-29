@@ -4,7 +4,6 @@ import rules from "../../video/teach/rules.json";
 import config from "../cloudflare.config.ts?raw";
 import list from "../leagues.json";
 import { doors } from "../src/doors";
-import { MAPS } from "../src/orders";
 import { most } from "../src/runner";
 import {
   ask,
@@ -239,7 +238,7 @@ describe("a reading", () => {
     await taken();
   });
 
-  it("rests from a rink that has no map, and holds up no other", async () => {
+  it("rests from a rink known to have no map, and holds up no other", async () => {
     await saved(1, "2026-12-03", 6);
     await idle();
     expect(await rows("nights")).toMatchObject([{ idle_why: "resting" }]);
@@ -260,18 +259,6 @@ describe("a reading", () => {
     expect(await rows("readings")).toContainEqual(
       expect.objectContaining({ film_id: second }),
     );
-  });
-
-  it("knows the sheet of every rink map there is", () => {
-    const files = Object.keys(
-      import.meta.glob("../../video/vision/rinks/*.json"),
-    ).map((path) => path.replace(/^.*\/|\.json$/g, ""));
-    expect(Object.keys(MAPS)).toEqual(files.sort());
-    expect(
-      Object.values(MAPS).every((sheet) =>
-        list.sheets.some(({ id }) => id === sheet),
-      ),
-    ).toBe(true);
   });
 
   it("is not the film's fault when the machine is wanted, and comes twice a night", async () => {
