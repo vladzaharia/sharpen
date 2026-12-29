@@ -53,8 +53,11 @@ const ownSubject = /^(personal$|team$|player-)/;
  * their own. */
 export function dated(visit: Visit): Visit {
   const { page, example, film, filters, detail, player, move } = visit;
-  if (move || filters?.spacing || filters?.teamNote) return visit;
+  // An example is asked for by its clip, which is no game's name.
+  if (page === "example" || move || filters?.spacing || filters?.teamNote)
+    return visit;
   const game = example?.game ?? visit.game ?? filters?.game;
+  const watch = example?.watch ?? visit.watch;
   if (!game || game.startsWith("scrimmage-")) return visit;
   const open = (subject?: string, habit?: string, half?: "do"): Visit =>
     subject && !ownSubject.test(subject)
@@ -66,7 +69,7 @@ export function dated(visit: Visit): Visit {
           ...(subject && { filters: { subject } }),
           ...(half && { half }),
           ...(visit.role && { role: visit.role }),
-          ...(visit.watch && { watch: visit.watch }),
+          ...(watch && { watch }),
         };
   switch (page) {
     case "findings":
@@ -82,8 +85,6 @@ export function dated(visit: Visit): Visit {
       return open("team", detail);
     case "players":
       return player ? open(playerKey(player)) : visit;
-    case "example":
-      return open(undefined, detail);
     case "review":
       if (example) return open(filmSubject(example.subject), example.key);
       if (film !== undefined) return open(film || undefined, detail);

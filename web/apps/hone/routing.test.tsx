@@ -916,9 +916,9 @@ describe("every old Hone address", () => {
       "The date with that clip on top",
     ],
     [
-      "section=example&game=g1&detail=touch",
-      { page: "date", game: "g1", detail: "touch" },
-      "The date with that clip on top",
+      "section=example&game=c1&detail=touch",
+      { page: "example", game: "c1", detail: "touch" },
+      "The clip by itself",
     ],
     [
       "section=scrimmages&game=2026-12-05&detail=7.1&lesson=l1",
