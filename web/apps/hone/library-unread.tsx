@@ -33,6 +33,7 @@ import type { Visit } from "./data";
 import { FilmStyles } from "./film/styles";
 import css from "./library.css?url";
 import { PlusMark } from "./mark";
+import { trainingSign } from "./on-ice";
 
 type Head = {
   sign: ReactElement;
@@ -71,7 +72,7 @@ function headOf(
     case "goalies":
       return detail === "findings"
         ? plus(REVIEWS, "reviews")
-        : at(<Layers />, GOALIE_TRAINING, words);
+        : at(trainingSign(GOALIE_TRAINING), GOALIE_TRAINING, words);
     case "sessions":
       return at(
         <Layers />,

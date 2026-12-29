@@ -340,15 +340,18 @@
     gap: 14px;
   }
   .hone-frame__clips > header {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 24px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 24px;
     align-items: center;
     min-height: 48px;
   }
+  /* Beside the heading while its words have room, else on a line of its own. */
   .hone-frame__clips > header .ui-slab {
-    justify-self: end;
-    width: min(100%, 22rem);
+    flex: 1 1 16rem;
+    min-width: 0;
+    max-width: 22rem;
+    margin-inline-start: auto;
   }
   .hone-frame__clips > ul {
     display: grid;

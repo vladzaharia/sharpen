@@ -5,7 +5,7 @@
     --rise: calc(100cqi * var(--tan));
     --quiet: calc(1 - var(--lip));
     --size: var(--t-lead);
-    --sign: 32px;
+    --sign: calc(32 * var(--icon));
     position: relative;
     margin: 0;
     font: inherit;
@@ -151,7 +151,7 @@
       var(--quiet)
     );
     inline-size: calc(
-      (100vh + var(--pad) + var(--sign) + 10px) *
+      (100vh + var(--pad) + var(--sign) + 10 * var(--icon)) *
       var(--lip) +
       (var(--sign) + 4px) *
       var(--quiet)
@@ -162,7 +162,7 @@
     transform-origin: 100% 0;
   }
   .ui-strip[data-form="shut"] .ui-strip__sign {
-    margin-inline-end: 10px;
+    margin-inline-end: calc(10 * var(--icon));
     color: var(--ink);
   }
   .ui-strip[data-lit] .ui-strip__tab {
@@ -183,7 +183,7 @@
   /* Every job shut: they share the height like the stripes on a sweater. */
   .ui-strip[data-form="stripe"] {
     --size: calc(var(--t-title) * var(--lip) + var(--t-lead) * var(--quiet));
-    --sign: calc(48px - 16px * var(--quiet));
+    --sign: calc((48 - 16 * var(--quiet)) * var(--icon));
     flex: 1;
     display: flex;
   }
@@ -234,7 +234,7 @@
   @media (min-width: 48em) {
     .ui-strip {
       --size: calc(1.375rem - 0.25rem * var(--quiet));
-      --sign: 38px;
+      --sign: calc(38 * var(--icon));
     }
     /* It climbs a long way here, so the fact stands right after the name. */
     .ui-strip[data-form="shut"] .ui-strip__name {
@@ -248,7 +248,7 @@
     }
     .ui-strip[data-form="stripe"] {
       --size: calc(2.75rem * var(--lip) + var(--t-lead) * var(--quiet));
-      --sign: calc(72px - 40px * var(--quiet));
+      --sign: calc((72 - 40 * var(--quiet)) * var(--icon));
     }
     .ui-strip[data-form="stripe"] .ui-strip__press {
       font-stretch: calc(68% + 18% * var(--quiet));
