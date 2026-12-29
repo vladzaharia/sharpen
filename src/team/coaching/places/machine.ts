@@ -1,3 +1,4 @@
+import openSet from "../../../../video/open-set.json";
 import manifest from "../../../../video/weights.json";
 import type { FilmWorkLine } from "../../../core/platform";
 import { platformOperators } from "../../../core/platform-operators";
@@ -37,6 +38,11 @@ const givenUp = 24 * hour;
 const untaught = 7 * 24 * hour;
 /** For the learning store's answer: nothing waits long for it. */
 const storeWait = 1000;
+/** A count asked for that has not come by then is told. */
+const uncountedAfter = 72 * hour;
+/** So many tries of one hash may fail in a release, or be stopped under way; then it is not counted again, and that
+ * is told at once. A release stops the container, so stops have room of their own. */
+const countMost = { try: 3, stop: 6 };
 
 const messages = {
   walls: "Film walls do not hold. Games go elsewhere.",
@@ -80,6 +86,8 @@ export type Learned = {
         part?: Part;
         side?: "teach" | "choose" | "exam" | "trial";
       }
+    /** A number reader has waited three days for its count. The app says this, not the store. */
+    | { what: "uncounted" }
     /** Game records whose summary could not be read for five nights. */
     | { what: "heads"; missing: number }
   )[];
@@ -121,6 +129,10 @@ const failedTwice = 2;
 /** Jobs heard of: one said again counts once. */
 const heardKept = 50;
 type Failed = Word["failed"][number];
+type Counted = NonNullable<Word["counted"]>;
+/** The count the store asks for, and since when. */
+type Asked = ModelFile & { since: number };
+type Tries = { try: number; stop: number; token: string };
 
 const only = (v: unknown, keys: string[]): v is Record<string, unknown> =>
   typeof v === "object" &&
@@ -305,11 +317,20 @@ export class MachineNotes {
   }
   /** What the store says, or what it last said where it is slow or down. */
   async learned(): Promise<Learned | undefined> {
-    return (
-      (await this.#ask()) ??
-      this.#storage.kv.get<Learned>("learned") ??
-      undefined
-    );
+    const said =
+      (await this.#ask()) ?? this.#storage.kv.get<Learned>("learned");
+    const asked = this.#uncounted();
+    const overdue = asked && Date.now() - asked.since >= uncountedAfter;
+    const wanted = [asked, this.#releasedUncounted()];
+    if (!overdue && !wanted.some((file) => file && this.#spent(file.sha256)))
+      return said;
+    const { night = null, exceptions = [], stuck = null, why } = said ?? {};
+    return {
+      night,
+      stuck,
+      ...(why && { why }),
+      exceptions: [...exceptions, { what: "uncounted" }],
+    };
   }
   /** Nothing where no store is bound, or it does not answer in time. A late answer is still kept. */
   async #ask(): Promise<Learned | undefined> {
@@ -339,7 +360,7 @@ export class MachineNotes {
       v: 1,
       word: this.netsWord(),
       failed: this.#failed().slice(-4),
-      counted: null,
+      counted: this.#storage.kv.get<Counted>("counted") ?? null,
     };
     const turn = ++this.#netsAsked;
     try {
@@ -350,11 +371,91 @@ export class MachineNotes {
         if (!checked(answer) || turn < this.#netsKept) return;
         this.#netsKept = turn;
         this.#storage.kv.put("networks", answer);
+        this.#askedFor((answer as Answer).count);
       });
       await within(asked, AbortSignal.timeout(storeWait));
     } catch {
       console.error(JSON.stringify({ event: "film_networks_failed" }));
     }
+  }
+  /** Another network asked for: the last count is no longer said, and its three days begin. */
+  #askedFor(count: unknown) {
+    const { kv } = this.#storage;
+    if (!only(count, ["sha256", "bytes"]) || !modelFile(count, maxNetwork)) {
+      kv.delete("count-asked");
+      return;
+    }
+    const { sha256, bytes } = count;
+    if (kv.get<Asked>("count-asked")?.sha256 === sha256) return;
+    kv.put<Asked>("count-asked", { sha256, bytes, since: Date.now() });
+    if (kv.get<Counted>("counted")?.sha256 !== sha256) kv.delete("counted");
+  }
+  #uncounted() {
+    const asked = this.#storage.kv.get<Asked>("count-asked");
+    return asked?.sha256 === this.#storage.kv.get<Counted>("counted")?.sha256
+      ? undefined
+      : asked;
+  }
+  /** The released number reader, and the mark of the release it was counted in. */
+  #released() {
+    const sha256 = manifest.numbers.live;
+    const { versions } = manifest.numbers;
+    const { bytes } = (versions as Record<string, { bytes: number }>)[
+      sha256
+    ] as { bytes: number };
+    const release = `${sha256}:${openSet.sha256}:${this.#env.HONE_PACKAGE}`;
+    return { file: { sha256, bytes }, release };
+  }
+  #releasedUncounted(): ModelFile | undefined {
+    const { file, release } = this.#released();
+    const done = this.#storage.kv.get<{ release: string }>("counted-released");
+    return done?.release === release ? undefined : file;
+  }
+  #tries(sha256: string, release = this.#released().release) {
+    return this.#storage.kv.get<Tries>(`count-tries:${release}:${sha256}`);
+  }
+  #spent(sha256: string) {
+    const tries = this.#tries(sha256);
+    return (
+      !!tries && (tries.try >= countMost.try || tries.stop >= countMost.stop)
+    );
+  }
+  /** A try told twice counts once. */
+  countFailed(
+    sha256: string,
+    release: string,
+    token: string,
+    how: "try" | "stop",
+  ) {
+    const before = this.#tries(sha256, release);
+    if (before?.token === token) return;
+    const tries = { try: 0, stop: 0, ...before, token };
+    tries[how]++;
+    this.#storage.kv.put<Tries>(`count-tries:${release}:${sha256}`, tries);
+  }
+  /** What is to be counted now: what the store asks for, else the released reader once after a release. */
+  toCount(): { file: ModelFile; release: string } | undefined {
+    const asked = this.#uncounted();
+    const { release } = this.#released();
+    if (asked && !this.#spent(asked.sha256))
+      return { file: { sha256: asked.sha256, bytes: asked.bytes }, release };
+    const file = this.#releasedUncounted();
+    return file && !this.#spent(file.sha256) ? { file, release } : undefined;
+  }
+  /** A result ordered before a release is dropped: the release is counted anew. */
+  counted(
+    sha256: string,
+    ordered: string,
+    { share, cuts }: { share: number; cuts: number },
+  ) {
+    const { file, release } = this.#released();
+    if (cuts !== openSet.cuts || ordered !== release) return;
+    const { kv } = this.#storage;
+    const found: Counted = { sha256, share, cuts };
+    if (sha256 === file.sha256)
+      kv.put("counted-released", { release, ...found });
+    if (kv.get<Asked>("count-asked")?.sha256 === sha256)
+      kv.put<Counted>("counted", found);
   }
   /** The list a new job takes. A part without a row runs the released network. */
   netsNow(): LiveNet[] {
