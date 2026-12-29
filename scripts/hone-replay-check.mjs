@@ -778,8 +778,19 @@ async function freeze(page, group, name, at, color) {
 async function scoutReplay(page, traffic, capture) {
   const start = traffic.replays.length;
   await openDoor(page, "Scouting");
-  await button(page, "Opponents").click();
-  await button(page, "Northshore vs Ice Owls").click();
+  await page
+    .getByRole("radiogroup", { name: "Scouting", exact: true })
+    .getByRole("radio", { name: "Habits", exact: true })
+    .check({ force: true });
+  await page
+    .getByRole("list", { name: "By game" })
+    .locator("li", { hasText: "Against us" })
+    .getByRole("button")
+    .click();
+  await page
+    .getByRole("list", { name: "Habits", exact: true })
+    .getByRole("button", { name: /^Inside pressure/ })
+    .click();
   const watch = button(page, "Game film, 2:44, Inside pressure");
   await watch.waitFor();
   assert.equal(traffic.replays.length, start);
@@ -835,16 +846,11 @@ async function scoutReplay(page, traffic, capture) {
     [...document.querySelectorAll("video")].every((v) => v.paused),
   );
   await privateScreen(page);
-  for (const heading of ["Game review", "Scouting"]) {
-    await button(page, "Back").click();
-    await page
-      .getByRole("heading", { name: heading, exact: true, level: 1 })
-      .waitFor();
-  }
-  // Beside the open menu the overview is one press away, so no arrow stands here.
-  if ((page.viewportSize()?.width ?? 0) < 768)
-    await button(page, "Back").click();
-  else await visitHone(page, "Overview");
+  await button(page, "Back").click();
+  await page
+    .getByRole("heading", { name: "Scouting", exact: true, level: 1 })
+    .waitFor();
+  await visitHone(page, "Overview");
   await hubHeading(page, "Hone+");
 }
 

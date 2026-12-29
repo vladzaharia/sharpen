@@ -13,14 +13,7 @@ import {
 } from "../hone-replay-check.mjs";
 import { dates, gameId } from "../hone-replay-fixture.mjs";
 import { unfold } from "../hone-training-check.mjs";
-import {
-  button,
-  capture,
-  gameOnNext,
-  heading,
-  openJob,
-  until,
-} from "./frame.mjs";
+import { button, capture, gameOnNext, heading, until } from "./frame.mjs";
 
 /** @param {Harness} t @param {Traffic} traffic */
 export async function clips(t, traffic) {
@@ -132,8 +125,7 @@ export async function staffReview(t, traffic) {
   const home = page.url();
   await checkGameReplay(t, traffic, { staff: true }, capture);
   await page.goto(home);
-  await openJob(page, "prep");
-  await button(page, "Opponent brief").click();
+  await visitHone(page, "Scouting");
   // Under the drawing the film takes no focus.
   const toDo = page.getByText("What to do", { exact: true }).first();
   if (await toDo.isVisible()) {
@@ -144,7 +136,7 @@ export async function staffReview(t, traffic) {
     await page.getByText("What happened", { exact: true }).first().click();
   }
   // The bench shows one call at a time, and closing it keeps the call.
-  await button(page, "Bench cues").click();
+  await button(page, "Full screen").filter({ hasText: "Full screen" }).click();
   const bench = page.getByRole("region", { name: "Bench cues", exact: true });
   const cues = bench.getByRole("radiogroup", { name: "Cues", exact: true });
   // The call is announced only when its live region outlasts the cue.
