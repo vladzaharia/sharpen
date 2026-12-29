@@ -1,9 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeftRight,
+  ArrowUpRight,
   BookOpen,
   CalendarDays,
   ChevronRight,
+  FileText,
   Plus,
   Scissors,
   Send,
@@ -45,7 +47,7 @@ import {
   scrimmageKey,
 } from "../../../../src/team/coaching/scrimmage-types";
 import { topics } from "../../../../src/team/coaching/topics";
-import { filmClock } from "../../../../src/team/film-facts";
+import { filmClock, filmFacts } from "../../../../src/team/film-facts";
 import { motion } from "../../../../src/training/motion";
 import { EventRink } from "../../../rinks/event";
 import { PageBack } from "../../../shell/back";
@@ -137,6 +139,7 @@ import {
   skaterOf,
   TeamFacts,
 } from "./scrimmage";
+import { SharedIce } from "./shared-ice";
 import { playerReads, readOf, Skating, teamReads } from "./skating";
 
 type Props = {
@@ -534,6 +537,11 @@ export function DatePage(props: Props) {
       }}
     />
   );
+  // One's own film of a league game. A scrimmage tells it by its jerseys.
+  const film =
+    !session && !done && model.review ? filmFacts(model.review) : undefined;
+  const venue =
+    !session && [data.next, data.last].find((g) => g?.id === game)?.rink;
   const rest = (
     <>
       {session && resourceCount(session, data.learning) && (
@@ -586,6 +594,9 @@ export function DatePage(props: Props) {
           ...(mayReport
             ? [{ label: "Report a wrong jersey", sign: Shirt, go: begin }]
             : []),
+          ...(film?.source
+            ? [{ label: "Open report", sign: FileText, href: film.source }]
+            : []),
         ]}
       />
       {session && !staff && !mine && data.scrimmages?.reviewRoster && (
@@ -594,6 +605,7 @@ export function DatePage(props: Props) {
       {session?.venue && (
         <EventRink rink={session.venue} surface={session.rink} />
       )}
+      {venue && <EventRink rink={venue} />}
       {drill !== undefined && half === "todo" && (
         <details className="hone-date__guides" onToggle={stopPlayback}>
           <summary>
@@ -879,6 +891,7 @@ export function DatePage(props: Props) {
           </Jersey>
         )}
         {league && cloneElement(league, { part: clip ? "all" : "lists" })}
+        {film && <SharedIce overlaps={film.overlaps} />}
         {read && (
           <Skating
             {...{ reads, read, busy }}
@@ -1280,21 +1293,38 @@ function Acts({ acts }: { acts: Act[] }) {
 function Ways({
   ways,
 }: {
-  ways: { label: string; fact?: string; sign: typeof Tv; go: () => void }[];
+  ways: ({ label: string; fact?: string; sign: typeof Tv } & (
+    | { go: () => void; href?: undefined }
+    | { href: string; go?: undefined }
+  ))[];
 }): ReactNode {
   if (!ways.length) return null;
   return (
     <div className="hone-date__ways">
       <RowList label="More" cells={{ lead: true, action: true }}>
-        {ways.map(({ label, fact, sign: Sign, go }) => (
+        {ways.map(({ label, fact, sign: Sign, go, href }) => (
           <ListRow
             key={label}
             item={label}
             name={label}
             meta={fact}
             lead={<Sign aria-hidden />}
-            action={<ChevronRight aria-hidden />}
-            open={<button type="button" aria-label={label} onClick={go} />}
+            action={
+              href ? <ArrowUpRight aria-hidden /> : <ChevronRight aria-hidden />
+            }
+            open={
+              href ? (
+                // biome-ignore lint/a11y/useAnchorContent: the row names the link.
+                <a
+                  href={href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={label}
+                />
+              ) : (
+                <button type="button" aria-label={label} onClick={go} />
+              )
+            }
           />
         ))}
       </RowList>
