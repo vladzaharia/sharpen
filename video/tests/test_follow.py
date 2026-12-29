@@ -9,6 +9,7 @@ import os
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -654,13 +655,16 @@ class RunTests(MadeUpLine):
             self.clock.now += follow.UPDATE_LIMIT
 
         stop = lambda: self.stop.write_text("none\n") and None
-        for by, longest in ((stop, 600), (later, follow.UPDATE_LIMIT + 600)):
+        for by, longest, word, tries in (
+            (stop, 600, "waits", 0),
+            (later, follow.UPDATE_LIMIT + 600, "failed", 1),
+        ):
             began = self.clock.now
             self.broken_off(by)
             self.follows()
             self.assertLess(self.clock.now - began, longest)
             self.assertEqual(self.did()[-1], "back")
-            self.says("waits", self.second, 0)
+            self.says(word, self.second, tries)
             self.stop.unlink(missing_ok=True)
             (self.top / "ready").unlink()
             self.clock.now += 2 * 3600
@@ -677,12 +681,14 @@ class RunTests(MadeUpLine):
         def ended() -> None:
             told, does = follow.signal.signal.call_args_list[0].args
             self.assertEqual(told, signal.SIGTERM)
+            self.says("begun", self.second, 0)
             does()
 
         self.broken_off(ended)
         with redirect_stdout(io.StringIO()), self.assertRaises(SystemExit):
             follow.main([])
         self.assertEqual(self.did()[-1], "back")
+        self.says("begun", self.second, 0)
 
     def test_a_release_whose_walls_do_not_hold_is_tried_once_more_and_then_left(self) -> None:
         for status, word in follow.FAULTS.items():
@@ -725,12 +731,89 @@ class RunTests(MadeUpLine):
         self.follows()
         self.says("walls", self.second, 2)
 
-    def test_one_that_was_cut_off_is_tried_again_after_an_hour(self) -> None:
-        self.said.write_text(f"started {self.second} {NOW - 60} 0\n")
+    def test_a_try_that_was_never_closed_has_failed(self) -> None:
+        self.said.write_text(f"begun {self.second} {NOW - DAY} 0\n")
         self.nothing()
-        self.clock.now += 3600
+        self.says("failed", self.second, 1)
+        self.clock.now += 3500
+        self.nothing()
+        self.clock.now += 200
         self.follows()
         self.says("updated", self.second, 0)
+
+    def test_a_release_that_takes_the_machine_down_twice_is_left_alone(self) -> None:
+        start = subprocess.Popen
+
+        def power_cut(words: list[str], **how: object) -> object:
+            if "update" not in words:
+                return start(words, **how)
+            self.says("begun", self.second, tries)
+            raise KeyboardInterrupt
+
+        for tries in range(2):
+            with (
+                patch.object(follow.subprocess, "Popen", power_cut),
+                redirect_stdout(io.StringIO()),
+                self.assertRaises(KeyboardInterrupt),
+            ):
+                follow.main([])
+            self.nothing()
+            self.says("failed", self.second, tries + 1)
+            self.clock.now += 3700
+        self.clock.now += 30 * DAY
+        self.nothing()
+        self.says("failed", self.second, 2)
+
+    def test_a_try_that_was_never_closed_counts_without_an_answer_and_while_stopped(self) -> None:
+        self.runs()
+        self.stop.write_text("none\n")
+        self.said.write_text(f"begun {self.second} {NOW - DAY} 1\n")
+        self.follows(follow.LATER)
+        self.says("failed", self.second, 2)
+
+    def test_a_try_whose_last_word_alone_is_missing_has_succeeded(self) -> None:
+        self.said.write_text(f"begun {self.second} {NOW - DAY} 1\n")
+        self.install(self.second)
+        self.assertIn("updated", self.follows())
+        self.says("updated", self.second, 0)
+
+    def test_a_try_is_on_the_disk_before_it_begins(self) -> None:
+        order: list[str] = []
+        write, start = follow.fcntl.fcntl, subprocess.Popen
+
+        def flushed(file: int, does: int, *more: int) -> object:
+            if does == fcntl.F_FULLFSYNC:
+                kind = "folder" if stat.S_ISDIR(os.fstat(file).st_mode) else "line"
+                order.append(kind)
+            return write(file, does, *more)
+
+        def begins(words: list[str], **how: object) -> object:
+            if "update" in words:
+                order.append("update")
+            return start(words, **how)
+
+        with (
+            patch.object(follow.fcntl, "fcntl", flushed),
+            patch.object(follow.subprocess, "Popen", begins),
+        ):
+            self.follows()
+        self.assertEqual(order, ["line", "folder", "update", "line", "folder"])
+
+    def test_a_try_that_cannot_be_written_down_does_not_begin(self) -> None:
+        self.said.with_name("said.new").mkdir()
+        with redirect_stdout(io.StringIO()), self.assertRaises(OSError):
+            follow.main([])
+        self.assertEqual(self.did(), ["idle  yes"])
+
+    def test_an_update_that_cannot_be_read_is_no_try(self) -> None:
+        asks = follow.git
+
+        def git(*words: str, **how: object) -> tuple[int, bytes]:
+            return (1, b"") if words[-1].endswith("own/setup.sh") else asks(*words, **how)
+
+        with patch.object(follow, "git", git):
+            self.assertIn("git show failed", self.follows(follow.LATER))
+        self.assertFalse(self.said.exists())
 
     def test_a_time_ahead_and_rubbish_hold_nothing_up(self) -> None:
         for said in (f"waits {self.second} {NOW + DAY} 0\n", "rubbish\n", "x y z 1\n", ""):

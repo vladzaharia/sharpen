@@ -81,9 +81,11 @@ BACK_LIMIT = 600  # For an update that was broken off to put the old code back.
 FETCH_ROOM = 10 * 10**9
 BUILD_ROOM = 15 * 10**9
 # How `update` ends when the fault is the new release's.
-FAULTS = {110: "walls", 111: "failed"}
+FAILED = 111
+FAULTS = {110: "walls", FAILED: "failed"}
 FOREIGN = "foreign"
-WORDS = (*FAULTS.values(), FOREIGN, "started", "waits", "updated")
+BEGUN = "begun"  # A try without its end: found at a start, it has failed.
+WORDS = (*FAULTS.values(), FOREIGN, BEGUN, "waits", "updated")
 
 LATER = 75
 NOT_OURS = 3
@@ -391,11 +393,23 @@ def said_before() -> Said | None:
 
 
 def tell(word: str, commit: str, tries: int = 0) -> None:
+    """On the disk itself once this returns: the power may go in the next moment."""
     new = at(f"{SAID}.new")
     new.write_text(f"{word} {commit} {int(time.time())} {tries}\n")
     new.chmod(0o644)
+    flush(new)
     new.replace(at(SAID))
+    flush(new.parent)
     log(f"{word}: {commit}")
+
+
+def flush(path: Path) -> None:
+    """`fsync` alone leaves it in the drive's own memory."""
+    file = os.open(path, os.O_RDONLY)
+    try:
+        fcntl.fcntl(file, fcntl.F_FULLFSYNC)
+    finally:
+        os.close(file)
 
 
 def log(text: object) -> None:
@@ -489,28 +503,48 @@ def end(running: subprocess.Popen[bytes]) -> None:
         os.killpg(running.pid, signal.SIGKILL)
 
 
-def update(live: str) -> int:
-    """The release's own set-up, out of the checked code, puts it in place."""
+def update(live: str, failed: int) -> int:
+    """The release's own set-up, out of the checked code, puts it in place. Too long is its fault."""
     with repository():
         status, program = git("show", f"{live}:video/places/own/setup.sh")
     if status:
         raise Later("git show failed")
     at(NEXT).write_bytes(program)
     words = ["/bin/sh", str(at(NEXT)), "update", live, "followed"]
+    tell(BEGUN, live, failed)
     until = time.monotonic() + UPDATE_LIMIT
+    late = False
     with subprocess.Popen(
         words, env=clean(), stdin=subprocess.DEVNULL, start_new_session=True
     ) as running:
         try:
-            while running.poll() is None and time.monotonic() < until and not stopped():
+            while running.poll() is None and not late and not stopped():
                 time.sleep(1)
+                late = time.monotonic() >= until
         finally:
             if running.poll() is None:
                 end(running)
-    return running.returncode
+    return FAILED if late else running.returncode
+
+
+def close(live: str, failed: int, status: int) -> None:
+    """Writes down how a try ended."""
+    try:
+        done = installed() == live
+    except Later:
+        done = False
+    if done:
+        tell("updated", live)
+    elif status in FAULTS:
+        tell(FAULTS[status], live, failed + 1)
+    else:
+        tell("waits", live, failed)
 
 
 def follow() -> None:
+    before = said_before()
+    if before and before.word == BEGUN:
+        close(before.commit, before.tries, FAILED)
     if not wanted():
         return
     with at(UPDATING).open("ab") as mark:
@@ -521,18 +555,7 @@ def follow() -> None:
         if not found:
             return
         live, failed = found
-        tell("started", live, failed)
-        status = update(live)
-        try:
-            done = installed() == live
-        except Later:
-            done = False
-        if done:
-            tell("updated", live)
-        elif status in FAULTS:
-            tell(FAULTS[status], live, failed + 1)
-        else:
-            tell("waits", live, failed)
+        close(live, failed, update(live, failed))
 
 
 def main(words: list[str]) -> int:
