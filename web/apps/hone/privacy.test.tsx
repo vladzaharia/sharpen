@@ -13,6 +13,7 @@ import {
 import { PrivacyRow } from "./privacy-ways";
 
 vi.mock("./privacy.css?url", () => ({ default: "/privacy.css" }));
+vi.mock("./film/plus.css?url", () => ({ default: "/plus.css" }));
 vi.mock("./learn/frame", () => ({
   Frame: ({ below }: { below: ReactNode }) => below,
 }));
