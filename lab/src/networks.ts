@@ -6,6 +6,7 @@ import {
   type TaughtPart,
   type Word,
 } from "../../src/team/coaching/places/networks";
+import openSet from "../../video/open-set.json";
 import rules from "../../video/teach/rules.json";
 import manifest from "../../video/weights.json";
 import { PARTS, type Part } from "./rules";
@@ -14,8 +15,6 @@ import { fields, hash, oneOf, Refusal, several, whole } from "./shape";
 // Which network of each part is live: the released one of video/weights.json, the floor, or one that teaching put
 // over it. Rounds move it (rounds.ts).
 
-/** At least so much of the open test set a number reader answers as surely as it must. */
-const LEAST_SHARE = 16.71;
 const DAY = 24 * 60 * 60_000;
 /** Between two switches of one part. */
 const APART = 14 * DAY;
@@ -71,6 +70,19 @@ export function wordOf(value: unknown): Word {
 export const partOf = (name: TaughtPart) =>
   PARTS.find((part) => nameOf(part) === name) as Part;
 
+/**
+ * Whether a count is of the open test set that is released, and whether its share is enough of it. A share of another set
+ * says nothing: null.
+ */
+export const isEnough = ({
+  share,
+  cuts,
+}: {
+  share: number | null;
+  cuts: number | null;
+}): boolean | null =>
+  share === null || cuts !== openSet.cuts ? null : share >= openSet.least;
+
 /** Why a round that passed its trial does not go live yet, by the first thing that is missing. */
 export type Missing =
   | "trial"
@@ -91,6 +103,8 @@ export function missingOf(
     form: string | null;
     form_bytes: number | null;
     form_at: number | null;
+    /** What the app counted of it on the open test set, and over so many cuts. */
+    share: number | null;
     count_cuts: number | null;
     /** When its trial said yes. */
     yes_at: number | null;
@@ -117,15 +131,8 @@ export function missingOf(
     const { form, form_bytes, form_at } = round;
     if (form_at === null || !form || !form_bytes || form_bytes > maxForm)
       return "form";
-    const count = said?.counted;
-    if (
-      count?.sha256 !== round.onnx ||
-      count.share < LEAST_SHARE ||
-      // Over the cuts that were ordered, and over some.
-      count.cuts === 0 ||
-      count.cuts !== round.count_cuts
-    )
-      return "count";
+    const { share, count_cuts: cuts } = round;
+    if (!isEnough({ share, cuts })) return "count";
   }
   if (lastSwitch !== null && now - lastSwitch < APART) return "days";
   if (watched) return "watch";
@@ -144,11 +151,7 @@ type LiveRow = {
   before: string | null;
   since: number;
 };
-export type Said = {
-  word: Word["word"];
-  at: number;
-  counted: Word["counted"];
-};
+export type Said = { word: Word["word"]; at: number };
 
 export class Live {
   constructor(private readonly sql: SqlStorage) {
@@ -166,8 +169,7 @@ export class Live {
       CREATE TABLE IF NOT EXISTS said (
         one INTEGER PRIMARY KEY CHECK (one = 1),
         word TEXT NOT NULL CHECK (word IN ('itself', 'released')),
-        at INTEGER NOT NULL,
-        counted TEXT
+        at INTEGER NOT NULL
       ) STRICT;
     `);
   }
@@ -215,23 +217,17 @@ export class Live {
     );
   }
 
-  hear({ word, counted }: Word, at: number) {
+  hear(word: Word["word"], at: number) {
     this.sql.exec(
-      `INSERT OR REPLACE INTO said (one, word, at, counted) VALUES (1, ?, ?, ?)`,
+      `INSERT OR REPLACE INTO said (one, word, at) VALUES (1, ?, ?)`,
       word,
       at,
-      counted && JSON.stringify(counted),
     );
   }
   said(): Said | null {
-    const [row] = this.sql
-      .exec<{ word: Word["word"]; at: number; counted: string | null }>(
-        `SELECT word, at, counted FROM said`,
-      )
-      .toArray();
-    return row
-      ? { ...row, counted: row.counted ? JSON.parse(row.counted) : null }
-      : null;
+    return (
+      this.sql.exec<Said>(`SELECT word, at FROM said`).toArray()[0] ?? null
+    );
   }
 
   answer(watched: (part: Part) => boolean): LiveNet[] {

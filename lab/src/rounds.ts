@@ -10,6 +10,7 @@ import manifest from "../../video/weights.json";
 import type { Learned } from "./lab";
 import {
   floorOf,
+  isEnough,
   Live,
   type Missing,
   missingOf,
@@ -165,7 +166,8 @@ type RoundRow = {
   still: number;
   /** When its trial said yes. */
   yes_at: number | null;
-  /** So many cuts the count of its network was ordered for. */
+  /** What the app counted of its network on the open test set, in percent, and over so many cuts. */
+  share: number | null;
   count_cuts: number | null;
   /** The switch that made it live. From then on its files stay. */
   live_at: number | null;
@@ -303,6 +305,7 @@ const BARS: Record<
   // Of a trial.
   "off the roster": "offRoster",
   "agree where sure": "agree",
+  open: "open",
 };
 /** The puck's bars that a trial and a watch count. */
 const PUCK_BARS = [
@@ -421,11 +424,13 @@ export class Rounds {
         still_night TEXT,
         still INTEGER NOT NULL DEFAULT 0,
         yes_at INTEGER,
+        share REAL,
         count_cuts INTEGER,
         live_at INTEGER,
         floor TEXT,
         UNIQUE (part, n),
         CHECK ((exam IS NULL) = (exam_night IS NULL)),
+        CHECK ((share IS NULL) = (count_cuts IS NULL)),
         CHECK ((state = 'open') = (ended IS NULL))
       ) STRICT;
       CREATE UNIQUE INDEX IF NOT EXISTS rounds_open ON rounds (part) WHERE state = 'open';
@@ -876,7 +881,7 @@ export class Rounds {
   networks({ word, failed, counted }: Word): Answer {
     return this.atomic(() => {
       this.released();
-      this.live.hear({ v: 1, word, failed, counted }, Date.now());
+      this.live.hear(word, Date.now());
       if (word === "released")
         for (const part of PARTS)
           for (const row of this.rows(part))
@@ -886,15 +891,41 @@ export class Rounds {
         if (inRow >= 2 && this.live.of(which).net.sha256 === sha256)
           this.back(which, "failed");
       }
+      if (counted) this.share(counted);
       this.switches();
       return {
         v: 1,
         networks: this.live.answer((part) =>
           this.rows(part).some(({ state }) => state === "watch"),
         ),
-        count: null,
+        count: this.toCount(),
       };
     });
+  }
+
+  /** The number reader that has its yes and is not counted on the open test set of today. */
+  private toCount(): Answer["count"] {
+    const row = this.rows("numbers").find(
+      ({ state, yes_at, share, count_cuts: cuts }) =>
+        state === "trial" &&
+        yes_at !== null &&
+        isEnough({ share, cuts }) === null,
+    );
+    return row?.onnx && row.onnx_bytes
+      ? { sha256: row.onnx, bytes: row.onnx_bytes }
+      : null;
+  }
+  /** The app repeats its last count: it is kept for the network in its trial that it is of, and one too low ends that. */
+  private share({ sha256, share, cuts }: NonNullable<Word["counted"]>) {
+    const row = this.rows("numbers").find(
+      ({ state, onnx }) => state === "trial" && onnx === sha256,
+    );
+    const enough = isEnough({ share, cuts });
+    if (!row || enough === null) return;
+    this.set(row.name, { share, count_cuts: cuts });
+    if (enough) return;
+    this.set(row.name, { word: "open" });
+    this.finish(row, "failed");
   }
 
   /** The next step of teaching, "no_time" when the night is too short for it, or null when nothing is to be done. */

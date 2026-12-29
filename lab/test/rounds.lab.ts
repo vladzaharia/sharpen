@@ -2,6 +2,7 @@ import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { exports } from "cloudflare:workers";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Networks } from "../../src/team/coaching/places/networks";
+import openSet from "../../video/open-set.json";
 import manifest from "../../video/weights.json";
 import type { TeachOrder } from "../src/orders";
 import { nextSet } from "../src/rounds";
@@ -560,20 +561,21 @@ describe("the two sides of a record", () => {
     );
     await sql(
       `INSERT INTO rounds (name, part, n, state, began, ended, base, base_net, program, judge, package, teach, choose,
-         onnx, onnx_bytes, form, form_bytes, form_at, count_cuts, floor, yes_at)
+         onnx, onnx_bytes, form, form_bytes, form_at, share, count_cuts, floor, yes_at)
        VALUES ('numbers-1', 'numbers', 1, 'trial', ?1, ?1, ?2, ?3, 'program-1', 'j', 'x', '[]', '[]',
-         ?4, 1, ?5, 1, ?1, 100, ?2, ?1)`,
+         ?4, 1, ?5, 1, ?1, 20, ?6, ?2, ?1)`,
       NOW,
       LIVE,
       NET,
       onnx,
       form,
+      openSet.cuts,
     );
     await (exports as unknown as { Learning: Networks }).Learning.networks({
       v: 1,
       word: "itself",
       failed: [],
-      counted: { sha256: onnx, share: 20, cuts: 100 },
+      counted: null,
     });
     await runInDurableObject(lab(), (instance) => {
       const { rounds } = instance as unknown as {

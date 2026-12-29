@@ -8,6 +8,7 @@ import {
   type TaughtPart,
   type Word,
 } from "../../src/team/coaching/places/networks";
+import openSet from "../../video/open-set.json";
 import manifest from "../../video/weights.json";
 import { missingOf, wordOf } from "../src/networks";
 import type { Part } from "../src/rules";
@@ -34,9 +35,6 @@ const say = (more: Partial<Word> = {}) =>
     counted: null,
     ...more,
   });
-const counted = (sha256: string) => ({
-  counted: { sha256, share: 20, cuts: 100 },
-});
 const failed = (sha256: string, inRow = 2) => ({
   failed: [{ part: "numbers" as TaughtPart, sha256, inRow }],
 });
@@ -83,8 +81,8 @@ async function trial(name: string, onnx: string, base: string = FLOOR) {
   );
   await sql(
     `INSERT INTO rounds (name, part, n, state, began, ended, base, base_net, program, judge, package, teach, choose,
-       onnx, onnx_bytes, onnx_at, net, net_bytes, net_at, form, form_bytes, form_at, floor, count_cuts)
-     VALUES (?1, ?2, ?3, 'trial', ?4, ?4, ?5, ?5, 'program-1', 'j', 'x', '[]', '[]', ?6, 1, ?4, ?7, 1, ?4, ?8, ?9, ?10, ?11, 100)`,
+       onnx, onnx_bytes, onnx_at, net, net_bytes, net_at, form, form_bytes, form_at, floor, share, count_cuts)
+     VALUES (?1, ?2, ?3, 'trial', ?4, ?4, ?5, ?5, 'program-1', 'j', 'x', '[]', '[]', ?6, 1, ?4, ?7, 1, ?4, ?8, ?9, ?10, ?11, 20, ?12)`,
     name,
     part,
     Number(n),
@@ -96,6 +94,7 @@ async function trial(name: string, onnx: string, base: string = FLOOR) {
     form && 1,
     form && Date.now(),
     floor,
+    openSet.cuts,
   );
 }
 /** The floor as entering it lays it down (rounds.lab.ts). */
@@ -107,7 +106,7 @@ const floorEntered = (part: Part = "numbers") =>
   );
 /** A is live and watched. */
 async function watched() {
-  await say(counted(A));
+  await say();
   await floorEntered();
   await trial("numbers-1", A);
   expect(await switchTo("numbers-1")).toBeNull();
@@ -183,7 +182,7 @@ describe("which network is live", () => {
     await watched();
     await move((rounds) => rounds.held("numbers"));
     vi.setSystemTime(NOW + 14 * DAY);
-    await say(counted(B));
+    await say();
     await trial("numbers-2", B, A);
     expect(await switchTo("numbers-2")).toBeNull();
     await sql(`UPDATE nets SET marked = 1 WHERE onnx = ?`, A);
@@ -236,7 +235,7 @@ describe("which network is live", () => {
   });
 
   it("is frozen into an order when that is made", async () => {
-    await say(counted(A));
+    await say();
     await floorEntered();
     await saved(400101, "2026-12-01");
     const before = await taken();
@@ -297,18 +296,18 @@ describe("which network is live", () => {
     await watched();
     await move((rounds) => rounds.held("numbers"));
     vi.setSystemTime(NOW + 13 * DAY);
-    await say(counted(B));
+    await say();
     await trial("numbers-2", B, A);
     expect(await switchTo("numbers-2")).toBe("days");
     vi.setSystemTime(NOW + 14 * DAY - 1);
-    expect(of(await say(counted(B)))?.net.sha256).toBe(A);
+    expect(of(await say())?.net.sha256).toBe(A);
     vi.setSystemTime(NOW + 14 * DAY);
-    expect(of(await say(counted(B)))?.net.sha256).toBe(B);
+    expect(of(await say())?.net.sha256).toBe(B);
   });
 });
 
 describe("what a switch waits for", () => {
-  const said = { word: "itself" as const, at: NOW, ...counted(A) };
+  const said = { word: "itself" as const, at: NOW };
   const passed = {
     part: "numbers" as const,
     state: "trial",
@@ -317,7 +316,8 @@ describe("what a switch waits for", () => {
     form: FORM,
     form_bytes: 1,
     form_at: 1,
-    count_cuts: 100,
+    share: 20,
+    count_cuts: openSet.cuts,
     yes_at: NOW,
   };
   const all = { said, lastSwitch: null, watched: false, unmarked: true };
@@ -332,25 +332,15 @@ describe("what a switch waits for", () => {
     expect(missing({ form_bytes: null })).toBe("form");
     expect(missing({ form_bytes: maxForm + 1 })).toBe("form");
     expect(missing({ onnx_bytes: maxNetwork + 1 })).toBe("size");
-    expect(missing({ onnx: B })).toBe("count");
-    // Over no cuts, over other ones than were ordered, or with none ordered.
-    const over = (cuts: number) => ({
-      said: { ...said, counted: { ...said.counted, cuts } },
-    });
-    expect(missing({ count_cuts: 0 }, over(0))).toBe("count");
-    expect(missing({}, over(99))).toBe("count");
-    expect(missing({ count_cuts: null })).toBe("count");
-    expect(
-      missing(
-        {},
-        { said: { ...said, counted: { ...said.counted, share: 16.7 } } },
-      ),
-    ).toBe("count");
+    // Not counted, over other cuts than those of today, or too low.
+    expect(missing({ share: null, count_cuts: null })).toBe("count");
+    expect(missing({ count_cuts: openSet.cuts - 1 })).toBe("count");
+    expect(missing({ share: 16.7 })).toBe("count");
     expect(missing({}, { said: { ...said, at: NOW - DAY - 1 } })).toBe("app");
     expect(missing({}, { said: { ...said, word: "released" } })).toBe("word");
     expect(missing({}, { unmarked: false })).toBe("taken_out");
     // The judge of the puck has no form and no count.
-    expect(missing({ part: "puck", form_at: null, onnx: B })).toBeNull();
+    expect(missing({ part: "puck", form_at: null, share: null })).toBeNull();
   });
 
   it("takes a word with every field and no other", () => {
@@ -358,7 +348,7 @@ describe("what a switch waits for", () => {
       v: 1,
       word: "itself",
       failed: [{ part: "puck-judge", sha256: A, inRow: 0 }],
-      ...counted(A),
+      counted: { sha256: A, share: 20, cuts: 100 },
     };
     expect(wordOf(word)).toEqual(word);
     for (const wrong of [

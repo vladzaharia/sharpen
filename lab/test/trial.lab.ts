@@ -6,6 +6,7 @@ import type {
   Net,
   Word,
 } from "../../src/team/coaching/places/networks";
+import openSet from "../../video/open-set.json";
 import manifest from "../../video/weights.json";
 import { floorOf } from "../src/networks";
 import type { TeachOrder } from "../src/orders";
@@ -226,10 +227,11 @@ const say = (more: Partial<Word> = {}) =>
     counted: null,
     ...more,
   });
-const counted = async () => ({
-  counted: { sha256: await sha(CANDIDATE), share: 20, cuts: 100 },
+const CUTS = openSet.cuts;
+const counted = async (share = 20, cuts = CUTS) => ({
+  counted: { sha256: await sha(CANDIDATE), share, cuts },
 });
-/** A round that passed and has its form, and so many games saved since and read by the live network. */
+/** A round that passed and has its form, and so many games saved since and read by the live network. `word`: the app asked, and has counted its network. */
 async function trial(films = 0, word = true) {
   await ready();
   await passed();
@@ -237,13 +239,15 @@ async function trial(films = 0, word = true) {
   const form = name.slice(0, 64);
   await env.HONE_WEIGHTS.put(form, FORM);
   await sql(
-    `UPDATE rounds SET form = ?, form_bytes = ?, form_at = ?, count_cuts = 100`,
+    `UPDATE rounds SET form = ?, form_bytes = ?, form_at = ?, share = ?, count_cuts = ?`,
     form,
     FORM.length,
     NOW,
+    word ? 20 : null,
+    word ? CUTS : null,
   );
   vi.setSystemTime(NOW + 60_000);
-  if (word) await say(await counted());
+  if (word) await say();
   const saved = [];
   for (let n = 0; n < films; n++) {
     saved.push(await game(n));
@@ -665,6 +669,79 @@ describe("the trial of a new network", { timeout: 60_000 }, () => {
     expect(await live()).toBe(await sha(CANDIDATE));
   });
 
+  it("asks for its count with its yes and not before, until it has it", async () => {
+    await trial(2, false);
+    const own = { sha256: await sha(CANDIDATE), bytes: CANDIDATE.length };
+    expect((await say()).count).toBeNull();
+    await pair("on");
+    expect((await say()).count).toBeNull();
+    await pair("passed", YES);
+    expect((await say()).count).toEqual(own);
+    // Nobody answers for a month, and the store starts again: it still waits, and still asks.
+    night(30);
+    await idle();
+    await runInDurableObject(lab(), (_, state) => state.abort()).catch(
+      () => {},
+    );
+    expect((await say()).count).toEqual(own);
+    // Of another network, of another set, and of none.
+    const { counted: right } = await counted();
+    for (const wrong of [
+      { ...right, sha256: OTHER },
+      { ...right, cuts: CUTS - 1 },
+      { ...right, cuts: 0 },
+    ])
+      expect((await say({ counted: wrong })).count).toEqual(own);
+    expect(await round()).toMatchObject({ state: "trial", share: null });
+    const answer = await say({ counted: right });
+    expect(answer.count).toBeNull();
+    expect(answer.networks[0]).toMatchObject({ net: own, settled: false });
+    // It is repeated until another one is asked for, and changes nothing any more.
+    await say(await counted(1));
+    expect(await round()).toMatchObject({ state: "watch", share: 20 });
+  });
+
+  it("asks anew when a release brings another open test set", async () => {
+    await trial(2, false);
+    await pair("on");
+    await pair("passed", YES);
+    // Counted by the release before.
+    await sql(`UPDATE rounds SET share = 20, count_cuts = ?`, CUTS - 1);
+    expect((await say()).count).toEqual({
+      sha256: await sha(CANDIDATE),
+      bytes: CANDIDATE.length,
+    });
+    expect(await round()).toMatchObject({ state: "trial" });
+    await say(await counted());
+    expect(await round()).toMatchObject({ state: "watch" });
+  });
+
+  it("ends with a count that is too low, and is not brought back by a better one", async () => {
+    await trial(2, false);
+    await pair("on");
+    await pair("passed", YES);
+    expect((await say(await counted(16.7))).count).toBeNull();
+    expect(await round()).toMatchObject({ state: "failed", word: "open" });
+    expect((await learned()).exceptions).toContainEqual({
+      what: "failed",
+      part: "numbers",
+      bar: "open",
+    });
+    await say(await counted());
+    expect(await round()).toMatchObject({ state: "failed", share: 16.7 });
+    expect(await live()).toBeUndefined();
+    await idle();
+    expect(await networks()).not.toContain(await sha(CANDIDATE));
+  });
+
+  it("is counted enough at the lowest share itself", async () => {
+    await trial(2, false);
+    await pair("on");
+    await pair("passed", YES);
+    await say(await counted(openSet.least));
+    expect(await round()).toMatchObject({ state: "watch" });
+  });
+
   it("does not go live without its form, and has it made anew", async () => {
     await trial(2, false);
     await pair("on");
@@ -736,7 +813,7 @@ describe("the trial of a new network", { timeout: 60_000 }, () => {
     await say({ word: "released" });
     await idle();
     expect(await round()).toMatchObject({ state: "passed" });
-    await say(await counted());
+    await say();
     expect((await reading())?.keep).toEqual(["record"]);
   });
 
