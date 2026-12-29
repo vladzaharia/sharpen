@@ -374,8 +374,12 @@ function openThings(
     // For days handed over, a duty nobody has counts in every game.
     if (!near && !away) continue;
     const day = dayName(game, now);
-    const waiting = near ? nudgeReach(sql, game.id, now, discordId) : [];
+    const waiting = near ? unanswered(core, game, row.made_at) : [];
     if (waiting.length) {
+      // Everybody without an answer is named; the button is for those a reminder still reaches.
+      const reach = nudgeReach(sql, game.id, now, discordId).filter((id) =>
+        waiting.includes(id),
+      );
       const names = waiting.map((id) => first(core, id));
       // Past three the names do not fit a title, so they read under it.
       const many = names.length > 3;
@@ -392,9 +396,18 @@ function openThings(
             ? `${names.slice(0, 6).join(", ")} and ${more} more`
             : list(names, "and")
           : `No reply for ${day} yet`,
-        action: "remind",
-        label: names.length === 1 ? `Remind ${names[0]}` : "Remind them",
-        people: waiting,
+        ...(reach.length
+          ? {
+              action: "remind" as const,
+              label:
+                reach.length === 1
+                  ? `Remind ${firstOnButton(core, reach[0] as string)}`
+                  : reach.length === names.length
+                    ? "Remind them"
+                    : `Remind ${reach.length}`,
+              people: reach,
+            }
+          : { action: "open" as const, label: "Open" }),
       });
     }
     for (const { duty, personId } of gameDuties(sql, game.id)) {

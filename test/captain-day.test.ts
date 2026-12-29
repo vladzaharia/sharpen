@@ -81,7 +81,7 @@ describe("the Captain's list of what is open", () => {
 
   it("offers a reminder only for those one can still reach", async () => {
     const made = await listed();
-    const left = await made.inServer((_, sql) => {
+    const { left, reminded } = await made.inServer((_, sql) => {
       const { id } = sql
         .exec<{ id: string }>("SELECT id FROM games ORDER BY starts_at LIMIT 1")
         .one();
@@ -92,13 +92,15 @@ describe("the Captain's list of what is open", () => {
           "INSERT INTO nudges (game_id, person_id, at, by) VALUES (?, ?, ?, 'Hollander')",
           id,
           person,
-          Math.floor(Date.now() / 1000) - 3600,
+          Date.parse("2026-12-13T20:00:00Z") / 1000,
         );
-      return one as string;
+      return { left: one as string, reminded: rest };
     });
     await monday(made);
     const list = JSON.stringify(lists(made).at(-1)?.message);
     expect(list).toContain(`"label":"Remind ${left}"`);
+    // Who was reminded and still has not answered stays named.
+    for (const person of reminded) expect(list).toContain(person);
     const remind = list.match(/tm:dm:[^"]+:list-remind/)?.[0] as string;
     const answer = await made.pressDirect(remind, "Hollander");
     expect(JSON.stringify(answer?.message)).not.toContain(
@@ -115,6 +117,29 @@ describe("the Captain's list of what is open", () => {
             .toArray().length,
       ),
     ).toBe(1);
+  });
+
+  it("still names who has not answered when everybody was reminded", async () => {
+    const made = await listed();
+    const names = await made.inServer((_, sql) => {
+      const { id } = sql
+        .exec<{ id: string }>("SELECT id FROM games ORDER BY starts_at LIMIT 1")
+        .one();
+      const all = nudgeReach(sql, id);
+      for (const person of all)
+        sql.exec(
+          "INSERT INTO nudges (game_id, person_id, at, by) VALUES (?, ?, ?, 'Hollander')",
+          id,
+          person,
+          Date.parse("2026-12-13T20:00:00Z") / 1000,
+        );
+      return all;
+    });
+    expect(names.length).toBeGreaterThan(0);
+    await monday(made);
+    const list = JSON.stringify(lists(made).at(-1)?.message);
+    for (const person of names) expect(list).toContain(person);
+    expect(list).not.toContain("list-remind");
   });
 
   it("asks once when a line is pressed twice at once", async () => {
