@@ -59,7 +59,7 @@ import { plural } from "../../../team/format";
 import { gamesQuery } from "../../player/api";
 import { opponentTeam } from "../../player/shared";
 import { clubDay } from "../club-zone";
-import type { HubData, Visit } from "../data";
+import { type HubData, type Opened, opened, type Visit } from "../data";
 import date from "../date/date.css?url";
 import {
   type DateSubject,
@@ -188,7 +188,7 @@ export function Reviews(props: Props) {
   const topic = habit && topics[habit];
   const goalie = data.practice.position === "goalie";
   const mine = subject.kind === "personal";
-  const inside = (next: Visit) => leave({ ...next, inside: true });
+  const inside = (view: Opened, next: Visit) => leave(opened(view, next));
   const filters = { subject: subjectKey(subject), topic: habit };
   const drill = habit && drillFor(habit);
   const skill = drill && relatedSkill(drill.i, goalie);
@@ -399,6 +399,7 @@ export function Reviews(props: Props) {
                 sign: ChartColumn,
                 go: () =>
                   inside(
+                    "numbers",
                     mine
                       ? { page: "findings", filters }
                       : { page: "team", detail: habit },
@@ -407,7 +408,7 @@ export function Reviews(props: Props) {
               (habit || reviews.length > 0) && {
                 label: "Follow-up",
                 sign: TrendingUp,
-                go: () => inside({ page: "coaching", filters }),
+                go: () => inside("follow-up", { page: "coaching", filters }),
               },
               !goalie &&
                 session && {

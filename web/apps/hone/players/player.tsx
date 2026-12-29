@@ -18,6 +18,7 @@ import { Task } from "../../../shell/side";
 import { useMedia } from "../../../shell/standing";
 import { plural } from "../../../team/format";
 import { clubDay } from "../club-zone";
+import { opened } from "../data";
 import {
   type DateClip,
   type DateSubject,
@@ -248,14 +249,15 @@ export function PlayerAside({
           {
             label: "Follow-up",
             sign: TrendingUp,
-            go: () => open({ page: "coaching", filters }),
+            go: () => open(opened("follow-up", { page: "coaching", filters })),
           },
           ...(dates.length > 1
             ? [
                 {
                   label: "Compare dates",
                   sign: ArrowLeftRight,
-                  go: () => open({ page: "findings", filters }),
+                  go: () =>
+                    open(opened("dates", { page: "findings", filters })),
                 },
               ]
             : []),

@@ -91,11 +91,19 @@ export type Visit = {
   half?: "do";
   /** What the list of film starts with. Never in an address. */
   list?: "all" | "games" | "scrimmages" | "ice";
-  /** A page of old, opened from Reviews. Never in an address. */
-  inside?: true;
+  /** A page of old, opened from Reviews, a date or a player. */
+  inside?: Opened;
   /** The clip a date opens on. Never in an address. */
   watch?: string;
 };
+
+export type Opened = "numbers" | "follow-up" | "dates";
+
+/** A visit that stays the page it asks for: Reviews does not take it back. */
+export const opened = (view: Opened, visit: Visit): Visit => ({
+  ...visit,
+  inside: view,
+});
 
 // A link's filters belong to that visit. A drill can return to its review,
 // but a fresh choice from the hub starts with no game, player or setup.

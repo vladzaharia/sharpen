@@ -54,7 +54,7 @@ import { plural } from "../../../team/format";
 import { gamesQuery } from "../../player/api";
 import { opponentTeam } from "../../player/shared";
 import { clubDay } from "../club-zone";
-import type { HubData, Visit } from "../data";
+import { type HubData, opened, type Visit } from "../data";
 import {
   DrillReel,
   DrillRuler,
@@ -351,7 +351,8 @@ export function DatePage(props: Props) {
     label: "Follow-up",
     sign: TrendingUp,
     off: !habit,
-    press: () => leave({ page: "coaching", filters: topicFilter }),
+    press: () =>
+      leave(opened("follow-up", { page: "coaching", filters: topicFilter })),
   };
   const plan = {
     label: "Add to plan",
@@ -534,7 +535,13 @@ export function DatePage(props: Props) {
                 {
                   label: "Compare dates",
                   sign: ArrowLeftRight,
-                  go: () => leave({ page: "findings", filters: topicFilter }),
+                  go: () =>
+                    leave(
+                      opened("dates", {
+                        page: "findings",
+                        filters: topicFilter,
+                      }),
+                    ),
                 },
               ]
             : []),

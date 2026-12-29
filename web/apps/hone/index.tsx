@@ -150,10 +150,11 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
   } = useHoneHistory(guild, team, query.data?.practice.self?.id);
   // Another choice on a page that Reviews opened stays on that page.
   const inside = asked.inside ? asked.page : undefined;
+  const view = asked.inside;
   const select = useCallback<typeof choose>(
     (next, how) =>
-      choose(next.page === inside ? { ...next, inside: true } : next, how),
-    [choose, inside],
+      choose(next.page === inside ? { ...next, inside: view } : next, how),
+    [choose, inside, view],
   );
   const visit = useMemo(() => inReviews(asked, staff), [asked, staff]);
   setClubZone(query.data?.timeZone);
