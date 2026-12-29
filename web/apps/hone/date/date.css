@@ -446,7 +446,7 @@
     color: var(--muted);
   }
   .hone-date__guides[open] > summary > svg:last-child {
-    rotate: 90deg;
+    scale: 1 -1;
   }
 
   .hone-date__guides > p {

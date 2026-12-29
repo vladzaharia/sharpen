@@ -4,6 +4,7 @@ import {
   ArrowUpRight,
   BookOpen,
   CalendarDays,
+  ChevronDown,
   ChevronRight,
   FileText,
   NotebookPen,
@@ -620,7 +621,7 @@ export function DatePage(props: Props) {
           <summary>
             <NotebookPen aria-hidden />
             Game notes
-            <ChevronRight aria-hidden />
+            <ChevronDown aria-hidden />
           </summary>
           {notes.map(({ note }) => (
             <p key={note}>{note}</p>
@@ -639,7 +640,7 @@ export function DatePage(props: Props) {
           <summary>
             <BookOpen aria-hidden />
             Videos and guides
-            <ChevronRight aria-hidden />
+            <ChevronDown aria-hidden />
           </summary>
           <References i={drill} x={setup?.x} />
         </details>
