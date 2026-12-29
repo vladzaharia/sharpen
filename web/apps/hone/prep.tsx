@@ -44,8 +44,9 @@ import {
 import { toWorkOn, workOn } from "./prep-work";
 import { Control } from "./review/control";
 import { GameCues } from "./review/focus";
-import { matchup, type Surface, scout } from "./review/model";
+import { matchup, type Surface, scout, strengthOf } from "./review/model";
 import { GameRink } from "./review/personal";
+import { Strength } from "./strength";
 
 /** Only a league game is played against a club that can be scouted. */
 const opponentOf = ({ kind, opponent }: HoneGame) =>
@@ -141,6 +142,7 @@ function Sheet({
   useTop(paint);
   const against = opponentOf(game);
   const side = against ? scout(data, against) : undefined;
+  const theirs = against ? strengthOf(data, against) : undefined;
   const direct = against ? matchup(data, against) : undefined;
   const met = direct
     ? directGames(direct).filter((g) => !after || g.id === game.id)
@@ -224,6 +226,7 @@ function Sheet({
       }
     >
       <section {...paintProps(paint)} className="hone-prep__list">
+        {!after && theirs && <Strength block={theirs} />}
         {!after && against && <HowTheyPlay surface={surface} id={against} />}
         {after && <Control times={data.evidence?.times} game={game.id} />}
         <GameRink data={data} game={game.id} />

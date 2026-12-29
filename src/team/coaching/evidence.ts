@@ -2,6 +2,7 @@ import { InputError } from "../../errors";
 import { isSkaterSlot, slotKind } from "../lineup-slots";
 import { readRoster } from "../roster";
 import { lineupSettings } from "../smartmatch/method";
+import { type Strengths, strengthShown } from "../strength/shown";
 import { adviceReads } from "./advice";
 import { admittedSamples, type ClipTimes, measuredGames } from "./control";
 import { ControlWindows, controlLimit } from "./control-windows";
@@ -1032,6 +1033,8 @@ export type Evidence = {
   scouts: ScoutProfile[];
   /** How an opponent's whole team skates, for Captains and Alternates. */
   skating?: TeamSkating[];
+  /** What the division's scores say of the opponents and of us, for Captains and Alternates. */
+  strength?: Strengths;
   matchups: Matchup[];
   players: { id: string; findings: Finding[] }[];
   /** Topics this viewer's ratings put last. */
@@ -1319,10 +1322,20 @@ function project(
   }
   addOpponentMeetings(matchups, scouts, scoutRows);
   const skating = scoutReports(sql, team);
+  // Built for a page or a message, not to check one clip.
+  const strength =
+    requested === undefined
+      ? strengthShown(sql, team, [
+          opponent,
+          ...scouts.map((s) => s.id),
+          ...skating.map((s) => s.id),
+        ])
+      : undefined;
   return {
     report: {
       ...report,
       ...(skating.length && { skating }),
+      ...(strength && { strength }),
       players,
       matchups,
     },

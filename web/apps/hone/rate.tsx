@@ -320,7 +320,7 @@ export function createRatings(reader?: string) {
   };
 }
 
-const WHO = "Only Sharpen reads this.";
+const WHO = "Your team never sees this.";
 
 /** Where a browser does not size a field by its words, the script does. */
 function grow(field: HTMLTextAreaElement) {
