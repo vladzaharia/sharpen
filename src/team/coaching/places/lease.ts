@@ -11,6 +11,8 @@ export const limits = {
 };
 /** An offer nobody takes: the place asks every 30 seconds, so it missed three. */
 export const offerWait = 90_000;
+/** A place not heard of for this long, three of its asks, is not there. */
+export const gone = 90_000;
 const pauseWait = 15 * minute;
 const holdWait = 25_000;
 /** Calls a place has in hand at once. */
@@ -241,6 +243,21 @@ export class Leases {
   last(): Lease | undefined {
     this.#check();
     return this.#all().at(-1);
+  }
+  /** Whether the place of the newest one was there a moment ago, with the film program of today. Undefined: it never took it. */
+  there(current: string): boolean | undefined {
+    const lease = this.last();
+    const seen = lease?.seen ?? lease?.handed;
+    if (seen === undefined) return;
+    return (
+      !lease?.paused && lease?.package === current && Date.now() - seen <= gone
+    );
+  }
+  /** The object begins another job: the places of the one before are not counted. */
+  async anew() {
+    this.end("stopped");
+    await this.settle();
+    this.#holder.storage.kv.delete("leases");
   }
   /** Places this job had. None gets it twice. */
   had(): Place[] {

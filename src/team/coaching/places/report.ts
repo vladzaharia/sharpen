@@ -34,6 +34,8 @@ export const limits = {
 export const oldestCourier = 1;
 /** A courier from here on may say `spare` and be told of spare time. */
 export const spareCourier = 2;
+/** A courier from here on hands over a record, so it may make the skeletons of new film. */
+export const bodiesCourier = 3;
 
 export const STOP_WORDS = ["all", "games", "none"] as const;
 export type StopWord = (typeof STOP_WORDS)[number];

@@ -16,6 +16,8 @@ SHA = re.compile(r"[0-9a-f]{64}")
 _PATH = re.compile(r"/(?!/)[A-Za-z0-9/._-]*")
 # The one path with a query, as a whole.
 _ASK = re.compile(r"^/ask\?by=[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
+# What skeletons are made from, and nothing else of a record is handed in.
+_RECORD = re.compile(r"/record/(paths|places)/(0|[1-9][0-9]{0,2})")
 # The doors of the film program.
 _DOORS = {
     "GET": {"status", "cache", "clip", "replay", "record", "stills", "evidence", "made"},
@@ -48,6 +50,8 @@ def said_headers(headers: Mapping[str, object]) -> dict[str, str]:
 
 def allowed(method: str, path: str) -> bool:
     if method == "GET" and _ASK.fullmatch(path):
+        return True
+    if method == "PUT" and _RECORD.fullmatch(path):
         return True
     return bool(
         _PATH.fullmatch(path) and ".." not in path and path.split("/")[1] in _DOORS.get(method, ())

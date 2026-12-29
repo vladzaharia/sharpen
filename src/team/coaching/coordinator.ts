@@ -6,11 +6,16 @@ import { scoutLimitAll } from "./auto-scout";
 import type { Span } from "./film-standing";
 import { iceRink } from "./ice-rinks";
 import type { Dispatch } from "./jobs";
-import { type Choosing, Places } from "./places/choose";
+import { type Choice, type Choosing, Places } from "./places/choose";
 import type { LeaseRunner, Said } from "./places/doors";
 import { MachineNotes, type MachineNow, type NetsRan } from "./places/machine";
 import type { Word } from "./places/networks";
-import { oldestCourier, type StopWord, spareCourier } from "./places/report";
+import {
+  bodiesCourier,
+  oldestCourier,
+  type StopWord,
+  spareCourier,
+} from "./places/report";
 import { nightOf } from "./record/again";
 import { within } from "./record/store";
 import { nextSignIn, signInDay, unansweredLimit } from "./sign-in-hold";
@@ -93,12 +98,18 @@ type Lease = {
 type Waiting = { recording: boolean; seen: number };
 /** The one body job of the installation. It takes a place only while no review needs it. The count of a number reader
  * holds the same one, and gives way to every review. */
-type Body = { token: string; until: number; count?: true };
+type Body = {
+  token: string;
+  until: number;
+  count?: true;
+  /** It has `own`, since then: a place of our own makes it, and no container. */
+  own?: number;
+};
 /** The one run that saves film. It takes a place and the sign-in, and only while no review needs them. */
-type Save = Body;
+type Save = Pick<Body, "token" | "until">;
 /** The one film that is read again at night. It takes no processor, only `own` while no job wants anything. `seen` is its
  * runner's last word, `heard` that of the place. */
-type Night = Body & { seen: number; heard?: number };
+type Night = Save & { seen: number; heard?: number };
 /** A run of the night whose runner says nothing for this long has none any more. */
 const nightSilent = 300_000;
 /** Within a runner's wait for its answer. */
@@ -123,10 +134,16 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
   async work({ report, origin = "", ...said }: Said) {
     const word = this.notes.word();
     const old = !!report && report.courier < oldestCourier;
+    const body = this.body();
+    const records = !!report && report.courier >= bodiesCourier;
     const found = this.places.work(
-      said,
+      { ...said, records },
       old || word === "none",
-      word === "all" ? this.night()?.token : undefined,
+      body?.own && records
+        ? body.token
+        : word === "all"
+          ? this.night()?.token
+          : undefined,
     );
     await this.notes.note(said.state, report, origin);
     if ("runner" in found) this.notes.taken();
@@ -146,6 +163,7 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
       now >= night.from &&
       !this.places.holder() &&
       !this.places.awaited() &&
+      !this.body()?.own &&
       !this.night()
       ? night.until
       : undefined;
@@ -158,7 +176,7 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
   }
   /** The newest numbers of the place and its last failures, for the operator. */
   machine(): MachineNow {
-    const reading = this.places.reading();
+    const reading = this.places.reading() ?? this.body()?.own;
     const now = this.notes.now();
     const heard = this.night()?.heard;
     return {
@@ -256,7 +274,10 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
       }
     const night = this.notes.word() !== "all" && this.night();
     if (night) await this.endNight(night);
-    const holder = this.notes.word() === "none" && this.places.holder();
+    const body = this.body();
+    const holder =
+      this.notes.word() === "none" &&
+      (this.places.holder() ?? (body?.own && body.token));
     if (holder)
       try {
         const runners = this.env
@@ -278,8 +299,13 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
     const set = await this.ctx.storage.getAlarm();
     if (set === null || set > at) await this.ctx.storage.setAlarm(at);
   }
-  choose(...job: Parameters<Choosing["choose"]>) {
-    return this.places.choose(...job);
+  /** Skeletons give `own` back to a review that wants it. */
+  choose(...job: Parameters<Choosing["choose"]>): Choice | Promise<Choice> {
+    const body = this.body();
+    if (!body?.own) return this.places.choose(...job);
+    return this.evict(body).then((gone) =>
+      gone ? this.places.choose(...job) : { place: "wait" },
+    );
   }
   free(token: string) {
     this.places.free(token);
@@ -430,20 +456,24 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
     if (placed !== true) return false;
     const body = this.body();
     return body &&
-      (body.count || Object.keys(this.leases()).length >= processorSlots)
+      (body.count ||
+        body.own ||
+        Object.keys(this.leases()).length >= processorSlots)
       ? this.evict(body)
       : true;
   }
   private async evict(body: Body) {
-    const { token, until } = body;
+    const { token, until, own } = body;
     const { kv } = this.ctx.storage;
     const runners = this.env.HONE_RUNNERS;
     const mine = () => kv.get<Body>("body")?.token === token;
+    if (own) this.places.yielding();
     try {
-      await within(
+      const there = await within(
         Promise.resolve(runners.get(runners.idFromString(token)).yieldBody()),
         AbortSignal.timeout(yieldWait),
       );
+      if (own && there !== undefined) this.places.yielded(there);
     } catch {
       // The review asks again. A runner that never answers holds it for a minute.
       if (mine())
@@ -456,7 +486,7 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
     if (mine()) kv.delete("body");
     return true;
   }
-  /** One body job in the installation, and none while a review waits. */
+  /** One body job in the installation, and none while a review waits. Asked again it is without `own`, for as long. */
   enterBody(token: string, until: number) {
     const now = Date.now();
     // `bodyLimit`, and a minute for the difference between two clocks.
@@ -468,18 +498,35 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
       return false;
     const { kv } = this.ctx.storage;
     const body = this.body();
-    if (body) return body.token === token;
+    if (body && body.token !== token) return false;
     if (
-      this.save() ||
-      Object.keys(this.leases()).length >= processorSlots ||
-      Object.values(kv.get<Record<string, Waiting>>("waiting") ?? {}).some(
-        (w) => w.seen > now - 120000,
-      )
+      !body &&
+      (this.save() ||
+        Object.keys(this.leases()).length >= processorSlots ||
+        Object.values(kv.get<Record<string, Waiting>>("waiting") ?? {}).some(
+          (w) => w.seen > now - 120000,
+        ))
     )
       return false;
+    if (body?.own) this.places.yielding();
     // Outlive a stopped runner and its container, as a review's place does.
     kv.put<Body>("body", { token, until: until + 120000 });
     return true;
+  }
+  /** Where the body job that has the place is done. A film that is read again gives way to it. */
+  async chooseBody(token: string): Promise<Choice["place"]> {
+    const mine = () => {
+      const body = this.body();
+      return body?.token === token ? body : undefined;
+    };
+    const night = this.night();
+    if (mine() && night && this.places.records()) await this.endNight(night);
+    const body = mine();
+    if (!body) return "wait";
+    const place = this.places.bodies();
+    if (place === "own")
+      this.ctx.storage.kv.put<Body>("body", { ...body, own: Date.now() });
+    return place;
   }
   /** The count of a number reader: only while no review has a place or waits for one. */
   enterCount(token: string, until: number) {
@@ -492,7 +539,10 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
   }
   leaveBody(token: string) {
     const { kv } = this.ctx.storage;
-    if (kv.get<Body>("body")?.token === token) kv.delete("body");
+    const body = kv.get<Body>("body");
+    if (body?.token !== token) return;
+    if (body.own) this.places.yielding();
+    kv.delete("body");
   }
   /** "save": only the run that saves film is in the way. */
   private place(

@@ -1727,6 +1727,9 @@ class Refusals(Case):
     def test_only_one_query(self) -> None:
         by = "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0"
         self.assertTrue(relay.allowed("GET", f"/ask?by={by}"))
+        # Skeletons of new film: the two parts of its record they are made from, and no other file.
+        for path in ("/record/paths/0", "/record/places/12"):
+            self.assertTrue(relay.allowed("PUT", path), path)
         for method, path in [
             ("POST", f"/ask?by={by}"),
             ("GET", f"/ask?by={by}&x=1"),
@@ -1739,6 +1742,12 @@ class Refusals(Case):
             ("GET", "https://sharpen.here/status"),
             ("DELETE", "/status"),
             ("GET", "/run"),
+            ("PUT", "/record/body/0"),
+            ("PUT", "/record/paths"),
+            ("PUT", "/record/paths/01"),
+            ("PUT", "/record/paths/0/1"),
+            ("PUT", "/record/paths/0\n"),
+            ("POST", "/record/paths/0"),
         ]:
             self.assertFalse(relay.allowed(method, path), path)
 
