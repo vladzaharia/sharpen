@@ -120,6 +120,7 @@ import {
   isScrimmage,
   jerseyOf,
   playersOn,
+  reportKey,
   shownClip,
   subjectKey,
   subjectOf,
@@ -252,7 +253,7 @@ export function DatePage(props: Props) {
   const [comparing, compare] = useState(false);
   const [reporting, report] = useState<ReturnType<typeof personalGame>>();
   const [reported, setReported] = useState<string>();
-  const done = reported === game;
+  const done = reported === reportKey(subject, game);
 
   const topic = habit && topics[habit];
   const finding = model.findings.find((f) => f.key === habit);
@@ -915,7 +916,7 @@ export function DatePage(props: Props) {
           onClose={() => report(undefined)}
           onSuccess={() => {
             report(undefined);
-            setReported(game);
+            setReported(reportKey(subject, game));
           }}
         />
       )}

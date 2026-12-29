@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { StageContext } from "../../../shell/stage";
 import type { HubData, Visit } from "../data";
 import { DatePage } from "./index";
-import { watchVisit } from "./model";
+import { reportKey, watchVisit } from "./model";
 
 const seen = vi.hoisted(() => ({
   rows: [] as Record<string, unknown>[],
@@ -173,5 +173,11 @@ describe("the page of one date", () => {
     page({ detail: "support" });
     (seen.rows[0]?.onOpen as () => void)();
     expect(seen.scroll).toHaveBeenCalledWith({ top: 0 });
+  });
+
+  it("keeps a reported jersey to its subject and date", () => {
+    const own = reportKey({ kind: "personal" }, "g1");
+    expect(own).not.toBe(reportKey({ kind: "team" }, "g1"));
+    expect(own).not.toBe(reportKey({ kind: "personal" }, "g2"));
   });
 });

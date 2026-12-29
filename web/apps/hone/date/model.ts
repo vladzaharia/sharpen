@@ -258,3 +258,7 @@ export const watchVisit = (subject: string, game?: string): Visit => ({
   page: "watch",
   filters: { subject, game },
 });
+
+/** A reported jersey is one subject's, on one date. */
+export const reportKey = (subject: DateSubject, game: string) =>
+  `${subjectKey(subject)} ${game}`;
