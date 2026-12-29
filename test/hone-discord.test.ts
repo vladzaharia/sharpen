@@ -1817,7 +1817,11 @@ describe("Review and game prep", () => {
   it("links only the selected game’s own replay and never promotes a scouting clip", async () => {
     await seed();
     await db(film);
-    expect((await filmList(await click(personal))).has("All film")).toBe(false);
+    expect(
+      (await filmList(await click(personal)))
+        .url("All film")
+        .searchParams.get("section"),
+    ).toBe("watch");
     // A replay for the same opponent on another date is not this review.
     await db((sql) => {
       sql.exec(`INSERT INTO games(id,team_id,starts_at,ends_at,time_zone,local_date,local_time,opponent,source,status,created_at,updated_at)
@@ -1831,7 +1835,11 @@ describe("Review and game prep", () => {
         filmJob,
       );
     });
-    expect((await filmList(await click(personal))).has("All film")).toBe(true);
+    expect(
+      (await filmList(await click(personal)))
+        .url("All film")
+        .searchParams.get("section"),
+    ).toBe("replays");
     expect((await click(`${personal}-report`)).has("Watch replay")).toBe(false);
     await db((sql) => {
       sql.exec(
