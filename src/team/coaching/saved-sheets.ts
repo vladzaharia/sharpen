@@ -3,6 +3,7 @@
 // numbers. Each of their teams' page of the season is asked for behind everything else, at most once a week and once
 // more after a game it was read too early for; the league's feed often has it from the division read. Names are dropped
 // as the page arrives.
+import { Temporal } from "@js-temporal/polyfill";
 import type { Core } from "../../core/module";
 import type { Env } from "../../env";
 import { sha256Hex } from "../../sha256";
