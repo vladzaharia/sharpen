@@ -597,7 +597,7 @@ describe("Findings and coaching from team film", () => {
       expect(screen.match(/7 teaching plays, 6 highlights/g)).toHaveLength(6);
       expect(screen).toContain("1–0");
       expect(screen).toContain("Watch 0:12");
-      expect(screen).toContain("Game replays");
+      expect(screen).toContain("All film");
       expect(screen).toContain("Wings");
       expect(screen).not.toMatch(/No clips|your shift|<video|<iframe|#0|#18/);
       expect(p.jump).not.toHaveBeenCalled();
@@ -825,7 +825,7 @@ describe("Findings and coaching from team film", () => {
       { seconds: 10 },
     ]) {
       p.data.replays = [{ ...g, ...change }];
-      expect(html(p)).toContain("Game replays");
+      expect(html(p)).toContain("All film");
       expect(html(p)).not.toContain("Watch 0:10");
     }
   });

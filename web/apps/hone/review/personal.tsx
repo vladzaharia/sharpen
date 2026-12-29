@@ -52,6 +52,7 @@ import { RinkPlace } from "../../../rinks/place";
 import { plural, stamp } from "../../../team/format";
 import { clubDates, clubDay } from "../club-zone";
 import { opportunityFor } from "../learning";
+import { ALL_FILM } from "../one/names";
 import { coachingSetup, drillFor } from "../training-choice";
 import { MINE } from "./band";
 import { Cues, SendClip } from "./clip-send";
@@ -558,7 +559,7 @@ export function PlayerReview({
           also={present([
             !gone && ice,
             replays !== undefined && {
-              name: "Game replays",
+              name: ALL_FILM,
               sign: Clapperboard,
               fact: plural(replays, "game"),
               go: () => visit?.({ page: "replays" }),

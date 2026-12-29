@@ -43,6 +43,10 @@
     transform: skewY(var(--slope));
     transform-origin: 0 100%;
   }
+  /* A long heading climbs towards what stands above it. */
+  * + .hone-scout__part:has(> .hone-strength) {
+    margin-block-start: 16px;
+  }
   .hone-scout__part .list-rows {
     --list-inset: 0px;
   }

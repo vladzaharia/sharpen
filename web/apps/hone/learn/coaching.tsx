@@ -58,6 +58,7 @@ import { ChosenPlay, moments, Still } from "../focus/moments";
 import { startNow } from "../hub/drill";
 import { personalIce } from "../ice/model";
 import { opportunityFor } from "../learning";
+import { ALL_FILM } from "../one/names";
 import { canSave, draftOf, samePlan, toggleDrill } from "../practice/session";
 import { broken } from "../replay/answer";
 import { useWide } from "../replay/use-wide";
@@ -297,7 +298,7 @@ function MoreFilm({
     <Group name="More film">
       <div className="hf-rows">
         {data.replays?.length ? (
-          <Row onPress={() => go("replays")}>Game replays</Row>
+          <Row onPress={() => go("replays")}>{ALL_FILM}</Row>
         ) : null}
         {scrimmage && (
           <Row onPress={() => go("scrimmages", scrimmage.date)}>
@@ -592,7 +593,7 @@ export function FirstDrill({
       </Action>
       {data.replays?.length ? (
         <Action sign={<Play />} disabled={busy} onClick={() => go("replays")}>
-          Game replays
+          {ALL_FILM}
         </Action>
       ) : null}
     </>
