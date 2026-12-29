@@ -1050,7 +1050,20 @@ describe("an exception in a part", () => {
 
   it("holds up nothing of the other, is named after three nights and ends its round after fourteen", async () => {
     await torn();
+    const said = vi.spyOn(console, "error").mockImplementation(() => {});
     expect((await turn({ state: "nothing" })).part).toBe("numbers");
+    // The part, the step and the error's name; never its message.
+    const failed = said.mock.calls.filter(
+      ([event]) => event === "round_failed",
+    );
+    expect(failed).not.toEqual([]);
+    for (const call of failed)
+      expect(call).toEqual([
+        "round_failed",
+        "puck",
+        expect.stringMatching(/^[a-z]+$/),
+        "SyntaxError",
+      ]);
     for (let n = 1; n < 14; n++) {
       expect((await learned()).exceptions).toEqual(
         n < 3 ? [] : [{ what: "broken", part: "puck", nights: n }],
