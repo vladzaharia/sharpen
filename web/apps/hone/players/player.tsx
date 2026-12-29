@@ -42,7 +42,7 @@ import {
 import { drillFor } from "../training-choice";
 import { PlayerFilm } from "./film";
 import { Still, type Way, Ways } from "./list";
-import { datesOf, habitsOf, inTwo, newest } from "./model";
+import { datesOf, habitsOf, inTwo, linkable, newest } from "./model";
 import type { PlayersProps } from "./types";
 
 /** Clips before the list asks for the rest. */
@@ -221,13 +221,7 @@ export function PlayerAside({
   const habit = clip?.habit ?? habits[0]?.key;
   const filters = { subject: subjectKey(subject), topic: habit };
   const sent = new Set(data.sent);
-  const [latest] = data.scrimmages?.sessions ?? [];
-  const linked =
-    !!player.number ||
-    reviews.length > 0 ||
-    data.scrimmages?.sessions.some((s) =>
-      s.links?.some((l) => l.personId === player.id),
-    );
+  const film = linkable(data, player);
   const open = (visit: Parameters<typeof go>[0]) => {
     stopPlayback();
     go(visit);
@@ -261,12 +255,12 @@ export function PlayerAside({
             : []),
         ]
       : []),
-    ...(!linked && latest
+    ...(film
       ? [
           {
             label: "Link player",
             sign: Link2,
-            go: () => open(dateVisit("team", scrimmageKey(latest.date))),
+            go: () => open(dateVisit("team", scrimmageKey(film.date))),
           },
         ]
       : []),
