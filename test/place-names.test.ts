@@ -181,6 +181,7 @@ describe("the head a section of the training page waits under", () => {
     ["example&detail=a", "Reviews", "steel"],
     ["camera&game=g", "Behind the net", "teal"],
     ["reviews&half=do", "Reviews", "teal"],
+    ["privacy", "", "teal"],
     ["nothing", "", "accent"],
     ["constructor", "", "accent"],
   ])("Stride ?section=%s", (section, name, paint) => {

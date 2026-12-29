@@ -246,6 +246,8 @@ function headOf(
     matchups: [SCOUTING, "teal"],
     video: [MANAGE_FILM, "black"],
     camera: ["Behind the net", "teal"],
+    // Goes without a name, as the overview does.
+    privacy: ["", "teal"],
   };
   // Captains have no log, workouts or skill plan of their own.
   if (staff && ["log", "away", "development"].includes(of("section"))) return;
@@ -270,7 +272,7 @@ function section(app: Product, path: string, plain = false): Head | undefined {
  * the internal path with its query. */
 export function placeName(app: Product, path: string, plain = false): string {
   const head = section(app, path, plain);
-  if (head) return head[0];
+  if (head?.[0]) return head[0];
   const [page = "", query] = path.split("?", 2);
   return (
     known(app, page.replace(/(.)\/+$/, "$1"), new URLSearchParams(query)) ??
