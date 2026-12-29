@@ -301,7 +301,7 @@ describe("the films that are read again", () => {
   });
 
   it.each([
-    ["twice as wide as high", { versions: before }],
+    ["twice as wide as high", { versions: { ...versionsNow(), skeletons: 1 } }],
     [
       "four times as wide, with its skeletons of today",
       { index: { view: [180, 45] }, versions: versionsNow() },
