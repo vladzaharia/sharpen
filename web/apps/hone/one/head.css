@@ -51,6 +51,9 @@
     font: 800 1.125rem / 1.2 var(--heading);
     font-stretch: 82%;
   }
+  .hone-head__under:empty {
+    display: none;
+  }
   /* The black runs in from the edge of the page. */
   .hone-head__tag {
     --plus-tag: transparent;
