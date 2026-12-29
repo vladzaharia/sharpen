@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { briefing, goalieCounters } from "../../../../src/team/coaching/reads";
+import { keyOf } from "../../../../src/team/coaching/report-key";
 import {
   type Finding,
   type Metric,
@@ -225,6 +226,15 @@ describe("coaching review", () => {
       name: "match",
       id: "",
     });
+  });
+  it("opens the player whose key a link holds, and nobody for another key", () => {
+    for (const start of ["review", "players"] as const) {
+      const open = (player: string) =>
+        render({ start, player, staff: true, move: "wide" });
+      expect(open(keyOf(other.id))).toBe(open(other.id));
+      expect(open(keyOf(other.id))).toContain(other.name);
+      expect(open(keyOf("gone"))).not.toMatch(/Skater [AB]/);
+    }
   });
   it("keeps two #0 sweaters separate in the staff list and each authorized review", () => {
     const d = data();

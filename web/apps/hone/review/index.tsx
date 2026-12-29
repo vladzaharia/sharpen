@@ -9,6 +9,7 @@ import { scrollerOf } from "../../scroller";
 import { stopPlayback } from "../lesson";
 import { reviewLink } from "../links";
 import { useHonePages } from "../pages";
+import { playerOf } from "../players/model";
 import { askPlan } from "../practice/asked";
 import { Prep } from "../prep";
 import prep from "../prep.css?url";
@@ -44,6 +45,7 @@ function first({
   example,
 }: ReviewProps): Page {
   if (example) return example;
+  const who = playerOf(data, player) ?? player;
   if (staff && opponentRef && (start === "scouting" || start === "matchups"))
     return reportLink(data, start, opponentRef, game);
   switch (start) {
@@ -54,9 +56,9 @@ function first({
     case "review":
       if (staff && !player)
         return { name: "team", game: game ?? data.last?.id };
-      return { name: "review", player: staff ? player : undefined, game, move };
+      return { name: "review", player: staff ? who : undefined, game, move };
     case "players":
-      return { name: "review", player, game, move };
+      return { name: "review", player: who, game, move };
     case "scouting":
       return game ? { name: "meeting", game } : { name: "scouting" };
     default:

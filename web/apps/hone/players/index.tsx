@@ -5,7 +5,6 @@ import { Button, Poster } from "../../../../packages/ui/src";
 import { Slab } from "../../../../packages/ui/src/slab";
 import { ALL_DATES, REVIEWS } from "../../../../src/copy";
 import { resultWords } from "../../../../src/core/results";
-import { keyOf } from "../../../../src/team/coaching/report-key";
 import { PageBack } from "../../../shell/back";
 import { opponentTeam } from "../../player/shared";
 import { scrollerOf } from "../../scroller";
@@ -25,7 +24,7 @@ import { useOrigin } from "../return";
 import frame from "../review/frame.css?url";
 import { person, type Surface } from "../review/model";
 import { PlayersAside, PlayersList, type Way, Ways } from "./list";
-import { playerRows } from "./model";
+import { playerOf, playerRows } from "./model";
 import { PlayerAside, PlayerBody, usePlayer } from "./player";
 import css from "./players.css?url";
 import type { PlayersProps } from "./types";
@@ -38,17 +37,6 @@ export function PlayersPage(props: PlayersProps) {
   if (!staff) return <ForCaptains {...props} />;
   const id = playerOf(data, visit.player);
   return id ? <One key={id} {...props} id={id} /> : <Everybody {...props} />;
-}
-
-/** Whom the address names: a page opened here holds the player, a link their
- * key. */
-export function playerOf(data: PlayersProps["data"], asked?: string) {
-  if (!asked) return;
-  return [
-    ...(data.evidence?.players ?? []).map((p) => p.id),
-    ...(data.reviews ?? []).map((r) => r.personId),
-    ...data.practice.roster.map((p) => p.id),
-  ].find((id) => id === asked || keyOf(id) === asked);
 }
 
 function Page({

@@ -18,6 +18,17 @@ import {
   reviewJersey,
 } from "../review/model";
 
+/** Whom the address names: a page opened here holds the player, a link their
+ * key. */
+export function playerOf(data: HoneData, asked?: string) {
+  if (!asked) return;
+  return [
+    ...(data.evidence?.players ?? []).map((p) => p.id),
+    ...(data.reviews ?? []).map((r) => r.personId),
+    ...data.practice.roster.map((p) => p.id),
+  ].find((id) => id === asked || keyOf(id) === asked);
+}
+
 export type PlayerRow = {
   id: string;
   /** What the address holds of them. */

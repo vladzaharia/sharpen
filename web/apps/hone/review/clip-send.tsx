@@ -218,6 +218,7 @@ function Sheet({
   return (
     <Task
       title={`Send to ${name}`}
+      unshared
       paint={plusPaint}
       onClose={onClose}
       busy={busy}
