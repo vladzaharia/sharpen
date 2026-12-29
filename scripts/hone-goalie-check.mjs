@@ -261,7 +261,7 @@ export function checkGoalie(capture) {
     await button("Open review").click();
     await page.waitForURL(/section=(reviews|team)&/);
     await capture(t, `${id}-game`);
-    await button("Skill: Set at release").waitFor();
+    await page.getByText("Set at release, 1 of 2", { exact: true }).waitFor();
     assert.equal(await page.locator(".hr-overall").count(), 0);
     assert.equal(
       new URL(page.url()).searchParams.get("game"),
@@ -270,13 +270,15 @@ export function checkGoalie(capture) {
         : `ice-goalie-${"b".repeat(32)}`,
     );
     assert.deepEqual(traffic.clips, []);
-    await page
-      .getByRole("button", { name: /^Improve, [^,]+, 0:37$/ })
-      .first()
-      .click();
+    const clips = page.getByRole("list", { name: "Clips", exact: true });
+    const listed = clips
+      .getByRole("listitem")
+      .filter({ hasText: "0:37" })
+      .filter({ hasText: "Improve" });
+    await listed.getByRole("button", { name: "Still moving" }).click();
     // The clip's own frame shows the goalie's camera. The large player has the angles.
     await page
-      .locator(".hone-finding .hone-clip")
+      .locator(".hone-date .hone-clip")
       .getByRole("button", { name: "Full screen" })
       .click();
     const movie = page.getByLabel("Behind the net", { exact: true });
@@ -312,7 +314,7 @@ export function checkGoalie(capture) {
       );
     });
     near(await seconds(page), 35.25);
-    assert.deepEqual(traffic.clips, ["first", "first", "first"]);
+    assert.deepEqual(traffic.clips, ["first", "first"]);
     // The goalie view hides the rink film. A press on the clip still plays it.
     await movie.click();
     await page.waitForFunction(() => {
@@ -370,7 +372,7 @@ export function checkGoalie(capture) {
       await pausedFrame(dragged + 1);
       assert.equal(await watch.evaluate((stop) => stop()), false);
       await watch.dispose();
-      assert.deepEqual(traffic.clips, ["first", "first", "first"]);
+      assert.deepEqual(traffic.clips, ["first", "first"]);
       await chooseSpeed(page, "¼×");
       const playback = page.getByRole("group", {
         name: "Playback",
