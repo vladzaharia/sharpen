@@ -8,8 +8,12 @@ import {
   LayoutGrid,
   Plus,
   Scissors,
+  Send,
   Target,
+  TrafficCone,
   TrendingUp,
+  Tv,
+  Upload,
   Users,
   Waypoints,
   X,
@@ -27,6 +31,7 @@ import {
   Chips,
   Crest,
   type CrestTeam,
+  IconButton,
   ListRow,
   Poster,
   RowList,
@@ -34,6 +39,8 @@ import {
 import { Slab } from "../../../../packages/ui/src/slab";
 import {
   DISC_GAMES,
+  GAME_FOCUS,
+  MANAGE_FILM,
   OPEN_ICE,
   REVIEWS,
   SCRIMMAGES,
@@ -41,6 +48,8 @@ import {
 } from "../../../../src/copy";
 import { resultWords } from "../../../../src/core/results";
 import { clipSources } from "../../../../src/team/coaching/practice-reads";
+import { keyOf } from "../../../../src/team/coaching/report-key";
+import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
 import { teaching, topics } from "../../../../src/team/coaching/topics";
 import { exercise } from "../../../../src/training/away/session";
 import { activity } from "../../../../src/training/practice";
@@ -53,6 +62,7 @@ import { clubDay } from "../club-zone";
 import type { HubData, Visit } from "../data";
 import date from "../date/date.css?url";
 import { type DateSubject, subjectKey, subjectOf } from "../date/model";
+import { DrillStill } from "../film";
 import { FilmStyles } from "../film/styles";
 import type { HomeProps } from "../hub";
 import { ChooseClips } from "../learn/choose-clips";
@@ -67,6 +77,7 @@ import { Head } from "../one/head";
 import { Marks, Rail } from "../one/marks";
 import { Row, Rows, Verdict } from "../one/row";
 import { Start } from "../one/start";
+import { askPlan } from "../practice/asked";
 import { canSave, draftOf, samePlan, toggleDrill } from "../practice/session";
 import { answerWords } from "../replay/answer-words";
 import { type Origin, useOrigin } from "../return";
@@ -74,6 +85,7 @@ import { Cues } from "../review/clip-send";
 import { clipsOf, type Seen } from "../review/clips";
 import frame from "../review/frame.css?url";
 import { observationTime, type ReviewProps } from "../review/model";
+import { sendable, unsent } from "../review/sendable";
 import { coachingSetup, drillFor } from "../training-choice";
 import { DateStill, DrillFilm, Film, Still } from "./film";
 import {
@@ -89,6 +101,8 @@ import css from "./reviews.css?url";
 
 type Props = {
   data: HubData;
+  /** A Captain or Alternate in Rally: the team, and its players beside it. */
+  staff: boolean;
   visit: Visit;
   busy: boolean;
   offline: boolean;
@@ -113,9 +127,12 @@ const FEW = 4;
 
 /** Every date of one subject at once: a habit, its clips and its drill. */
 export function Reviews(props: Props) {
-  const { data, visit, busy, change, go, onBack } = props;
+  const { data, staff, visit, busy, change, go, onBack } = props;
   const asked = visit.filters?.subject;
-  const subject = useMemo(() => subjectOf(data, false, asked), [data, asked]);
+  const subject = useMemo(
+    () => subjectOf(data, staff, asked),
+    [data, staff, asked],
+  );
   const { findings, reviews, film } = useMemo(
     () => reviewsModel(data, subject),
     [data, subject],
@@ -154,11 +171,15 @@ export function Reviews(props: Props) {
   };
 
   const results = useQuery(
-    gamesQuery(data.guildId, { team: data.team, segment: "results" }),
+    gamesQuery(data.guildId, {
+      team: data.team,
+      segment: "results",
+      ...(staff && { surface: "gameday" as const }),
+    }),
   );
   const own = { name: data.name, logoUrl: props.logo };
   const [choosing, choose] = useState(false);
-  const choices = clipSources(data, false);
+  const choices = clipSources(data, staff);
   const topic = habit && topics[habit];
   const goalie = data.practice.position === "goalie";
   const mine = subject.kind === "personal";
@@ -166,8 +187,19 @@ export function Reviews(props: Props) {
   const filters = { subject: subjectKey(subject), topic: habit };
   const drill = habit && drillFor(habit);
   const skill = drill && relatedSkill(drill.i, goalie);
-  const away = skill && data.plus ? exercise(skill.away) : undefined;
+  const away = !staff && skill && data.plus ? exercise(skill.away) : undefined;
   const session = data.scrimmages?.sessions.at(0);
+  const card = habit && opportunityFor(data, subject, habit);
+  const plan = drill && planned(props, drill);
+  /** The drills of the other habits, each once. */
+  const others = [
+    ...new Map(
+      findings.flatMap(({ key }) => {
+        const other = drillFor(key);
+        return other && other.i !== drill?.i ? [[other.i, other] as const] : [];
+      }),
+    ).values(),
+  ].slice(0, FEW - 1);
 
   return (
     <div
@@ -200,7 +232,8 @@ export function Reviews(props: Props) {
               }}
             />
           }
-          under={<Who {...{ props, subject }} />}
+          under={!staff && <Who {...{ props, subject }} />}
+          bar={staff && <Sides change={change} busy={busy} />}
         >
           {habit && finding ? (
             <>
@@ -236,7 +269,7 @@ export function Reviews(props: Props) {
               {todo ? (
                 <Drill
                   key={goalie ? "goalie" : "skater"}
-                  {...{ props, subject, habit, goalie, leave }}
+                  {...{ props, subject, habit, goalie, clip, leave }}
                 />
               ) : (
                 <Table
@@ -268,6 +301,13 @@ export function Reviews(props: Props) {
           start={visit.list}
           open={leave}
         />
+        {staff && film.length > 0 && (
+          <div>
+            <Button onClick={() => leave({ page: "video" })}>
+              <Upload aria-hidden /> {MANAGE_FILM}
+            </Button>
+          </div>
+        )}
         {topic && topic.drill !== undefined && (
           <details className="hone-date__guides" onToggle={stopPlayback}>
             <summary>
@@ -313,10 +353,38 @@ export function Reviews(props: Props) {
             )}
           </section>
         )}
+        {staff && todo && others.length > 0 && (
+          <Drills {...{ props, leave }} drills={others} />
+        )}
         <section>
           <h2 className="hone-date__h">More from film</h2>
           <Ways
             ways={[
+              // Beside the drill these stand under its button.
+              staff &&
+                !todo &&
+                card && {
+                  label: "Practice from film",
+                  fact: drill && `${drill.x.minutes} min`,
+                  sign: TrafficCone,
+                  go: () => leave({ page: "focus", detail: card.id }),
+                },
+              staff &&
+                !todo &&
+                data.learning && {
+                  label: GAME_FOCUS,
+                  sign: Target,
+                  go: () => leave(gameFocus(data, card?.id)),
+                },
+              staff &&
+                !todo &&
+                plan && {
+                  label: plan.on ? "In group plan" : "Add to plan",
+                  fact: drill?.x.title,
+                  sign: plan.on ? Check : Plus,
+                  off: busy || props.offline,
+                  go: () => plan.press(leave),
+                },
               (habit || reviews.length > 0) && {
                 label: "Numbers",
                 fact:
@@ -349,7 +417,7 @@ export function Reviews(props: Props) {
                 sign: Dumbbell,
                 go: () => leave({ page: "away", detail: away.id }),
               },
-              {
+              !staff && {
                 label: SKILL_PLAN,
                 sign: Waypoints,
                 go: () => leave({ page: "development" }),
@@ -361,7 +429,7 @@ export function Reviews(props: Props) {
       {choosing && (
         <ChooseClips
           data={data}
-          staff={false}
+          staff={staff}
           choices={choices}
           view={subject.kind}
           game={undefined}
@@ -369,11 +437,13 @@ export function Reviews(props: Props) {
           onClose={() => choose(false)}
           onChoose={(next) => {
             choose(false);
+            const whose = subjectOf(data, staff, next.subject);
             if (next.subject.startsWith("scout-"))
               leave({ page: "watch", filters: { subject: next.subject } });
-            else if (next.game)
-              leave(openDate(subjectOf(data, false, next.subject), next.game));
-            else change(reviewsVisit(subjectOf(data, false, next.subject)));
+            else if (next.game) leave(openDate(whose, next.game));
+            else if (whose.kind === "player")
+              leave({ page: "players", player: keyOf(whose.id) });
+            else change(reviewsVisit(whose));
           }}
         />
       )}
@@ -414,6 +484,28 @@ function dressed(row: Dated, results: Results | undefined, own: CrestTeam) {
     crest: game ? opponentTeam(game) : { name: dateName(row) },
     end: endOf(row.id, results),
   };
+}
+
+/** The team, or its players one by one: a place of its own. */
+function Sides({ change, busy }: Pick<Props, "change" | "busy">) {
+  return (
+    <Slab
+      label="Whose clips"
+      buttons
+      views
+      disabled={busy}
+      value="team"
+      options={[
+        { value: "team", label: "Team" },
+        { value: "players", label: "Players" },
+      ]}
+      onChange={(next) => {
+        if (next !== "players") return;
+        stopPlayback();
+        change({ page: "players" });
+      }}
+    />
+  );
 }
 
 /** Whose film it is, where there is more than one to choose. */
@@ -542,15 +634,49 @@ type Part = {
   leave: (visit: Visit) => void;
 };
 
+type Setup = NonNullable<ReturnType<typeof drillFor>>;
+
+const setupOf = ({ i, detail }: Setup) => ({
+  page: i,
+  detail: detail ?? coachingSetup(i),
+});
+
+/** Whether the plan has a drill, and the press that adds or takes it. */
+function planned(
+  { data, staff, send }: Pick<Props, "data" | "staff" | "send">,
+  drill: Setup,
+) {
+  const { page: i, detail } = setupOf(drill);
+  const saved = data.practice.plan;
+  const net = !!detail?.endsWith("g");
+  const plan = draftOf(saved, staff, net);
+  const x = activity(i, Number(detail?.[0] ?? 0), net);
+  const next = toggleDrill(plan, { i, x }, !saved);
+  // A drill that would change the plan's own settings is added on its page.
+  const fits =
+    canSave(next) &&
+    (!saved || samePlan({ ...plan, drills: next.drills }, next));
+  return {
+    on: plan.drills.includes(i),
+    press: (leave: (visit: Visit) => void) => {
+      if (fits) return void send(next);
+      if (!staff) return leave({ page: i, detail });
+      askPlan({ i, x: drill.x });
+      leave({ page: "plan" });
+    },
+  };
+}
+
 /** The drill for the habit. Done stands beside it where it is their step. */
 function Drill({
   props,
   subject,
   habit,
   goalie,
+  clip,
   leave,
-}: Part & { habit: Findings[number]["key"] }) {
-  const { data, send, busy, offline } = props;
+}: Part & { habit: Findings[number]["key"]; clip?: Seen }) {
+  const { data, staff, send, busy, offline } = props;
   const topic = topics[habit];
   const setup = drillFor(habit);
   const at = useStep({ data, send }, goalie ? "goalie" : "skater");
@@ -560,27 +686,15 @@ function Drill({
       : undefined;
   const steps = (step && at.steps.find(step.id)?.stream.steps) || [];
   const card = opportunityFor(data, subject, habit);
-  const saved = data.practice.plan;
   if (!setup)
     return (
       <div className="hone-reviews__drill">
         <p>{topic.action}</p>
       </div>
     );
-  const detail = setup.detail ?? coachingSetup(setup.i);
-  const net = !!detail?.endsWith("g");
-  const plan = draftOf(saved, false, net);
-  const inPlan = plan.drills.includes(setup.i);
-  const next = toggleDrill(
-    plan,
-    { i: setup.i, x: activity(setup.i, Number(detail?.[0] ?? 0), net) },
-    !saved,
-  );
-  // A drill that would change the plan's own settings is added on its page.
-  const fits =
-    canSave(next) &&
-    (!saved || samePlan({ ...plan, drills: next.drills }, next));
-  const skill = relatedSkill(setup.i, goalie);
+  const drill = setupOf(setup);
+  const plan = planned(props, setup);
+  const focus = card && (() => leave({ page: "focus", detail: card.id }));
   return (
     <div className="hone-reviews__drill">
       <DrillFilm key={habit} habit={habit} />
@@ -591,8 +705,11 @@ function Drill({
         </div>
         <Start
           drill={setup.x}
+          label={staff && focus ? "Practice from film" : "Start drill"}
           disabled={busy}
-          onStart={() => leave({ page: setup.i, detail, run: true })}
+          onStart={() =>
+            staff && focus ? focus() : leave({ ...drill, run: true })
+          }
           done={
             step && {
               on: at.kept === step.id,
@@ -618,38 +735,151 @@ function Drill({
       )}
       <Acts
         acts={[
+          ...(staff ? [sending(props, clip, leave)] : []),
           {
-            label: "Set my focus",
+            label: staff ? GAME_FOCUS : "Set my focus",
             sign: Target,
-            off: !card,
-            press: () => card && leave({ page: "focus", detail: card.id }),
+            off: !focus,
+            press: () => (staff ? leave(gameFocus(data, card?.id)) : focus?.()),
           },
           {
-            label: inPlan ? "In my plan" : "Add to plan",
-            sign: inPlan ? Check : Plus,
+            label: plan.on
+              ? staff
+                ? "In group plan"
+                : "In my plan"
+              : "Add to plan",
+            sign: plan.on ? Check : Plus,
             off: busy || offline,
-            press: () =>
-              fits ? void send(next) : leave({ page: setup.i, detail }),
+            press: () => plan.press(leave),
           },
-          {
-            label: "All drills",
-            sign: LayoutGrid,
-            press: () =>
-              leave(
-                skill
-                  ? { page: "path", detail: skill.id }
-                  : { page: goalie ? "goalies" : "onice" },
-              ),
-          },
+          staff
+            ? watching(data, clip, leave)
+            : {
+                label: "All drills",
+                sign: LayoutGrid,
+                press: () => leave({ page: goalie ? "goalies" : "onice" }),
+              },
         ]}
       />
     </div>
   );
 }
 
+/** The focus the team has for its next game, or this habit to set as one. */
+const gameFocus = ({ learning }: HubData, detail?: string): Visit => ({
+  page: "focus",
+  detail: learning?.team ? "team" : detail,
+});
+
+const second = (clip: Seen) => Math.round(clip.moment.decision * 10) / 10;
+
+/** The clip on top goes to a teammate from its replay, where one draws on it
+ * and picks who sees it. */
+function sending(
+  { data, busy, offline }: Props,
+  clip: Seen | undefined,
+  leave: (visit: Visit) => void,
+): Act {
+  const replay = clip && data.replays?.find((r) => r.game === clip.row.id);
+  const to =
+    clip && replay
+      ? sendable(data, {
+          game: clip.row.id,
+          at: clip.moment.decision,
+          ...(clip.film !== clip.id && { reel: clip.film }),
+        })
+      : [];
+  return {
+    label: "Send clip",
+    sign: Send,
+    off: !unsent(to) || busy || offline,
+    press: () => {
+      const first = to.find((p) => !p.sent);
+      if (clip && replay && first)
+        leave({
+          page: "replays",
+          game: replay.id,
+          at: second(clip),
+          draw: { player: first.player, clip: first.clip },
+        });
+    },
+  };
+}
+
+/** The game around the clip on top. */
+function watching(
+  data: HubData,
+  clip: Seen | undefined,
+  leave: (visit: Visit) => void,
+): Act {
+  const id = clip?.row.id;
+  const replay = data.replays?.find((r) => r.game === id);
+  const session = data.scrimmages?.sessions.find(
+    (s) => scrimmageKey(s.date) === id,
+  );
+  const at = clip && !clip.plain ? second(clip) : 0;
+  return {
+    label: "Watch replay",
+    sign: Tv,
+    off: !replay && !session,
+    press: () => {
+      if (replay) leave({ page: "replays", game: replay.id, at });
+      else if (session)
+        leave({ page: "scrimmages", game: session.date, detail: "", at });
+    },
+  };
+}
+
+/** What else the film asks for, each with its way into the plan. */
+function Drills({
+  props,
+  drills,
+  leave,
+}: {
+  props: Props;
+  drills: Setup[];
+  leave: (visit: Visit) => void;
+}) {
+  const { busy, offline } = props;
+  return (
+    <section>
+      <h2 className="hone-date__h">Drills</h2>
+      <Rows label="Drills" action>
+        {drills.map((drill) => {
+          const plan = planned(props, drill);
+          const { title, minutes, players } = drill.x;
+          return (
+            <Row
+              key={drill.i}
+              still={<DrillStill drill={drill.x} cut />}
+              name={title}
+              fact={`${minutes} min, ${players}`}
+              action={
+                <IconButton
+                  variant="quiet"
+                  label={
+                    plan.on
+                      ? `Take ${title} out of the plan`
+                      : `Add ${title} to the plan`
+                  }
+                  disabled={busy || offline}
+                  onClick={() => plan.press(leave)}
+                >
+                  {plan.on ? <Check aria-hidden /> : <Plus aria-hidden />}
+                </IconButton>
+              }
+              onOpen={() => leave(setupOf(drill))}
+            />
+          );
+        })}
+      </Rows>
+    </section>
+  );
+}
+
 /** Nothing to count yet: the fact, and the drill to begin with. */
 function None({ props, subject, goalie, leave }: Part) {
-  const { data, send, busy, offline } = props;
+  const { data, staff, send, busy, offline } = props;
   const mine = subject.kind === "personal";
   const { card, kept, finish } = useStep(
     { data, send },
@@ -659,12 +889,22 @@ function None({ props, subject, goalie, leave }: Part) {
     mine && data.reviews?.some((r) => r.personId === data.practice.self?.id);
   return (
     <>
-      <div className="hone-date__poster">
+      <div className="hone-date__poster" data-empty>
         <Poster
           lines={[mine && !reviewed ? "No film of you yet" : "No clips yet"]}
           as="h2"
         />
       </div>
+      {staff && (
+        <Button
+          variant="ink"
+          size="big"
+          wide
+          onClick={() => leave({ page: "video" })}
+        >
+          <Upload aria-hidden /> Add film
+        </Button>
+      )}
       {mine && card && (
         <div className="hone-reviews__drill">
           <h3>{card.x.title}</h3>
@@ -823,13 +1063,10 @@ function FilmList({
 }
 
 type Sign = typeof Target;
+type Act = { label: string; sign: Sign; off?: boolean; press: () => void };
 
 /** What else can be done with this drill, one word under each sign. */
-function Acts({
-  acts,
-}: {
-  acts: { label: string; sign: Sign; off?: boolean; press: () => void }[];
-}) {
+function Acts({ acts }: { acts: Act[] }) {
   return (
     <div className="hone-date__acts">
       {acts.map(({ label, sign: Sign, off, press }) => (
@@ -845,12 +1082,18 @@ function Acts({
 function Ways({
   ways,
 }: {
-  ways: { label: string; fact?: string; sign: Sign; go: () => void }[];
+  ways: {
+    label: string;
+    fact?: string;
+    sign: Sign;
+    off?: boolean;
+    go: () => void;
+  }[];
 }): ReactNode {
   return (
     <div className="hone-date__ways">
       <RowList label="More" cells={{ lead: true, fact: true }}>
-        {ways.map(({ label, fact, sign: Sign, go }) => (
+        {ways.map(({ label, fact, sign: Sign, off, go }) => (
           <ListRow
             key={label}
             item={label}
@@ -862,7 +1105,14 @@ function Ways({
               </span>
             }
             lead={<Sign aria-hidden />}
-            open={<button type="button" aria-label={label} onClick={go} />}
+            open={
+              <button
+                type="button"
+                aria-label={label}
+                disabled={off}
+                onClick={go}
+              />
+            }
           />
         ))}
       </RowList>
