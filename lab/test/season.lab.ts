@@ -4,7 +4,6 @@ import { expect, it, vi } from "vitest";
 import type { Answer } from "../../src/team/coaching/places/networks";
 import openSet from "../../video/open-set.json";
 import teaching from "../../video/teach/rules.json";
-import type { HoneLab } from "../src/lab";
 import { floorOf } from "../src/networks";
 import type { LessonsOrder, Said, TeachOrder } from "../src/orders";
 import { nextSet, type Rounds } from "../src/rounds";
@@ -58,9 +57,11 @@ type RoundRow = {
 };
 const isUnderway = ({ state }: RoundRow) =>
   ["open", "passed", "trial", "watch"].includes(state);
+type Inside<Stub> =
+  Stub extends DurableObjectStub<infer Object> ? Object : never;
 /** The store from within. */
 type Store = Pick<
-  HoneLab,
+  Inside<ReturnType<typeof lab>>,
   "alarm" | "keep" | "kept" | "learned" | "networks" | "over" | "work"
 > & {
   rounds: Pick<Rounds, "live" | "turn">;
