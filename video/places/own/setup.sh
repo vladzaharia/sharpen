@@ -650,7 +650,7 @@ build() {
         chmod 755 "$made/bin/$name"
     done
     "$made/python/bin/python3" -I -B -m pip --isolated install --quiet --require-hashes --only-binary=:all: \
-        --no-cache-dir --disable-pip-version-check -r "$own/requirements.txt" </dev/null
+        --no-cache-dir --disable-pip-version-check --retries 8 -r "$own/requirements.txt" </dev/null
     part weights "$made/weights/yolox.onnx"
     # The courier's own modules reach into the film program's, so root's copy holds both.
     cp -R "$NEW/source/video/places" "$made/video/places"

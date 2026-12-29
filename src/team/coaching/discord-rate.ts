@@ -171,7 +171,7 @@ function commentForm(c: Training, verdict: Verdict) {
     .addLabelComponents(
       new LabelBuilder()
         .setLabel(question)
-        .setDescription("Only Sharpen reads this.")
+        .setDescription("Your team never sees this.")
         .setTextInputComponent(
           new TextInputBuilder()
             .setCustomId("comment")

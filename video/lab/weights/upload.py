@@ -7,8 +7,9 @@
 and sends nothing. `--put` checks the same and then sends the file with the
 signed-in `cf`; run it by hand from the repository's root, never in CI. `cf`
 overwrites, so it puts only when the list shows no object of that name, and
-compares the hash of what is read back. FILE is an ONNX model, or a network's
-form for Apple's chip, `<sha256>.coreml`, as `video/weights.json` lists it.
+compares the hash of what is read back. FILE is an ONNX model, a network's form
+for Apple's chip, `<sha256>.coreml`, as `video/weights.json` lists it, or a rink's
+scoreboard, `.npz`, for `video/vision/board.py`.
 """
 
 from __future__ import annotations
@@ -19,9 +20,9 @@ import sys
 from hashlib import sha256
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parents[2] / "processor"))
+sys.path[:0] = [str(Path(__file__).parents[2] / "processor"), str(Path(__file__).parents[2])]
 
-from weights import MAX_BYTES, Refused, check_onnx
+from weights import MAX_BYTES, Refused, check_board, check_onnx
 
 MANIFEST = Path(__file__).parents[2] / "weights.json"
 
@@ -58,7 +59,7 @@ def main(arguments: list[str]) -> int:
         print("usage: upload.py FILE --check|--put")
         return 2
     path = Path(arguments[0])
-    form = "coreml" if path.suffix == ".coreml" else "onnx"
+    form = {".coreml": "coreml", ".npz": "npz"}.get(path.suffix, "onnx")
     try:
         with path.open("rb") as file:
             data = file.read(MAX_BYTES + 1)
@@ -66,6 +67,8 @@ def main(arguments: list[str]) -> int:
             raise Refused("size")
         if form == "coreml":
             check_form(path, data)
+        elif form == "npz":
+            check_board(data)
         else:
             check_onnx(data)
     except (OSError, Refused) as error:

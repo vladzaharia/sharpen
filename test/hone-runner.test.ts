@@ -1024,7 +1024,9 @@ describe("Hone+ model files", () => {
   const sent = (h: Harness) =>
     h.traffic.filter((r) => r.path.startsWith("/weights/")).map((r) => r.path);
   const stepUntilRun = async (h: Harness) => {
-    for (let i = 0; i < 12 && !h.posts().length; i++) await h.step();
+    // A step hands over one file at most.
+    const most = 6 + liveWeights("review").length;
+    for (let i = 0; i < most && !h.posts().length; i++) await h.step();
     expect(h.posts()).toHaveLength(1);
   };
 

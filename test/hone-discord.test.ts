@@ -32,6 +32,7 @@ import {
 import { partsOf } from "./message-aggregate";
 import { formViolations } from "./message-rules";
 import { outbound } from "./setup";
+import { seedDivision } from "./strength-fixture";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -2334,6 +2335,49 @@ describe("Review and game prep", () => {
     });
     expect((await click(`${personal}-prep`)).text).not.toContain(
       "Opponent record",
+    );
+  });
+});
+
+describe("strength in game prep", () => {
+  it("tells a captain and keeps it from a player", async () => {
+    await seed();
+    await db((sql) => {
+      games(sql);
+      const provider = leagueSources()[0]?.id;
+      if (!provider) throw Error("Missing league registry");
+      sql.exec(
+        "INSERT INTO team_hone(team_id,plus_enabled,plus_granted) VALUES(?,1,1)",
+        team,
+      );
+      sql.exec(
+        "UPDATE games SET provider=?,league_ref='league',season_ref='season',opponent_ref='away' WHERE id='upcoming'",
+        provider,
+      );
+      sql.exec(
+        "INSERT INTO team_league_sources(team_id,source,set_by,set_at) VALUES(?,?,'test',0)",
+        team,
+        provider,
+      );
+      sql.exec(
+        "INSERT INTO team_league_links(team_id,provider,league_ref,season_ref,league_team_ref,confirmed_by,confirmed_at) VALUES(?,?,'league','season','home','test',0)",
+        team,
+        provider,
+      );
+      seedDivision(
+        sql,
+        [provider, "league", "season", "division"],
+        ["away", "home", "c", "d"],
+      );
+      sql.exec(
+        "UPDATE league_teams SET name='Wolves' WHERE league_team_ref='away'",
+      );
+    });
+    const led = await click(`${staff}-prep`, captain);
+    expect(led.text).toContain("Stronger so far");
+    expect(led.text).toContain("They score a lot");
+    expect((await click(`${personal}-prep`)).text).not.toMatch(
+      /Stronger so far|They score/,
     );
   });
 });

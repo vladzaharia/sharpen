@@ -32,6 +32,7 @@
         "test",
         "walls",
         "unclean",
+      "port",
         "stopped",
         "unknown"
       ],
@@ -46,7 +47,8 @@
         "busy",
         "program",
         "stopped",
-        "stuck"
+        "stuck",
+      "silent"
       ]
     },
     "flags": [

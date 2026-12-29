@@ -40,7 +40,7 @@ Heard = dict[tuple[int, int], dict[float, tuple[int, float]]]
 
 @dataclass(slots=True)
 class Cloth:
-    """Sweaters' trunk colors of the scan, for drawing only, in memory alone."""
+    """Sweaters' trunk colors of the scan, in memory alone."""
 
     # (source, its own path) to {seconds of the look: (color name, trunk)}.
     seen: dict[tuple[int, int], dict[float, tuple[int, Trunk]]] = field(default_factory=dict)

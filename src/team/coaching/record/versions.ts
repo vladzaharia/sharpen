@@ -2,7 +2,9 @@
 // to be read again. video/record-versions.json is read by both sides: a part's
 // number is how many raises it has there. video/vision/record/form.py reads the
 // same. A new record carries the numbers it was made with.
-import current from "../../../../video/record-versions.json";
+import current from "../../../../video/record-versions.json" with {
+  type: "json",
+};
 import { READ_PARTS, type ReadPart, type Versions } from "./form";
 
 /** Each states what films gain. With a shape, only films of that picture shape gain. */

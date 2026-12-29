@@ -20,6 +20,7 @@ from typing import Protocol, Self
 import cv2 as cv
 
 from . import chip, times
+from .board import Boards
 from .closeups import layouts
 from .end_motion import EndScan
 from .index import Coming, Recording, collect, coverage
@@ -435,6 +436,7 @@ def process(
     recording: Recording | None = None,
     arriving: Iterator[Record] | None = None,
     pucks: Pucks | None = None,
+    boards: Boards | None = None,
     cutting: Cutting | None = None,
 ) -> Record:
     """Return private clip and image references plus unconfirmed visual hypotheses.
@@ -468,7 +470,8 @@ def process(
     The last inputs may still be on their way: each has no path yet, is a rink
     camera and says the `seconds` it should hold. `arriving` yields their path and
     offset in their order, and may wait. The search begins with what is there.
-    pucks get every picture of the films they want, from the search's own reading.
+    pucks get every picture of the films they want, from the search's own reading,
+    and boards one of the scoreboard in two seconds.
     With cutting the clips are returned before they are cut. It says when each is.
     """
     maximum, kind, expected = _validate(inputs, output_dir, options)
@@ -528,7 +531,9 @@ def process(
             if "gameSeconds" in options:
                 source.restrict(inputs[i]["offset"], options["gameSeconds"])
                 if pucks is not None and pucks.wants(source):
-                    source.beside = pucks.begin
+                    source.beside.append(pucks.begin)
+                if boards is not None and source.angle == "rink":
+                    boards.begin(source)
                 # Deliberately require an explicit own-game grant here. An
                 # omitted level is enough for legacy review, never for shirts.
                 source.replay_tracking = (

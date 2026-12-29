@@ -8,6 +8,8 @@ none, so two maps that fit about as well give none.
 from __future__ import annotations
 
 import json
+import re
+import textwrap
 from collections import deque
 from collections.abc import Callable, Sequence
 from functools import partial
@@ -28,6 +30,10 @@ _CLEAR = 0.001
 # The pictures last looked at in vain for a turned camera, each with the maps it was held
 # against. A job asks for the sheet of one film more than once.
 _missed: deque[bytes] = deque(maxlen=64)
+# A list without lists or objects in it, as json lays it out: a value a line.
+_LIST = re.compile(
+    r'^(?P<by> *)(?P<name>"\w+": )\[\n(?P<inner>[^\[\]{}]*)\n *\](?P<end>,?)$', re.MULTILINE
+)
 
 
 def maps(folder: Path = MAPS) -> list[Rink]:
@@ -73,9 +79,18 @@ def find(
 
 def text(rink: Rink) -> str:
     """A map as its file holds it, laid out as the repository's formatter has JSON."""
-    raw = json.loads(rink.write())
-    short = {key: json.dumps(raw[key]) for key in ("picture", "freed")}
-    out = json.dumps({**raw, **{key: f"<{key}>" for key in short}}, indent=2)
-    for key, value in short.items():
-        out = out.replace(f'"<{key}>"', value)
-    return out + "\n"
+
+    def flat(found: re.Match[str]) -> str:
+        """A list of numbers or names on one line, or on as many as 80 letters need."""
+        by, name, end = found["by"], found["name"], found["end"]
+        inner = " ".join(found["inner"].split())
+        line = f"{by}{name}[{inner}]{end}"
+        if len(line) <= 80:
+            return line
+        rows = textwrap.fill(
+            inner, 80, initial_indent=by + "  ", subsequent_indent=by + "  ", break_on_hyphens=False
+        )
+        return f"{by}{name}[\n{rows}\n{by}]{end}"
+
+    out = json.dumps(json.loads(rink.write()), indent=2)
+    return _LIST.sub(flat, out) + "\n"

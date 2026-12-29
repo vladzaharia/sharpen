@@ -8,7 +8,7 @@ from typing import Any
 
 from record_made_up import map_spots
 from vision.record.form import PARTS
-from vision.record.paths import paths
+from vision.record.paths import paths, ways
 from vision.sweater import Color
 
 LENGTH, WIDTH, MOMENTS = 200.0, 85.0, 600
@@ -37,7 +37,7 @@ def _looks(colors: dict[int, int]) -> list[Any]:
 def _told(
     drawn: list[Any], colors: dict[int, int], hints: dict[int, list[int]]
 ) -> tuple[dict[int, tuple], dict[str, int | None]]:
-    rows, sides = paths(_looks(colors), [drawn], hints, LENGTH, WIDTH)
+    rows, sides = paths(_looks(colors), ways([drawn], hints, LENGTH, WIDTH))
     assert PARTS["paths"].good([list(r) for r in rows], {"parts": {"places": {"files": 1}}})  # type: ignore[typeddict-item]
     return {r[0]: r for r in rows}, sides
 
@@ -142,7 +142,7 @@ class Goalies(unittest.TestCase):
 
     def test_one_net_in_two_minutes_keeps_both(self) -> None:
         minutes = [[_path(8, (9, 15))], [_path(9, (9, 15))]]
-        rows, _ = paths([], minutes, {}, LENGTH, WIDTH)
+        rows, _ = paths([], ways(minutes, {}, LENGTH, WIDTH))
         self.assertEqual([r[1] for r in rows], ["goalie", "goalie"])
         self.assertEqual([(r[5], r[6]) for r in rows], [(0, 599), (600, 1199)])
 
@@ -153,14 +153,14 @@ class Goalies(unittest.TestCase):
         drawn["y"] += [0] * MOMENTS
         drawn["how"] += "f" * MOMENTS
         drawn["off"] += away["off"]
-        rows, _ = paths([], [[drawn]], {}, LENGTH, WIDTH)
+        rows, _ = paths([], ways([[drawn]], {}, LENGTH, WIDTH))
         self.assertEqual(rows[0][1], "goalie")
 
     def test_changing_ends_or_leaving_the_net_is_not_told(self) -> None:
         drawn, colors, _ = _teams(RED, WHITE)
         for second in ((185, 191), (60, 140)):
             minutes = [[*drawn, _path(9, (9, 15))], [_path(9, second)]]
-            rows, _ = paths(_looks({**colors, 9: RED}), minutes, {}, LENGTH, WIDTH)
+            rows, _ = paths(_looks({**colors, 9: RED}), ways(minutes, {}, LENGTH, WIDTH))
             self.assertEqual(rows[-1][1], "unknown", second)
 
 
@@ -171,7 +171,7 @@ class Other(unittest.TestCase):
         if moments > MOMENTS:
             minutes.append([_path(9, (x, x + 1), y)])
         worn = {**colors, 9: color} if color else colors
-        rows, _ = paths(_looks(worn), minutes, {**hints, 9: PLAIN}, LENGTH, WIDTH)
+        rows, _ = paths(_looks(worn), ways(minutes, {**hints, 9: PLAIN}, LENGTH, WIDTH))
         return rows[-1][1]
 
     def test_long_at_the_boards_in_another_color_is_somebody_else(self) -> None:
@@ -190,13 +190,15 @@ class Changes(unittest.TestCase):
     def test_a_path_that_goes_to_stand_at_the_boards_is_not_told(self) -> None:
         drawn, colors, hints = _teams(RED, WHITE)
         minutes = [[*drawn, _path(9, (30, 170))], [_path(9, (100, 101), 2)]]
-        rows, _ = paths(_looks({**colors, 9: RED}), minutes, {**hints, 9: PLAIN}, LENGTH, WIDTH)
+        rows, _ = paths(
+            _looks({**colors, 9: RED}), ways(minutes, {**hints, 9: PLAIN}, LENGTH, WIDTH)
+        )
         self.assertEqual(rows[-1][1], "unknown")
 
     def test_a_shirt_that_changes_color_is_not_told(self) -> None:
         drawn, colors, hints = _teams(RED, WHITE)
         later = [(40 + n / 5, map_spots([[1, 0, 0, 40, 90, 0, 0, -1, 0, WHITE]])) for n in range(6)]
-        rows, _ = paths([*_looks(colors), *later], [drawn], hints, LENGTH, WIDTH)
+        rows, _ = paths([*_looks(colors), *later], ways([drawn], hints, LENGTH, WIDTH))
         self.assertEqual((rows[0][1], rows[0][3]), ("unknown", None))
 
 
@@ -225,7 +227,7 @@ class Colors(unittest.TestCase):
                 (n / 5, map_spots([[1, 0, 0, 40, 90, 0, 0, -1, 0, c]])) for n, c in enumerate(seen)
             ]
             rest = _looks({i: c for i, c in colors.items() if i != 1})
-            rows, _ = paths([*looks, *rest], [drawn], hints, LENGTH, WIDTH)
+            rows, _ = paths([*looks, *rest], ways([drawn], hints, LENGTH, WIDTH))
             self.assertIsNone(rows[0][3], seen)
 
     def test_with_no_teams_one_who_barely_moves_is_not_a_skater(self) -> None:

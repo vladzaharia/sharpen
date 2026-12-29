@@ -22,7 +22,10 @@ import { Ratings } from "../web/apps/office/platform/ratings";
 
 const read = (over: Partial<PlatformRatings> = {}): PlatformRatings => ({
   counts: [],
+  ideas: [],
   comments: [],
+  topics: [],
+  unreadSince: null,
   next: null,
   missed: false,
   ...over,
@@ -78,6 +81,8 @@ describe("the operator's page of ratings", () => {
               reason: "didntHappen",
               words: "Never skated that",
               day: "2026-12-27",
+              topic: null,
+              contradicts: false,
               since: "2026-12-20",
               nth: 2,
             },
@@ -88,7 +93,8 @@ describe("the operator's page of ratings", () => {
     ).toEqual([
       "Comments",
       "Never skated that",
-      "Didn’t happen, Play, Administrator, since Dec 20, version 2, Dec 27",
+      "Didn’t happen, play, administrator, since Dec 20, version 2",
+      "Dec 27",
       "Load more",
     ]);
   });
@@ -101,6 +107,8 @@ describe("the operator's page of ratings", () => {
       reason: null,
       words: "Good call",
       day: "2026-12-27",
+      topic: null,
+      contradicts: false,
     } as const;
     const said = words(
       read({
@@ -112,11 +120,77 @@ describe("the operator's page of ratings", () => {
         ],
       }),
     );
-    expect(said.filter((line) => line.includes("Player"))).toEqual([
-      "Thumbs up, Next step, Player, Dec 27",
-      "Thumbs up, Next step, Player, since Dec 20, Dec 27",
-      "Thumbs down, Next step, Player, earlier version, Dec 27",
+    expect(said.filter((line) => line.includes("player"))).toEqual([
+      "Thumbs up, next step, player",
+      "Thumbs up, next step, player, since Dec 20",
+      "Thumbs down, next step, player, earlier version",
     ]);
+  });
+
+  it("counts the topics of all comments, not only those loaded, and states the idea note once", () => {
+    const comment = {
+      kind: "play",
+      role: "player",
+      verdict: "down",
+      reason: null,
+      words: "Not me",
+      day: "2026-12-27",
+      topic: "wrong_person",
+      contradicts: false,
+      since: null,
+    } as const;
+    const idea = {
+      change: "Read numbers",
+      why: "Wrong sweater",
+      verdict: "help",
+      comments: ["That was 17"],
+    } as const;
+    const said = words(
+      read({
+        comments: [comment, { ...comment, topic: null }],
+        topics: [
+          { topic: null, count: 4 },
+          { topic: "unclear", count: 3 },
+          { topic: "wrong_person", count: 9 },
+        ],
+        ideas: [idea, idea].map((one) => ({
+          ...one,
+          comments: [...one.comments],
+        })),
+      }),
+      () => {},
+    );
+    const chips = said.map((line) => line.trim()).filter(Boolean);
+    expect(chips.slice(chips.indexOf("All"), chips.indexOf("All") + 8)).toEqual(
+      ["All", "16", "Wrong player", "9", "Unclear", "3", "Not read", "4"],
+    );
+    expect(said).toContain("14 not shown");
+    expect(said.filter((line) => line.startsWith("A model"))).toHaveLength(1);
+    // An idea's comments stand only once its row is opened.
+    expect(said).not.toContain("That was 17");
+  });
+
+  it("says since which day no comment was read, and nothing otherwise", () => {
+    const page = read({
+      comments: [
+        {
+          kind: "play",
+          role: "player",
+          verdict: "down",
+          reason: null,
+          words: "Not me",
+          day: "2026-12-27",
+          topic: null,
+          contradicts: false,
+          since: null,
+        },
+      ],
+      topics: [{ topic: null, count: 1 }],
+    });
+    expect(words({ ...page, unreadSince: "2026-12-24" })).toContain(
+      "Not read since Dec 24",
+    );
+    expect(words(page).join()).not.toContain("Not read since");
   });
 
   it("keeps the comments when the sums did not come, and says what is missing", () => {

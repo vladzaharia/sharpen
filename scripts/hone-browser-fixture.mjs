@@ -55,7 +55,7 @@ const { changeRiver } = await import("../src/team/coaching/rivers.ts");
 const rink = fileURLToPath(
   new URL("./fixtures/breakout.webm", import.meta.url),
 );
-/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, skating?:boolean, scouting?:boolean, figures?:NonNullable<NonNullable<import("../src/team/coaching/view").HoneData["evidence"]>["skating"]>, openIce?:boolean, legacyLogs?:boolean, learning?:boolean, goalie?:boolean, starter?:boolean, progress?:boolean, jerseyFrames?: boolean, underway?: boolean, clipless?: boolean, ends?: boolean, record?: boolean | number, rates?: boolean, done?: string[], focus?: string, behind?: boolean, sends?: boolean | import("../src/team/coaching/clip-drawing").Drawing, scenario?: "day" | "final" | "quiet-ice"}} Scenario */
+/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, skating?:boolean, scouting?:boolean, figures?:NonNullable<NonNullable<import("../src/team/coaching/view").HoneData["evidence"]>["skating"]>, strength?: import("../src/team/strength/shown").Strengths, openIce?:boolean, legacyLogs?:boolean, learning?:boolean, goalie?:boolean, starter?:boolean, progress?:boolean, jerseyFrames?: boolean, underway?: boolean, clipless?: boolean, ends?: boolean, record?: boolean | number, found?: boolean, rates?: boolean, done?: string[], focus?: string, behind?: boolean, sends?: boolean | import("../src/team/coaching/clip-drawing").Drawing, scenario?: "day" | "final" | "quiet-ice"}} Scenario */
 /** @typedef {Awaited<ReturnType<typeof import("./gameday-harness.mjs").open>>} Harness */
 /** @typedef {import("../src/team/coaching/view").HoneData & {guildId:string, csrf:string}} Hub */
 /** @typedef {import("../src/team/coaching/practice-api").PracticeChange} Change */
@@ -73,6 +73,12 @@ const roster = [
 ];
 const upcoming = day.game;
 const final = hero("final", now).game;
+/** Two goals of the score sheet on the film; the film shows the first as well. */
+const foundGoals = [
+  { at: 12, stamp: 37, forTeam: true, score: "1–0" },
+  { at: 62, stamp: 87, forTeam: false, score: "1–1" },
+];
+const seenGoal = { kind: "goal", before: 35.5, at: 36.8, after: 38 };
 /** What the room calls the final game. */
 export const gameName = `${new Intl.DateTimeFormat("en-US", {
   weekday: "short",
@@ -644,6 +650,7 @@ export async function mockHone(
     skating,
     scouting,
     figures,
+    strength,
     openIce,
     legacyLogs,
     learning,
@@ -655,6 +662,7 @@ export async function mockHone(
     clipless,
     drawn: draw,
     record,
+    found,
     saves,
     alone,
     ends,
@@ -677,7 +685,11 @@ export async function mockHone(
     hone: tier,
   };
   const data = fixture(team, staff, jerseyFrames);
-  const film = draw ? drawn : undefined;
+  const film = draw
+    ? found
+      ? { ...drawn, highlights: drawn.highlights.toSpliced(7, 0, seenGoal) }
+      : drawn
+    : undefined;
   if (film) {
     team.name = "Ice Owls";
     team.color = "#7fd6f7";
@@ -730,6 +742,7 @@ export async function mockHone(
     });
   }
   if (figures && data.evidence) data.evidence.skating = figures;
+  if (strength && data.evidence) data.evidence.strength = strength;
   if (legacyLogs) {
     assert.ok(!staff && data.plus);
     const at = now - 86400;
@@ -1585,6 +1598,7 @@ export async function mockHone(
             film,
             record,
             traffic.reading,
+            found ? foundGoals : [],
           );
         // No pictures here: every still falls back to its dark field.
         if (pathname === `${base}/stills`)

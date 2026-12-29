@@ -36,3 +36,16 @@ export function opponentDivision(
       }
     : null;
 }
+
+/** The same for an opponent as `resolvedOpponent` names it; a club or a bare name has none. */
+export function resolvedDivision(sql: Sql, opponent: string) {
+  const [provider, league_ref, season_ref, opponent_ref] = opponent
+    ? (JSON.parse(opponent) as string[])
+    : [];
+  return opponentDivision(sql, {
+    provider,
+    league_ref,
+    season_ref,
+    opponent_ref,
+  });
+}

@@ -290,7 +290,7 @@ class SegmentTests(ReplayTests):
             return self.rows, segment.ends
 
         rows, ends = run()
-        with patch.object(sweater, "trunks", lambda grids, codes: [None] * len(grids)):
+        with patch.object(sweater, "trunks", lambda grids: [None] * len(grids)):
             plain_rows, plain = run()
         start = plain_rows[0][0][0]
         for row in rows + plain_rows:
