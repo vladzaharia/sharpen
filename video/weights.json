@@ -206,5 +206,19 @@
         "writes": "clock, period and both scores"
       }
     }
+  },
+  "board-iceplex-3": {
+    "job": "review",
+    "live": "ee550a388f2c8ae2f29245fe8aba7a868d7d1b2a74e2c7a276f725b8f03ae6ce",
+    "previous": null,
+    "versions": {
+      "ee550a388f2c8ae2f29245fe8aba7a868d7d1b2a74e2c7a276f725b8f03ae6ce": {
+        "format": "npz",
+        "bytes": 328610,
+        "file": "board-iceplex-3.npz",
+        "reads": "the board of one camera, cut out of the film at full size",
+        "writes": "clock, period and both scores"
+      }
+    }
   }
 }
