@@ -73,17 +73,73 @@ def rink_of(
     if source.panorama is None:
         return None
     # The map is measured in the film's own proportions and carried onto the canvas.
-    wide, high = CANVAS[0], _high(source)
+    high = _high(source)
     plane = plane and high == CANVAS[1]
-    frames = []
-    for at in moments(source.duration_ms, _PICTURES):
+    end = until if stop is None else stop
+    # Each sheet once: two of its cameras fit as well, and then neither is told.
+    sheets = {m.sheet_id: m for m in (*kept, *made) if m.sheet_id.startswith(_FOUND)}
+
+    def told(picture: Image, end: float) -> Rink | None:
+        """The sheet a clear picture shows, by its map here or by a kept one."""
+        check = _in_time(end)
+        rink = find(picture, _shaped(maps(), high), check)
+        if rink is None and not plane:
+            try:
+                own = _shaped(sheets.values(), high)
+                rink = find(picture, own, check) if own else None
+            except TimeoutError:
+                raise
+            except Exception:  # noqa: BLE001, S110 - a kept map from outside may be anything
+                pass
+        return rink
+
+    frames = _frames(source, moments(source.duration_ms, _PICTURES), high, until)
+    rink, why = None, "paint" if frames else "pictures"
+    try:
+        picture = clear_picture(frames)
+        rink = told(picture, end)
+        if rink is None and not plane:
+            frames.clear()
+            # Half the time there is: a new sheet and the job's other films need the rest.
+            late = (monotonic() + end) / 2
+            named = _looked_again(source, high, late, lambda p: told(p, late))
+            if not named:
+                # Never held against the kept map: it did not fit, and would stay for good.
+                rink = _new_rink(picture, _in_time(end), made)
+            elif all(m.sheet_id == named[0].sheet_id or alike(m, named[0]) for m in named):
+                rink = named[0]
+        if rink is not None:
+            rink = rink.onto(CANVAS[1])
+    except Exception:  # noqa: BLE001, S110 - a film without a rink still gets its review
+        pass
+    # The fixed ice plane passes only for the camera r1 was surveyed
+    # from (their paint columns agree within 3 pixels at 3840).
+    if rink is None and plane:
+        rink = own_rink()
+    if rink is None:
+        print(f"record_no_rink {why}", file=sys.stderr)
+    return rink
+
+
+def _in_time(end: float) -> Callable[[], None]:
+    def check() -> None:
+        if monotonic() > end:
+            raise TimeoutError
+
+    return check
+
+
+def _frames(source: Source, at: Iterable[int], high: int, until: float) -> list[Image]:
+    """The film's pictures at these milliseconds, without those that cannot be read in time."""
+    wide, frames = CANVAS[0], []
+    for ms in at:
         left = until - monotonic()
         if left <= 0:
             break
         try:
             raw = _run(
                 [
-                    *_FFMPEG, "-v", "error", *source.local, "-ss", f"{at / 1000:.3f}",
+                    *_FFMPEG, "-v", "error", *source.local, "-ss", f"{ms / 1000:.3f}",
                     "-i", str(source.path), "-map", "0:v:0", "-frames:v", "1",
                     "-vf", f"scale={wide}:{high}", "-f", "rawvideo", "-pix_fmt", "bgr24",
                     "pipe:1",
@@ -96,40 +152,32 @@ def rink_of(
             continue
         if len(raw) == wide * high * 3:
             frames.append(np.frombuffer(raw, np.uint8).reshape(high, wide, 3))
+    return frames
 
-    def check() -> None:
-        if monotonic() > (until if stop is None else stop):
-            raise TimeoutError
 
-    rink, why = None, "paint" if frames else "pictures"
-    try:
-        picture = clear_picture(frames)
-        rink = find(picture, _shaped(maps(), high), check)
-        if rink is None and not plane:
-            frames.clear()
-            # Each sheet once: two of its cameras fit as well, and then neither is told.
-            sheets = {m.sheet_id: m for m in (*kept, *made) if m.sheet_id.startswith(_FOUND)}
-            try:
-                own = _shaped(sheets.values(), high)
-                rink = find(picture, own, check) if own else None
-            except TimeoutError:
-                raise
-            except Exception:  # noqa: BLE001, S110 - a kept map from outside may be anything
-                pass
-            if rink is None:
-                # Never held against the kept map: it did not fit, and would stay for good.
-                rink = _new_rink(picture, check, made)
+def _looked_again(
+    source: Source, high: int, until: float, told: Callable[[Image], Rink | None]
+) -> list[Rink]:
+    """The sheets that two more looks name, a third of a gap before the first look's moments
+    and a third after. Each stands alone: no mark of one counts for another.
+
+    Both are always taken, so that one cannot hide that the other names another sheet. Without
+    the time for both, neither counts.
+    """
+    finer = moments(source.duration_ms, 3 * _PICTURES)
+    named = []
+    for at in (finer[::3], finer[2::3]):
+        try:
+            rink = told(clear_picture(_frames(source, at, high, until)))
+        except TimeoutError:
+            return []
+        except Exception:  # noqa: BLE001 - too few pictures name nothing
+            rink = None
+        if monotonic() >= until:
+            return []
         if rink is not None:
-            rink = rink.onto(CANVAS[1])
-    except Exception:  # noqa: BLE001, S110 - a film without a rink still gets its review
-        pass
-    # The fixed ice plane passes only for the camera r1 was surveyed
-    # from (their paint columns agree within 3 pixels at 3840).
-    if rink is None and plane:
-        rink = own_rink()
-    if rink is None:
-        print(f"record_no_rink {why}", file=sys.stderr)
-    return rink
+            named.append(rink)
+    return named
 
 
 def _high(source: Source) -> int:

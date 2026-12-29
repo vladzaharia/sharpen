@@ -165,6 +165,106 @@ class RinkOfTests(Offline):
                     self.assertIsNone(game_record.rink_of(source, monotonic() + 60))
 
 
+class LookAgainTests(Offline):
+    """A film whose first look names no known rink is looked at twice more, each look alone."""
+
+    length = 3_600_000
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        camera = _camera(CANVAS)
+        cls.known = _rink()
+        cls.clear = _ice(camera, CANVAS)
+        v, u = np.mgrid[0 : CANVAS[1], 0 : CANVAS[0]].astype(float)
+        x, y = camera.feet(u, v)
+        # Enough paint without its goal lines, and with one dot fewer a mark short.
+        cls.enough = cls.clear.copy()
+        cls.enough[(np.abs(np.abs(x) - 89) < 1) & (np.abs(y) < 31)] = 215
+        cls.short = cls.enough.copy()
+        cls.short[np.hypot(x - 69, y - 22) < 2] = 215
+        turned = replace(camera, yaw=camera.yaw + 0.15, pitch=camera.pitch - 0.05)
+        cls.other = survey("other", _clicks(turned), CANVAS)
+        cls.elsewhere = _ice(turned, CANVAS)
+        cls.bare = np.full_like(cls.clear, 215)
+
+    def look(
+        self, *shown: Any, left: float = 60, slow: float = 0, **given: Any
+    ) -> tuple[Rink | None, Mock]:
+        """What a film is told by whose three looks show these pictures. A picture takes slow s."""
+        first = game_record.moments(self.length, 12)
+        finer = game_record.moments(self.length, 36)
+        looks = [first, finer[::3], finer[2::3]]
+        self.asked: list[int] = []
+        self.clock = 0.0
+
+        def read(command: list[str], *_: object) -> bytes:
+            ms = round(float(command[command.index("-ss") + 1]) * 1000)
+            self.asked.append(ms)
+            self.clock += slow
+            return shown[next(i for i, at in enumerate(looks) if ms in at)].tobytes()
+
+        film = SimpleNamespace(
+            panorama=Shape(CANVAS), duration_ms=self.length, local=(), path="film", index=0
+        )
+        self.said = io.StringIO()
+        with (
+            patch("processor.game_record._run", read),
+            patch("processor.game_record.monotonic", lambda: self.clock),
+            patch("processor.game_record.maps", return_value=[self.known, self.other]),
+            patch("processor.game_record.discover", return_value=(None, "too few")) as new,
+            redirect_stderr(self.said),
+        ):
+            rink = game_record.rink_of(film, left, **given)
+        self.assertEqual(self.asked, [ms for at in looks for ms in at][: len(self.asked)])
+        return rink, new
+
+    def test_a_first_look_a_mark_short_is_made_good_by_another(self) -> None:
+        alone, _ = self.look(self.enough, self.bare, self.bare)
+        assert alone is not None
+        self.assertEqual(len(self.asked), 12)
+        for later in ((self.enough, self.short), (self.short, self.enough)):
+            rink, new = self.look(self.short, *later)
+            self.assertEqual(rink, alone)
+            self.assertEqual(len(self.asked), 36)
+            self.assertEqual(self.said.getvalue(), "")
+            new.assert_not_called()
+        # Marks are never added up: three looks that are each a mark short name nothing.
+        rink, new = self.look(self.short, self.short, self.short)
+        self.assertIsNone(rink)
+        new.assert_called_once()
+
+    def test_two_looks_that_name_two_rinks_name_none(self) -> None:
+        for later in ((self.clear, self.elsewhere), (self.elsewhere, self.clear)):
+            rink, new = self.look(self.short, *later)
+            self.assertIsNone(rink)
+            self.assertEqual(self.said.getvalue(), "record_no_rink paint\n")
+            new.assert_not_called()
+
+    def test_a_kept_map_is_told_by_a_later_look_too(self) -> None:
+        kept = replace(self.known, sheet_id="found-1")
+        with patch.object(type(self), "known", self.other):
+            rink, new = self.look(self.short, self.enough, self.enough, kept=[kept])
+        assert rink is not None
+        self.assertEqual(rink.sheet_id, "found-1")
+        new.assert_not_called()
+
+    def test_an_unknown_rink_is_refused_once_and_in_time(self) -> None:
+        rink, new = self.look(self.bare, self.bare, self.bare)
+        self.assertIsNone(rink)
+        self.assertEqual(len(self.asked), 36)
+        self.assertEqual(self.said.getvalue(), "record_no_rink paint\n")
+        new.assert_called_once()
+        # The later looks end with half the time that is left, and a new sheet has the rest. One
+        # look that names a rink does not count when there was no time for the other.
+        for second in (self.bare, self.enough):
+            rink, new = self.look(self.short, second, self.enough, left=100, slow=1, stop=50)
+            self.assertIsNone(rink)
+            self.assertEqual(self.clock, 12 + (50 - 12) / 2)
+            self.assertEqual(self.said.getvalue(), "record_no_rink paint\n")
+            new.assert_called_once()
+
+
 class OtherPictureTests(Offline):
     """A film that is not 2:1: mapped in its own proportions, told on the canvas."""
 
@@ -863,11 +963,11 @@ class CameraTests(Offline):
         rinks, left, find = self.drawn(kept, fresh, nothing)
         self.assertEqual(rinks[0].camera, fresh.camera)
         self.assertEqual(read(left["rink"]), rinks[0])
-        # The other half hour is the same camera, and the old map is asked no more.
+        # The other half hour is the same camera, and the old map is asked no more, by any look.
         self.assertIs(rinks[1], rinks[0])
         self.assertEqual(
             [[m.sheet_id for m in c.args[1]] for c in find.call_args_list],
-            [[], ["found-old"], [], [rinks[0].sheet_id]],
+            [*[[], ["found-old"]] * 3, *[[], [rinks[0].sheet_id]] * 3],
         )
 
     def test_a_kept_map_that_breaks_the_search_is_as_none(self) -> None:

@@ -608,21 +608,6 @@ def _peak(a: float, b: float, c: float) -> float:
     return 0.5 * (a - c) / bend if bend < 0 else 0.0
 
 
-def _noise(gray: Image, u: Floats, v: Floats) -> float:
-    """How far the ice there typically is from its own middle, in parts of a level of gray.
-
-    In whole levels it would jump by one, and what is asked of a mark by two, where a film is
-    decoded by another program.
-    """
-    left, top = max(0, int(u.min())), max(0, int(v.min()))
-    near = gray[top : int(v.max()) + 2, left : int(u.max()) + 2].astype(np.float32)
-    ice = cv.remap(
-        near, (u - left).astype(np.float32), (v - top).astype(np.float32), cv.INTER_LINEAR,
-        borderMode=cv.BORDER_CONSTANT,
-    )  # fmt: skip
-    return float(np.median(np.abs(ice - np.median(ice))))
-
-
 def _snap(gray: Image, camera: Camera, mark: Mark, least: float = 6) -> Mark:
     """Move a click to the middle of its dot or line, if one stands out within reach."""
     if not _snappable(mark):
@@ -645,6 +630,7 @@ def _snap(gray: Image, camera: Camera, mark: Mark, least: float = 6) -> Mark:
     ).astype(float)  # fmt: skip
     level = np.median(patch)
     paint = np.abs(patch - level).clip(0, 60)
+    noise = float(np.median(paint))
     if dot:
         near = np.hypot(*np.meshgrid(along, along))
         shape = np.where(near <= half, 1.0, np.where(near <= half + 0.8, -1.0, 0.0))
@@ -664,9 +650,7 @@ def _snap(gray: Image, camera: Camera, mark: Mark, least: float = 6) -> Mark:
         paint.astype(np.float32), core.astype(np.float32), cv.TM_CCORR
     ).astype(float)
     j, i = (int(k) for k in np.unravel_index(score.argmax(), score.shape))
-    if score[j, i] < least or i in (0, 2 * m) or (dot and j in (0, 2 * m)):
-        return mark
-    if score[j, i] < 2 * _noise(gray, u, v):
+    if score[j, i] < max(least, 2 * noise) or i in (0, 2 * m) or (dot and j in (0, 2 * m)):
         return mark
 
     dx = (i - m + _peak(*score[j, i - 1 : i + 2])) * _STEP_FT
