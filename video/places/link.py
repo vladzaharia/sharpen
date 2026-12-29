@@ -52,6 +52,20 @@ def app() -> HTTPConnection:
     return HTTPSConnection(settings.HOST, timeout=settings.APP_TIMEOUT)
 
 
+class _Store(HTTPSConnection):
+    """Reaching it has a short limit of its own: nothing can end a connect from outside."""
+
+    def connect(self) -> None:
+        self.timeout = settings.CONNECT_WAIT
+        super().connect()
+        self.timeout = settings.STORE_TIMEOUT
+        self.sock.settimeout(self.timeout)
+
+
+def store() -> HTTPConnection:
+    return _Store(settings.STORE_HOST)
+
+
 def _watch(
     sock: socket.socket,
     over: Callable[[], bool],
@@ -143,14 +157,16 @@ def wait_for(tries: int) -> int:
 
 
 class Link:
-    """The app, asked again after 5xx or no connection until somebody gives up."""
+    """One host, the app unless said otherwise, asked again after 5xx or no connection until somebody gives up."""
 
     def __init__(
         self,
         sleep: Callable[[float], None],
         connect: Connect = app,
         now: Callable[[], float] = time.monotonic,
+        host: str = settings.HOST,
     ):
+        self.host = host
         self.sleep = sleep
         self.connect = connect
         self.now = now
@@ -172,7 +188,7 @@ class Link:
                 self.connect,
                 method,
                 path,
-                {"Host": settings.HOST, **headers},
+                {"Host": self.host, **headers},
                 body,
                 limit=limit,
                 sink=sink,
@@ -193,13 +209,14 @@ class Link:
         limit: int = settings.MAX_JSON,
         sink: Path | None = None,
         over: Callable[[], bool] | None = None,
+        sleep: Callable[[float], None] | None = None,
     ) -> Reply:
         tries = 0
         while not give_up(tries):
             reply = self.once(method, path, headers, body, limit=limit, sink=sink, over=over)
             if reply:
                 return reply
-            self.sleep(wait_for(tries))
+            (sleep or self.sleep)(wait_for(tries))
             tries += 1
         raise Gone
 

@@ -532,7 +532,7 @@ fetch_code() {
     fi
     mkdir "$NEW/source"
     git_here archive --format=tar -o "$NEW/source.tar" "$1" video/places video/vision video/livebarn \
-        video/processor video/reviewer src/team/coaching/topics.json
+        video/processor video/reviewer src/team/coaching/topics.json video/teach
     tar -xf "$NEW/source.tar" -C "$NEW/source"
 }
 
@@ -651,6 +651,10 @@ build() {
     done
     "$made/python/bin/python3" -I -B -m pip --isolated install --quiet --require-hashes --only-binary=:all: \
         --no-cache-dir --disable-pip-version-check --retries 8 -r "$own/requirements.txt" </dev/null
+    # What teaching needs lies apart: the film program never sees it.
+    "$made/python/bin/python3" -I -B -m pip --isolated install --quiet --require-hashes --only-binary=:all: \
+        --no-cache-dir --disable-pip-version-check --retries 8 --no-deps --target "$made/teaching" \
+        -r "$NEW/source/video/teach/requirements.txt" </dev/null
     part weights "$made/weights/yolox.onnx"
     # The courier's own modules reach into the film program's, so root's copy holds both.
     cp -R "$NEW/source/video/places" "$made/video/places"
@@ -658,6 +662,7 @@ build() {
         cp -R "$NEW/source/video/$name" "$made/video/$name"
         cp -R "$NEW/source/video/$name" "$made/trial/video/$name"
     done
+    cp -R "$NEW/source/video/teach" "$made/trial/video/teach"
     cp "$NEW/source/src/team/coaching/topics.json" "$made/trial/src/team/coaching/topics.json"
     echo "$1" >"$made/commit"
     rm -rf "$NEW/repo" "$NEW/source" "$NEW/source.tar" "$NEW/python.tar.gz" "$NEW/ffmpeg.zip" "$NEW/ffprobe.zip"
@@ -791,7 +796,8 @@ supplies() {
 sudo_rule() {
     # Its first word is one of these; a word listed alone takes nothing after it.
     words=
-    for word in stop go end "loosen *" "program *" "refusals *" "leaves *" "needs *"; do
+    for word in stop go end "loosen *" "program *" "refusals *" "leaves *" "needs *" \
+        "teach *" "teach_refusals *" "teach_needs *"; do
         words="$words${words:+, }$PROGRAMS/live/video/places/film $word"
     done
     cat >"$NEW/sudoers" <<EOF
@@ -1041,25 +1047,31 @@ update() {
     echo "updated to $1"
 }
 
-# A new key never leaves the machine; its hash does. It is used after `key use`.
+# A new key never leaves the machine; its hash does. It is used after `key use`. `key store` is the
+# second one, for the learning store.
 key() {
     guarded
     [ -n "$(installed)" ] || die "Nothing is installed."
     [ ! -L "$ROOT$KEPT" ] || die "$KEPT is a link: nothing more is done there."
+    name=key
+    if [ "${1:-}" = store ]; then
+        name=store-key
+        shift
+    fi
     case ${1:-} in
     '')
         made=$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n')
         [ ${#made} = 43 ] || die "No key could be made."
-        printf '%s' "$made" | as "$COURIER_ACCOUNT" sh -c 'umask 077 && cat >"$1/key.new"' sh "$ROOT$KEPT"
+        printf '%s' "$made" | as "$COURIER_ACCOUNT" sh -c 'umask 077 && cat >"$1.new"' sh "$ROOT$KEPT/$name"
         printf '%s' "$made" | shasum -a 256 | awk '{ print $1 }'
         ;;
     use)
-        taken "$KEPT/key.new" || die "There is no new key."
-        as "$COURIER_ACCOUNT" mv -f "$ROOT$KEPT/key.new" "$ROOT$KEPT/key"
-        start_courier
+        taken "$KEPT/$name.new" || die "There is no new key."
+        as "$COURIER_ACCOUNT" mv -f "$ROOT$KEPT/$name.new" "$ROOT$KEPT/$name"
+        ! has_key || start_courier
         echo "the new key is in use"
         ;;
-    *) die "usage: setup.sh key [use]" ;;
+    *) die "usage: setup.sh key [store] [use]" ;;
     esac
 }
 
@@ -1087,10 +1099,10 @@ main() {
     look) look ;;
     install) install "${2:-}" ;;
     update) update "${2:-}" ;;
-    key) key "${2:-}" ;;
+    key) key "${2:-}" "${3:-}" ;;
     remove) remove ;;
     *)
-        echo "usage: setup.sh look | install <commit> | update <commit> | key [use] | remove" >&2
+        echo "usage: setup.sh look | install <commit> | update <commit> | key [store] [use] | remove" >&2
         exit 64
         ;;
     esac

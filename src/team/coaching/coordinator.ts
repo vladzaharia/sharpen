@@ -8,8 +8,10 @@ import { iceRink } from "./ice-rinks";
 import type { Dispatch } from "./jobs";
 import { type Choosing, Places } from "./places/choose";
 import type { LeaseRunner, Said } from "./places/doors";
-import { MachineNotes, type MachineNow } from "./places/machine";
-import { oldestCourier, type StopWord } from "./places/report";
+import { MachineNotes, type MachineNow, type NetsRan } from "./places/machine";
+import type { Word } from "./places/networks";
+import { oldestCourier, type StopWord, spareCourier } from "./places/report";
+import { nightOf } from "./record/again";
 import { within } from "./record/store";
 import { nextSignIn, signInDay, unansweredLimit } from "./sign-in-hold";
 
@@ -89,8 +91,9 @@ type Lease = {
   since?: number;
 };
 type Waiting = { recording: boolean; seen: number };
-/** The one body job of the installation. It takes a place only while no review needs it. */
-type Body = { token: string; until: number };
+/** The one body job of the installation. It takes a place only while no review needs it. The count of a number reader
+ * holds the same one, and gives way to every review. */
+type Body = { token: string; until: number; count?: true };
 /** The one run that saves film. It takes a place and the sign-in, and only while no review needs them. */
 type Save = Body;
 /** The one film that is read again at night. It takes no processor, only `own` while no job wants anything. `seen` is its
@@ -127,7 +130,25 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
     );
     await this.notes.note(said.state, report, origin);
     if ("runner" in found) this.notes.taken();
-    return { ...found, ...(word !== "all" && { word }) };
+    const spare = this.spare(word, report?.courier ?? 0);
+    return {
+      ...found,
+      ...(word !== "all" && { word }),
+      ...(spare && { spare }),
+    };
+  }
+  /** Until when `own` may work for the learning store: in the night, while nothing of ours wants it. */
+  private spare(word: StopWord, courier: number) {
+    const now = Date.now();
+    const night = nightOf(now);
+    return word === "all" &&
+      courier >= spareCourier &&
+      now >= night.from &&
+      !this.places.holder() &&
+      !this.places.awaited() &&
+      !this.night()
+      ? night.until
+      : undefined;
   }
   keyed(hash: string, listed: string[]) {
     return this.notes.keyed(hash, listed);
@@ -147,6 +168,62 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
         heard && { last: { ...now.last, at: Math.max(now.last.at, heard) } }),
       ...(reading && { reading }),
     };
+  }
+  /** Read apart from the rest: a slow store holds none of that back. */
+  learned() {
+    return this.notes.learned();
+  }
+  /** Each hour: which networks are live, and whether a number reader waits to be counted. */
+  async wake() {
+    await this.notes.networks();
+    const next = this.env.HONE_PROCESSING === "on" && this.notes.toCount();
+    if (next)
+      await this.env.HONE_RUNNERS.getByName("count").startCount(
+        next.file,
+        next.release,
+      );
+  }
+  counted(
+    sha256: string,
+    release: string,
+    result: { share: number; cuts: number },
+  ) {
+    this.notes.counted(sha256, release, result);
+  }
+  countFailed(
+    sha256: string,
+    release: string,
+    token: string,
+    how: "try" | "stop",
+  ) {
+    this.notes.countFailed(sha256, release, token, how);
+  }
+  netsNow() {
+    return this.notes.netsNow();
+  }
+  netsReleased() {
+    return this.notes.netsReleased();
+  }
+  networksNow() {
+    return this.notes.networksNow();
+  }
+  /** The operator's word on new networks: the next job follows it, and the store is asked at once. */
+  async setNetworksWord(
+    to: Word["word"],
+    seen: Word["word"],
+    operatorId: string,
+  ) {
+    const result = this.notes.setNetworks(to, seen, operatorId);
+    if (result === "saved") {
+      // Before anything is tried: what is left undone is found again.
+      await this.soon();
+      await this.notes.networks();
+      await this.follow();
+    }
+    return result;
+  }
+  netsRan(job: string, ran: NetsRan) {
+    return this.notes.netsRan(job, ran);
   }
   /** The operator's stop word. Under `none` a game being read ends at once and goes on elsewhere. */
   async setStopWord(to: StopWord, seen: StopWord, operatorId: string) {
@@ -352,11 +429,13 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
     if (placed === "save" && save) return this.askSave(save);
     if (placed !== true) return false;
     const body = this.body();
-    return body && Object.keys(this.leases()).length >= processorSlots
+    return body &&
+      (body.count || Object.keys(this.leases()).length >= processorSlots)
       ? this.evict(body)
       : true;
   }
-  private async evict({ token, until }: Body) {
+  private async evict(body: Body) {
+    const { token, until } = body;
     const { kv } = this.ctx.storage;
     const runners = this.env.HONE_RUNNERS;
     const mine = () => kv.get<Body>("body")?.token === token;
@@ -369,7 +448,7 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
       // The review asks again. A runner that never answers holds it for a minute.
       if (mine())
         kv.put<Body>("body", {
-          token,
+          ...body,
           until: Math.min(until, Date.now() + 60000),
         });
       return false;
@@ -400,6 +479,15 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
       return false;
     // Outlive a stopped runner and its container, as a review's place does.
     kv.put<Body>("body", { token, until: until + 120000 });
+    return true;
+  }
+  /** The count of a number reader: only while no review has a place or waits for one. */
+  enterCount(token: string, until: number) {
+    if (Object.keys(this.leases()).length || !this.enterBody(token, until))
+      return false;
+    const { kv } = this.ctx.storage;
+    const body = this.body();
+    if (body) kv.put<Body>("body", { ...body, count: true });
     return true;
   }
   leaveBody(token: string) {

@@ -1,0 +1,77 @@
+; The walls around the teaching program on a machine of our own: own.sb without films, media
+; tools and neural engine, and with code made at run time. No film may ever come in here.
+; `walls.py` gives every parameter as a real path.
+(version 3)
+(deny default)
+(import "dyld-support.sb")
+
+; Reads: the system, Python and the program. Networks and lessons lie in the job folder.
+; Not /System/Volumes: every home folder can be reached through it.
+(allow file-read* file-test-existence file-map-executable
+  (require-all (subpath "/System") (require-not (subpath "/System/Volumes")))
+  (subpath "/usr/lib")
+  (subpath "/usr/share")
+  (subpath (param "ENV"))
+  (subpath (param "PYTHON"))
+  (subpath (param "PROGRAM")))
+(allow file-read* file-test-existence
+  (literal "/") (literal "/dev/urandom") (literal "/dev/random"))
+(allow file-read* file-test-existence file-write-data (literal "/dev/null"))
+; A folder above one of these shows that it is there, not what it holds.
+(allow file-read-metadata file-test-existence
+  (path-ancestors (param "ENV"))
+  (path-ancestors (param "PYTHON"))
+  (path-ancestors (param "PROGRAM"))
+  (path-ancestors (param "JOB")))
+
+; Writes: the job folder. Its rights stay as they are, so the courier can delete all of it.
+(allow file-read* file-write* file-test-existence (subpath (param "JOB")))
+(deny file-write-acl file-write-flags file-write-owner file-write-setugid)
+; Core ML gives a compiled weight file its owner again as it saves it, and the graphics form is
+; compiled here. Ordinary files alone, never a folder.
+(allow file-write-owner
+  (require-all (subpath (param "JOB")) (vnode-type REGULAR-FILE)))
+
+; Programs: Python alone, inside these same walls.
+(allow process-fork)
+(allow process-exec
+  (subpath (param "ENV"))
+  (subpath (param "PYTHON")))
+; PyTorch writes its kernels at run time, into memory asked for that purpose (MAP_JIT).
+; Memory that is plainly writable and executable stays refused.
+(allow dynamic-code-generation)
+(allow signal (target same-sandbox))
+(allow syscall*)
+; Memory, queues and locks of the old kind: they would outlive the program and the sweep.
+(deny syscall-unix
+  (syscall-number SYS_shmget) (syscall-number SYS_shmsys)
+  (syscall-number SYS_msgget) (syscall-number SYS_msgsys)
+  (syscall-number SYS_semget) (syscall-number SYS_semsys))
+(allow system-fcntl)
+(allow process-info* (target self))
+; Not what other processes run, nor the machine's connections. Its name stays readable: `uname`
+; gives it with the system's version, and Python does not start its libraries without that.
+(allow sysctl-read)
+(deny sysctl-read (sysctl-name-prefix "kern.proc") (sysctl-name-prefix "net."))
+
+; The network stays refused. The socket that was handed over answers calls without a rule;
+; Python only has to ask what kind it is.
+(allow socket-option-get)
+
+; The graphics chip: its compiler and its device.
+(allow mach-lookup (global-name "com.apple.MTLCompilerService"))
+(allow file-read* file-test-existence (subpath "/Library/GPUBundles"))
+(allow iokit-get-properties)
+(deny iokit-get-properties
+  (iokit-property "IOPlatformSerialNumber") (iokit-property "IOPlatformUUID"))
+(allow iokit-open-service
+  (iokit-registry-entry-class "IOSurfaceRoot")
+  (iokit-registry-entry-class-prefix "AGXAccelerator"))
+(allow iokit-open-user-client
+  (iokit-user-client-class "IOSurfaceRootUserClient")
+  (iokit-user-client-class "AGXDeviceUserClient"))
+(allow system-mac-syscall (mac-policy-name "Sandbox"))
+; From macOS 26 on a program asks this before it looks for its own libraries beside itself:
+; refused, Python does not start. It answers for the asking process alone and changes nothing.
+(allow system-mac-syscall
+  (require-all (mac-policy-name "AMFI") (mac-syscall-number 90)))

@@ -22,6 +22,7 @@ from processor.pieces import Block as Half
 from reviewer.contract import Record
 from test_livebarn import EARLY, ON_THE_HOUR, evening
 from test_processor import FEED, START, Local, Offline, request, synthetic
+from vision import detection
 from vision.media import probe
 
 
@@ -240,13 +241,20 @@ class ChargeTests(Offline):
         error = LiveBarnError("unauthorized")
         error.step = "password"
         self.login.side_effect = error
-        with redirect_stderr(io.StringIO()) as log, self.service() as api:
+        with (
+            patch.object(detection, "_asked", set()),
+            patch.object(detection.chip, "HERE", True),
+            redirect_stderr(io.StringIO()) as log,
+            self.service() as api,
+        ):
             self.assertEqual(api.run(recording()), 202)
             state = api.finish()
         self.assertEqual((state["error"], state["committed"]), ("unauthorized", False))
-        refused, steps = log.getvalue().splitlines()  # And the job's step times.
+        # And the job's step times; on a chip, that it had no use for a finder.
+        refused, steps, finder = log.getvalue().splitlines()
         self.assertEqual(refused, "livebarn_refused_password")
         self.assertTrue(steps.startswith("film_times "))
+        self.assertEqual(finder, "finder_not_needed")
 
     def test_validate_all_real_upload_durations_and_indices_before_login(self) -> None:
         for index, seconds, body in ((0, 1, self.film), (1, 4, self.film), (0, 4, b"invalid")):

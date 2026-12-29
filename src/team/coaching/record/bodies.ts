@@ -80,7 +80,7 @@ export function awaitOldBodies(sql: Sql) {
   sql.exec(
     `INSERT OR IGNORE INTO hone_bodies(team_id,film,state,next_at)
       SELECT f.team_id,f.film,'waiting',? FROM hone_path_films f JOIN hone_jobs j ON j.id=f.job
-      WHERE j.coverage->'$.replay.record' IS NOT NULL`,
+      WHERE CASE WHEN json_valid(j.coverage) THEN j.coverage->'$.replay.record' END IS NOT NULL`,
     Math.floor(Date.now() / 1000) + 2 * day,
   );
 }

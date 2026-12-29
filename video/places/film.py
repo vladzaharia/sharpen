@@ -21,11 +21,27 @@ SHARED = Path("/Users/Shared/hone-courier")
 # Root's, not the courier's: all that one commit brought, changed only by the set-up.
 LIVE = Path("/opt/hone/live")
 WEIGHTS = LIVE / "weights"
+# What teaching needs installed beside Python, apart from what the film program does.
+TEACHING = LIVE / "teaching"
 HERE = Path(__file__).resolve().parent
 # On a Mac only those the set-up brought: whole programs, whose libraries are the system's.
 TOOLS = "/opt/hone/live/bin" if sys.platform == "darwin" else "/usr/local/bin:/usr/bin:/bin"
 SIGNALS = {"stop": signal.SIGSTOP, "go": signal.SIGCONT, "end": signal.SIGKILL}
-STARTS = ("program", "refusals", "leaves", "needs")
+# What may be started, each inside its walls. The word says which, never a message: a film's
+# in `own.sb`, teaching's in `teach.sb`, which opens no film and starts no media tool.
+STARTS = {
+    "program": "own.sb",
+    "refusals": "own.sb",
+    "leaves": "own.sb",
+    "needs": "own.sb",
+    "teach": "teach.sb",
+    "teach_refusals": "teach.sb",
+    "teach_needs": "teach.sb",
+}
+# What `teach_needs` imports, a round of teaching's needs. onnx2torch is loaded as the form turn
+# loads it, without torchvision, which is not installed.
+TAUGHT_BY = "coremltools, cv2, numpy, onnx, onnxruntime, onnxslim, safetensors, scipy, torch"
+TAUGHT = f"from teach import form; form.onnx_to_torch(); import {TAUGHT_BY}; print('held')"
 LOW = 15  # What else the machine does goes first.
 
 
@@ -49,14 +65,17 @@ def homes() -> list[Path]:
     return sorted({path.resolve() for path in found if path.is_dir()})
 
 
-def environment(job: Path) -> dict[str, str]:
+def environment(job: Path, what: str = "program") -> dict[str, str]:
     """All that the program is told, except its token. Nothing else of the courier's."""
-    return {
-        "PATH": os.pathsep.join(dict.fromkeys(str(tool(n).parent) for n in ("ffmpeg", "ffprobe"))),
+    if STARTS[what] == "teach.sb":
+        own = {"PYTHONPATH": str(TEACHING.resolve(strict=True))}
+    else:
+        tools = (str(tool(n).parent) for n in ("ffmpeg", "ffprobe"))
+        own = {"PATH": os.pathsep.join(dict.fromkeys(tools)), "HONE_YOLOX_PATH": str(weights())}
+    return own | {
         "HOME": str(job),
         "TMPDIR": str(job / "tmp"),
         "LC_ALL": "C.UTF-8",
-        "HONE_YOLOX_PATH": str(weights()),
         "OPENCV_LOG_LEVEL": "SILENT",
         "ORT_DISABLE_TELEMETRY": "1",
         "PYTHONDONTWRITEBYTECODE": "1",
@@ -67,28 +86,42 @@ def environment(job: Path) -> dict[str, str]:
 def command(what: str, about: str) -> list[str]:
     if what == "program":
         return [sys.executable, "-m", "processor"]
+    if STARTS[what] == "teach.sb":
+        python = str(Path(sys.executable).resolve(strict=True))
+        if what == "teach":
+            return [python, "-m", "teach.server"]
+        if what == "teach_needs":
+            # No -P: started in the program's folder, as `teach.server` is.
+            return [python, "-c", TAUGHT]
+        # These walls open no file of the courier's copy, so the trial is handed over as text.
+        return [python, "-I", "-S", "-c", (HERE / "trial.py").read_text(), "refusals", about]
     # Only `needs` may see the package: a bad one cannot answer for the rest.
     alone = ["-P"] if what == "needs" else ["-I", "-S"]
     return [sys.executable, *alone, str(HERE / "trial.py"), what, about]
 
 
-def walled(inner: list[str], program: Path, job: Path) -> list[str]:
+def walled(inner: list[str], program: Path, job: Path, what: str = "program") -> list[str]:
+    walls = STARTS[what]
+    teaching = walls == "teach.sb"
+    env = TEACHING if teaching else Path(sys.executable).parent.parent
     folders = {
-        "ENV": Path(sys.executable).parent.parent.resolve(strict=True),
+        "ENV": env.resolve(strict=True),
         "PYTHON": Path(sys.base_prefix).resolve(strict=True),
         "PROGRAM": program,
         "JOB": job,
     }
     if any(home.is_relative_to(folder) for home in homes() for folder in folders.values()):
         raise ValueError("home_inside_walls")
-    files = {
-        "WEIGHTS": weights(),
-        "TRIAL": HERE / "trial.py",
-        "FFMPEG": tool("ffmpeg"),
-        "FFPROBE": tool("ffprobe"),
-    }
+    files = {}
+    if not teaching:
+        files = {
+            "WEIGHTS": weights(),
+            "TRIAL": HERE / "trial.py",
+            "FFMPEG": tool("ffmpeg"),
+            "FFPROBE": tool("ffprobe"),
+        }
     named = [f"-D{name}={path}" for name, path in (folders | files).items()]
-    return ["/usr/bin/sandbox-exec", "-f", str(HERE / "own.sb"), *named, *inner]
+    return ["/usr/bin/sandbox-exec", "-f", str(HERE / walls), *named, *inner]
 
 
 def placed(value: str, where: Path, file: bool = False) -> Path:
@@ -175,11 +208,12 @@ def main(arguments: list[str]) -> None:
     elif what in STARTS and len(rest) == 3:
         program = placed(rest[0], SHARED / "packages")
         job = placed(rest[1], SHARED / "jobs")
-        placed(os.environ["HONE_YOLOX_PATH"], WEIGHTS, file=True)
-        told = environment(job)
-        if what == "program":
+        if STARTS[what] != "teach.sb":
+            placed(os.environ["HONE_YOLOX_PATH"], WEIGHTS, file=True)
+        told = environment(job, what)
+        if what in ("program", "teach"):
             told |= {"HONE_RUN_TOKEN": os.environ["HONE_RUN_TOKEN"], "HONE_SOCKET": "0"}
-        inner = walled(command(what, rest[2]), program, job)
+        inner = walled(command(what, rest[2]), program, job, what)
         os.chdir(program / "video")
         os.nice(LOW)
         os.execve(inner[0], inner, told)

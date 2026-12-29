@@ -1,15 +1,21 @@
 import { DurableObject } from "cloudflare:workers";
 import { Temporal } from "@js-temporal/polyfill";
 import type {
+  Answer as LiveNetworks,
+  Net,
+} from "../../src/team/coaching/places/networks";
+import type {
   RatingCount,
   RatingRow,
 } from "../../src/team/coaching/rating-row";
+import type { Head } from "../../src/team/coaching/record/form";
 import type {
   Handed,
   SavedGame,
   SavedSheet,
   Wanted,
 } from "../../src/team/coaching/saved-sheet";
+import record from "../../video/record-versions.json";
 import list from "../leagues.json";
 import {
   type CalendarFilm,
@@ -26,8 +32,44 @@ import {
   wantedFilm,
 } from "./allowed";
 import { type Ask, MAX_BYTES as MAX_ANSWER, readDay } from "./calendar";
+import { keyHash } from "./doors";
 import type { Env } from "./index";
+import { floorOf, weightsOf, wordOf } from "./networks";
+import {
+  type Beside,
+  HEAD_NIGHTS,
+  type Idle,
+  lessonsOrder,
+  type Made,
+  type Night,
+  nextOrder,
+  nightOf,
+  type Place,
+  READING_NEEDS,
+  type Spot,
+  type Told,
+  TRIES,
+  type Unread,
+} from "./orders";
 import { casesOf, type Rated, sums, type Tallied } from "./ratings";
+import {
+  type Film,
+  type HeadForms,
+  type HeadNets,
+  type Looked,
+  type Next,
+  Rounds,
+  type TurnRow,
+} from "./rounds";
+import {
+  PARTS,
+  type Part,
+  purposeOf,
+  type Side,
+  type Sides,
+  sidesOf,
+} from "./rules";
+import type { End, Job } from "./runner";
 import {
   day,
   type FilmAt,
@@ -55,15 +97,20 @@ import {
   text,
   whole,
 } from "./shape";
+import { lateSides, MOST_BYTES, MOST_PIECES, savedSides } from "./sides";
 
 const DAY = 86_400_000;
 // The bucket's own rule (bucket-rules.json) counts the same days. It may take a day longer to act, so this is 24 months less one.
 export const KEEP_DAYS = 729;
 // A saving that broke off can be taken up again for a week. After that it ends, also when the program never starts again.
-export const SAVING_DAYS = 7;
+const SAVING_DAYS = 7;
 // A copy on the Mac ends sooner than its film, because the bucket's rule does not reach it.
-export const MAC_DAYS = 30;
+const MAC_DAYS = 30;
 const SOON = 60_000;
+/** After so many nights in which it only ever silenced the machine, a film rests. */
+const QUIET = 3;
+/** So often an order may fail to reach its try. */
+const SENDS = 3;
 /** Every part of a piece but its last is exactly this long. */
 export const MAX_PART = 64 * 1024 * 1024;
 /** Seconds a piece may reach past the kept time: cut pictures do not end on the second. */
@@ -183,6 +230,103 @@ type FileRow = {
   piece_offset: number | null;
   piece_length: number | null;
 };
+/** What became of reading a film, one row for each film ever handed out. */
+type ReadingRow = {
+  film_id: string;
+  package: string;
+  /** Failed tries with this film program. */
+  tries: number;
+  night: string;
+  /** Interrupted in this night. */
+  cuts: number;
+  /** The object that has the try, while there is one. */
+  runner: string | null;
+  began: number;
+  until: number;
+  read_at: number | null;
+  reader: string | null;
+  judge: string | null;
+  /** So many nights in a row the machine fell silent over it, and in nothing else; and the last of them. */
+  quiet: number;
+  quiet_night: string | null;
+};
+type NightRow = {
+  day: string;
+  until: number;
+  films: number;
+  turns: number;
+  minutes: number;
+  gave_way: number;
+  idle_why: Idle | null;
+};
+/** What kept a network from going live, or took it back. */
+export type Bar =
+  | "answered"
+  | "sure"
+  | "offRoster"
+  | "agree"
+  | "open"
+  | "seen"
+  | "tooFast"
+  | "twoPlaces"
+  | "outside"
+  | "hidden"
+  /** Too few of its games were better. */
+  | "better"
+  /** It fell far behind in one game. */
+  | "fall"
+  | "longer"
+  | "complete"
+  | "ran"
+  | "form"
+  /** It was tried before. */
+  | "again"
+  /** For 14 nights it got no step further. */
+  | "stuck";
+/** What the app shows its operators: numbers and fixed words. */
+export type Learned = {
+  night: {
+    /** Its end, in epoch milliseconds. */
+    until: number;
+    films: number;
+    gaveWay: number;
+    teaching: { part: Part; done: number; of: number }[];
+  } | null;
+  exceptions: /** `trial`: it had passed its exam, and did not go live after all. */
+  (
+    | { what: "failed"; part: Part; bar: Bar | null; trial?: true }
+    | { what: "back"; part: Part; bar: Bar | null }
+    | { what: "long"; films: number }
+    | {
+        what: "games";
+        part: Part;
+        side: Side | Beside["stage"];
+        needed: number;
+      }
+    /** So many nights its form for Apple's chip was tried, and none came. */
+    | { what: "form"; part: Part; nights: number }
+    /** So many nights in a row its teaching, its trial or its watch got no step further. */
+    | { what: "teaching" | Beside["stage"]; part: Part; nights: number }
+    /** The yes of a number reader has waited three nights for its count. */
+    | { what: "uncounted" }
+    /** On so many days in a row an exception stopped what belongs to this part. */
+    | { what: "broken"; part: Part; nights: number }
+    /** So many exam and choosing games count as without a head, since the bucket did not give it for days. */
+    | { what: "heads"; missing: number }
+  )[];
+  /** The trials and watches underway: so many games said something. `passed`: the trial said yes. */
+  beside?: {
+    part: Part;
+    stage: Beside["stage"];
+    done: number;
+    of: number;
+    passed?: true;
+  }[];
+  /** Since when film has waited with none read. Null while nothing waits. A film that failed too often does not. */
+  stuck: number | null;
+  /** Why the last night read nothing. */
+  why?: Idle;
+};
 type LeftOut = {
   team: string;
   number: string;
@@ -225,6 +369,28 @@ const FILMS_TABLE = `
   ) STRICT
 `;
 
+/** The league's own number of a game. */
+const numberOf = (game: string) => game.slice(game.lastIndexOf("-") + 1);
+
+/** The rules may have named its game or day after it was saved. */
+const mayRead = (film: Pick<FilmRow, "game" | "starts_at">) =>
+  sidesOf(numberOf(film.game), film.starts_at.slice(0, 10)) !== null;
+
+/** One line of the log: fixed words and numbers. */
+const tell = (event: string, facts: object) =>
+  console.log(JSON.stringify({ event, ...facts }));
+
+type Readable = Unread & {
+  saved_at: number;
+  /** `allow-list`: saved for this alone, and for no team. */
+  basis: string;
+  read_at: number | null;
+  reader: string | null;
+  judge: string | null;
+  made: string | null;
+  minutes: number | null;
+};
+
 const FILM = "id, game, home, away, starts_at, purpose, state, expires_at";
 
 /** R2's own words for an upload that is over or was sent wrong. Every other error may pass by itself. */
@@ -248,9 +414,31 @@ export async function sendPart(
   }
 }
 
+/** Whether a record's head names the colors of both teams, and what it says of the networks that made it. */
+type Looks = { sided: boolean; nets: HeadNets; forms: HeadForms };
+function looksOf(text: string): Looks {
+  try {
+    const head = JSON.parse(text) as Partial<Pick<Head, "sides">> & {
+      nets?: HeadNets;
+      forms?: HeadForms;
+    };
+    const { a, b } = head.sides ?? {};
+    return {
+      sided: typeof a === "number" && typeof b === "number",
+      nets: head.nets ?? {},
+      forms: head.forms ?? {},
+    };
+  } catch {
+    return { sided: false, nets: {}, forms: {} };
+  }
+}
+
 /** The index of the films kept for teaching and testing, and of every file made from them. */
 export class HoneLab extends DurableObject<Env> {
   private readonly sql: SqlStorage;
+  private readonly rounds: Rounds;
+  /** By the head's file, which never changes: what it says. */
+  private readonly heads = new Map<string, Looks>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -313,6 +501,31 @@ export class HoneLab extends DurableObject<Env> {
       ) STRICT;
       CREATE INDEX IF NOT EXISTS ratings_by_film ON ratings (film_id);
       CREATE TABLE IF NOT EXISTS dressed (film_id TEXT PRIMARY KEY, numbers TEXT NOT NULL) STRICT;
+      CREATE TABLE IF NOT EXISTS sides (
+        film_id TEXT PRIMARY KEY,
+        numbers TEXT NOT NULL CHECK (numbers IN ('teach', 'choose', 'exam')),
+        puck TEXT NOT NULL CHECK (puck IN ('teach', 'choose', 'exam'))
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS readings (
+        film_id TEXT PRIMARY KEY,
+        package TEXT NOT NULL,
+        tries INTEGER NOT NULL,
+        night TEXT NOT NULL,
+        cuts INTEGER NOT NULL,
+        runner TEXT UNIQUE,
+        began INTEGER NOT NULL,
+        until INTEGER NOT NULL,
+        read_at INTEGER
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS nights (
+        day TEXT PRIMARY KEY,
+        until INTEGER NOT NULL,
+        films INTEGER NOT NULL DEFAULT 0,
+        minutes INTEGER NOT NULL DEFAULT 0,
+        gave_way INTEGER NOT NULL DEFAULT 0,
+        idle_why TEXT,
+        told INTEGER NOT NULL DEFAULT 0
+      ) STRICT;
     `);
     // A film from before pieces is one file, and has none of these.
     const columns = this.sql.exec(`PRAGMA table_info(files)`).toArray();
@@ -324,6 +537,87 @@ export class HoneLab extends DurableObject<Env> {
           ALTER TABLE files ADD COLUMN piece_length REAL;
         `);
       });
+    // What the film program calls a file it made.
+    if (!columns.some(({ name }) => name === "name"))
+      this.sql.exec(`ALTER TABLE files ADD COLUMN name TEXT`);
+    // The form of a lesson, or the network of a second reading (rounds.ts).
+    this.addColumn("files", "made_by", "TEXT");
+    // In how many nights in a row a head could not be read, and the last of them.
+    this.addColumn("files", "missed", "INTEGER NOT NULL DEFAULT 0");
+    this.addColumn("files", "missed_night", "TEXT");
+    // The version of the record a reading was made with.
+    this.addColumn("readings", "made", "TEXT");
+    // The number reader a reading was made with, and the one it is to be read anew with, each as its `Net`.
+    this.addColumn("readings", "reader", "TEXT");
+    this.addColumn("readings", "wanted", "TEXT");
+    // Until now the released one read everything.
+    this.sql.exec(
+      `UPDATE readings SET reader = ? WHERE reader IS NULL`,
+      JSON.stringify(floorOf("numbers")),
+    );
+    this.addColumn("readings", "quiet", "INTEGER NOT NULL DEFAULT 0");
+    this.addColumn("readings", "quiet_night", "TEXT");
+    // The judge of the puck a reading was made with, as `reader`, and how long it took.
+    this.addColumn("readings", "judge", "TEXT");
+    this.addColumn("readings", "minutes", "INTEGER");
+    this.addColumn("nights", "turns", "INTEGER NOT NULL DEFAULT 0");
+    this.rounds = new Rounds(
+      this.sql,
+      () => this.shelf(),
+      (run) => ctx.storage.transactionSync(run),
+    );
+    this.settleSides();
+    if (!this.ctx.storage.kv.get("reading_since"))
+      this.ctx.storage.kv.put("reading_since", Date.now());
+  }
+
+  private addColumn(table: string, name: string, type: string) {
+    const columns = this.sql.exec(`PRAGMA table_info(${table})`).toArray();
+    if (!columns.some((column) => column.name === name))
+      this.sql.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+  }
+
+  /** The films saved before sides were written down. */
+  private settleSides() {
+    const films = this.sql
+      .exec<{ id: string; game: string; starts_at: string }>(
+        `SELECT id, game, starts_at FROM films
+         WHERE purpose <> 'scouting' AND id NOT IN (SELECT film_id FROM sides)`,
+      )
+      .toArray();
+    for (const { id, game, starts_at } of films) {
+      const sides = sidesOf(numberOf(game), starts_at.slice(0, 10));
+      if (sides) this.settle(id, sides);
+    }
+    this.settleSaved();
+  }
+  /** Once: the films the app saved before they had sides. */
+  private settleSaved() {
+    const { kv } = this.ctx.storage;
+    if (kv.get("saved_sided")) return;
+    this.ctx.storage.transactionSync(() => {
+      const films = this.sql
+        .exec<{ id: string; game: string; starts_at: string; event: string }>(
+          `SELECT id, game, starts_at, event FROM films JOIN wanted ON film_id = id
+           WHERE id NOT IN (SELECT film_id FROM sides)`,
+        )
+        .toArray();
+      for (const { id, game, starts_at, event } of films) {
+        const { type } = JSON.parse(event) as Event;
+        const day = starts_at.slice(0, 10);
+        const sides = lateSides(type, numberOf(game), day);
+        if (sides) this.settle(id, sides);
+      }
+      kv.put("saved_sided", true);
+    });
+  }
+  private settle(film: string, { numbers, puck }: Sides) {
+    this.sql.exec(
+      `INSERT INTO sides (film_id, numbers, puck) VALUES (?, ?, ?)`,
+      film,
+      numbers,
+      puck,
+    );
   }
 
   private makeFilms() {
@@ -392,6 +686,8 @@ export class HoneLab extends DurableObject<Env> {
         return this.cases(input);
       case "sheets":
         return this.sheets(input);
+      case "nets":
+        return this.nets(input);
       default:
         throw new Refusal("not_found", 404);
     }
@@ -468,6 +764,11 @@ export class HoneLab extends DurableObject<Env> {
   /** Why this game may not be saved, or null. */
   private refusal(wanted: Game): string | null {
     if (!mayBeSaved(wanted)) return "not_allowed";
+    if (
+      wanted.purpose !== "scouting" &&
+      !sidesOf(String(wanted.game), wanted.start.slice(0, 10))
+    )
+      return "never";
     if (this.isLeftOut(wanted.home.name, wanted.away.name, wanted.start))
       return "left_out";
     const [known] = this.sql
@@ -515,6 +816,12 @@ export class HoneLab extends DurableObject<Env> {
     const film = crypto.randomUUID();
     const expiresAt = Date.now() + SAVING_DAYS * DAY;
     const { home, away } = wanted;
+    // The game's number says what it is for, not the one who saves it.
+    const sides =
+      wanted.purpose === "scouting"
+        ? null
+        : sidesOf(String(wanted.game), wanted.start.slice(0, 10));
+    const purpose = sides ? purposeOf(sides) : wanted.purpose;
     this.sql.exec(
       `INSERT INTO films (id, game, league, division, season, sheet, starts_at, ends_at, home_id, home, away_id, away,
          purpose, asked_at, basis, adult, state, saved_at, expires_at)
@@ -531,12 +838,13 @@ export class HoneLab extends DurableObject<Env> {
       home.name,
       away.id,
       away.name,
-      wanted.purpose,
+      purpose,
       Date.now(),
       expiresAt,
     );
+    if (sides) this.settle(film, sides);
     await this.schedule();
-    return { film, expiresAt };
+    return { film, expiresAt, purpose };
   }
 
   // What the app's binding calls (`Saving` in index.ts). None of it is at the public address. A refusal is a word.
@@ -662,6 +970,9 @@ export class HoneLab extends DurableObject<Env> {
         film.start,
         JSON.stringify(event),
       );
+      const day = event.start.slice(0, 10);
+      const sides = savedSides(event.type, String(wanted.game), day);
+      if (sides) this.settle(id, sides);
     });
     await this.schedule();
     return { state: "open" as const };
@@ -1306,6 +1617,10 @@ export class HoneLab extends DurableObject<Env> {
     const film = this.live(id(found.film));
     if (film.purpose !== purpose || !OPENS_FOR[purpose].includes(reason))
       throw new Refusal("wrong_purpose");
+    // A film for scouting may be taught on, but never one that is an exam.
+    const sides = this.sidesOf(film.id);
+    if (reason === "train" && sides && PARTS.some((p) => sides[p] === "exam"))
+      throw new Refusal("wrong_side");
     const row = this.fileOf(film.id, id(found.file));
     if (row.place !== "bucket" || !row.stored_at)
       throw new Refusal("not_found", 404);
@@ -1323,6 +1638,9 @@ export class HoneLab extends DurableObject<Env> {
     if (film.purpose === "scouting") throw new Refusal("wrong_purpose");
     if (purpose === "scouting" && !isListed(film.game))
       throw new Refusal("not_allowed");
+    const sides = this.sidesOf(film.id);
+    if (purpose !== "scouting" && (!sides || purposeOf(sides) !== purpose))
+      throw new Refusal("wrong_side");
     // A model may have learned from a film that was opened, so it can no longer be a fair test.
     if (purpose === "test" && this.wasOpened(film.id))
       throw new Refusal("opened");
@@ -1369,6 +1687,7 @@ export class HoneLab extends DurableObject<Env> {
     if (!empty) throw new Refusal("not_empty");
     this.sql.exec(`DELETE FROM files WHERE film_id = ?`, film);
     this.sql.exec(`DELETE FROM films WHERE id = ?`, film);
+    this.sql.exec(`DELETE FROM sides WHERE film_id = ?`, film);
     this.sql.exec(`DELETE FROM wanted WHERE film_id = ?`, film);
     this.detachRatings(film);
     this.write("drop", "broke_off", film, null, removed.length);
@@ -1382,10 +1701,19 @@ export class HoneLab extends DurableObject<Env> {
   }
 
   private async withdraw(film: FilmRow, reason: string) {
-    this.sql.exec(`UPDATE films SET state = 'withdrawn' WHERE id = ?`, film.id);
-    this.sql.exec(`DELETE FROM ratings WHERE film_id = ?`, film.id);
-    this.undress(film.id);
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec(
+        `UPDATE films SET state = 'withdrawn' WHERE id = ?`,
+        film.id,
+      );
+      this.sql.exec(`DELETE FROM ratings WHERE film_id = ?`, film.id);
+      this.undress(film.id);
+      this.rounds.takeOut(numberOf(film.game));
+    });
     await this.schedule();
+    await this.stop(film.id);
+    await this.stopTurn();
+    await this.clear();
     const { removed, empty } = await this.erase(film.id);
     if (empty || removed.length)
       this.write("remove", reason, film.id, null, removed.length);
@@ -1420,16 +1748,20 @@ export class HoneLab extends DurableObject<Env> {
    */
   async removeServer(server: string): Promise<ServerRemoved> {
     // All at once and before the first wait: a removal cut short is finished by the alarm.
-    const ratings = this.sql
-      .exec(`DELETE FROM ratings WHERE server = ? RETURNING id`, server)
-      .toArray().length;
-    this.sql.exec(
-      `UPDATE films SET state = 'withdrawn' WHERE server = ?`,
-      server,
-    );
-    const films = this.sql
-      .exec<FilmRow>(`SELECT ${FILM} FROM films WHERE server = ?`, server)
-      .toArray();
+    const { ratings, films } = this.ctx.storage.transactionSync(() => {
+      const ratings = this.sql
+        .exec(`DELETE FROM ratings WHERE server = ? RETURNING id`, server)
+        .toArray().length;
+      this.sql.exec(
+        `UPDATE films SET state = 'withdrawn' WHERE server = ?`,
+        server,
+      );
+      const films = this.sql
+        .exec<FilmRow>(`SELECT ${FILM} FROM films WHERE server = ?`, server)
+        .toArray();
+      for (const { game } of films) this.rounds.takeOut(numberOf(game));
+      return { ratings, films };
+    });
     let deleted = 0;
     let done = true;
     for (const film of films) {
@@ -1469,16 +1801,24 @@ export class HoneLab extends DurableObject<Env> {
       .toArray()
       .map(({ name }) => name);
     const known = teams.some((name) => teamKey(name) === teamKey(team));
-    this.sql.exec(
-      `INSERT INTO left_out (team, number, from_day, to_day)
-       SELECT ?1, ?2, ?3, ?4 WHERE NOT EXISTS (
-         SELECT 1 FROM left_out WHERE team = ?1 AND number = ?2 AND from_day = ?3 AND to_day IS ?4)`,
-      team,
-      number,
-      from,
-      to,
-    );
-    this.write("leave_out", reason, null);
+    // From here on no film of that team is used, and no round goes on that was made with one.
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec(
+        `INSERT INTO left_out (team, number, from_day, to_day)
+         SELECT ?1, ?2, ?3, ?4 WHERE NOT EXISTS (
+           SELECT 1 FROM left_out WHERE team = ?1 AND number = ?2 AND from_day = ?3 AND to_day IS ?4)`,
+        team,
+        number,
+        from,
+        to,
+      );
+      this.write("leave_out", reason, null);
+      for (const film of this.sql
+        .exec<FilmRow>(`SELECT ${FILM} FROM films`)
+        .toArray())
+        if (this.isLeftOut(film.home, film.away, film.starts_at))
+          this.rounds.takeOut(numberOf(film.game));
+    });
     const removed = await this.withdrawLeftOut(reason);
     return { known, teams: known ? [] : teams, removed };
   }
@@ -1511,6 +1851,751 @@ export class HoneLab extends DurableObject<Env> {
       if (row) this.write("remove", "mac_copy", row.film_id, file, 1);
     }
     return {};
+  }
+
+  // What a machine of our own is given to read (doors.ts), and what comes back (runner.ts). None of it is an entrypoint.
+
+  private sidesOf(film: string): Sides | undefined {
+    return this.sql
+      .exec<Sides>(`SELECT numbers, puck FROM sides WHERE film_id = ?`, film)
+      .toArray()[0];
+  }
+
+  /** The league films of which no reading is kept. */
+  private unread(night?: Night) {
+    return this.leagueFilms(night).filter(({ read_at }) => read_at === null);
+  }
+  /** The league films, each for its side alone: a film with a side may be one for scouting too. */
+  private leagueFilms(night?: Night): Readable[] {
+    type Row = Omit<Readable, "tries" | "cuts" | "pieces"> &
+      Pick<FilmRow, "home" | "away" | "purpose"> & {
+        file: string;
+        bytes: number;
+        sha256: string;
+        piece_offset: number | null;
+        piece_length: number | null;
+        package: string | null;
+        tries: number | null;
+        night: string | null;
+        cuts: number | null;
+      };
+    const rows = this.sql
+      .exec<Row>(
+        `SELECT films.id AS film, game, sheet, starts_at, ends_at, home, away, purpose, saved_at, basis,
+           sides.numbers, sides.puck, files.id AS file, bytes, sha256, piece_offset, piece_length,
+           readings.package, tries, readings.night, cuts, read_at, made, reader, judge, readings.minutes
+         FROM films JOIN sides ON sides.film_id = films.id
+           JOIN files ON files.film_id = films.id AND kind = 'film' AND place = 'bucket' AND stored_at IS NOT NULL
+           LEFT JOIN readings ON readings.film_id = films.id
+         WHERE state = 'saved' AND expires_at > ?
+         ORDER BY films.id, piece_at`,
+        Date.now(),
+      )
+      .toArray()
+      .filter(
+        (row) =>
+          (row.purpose === "scouting" || row.purpose === purposeOf(row)) &&
+          mayRead(row) &&
+          !this.isLeftOut(row.home, row.away, row.starts_at),
+      );
+    const films = new Map<string, Row[]>();
+    for (const row of rows)
+      films.set(row.film, [...(films.get(row.film) ?? []), row]);
+    return [...films.values()]
+      .filter(
+        (pieces) =>
+          pieces.length <= MOST_PIECES &&
+          pieces.reduce((sum, { bytes }) => sum + bytes, 0) <= MOST_BYTES,
+      )
+      .map((pieces) => {
+        const row = pieces[0] as Row;
+        const length =
+          (instantOf(row.ends_at) - instantOf(row.starts_at)) / 1000;
+        return {
+          ...row,
+          pieces: pieces.map((one) => ({
+            file: one.file,
+            bytes: one.bytes,
+            sha256: one.sha256,
+            offset: one.piece_offset ?? 0,
+            // A film of the Mac is one file, of which no length is written down.
+            seconds: one.piece_length ?? length - (one.piece_offset ?? 0),
+            ...(one.piece_length === null && { nominal: true as const }),
+          })),
+          tries: row.package === this.env.HONE_PACKAGE ? (row.tries ?? 0) : 0,
+          cuts: night && row.night === night.day ? (row.cuts ?? 0) : 0,
+        };
+      });
+  }
+
+  /** Games with a side that are never read: more pieces or bytes than the film program takes. */
+  private tooLong(): Learned["exceptions"] {
+    const { films } = this.sql
+      .exec<{ films: number }>(
+        `SELECT count(*) AS films FROM (
+           SELECT 1 FROM films JOIN sides ON sides.film_id = films.id
+             JOIN files ON files.film_id = films.id AND kind = 'film' AND place = 'bucket' AND stored_at IS NOT NULL
+           WHERE state = 'saved' AND expires_at > ?
+           GROUP BY films.id HAVING count(*) > ? OR sum(bytes) > ?)`,
+        Date.now(),
+        MOST_PIECES,
+        MOST_BYTES,
+      )
+      .one();
+    return films ? [{ what: "long", films }] : [];
+  }
+
+  /** The league films as the rounds see them. */
+  private shelf(): Film[] {
+    const files = this.sql
+      .exec<Film["files"][number] & { film_id: string; missed: number }>(
+        `SELECT film_id, id, kind, name, bytes, sha256, made_by, missed FROM files
+         WHERE kind IN ('kept', 'lesson', 'record') AND stored_at IS NOT NULL ORDER BY name`,
+      )
+      .toArray();
+    const sheets = this.sql
+      .exec<{ film_id: string; numbers: string }>(`SELECT * FROM dressed`)
+      .toArray();
+    return this.leagueFilms().map((row) => {
+      const sheet = sheets.find(({ film_id }) => film_id === row.film);
+      const { home, away } = JSON.parse(
+        sheet?.numbers ?? "{}",
+      ) as Partial<SavedSheet>;
+      const own = files.filter(({ film_id }) => film_id === row.film);
+      const head = own.find(
+        ({ kind, name }) => kind === "kept" && name === "head.json",
+      );
+      const isMissing = !head || head.missed >= HEAD_NIGHTS;
+      const looks = head && this.heads.get(head.id);
+      const netOf = (net: string | null, part: Part) =>
+        net ? (JSON.parse(net) as Net) : floorOf(part);
+      return {
+        film: row.film,
+        game: numberOf(row.game),
+        played: row.starts_at.slice(0, 10),
+        numbers: row.numbers,
+        puck: row.puck,
+        read: row.read_at !== null,
+        readAt: row.read_at,
+        rests: row.read_at === null && row.tries >= TRIES,
+        made: row.made,
+        readBy: row.reader && (JSON.parse(row.reader) as Net).sha256,
+        sided: isMissing ? false : (looks?.sided ?? null),
+        nets: isMissing ? {} : (looks?.nets ?? null),
+        forms: isMissing ? {} : (looks?.forms ?? null),
+        savedAt: row.saved_at,
+        own: row.basis === "allow-list",
+        with: {
+          numbers: netOf(row.reader, "numbers"),
+          puck: netOf(row.judge, "puck"),
+        },
+        minutes: row.minutes,
+        ...(home &&
+          away && {
+            dressed: {
+              home: [...home.skaters, ...home.goalies],
+              away: [...away.skaters, ...away.goalies],
+            },
+          }),
+        files: own,
+      };
+    });
+  }
+
+  /**
+   * Looks into the heads of the exam and choosing games, of those a trial or watch may count, and of the last one read:
+   * whether the record tells the two teams apart, and which networks made it, in which form. The head as it was kept says it, never a second reading with a candidate.
+   * One that cannot be read now is looked at again next time, and a night in which it was needed is counted.
+   */
+  private async lookForSides(night?: string) {
+    const heads = this.sql
+      .exec<{ id: string; key: string }>(
+        `SELECT files.id, film_id || '/' || files.id AS key FROM files JOIN sides USING (film_id)
+           JOIN films ON films.id = film_id
+         WHERE kind = 'kept' AND name = 'head.json' AND stored_at IS NOT NULL AND (numbers <> 'teach'
+           OR EXISTS (SELECT 1 FROM rounds WHERE rounds.state IN ('passed', 'trial', 'watch') AND began < films.saved_at)
+           OR film_id = (SELECT film_id FROM readings JOIN sides USING (film_id) WHERE read_at IS NOT NULL ORDER BY read_at DESC LIMIT 1))`,
+      )
+      .toArray();
+    for (const { id, key } of heads) {
+      if (this.heads.has(id)) continue;
+      try {
+        const head = await this.env.FILMS.get(key);
+        this.heads.set(id, looksOf((await head?.text()) ?? ""));
+        this.sql.exec(
+          `UPDATE files SET missed = 0, missed_night = NULL WHERE id = ? AND missed > 0`,
+          id,
+        );
+      } catch {
+        console.error("bucket_failed");
+        if (night)
+          this.sql.exec(
+            `UPDATE files SET missed = missed + 1, missed_night = ?1 WHERE id = ?2 AND missed_night IS NOT ?1`,
+            night,
+            id,
+          );
+      }
+    }
+  }
+
+  /** The machine asks: which film program it should have, and the object of the try that is its own. */
+  async work({
+    state,
+    package: has,
+  }: {
+    state: string;
+    package: string | null;
+  }): Promise<{ package: string; runner?: string }> {
+    const own = this.env.HONE_PACKAGE;
+    const now = Date.now();
+    const [open] = this.sql
+      .exec<{ runner: string }>(
+        `SELECT runner FROM readings WHERE runner IS NOT NULL UNION SELECT runner FROM turns`,
+      )
+      .toArray();
+    if (open) {
+      const sent = await this.sendOrder(open.runner);
+      return { package: own, ...(sent && { runner: open.runner }) };
+    }
+    const night = nightOf(now);
+    if (!night || state !== "free" || !own || has !== own)
+      return { package: own };
+    this.sql.exec(
+      `INSERT OR IGNORE INTO nights (day, until) VALUES (?, ?)`,
+      night.day,
+      night.until,
+    );
+    await this.clear();
+    await this.lookForSides(night.day);
+    const runner = this.env.LAB_RUNNERS.newUniqueId().toString();
+    const idle = this.ctx.storage.transactionSync(() =>
+      this.plan(night, now, runner),
+    );
+    if (idle)
+      this.sql.exec(
+        `UPDATE nights SET idle_why = ? WHERE day = ?`,
+        idle,
+        night.day,
+      );
+    await this.schedule();
+    if (idle) return { package: own };
+    const sent = await this.sendOrder(runner);
+    return { package: own, ...(sent && { runner }) };
+  }
+
+  /** Writes down what this try is for, or says why there is nothing. A film goes first, then an open round, then a new one. */
+  private plan(night: Night, now: number, runner: string): Idle | null {
+    const own = this.env.HONE_PACKAGE;
+    // Another question has got a try meanwhile.
+    if (this.tries()) return "no_film";
+    this.rounds.released();
+    let film = nextOrder(this.unread(night), now, night);
+    if (typeof film === "string") {
+      // What is deleted by name must be gone before it can be made again.
+      const next = this.rounds.leaving().length
+        ? null
+        : this.rounds.next(night, now, own, (turn) =>
+            this.beginTurn(turn, night, now, runner),
+          );
+      if (next === "no_time") return next;
+      if (next && next.do !== "anew") return null;
+      const stale = next?.film ?? this.rounds.stale();
+      if (!stale || night.until - now < READING_NEEDS) return film;
+      this.rounds.letGo(`film_id = ?`, stale);
+      this.sql.exec(
+        `UPDATE readings SET read_at = NULL, tries = 0, wanted = ? WHERE film_id = ?`,
+        next?.net ? JSON.stringify(next.net) : null,
+        stale,
+      );
+      film = nextOrder(this.unread(night), now, night);
+    }
+    if (typeof film === "string") return film;
+    this.sql.exec(
+      `INSERT INTO readings (film_id, package, tries, night, cuts, runner, began, until, made, reader, judge)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (film_id) DO UPDATE SET package = excluded.package, tries = excluded.tries, night = excluded.night,
+           cuts = excluded.cuts, runner = excluded.runner, began = excluded.began, until = excluded.until, made = excluded.made,
+           reader = coalesce(wanted, excluded.reader), judge = excluded.judge,
+           quiet = CASE package WHEN excluded.package THEN quiet ELSE 0 END`,
+      film.film,
+      own,
+      film.tries,
+      night.day,
+      film.cuts,
+      runner,
+      now,
+      night.until,
+      record.made,
+      JSON.stringify(this.rounds.live.of("numbers").net),
+      JSON.stringify(this.rounds.live.of("puck").net),
+    );
+    this.opened(film.film, film.pieces[0]?.file);
+    return null;
+  }
+  /** The log says that this film was given out. */
+  private opened(film: string, file: string | null = null) {
+    // By its side: a film for scouting may be an exam as well.
+    const sides = this.sidesOf(film);
+    const purpose = sides ? purposeOf(sides) : this.film(film).purpose;
+    this.write("open", purpose === "test" ? "test" : "train", film, file);
+  }
+  private beginTurn(
+    next: Exclude<Next, { do: "anew" }>,
+    night: Night,
+    began: number,
+    runner: string,
+  ) {
+    const turn: TurnRow = {
+      runner,
+      kind: next.do,
+      round: next.round,
+      film_id: "film" in next ? next.film : null,
+      role: next.do === "beside" ? next.role : null,
+      nets: "nets" in next ? JSON.stringify(next.nets) : null,
+      earlier: "earlier" in next ? JSON.stringify(next.earlier) : null,
+      night: night.day,
+      began,
+      until: "until" in next ? next.until : night.until,
+    };
+    this.rounds.begunTurn(turn);
+    const films =
+      turn.nets && turn.film_id
+        ? [turn.film_id]
+        : (this.rounds.order(turn)?.films ?? []);
+    for (const film of new Set(films)) this.opened(film);
+  }
+  /** Whether a try is open. */
+  private tries(): boolean {
+    return (
+      this.sql
+        .exec(
+          `SELECT 1 FROM readings WHERE runner IS NOT NULL UNION SELECT 1 FROM turns`,
+        )
+        .toArray().length > 0
+    );
+  }
+
+  private runnerOf(runner: string) {
+    const { LAB_RUNNERS } = this.env;
+    return LAB_RUNNERS.get(LAB_RUNNERS.idFromString(runner));
+  }
+  private readingOf(runner: string): ReadingRow | undefined {
+    return this.sql
+      .exec<ReadingRow>(`SELECT * FROM readings WHERE runner = ?`, runner)
+      .toArray()[0];
+  }
+  /** What the try has to do. Null when that is not to be had any more, undefined for a try that is over. */
+  private jobOf(runner: string): Job | null | undefined {
+    const reading = this.readingOf(runner);
+    const turn = this.rounds.turn(runner);
+    const row = reading ?? turn;
+    if (!row) return undefined;
+    const { until } = row;
+    if (turn && !turn.nets) {
+      const made = this.rounds.order(turn);
+      return (
+        made && { kind: "teach", order: made.order, gifts: made.gifts, until }
+      );
+    }
+    const film = (turn ? this.leagueFilms() : this.unread()).find(
+      (one) => one.film === row.film_id,
+    );
+    if (!film || (turn && !this.rounds.wants(turn))) return null;
+    // Frozen into the job: whatever is switched later, every step of it names these.
+    const nets = turn?.nets
+      ? (JSON.parse(turn.nets) as Record<Part, Net>)
+      : {
+          numbers: reading?.reader
+            ? (JSON.parse(reading.reader) as Net)
+            : this.rounds.live.of("numbers").net,
+          puck: reading?.judge
+            ? (JSON.parse(reading.judge) as Net)
+            : this.rounds.live.of("puck").net,
+        };
+    const order = lessonsOrder(
+      film,
+      nets,
+      turn ? [this.rounds.keeps(turn)] : [...PARTS],
+    );
+    const gifts = order.whole.map((given, at) => ({
+      key: `${film.film}/${film.pieces[at]?.file}`,
+      given,
+    }));
+    return { kind: "film", order, gifts, until };
+  }
+  /** Sends the try its order, again after an answer that was lost. False when it ended instead. */
+  private async sendOrder(runner: string): Promise<boolean> {
+    const { kv } = this.ctx.storage;
+    try {
+      const job = this.jobOf(runner);
+      if (job === undefined) return false;
+      if (job) {
+        await this.runnerOf(runner).start(job);
+        kv.delete("unsent");
+        return true;
+      }
+    } catch (error) {
+      const unsent = kv.get<{ runner: string; times: number }>("unsent");
+      const times = unsent?.runner === runner ? unsent.times + 1 : 1;
+      kv.put("unsent", { runner, times });
+      if (times < SENDS) throw error;
+      kv.delete("unsent");
+    }
+    // It may not be read any more, or cannot be sent. No other film waits for it.
+    try {
+      if (await this.runnerOf(runner).stop()) return false;
+    } catch {
+      console.error("runner_failed");
+    }
+    await this.over(runner, { end: "cut", why: "stopped" });
+    return false;
+  }
+  /** Ends the try of a film that was taken out. A machine that has it hears of it with its next message. */
+  private async stop(film: string) {
+    const [row] = this.sql
+      .exec<{ runner: string | null }>(
+        `SELECT runner FROM readings WHERE film_id = ?`,
+        film,
+      )
+      .toArray();
+    if (row?.runner) await this.stopTry(row.runner);
+  }
+  /** The same for the turn or the second reading of a round that has ended. */
+  private async stopTurn() {
+    const turn = this.rounds.unwanted();
+    if (turn) await this.stopTry(turn.runner);
+  }
+  private async stopTry(runner: string) {
+    try {
+      // One that has not begun never does: its film is not to be had any more.
+      if (!(await this.runnerOf(runner).stop()))
+        await this.over(runner, { end: "cut", why: "stopped" });
+    } catch {
+      console.error("runner_failed");
+    }
+  }
+
+  /** The film of a try, while something may still be made from it. */
+  private reads(runner: string): string | null {
+    const read = this.readingOf(runner)?.film_id;
+    const sides = read && this.sidesOf(read);
+    if (!sides) return null;
+    try {
+      const film = this.live(read);
+      return (film.purpose === "scouting" ||
+        film.purpose === purposeOf(sides)) &&
+        mayRead(film)
+        ? film.id
+        : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Lists a file the program made, before its first byte is written. Asked again, it is the same file. Null: its film or
+   * round is gone. "skip": it is not kept. "wrong": it was not to be made.
+   */
+  keep(runner: string, made: Made): Place | "skip" | "wrong" | null {
+    return this.ctx.storage.transactionSync(() => {
+      const turn = this.rounds.turn(runner);
+      if (turn) return this.rounds.keep(turn, made);
+      const film = this.reads(runner);
+      return film ? this.rounds.keepFile(film, "kept", null, made) : null;
+    });
+  }
+
+  /** The bucket has the file and has checked its hash. */
+  kept(runner: string, spot: Spot): boolean {
+    const turn = this.rounds.turn(runner);
+    if (turn)
+      return this.ctx.storage.transactionSync(() =>
+        this.rounds.kept(turn, spot),
+      );
+    const film = this.reads(runner);
+    if (!film) return false;
+    return (
+      this.sql
+        .exec(
+          `UPDATE files SET stored_at = coalesce(stored_at, ?) WHERE id = ? AND film_id = ? RETURNING id`,
+          Date.now(),
+          spot.key.slice(film.length + 1),
+          film,
+        )
+        .toArray().length > 0
+    );
+  }
+
+  /** Deletes those of a try's files that are not listed any more. */
+  async sweep(spots: Spot[]): Promise<void> {
+    for (const spot of spots)
+      if (!this.rounds.isKept(spot)) await this.bucket(spot).delete(spot.key);
+  }
+  private bucket({ net }: Spot) {
+    return net ? this.env.HONE_WEIGHTS : this.env.FILMS;
+  }
+
+  /** Deletes what the rounds have let go. What fails here is tried again by the alarm, and waits for an open turn to end. */
+  private async clear() {
+    if (this.rounds.turn()) return;
+    try {
+      for (const spot of this.rounds.leaving()) {
+        await this.sweep([spot]);
+        this.rounds.left(spot);
+      }
+    } catch {
+      console.error("bucket_failed");
+    }
+  }
+
+  /** A try is over, and nothing of it is written any more. Told twice, it counts once. */
+  async over(runner: string, end: End, told?: Told): Promise<void> {
+    const turn = this.rounds.turn(runner);
+    if (turn) return this.overTurn(turn, end, told);
+    const row = this.readingOf(runner);
+    if (!row) return;
+    const film = this.film(row.film_id);
+    // Taken out in the last moment, it is not read.
+    const done = end.end === "done" && this.reads(runner) !== null;
+    if (!done) await this.unkeep(film);
+    if (!this.readingOf(runner)) return;
+    const now = Date.now();
+    const minutes = Math.round((now - row.began) / 60_000);
+    const failed = end.end === "failed";
+    const silent = end.end === "cut" && end.why === "silent";
+    const again = row.quiet_night === row.night;
+    // A night counts by its first silence, and not at all once anything else came of the film in it.
+    const quiet = silent ? row.quiet + (again ? 0 : 1) : 0;
+    const rests = quiet >= QUIET;
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec(
+        `UPDATE readings SET runner = NULL, read_at = ?, tries = CASE WHEN ? THEN ${TRIES} ELSE tries + ? END,
+           cuts = cuts + ?, quiet = ?, quiet_night = ?, wanted = CASE WHEN ? THEN NULL ELSE wanted END, minutes = ?
+         WHERE runner = ?`,
+        done ? now : null,
+        rests ? 1 : 0,
+        failed ? 1 : 0,
+        end.end === "cut" ? 1 : 0,
+        rests ? 0 : quiet,
+        row.night,
+        done ? 1 : 0,
+        done ? minutes : null,
+        runner,
+      );
+      this.sql.exec(
+        `UPDATE nights SET films = films + ?, minutes = minutes + ?, gave_way = gave_way + ? WHERE day = ?`,
+        done ? 1 : 0,
+        minutes,
+        end.end === "cut" && end.why === "busy" ? 1 : 0,
+        row.night,
+      );
+    });
+    const game = numberOf(film.game);
+    if (done) {
+      const { bytes } = this.sql
+        .exec<{ bytes: number }>(
+          `SELECT coalesce(sum(bytes), 0) AS bytes FROM files WHERE film_id = ? AND kind = 'kept'`,
+          film.id,
+        )
+        .one();
+      tell("lessons_kept", { game, minutes, mb: Math.round(bytes / 1e6) });
+    } else if (end.end !== "done" && (failed || rests))
+      tell("lessons_failed", { game, why: end.why });
+    await this.clear();
+    await this.schedule();
+  }
+
+  /** What the head of a reading for a trial or watch says, once it lies there. */
+  private async headOf(turn: TurnRow): Promise<Looked | undefined> {
+    const spot = this.rounds.looksAt(turn);
+    if (!spot) return;
+    // It is held against the head of the kept reading, which a restart forgot.
+    await this.lookForSides();
+    const head = await this.env.FILMS.get(spot.head);
+    if (!head) return;
+    const { nets, forms } = looksOf(await head.text());
+    return {
+      nets,
+      forms,
+      lies: !!(await this.env.HONE_WEIGHTS.head(spot.net)),
+    };
+  }
+
+  /** The same for a turn of a round, or a second reading for it. */
+  private async overTurn(turn: TurnRow, end: End, told?: Told) {
+    const looked = end.end === "done" ? await this.headOf(turn) : undefined;
+    // Told twice, the other one was faster.
+    if (!this.rounds.turn(turn.runner)) return;
+    const minutes = Math.round((Date.now() - turn.began) / 60_000);
+    const done = end.end === "done" ? 1 : 0;
+    const isTurn = turn.nets === null;
+    const round = this.ctx.storage.transactionSync(() => {
+      this.sql.exec(
+        `UPDATE nights SET films = films + ?, turns = turns + ?, minutes = minutes + ?, gave_way = gave_way + ? WHERE day = ?`,
+        isTurn ? 0 : done,
+        isTurn ? done : 0,
+        minutes,
+        end.end === "cut" && end.why === "busy" ? 1 : 0,
+        turn.night,
+      );
+      return this.rounds.over(turn, end, told, looked);
+    });
+    const { part } = round;
+    const why = end.end === "done" ? (end.said?.state ?? null) : end.why;
+    if (isTurn)
+      tell("turn_over", {
+        part,
+        step: told?.step ?? null,
+        done: told?.done ?? 0,
+        of: told?.of ?? 0,
+        why,
+      });
+    const outcome = Rounds.outcome(round, turn.kind);
+    if (outcome) tell("round_over", outcome);
+    await this.clear();
+    await this.schedule();
+  }
+
+  /**
+   * Lays down where the rounds of a part begin: the network that is online, in teaching form too, what it was taught on,
+   * the open set, and the exams that were opened by hand.
+   */
+  private async nets(input: unknown) {
+    const found = fields(input, [
+      "part",
+      "net",
+      "onnx",
+      "taught",
+      "open",
+      "used",
+    ]);
+    const part = oneOf(found.part, PARTS);
+    const [net, onnx, open] = [found.net, found.onnx, found.open].map(hash) as [
+      string,
+      string,
+      string,
+    ];
+    const numbers = (list: unknown, max: number) =>
+      several(list, max).map((one) => text(one, /^\d{1,12}$/));
+    const taught = numbers(found.taught, 1000);
+    const used = several(found.used, 100).map((one) => {
+      const use = fields(one, ["games", "night"]);
+      const games = numbers(use.games, 20);
+      if (!games.length) throw new Refusal("bad_request", 400);
+      return { games, night: day(use.night) };
+    });
+    if (onnx !== weightsOf(part).live) throw new Refusal("not_live");
+    const sizes = [];
+    for (const key of [`nets/${net}`, onnx, `sets/${part}/${open}`]) {
+      const head = await this.env.HONE_WEIGHTS.head(key);
+      if (!head) throw new Refusal("not_found", 404);
+      sizes.push(head.size);
+    }
+    const [net_bytes = 0, onnx_bytes = 0, bytes = 0] = sizes;
+    const row = { part, net, net_bytes, onnx, onnx_bytes, taught };
+    const said = this.rounds.begin(row, { sha256: open, bytes }, used);
+    if (!said) throw new Refusal("wrong_state");
+    return { used: said };
+  }
+
+  /** Deletes what a try that broke off has left, or the whole folder of a film that was taken out meanwhile. */
+  private async unkeep(film: FilmRow) {
+    if (film.state !== "saved") {
+      if (!(await this.erase(film.id)).empty) throw new Error("Not empty");
+      return;
+    }
+    const files = this.sql
+      .exec<{ id: string }>(
+        `SELECT id FROM files WHERE film_id = ? AND kind = 'kept'`,
+        film.id,
+      )
+      .toArray();
+    if (!files.length) return;
+    await this.env.FILMS.delete(files.map(({ id }) => `${film.id}/${id}`));
+    this.sql.exec(
+      `DELETE FROM files WHERE film_id = ? AND kind = 'kept'`,
+      film.id,
+    );
+  }
+
+  /** One line for each night that is over and in which the machine asked. */
+  private tellNights() {
+    const nights = this.sql
+      .exec<NightRow>(
+        `UPDATE nights SET told = 1 WHERE told = 0 AND until <= ?
+         RETURNING day, until, films, turns, minutes, gave_way, idle_why`,
+        Date.now(),
+      )
+      .toArray();
+    for (const { films, turns, minutes, gave_way, idle_why } of nights)
+      tell("night_over", {
+        films,
+        turns,
+        minutes,
+        given_back: gave_way,
+        idle_why,
+      });
+  }
+
+  /** The app's question for the live networks, which also tells what it has to say of them. */
+  async networks(said: unknown): Promise<LiveNetworks> {
+    const answer = this.rounds.networks(wordOf(said));
+    await this.stopTurn();
+    await this.clear();
+    await this.schedule();
+    return answer;
+  }
+
+  /** What the app may know of it. It asks every day, so a missing key is told here, once a day. */
+  async learned(): Promise<Learned> {
+    await this.lookForSides();
+    const today = new Date().toISOString().slice(0, 10);
+    const { kv } = this.ctx.storage;
+    if (!keyHash(this.env) && kv.get("keyless") !== today) {
+      kv.put("keyless", today);
+      tell("no_key", {});
+    }
+    // A release since the last night has settled what waited for its review.
+    this.ctx.storage.transactionSync(() => this.rounds.released());
+    const [night] = this.sql
+      .exec<NightRow>(`SELECT * FROM nights ORDER BY day DESC LIMIT 1`)
+      .toArray();
+    const waiting = this.unread()
+      .filter(({ tries }) => tries < TRIES)
+      .map(({ saved_at }) => saved_at);
+    const { read } = this.sql
+      .exec<{ read: number | null }>(
+        `SELECT max(read_at) AS read FROM readings`,
+      )
+      .one();
+    const { missing } = this.sql
+      .exec<{ missing: number }>(
+        `SELECT count(*) AS missing FROM files WHERE missed >= ${HEAD_NIGHTS}`,
+      )
+      .one();
+    const since = kv.get<number>("reading_since") ?? 0;
+    return {
+      night: night
+        ? {
+            until: night.until,
+            films: night.films,
+            gaveWay: night.gave_way,
+            teaching: this.rounds.teaching(night.day),
+          }
+        : null,
+      exceptions: [
+        ...this.rounds.exceptions(),
+        ...this.tooLong(),
+        ...(missing ? [{ what: "heads" as const, missing }] : []),
+      ],
+      beside: this.rounds.beside(),
+      stuck: waiting.length
+        ? Math.max(since, read ?? 0, Math.min(...waiting))
+        : null,
+      ...(night?.idle_why && !night.films && !night.turns
+        ? { why: night.idle_why }
+        : {}),
+    };
   }
 
   private async abort(film: string, file: string, upload: string) {
@@ -1567,15 +2652,31 @@ export class HoneLab extends DurableObject<Env> {
     return { removed, empty: true };
   }
 
-  /** The next end date, or in a minute when a removal is under way and may be cut short. */
+  /** The next end date or end of a night, or in a minute when a removal is under way and may be cut short. */
   private async schedule() {
-    const { next } = this.sql
-      .exec<{ next: number | null }>(
+    const { film } = this.sql
+      .exec<{ film: number | null }>(
         `SELECT min(CASE WHEN state IN ('saving', 'saved') THEN expires_at
-           WHEN id IN (SELECT film_id FROM files WHERE place = 'bucket') THEN 0 END) AS next FROM films`,
+           WHEN id IN (SELECT film_id FROM files WHERE place = 'bucket'
+             UNION SELECT film_id FROM readings WHERE runner IS NOT NULL) THEN 0 END) AS film
+         FROM films`,
       )
       .one();
-    if (next === null) await this.ctx.storage.deleteAlarm();
+    const { night } = this.sql
+      .exec<{ night: number | null }>(
+        `SELECT min(until) AS night FROM nights WHERE told = 0`,
+      )
+      .one();
+    // While a turn is open, its end clears up.
+    const soon = this.rounds.turn()
+      ? this.rounds.unwanted()
+      : this.rounds.leaving().length;
+    const next = Math.min(
+      film ?? Infinity,
+      night ?? Infinity,
+      soon ? 0 : Infinity,
+    );
+    if (next === Infinity) await this.ctx.storage.deleteAlarm();
     else await this.ctx.storage.setAlarm(Math.max(next, Date.now() + SOON));
   }
 
@@ -1583,7 +2684,17 @@ export class HoneLab extends DurableObject<Env> {
   override async alarm() {
     // The next time is set before any work, so whatever fails here is tried again.
     await this.ctx.storage.setAlarm(Date.now() + SOON);
+    this.tellNights();
+    await this.stopTurn();
+    await this.clear();
     await this.withdrawLeftOut("cut_short");
+    for (const film of this.sql
+      .exec<{ id: string }>(
+        `SELECT id FROM films JOIN readings ON film_id = id
+         WHERE runner IS NOT NULL AND state IN ('withdrawn', 'expired')`,
+      )
+      .toArray())
+      await this.stop(film.id);
     const due = this.sql
       .exec<FilmRow>(
         `SELECT ${FILM} FROM films
@@ -1609,6 +2720,7 @@ export class HoneLab extends DurableObject<Env> {
     this.undress(film.id);
     // A film that was taken out has lost its ratings already.
     this.detachRatings(film.id);
+    await this.stop(film.id);
     const { removed, empty } = await this.erase(film.id);
     if (empty || removed.length)
       this.write(

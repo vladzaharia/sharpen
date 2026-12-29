@@ -196,8 +196,8 @@ describe("handing model files to the container", () => {
     await bucket().put("one", "first");
     await bucket().put("shape", "chip");
     const list = [
-      { ...weight("numbers", "one", 5), chip: { sha256: "shape", bytes: 4 } },
-      { ...weight("finder", "absent", 5), chip: { sha256: "none", bytes: 4 } },
+      { ...weight("numbers", "one", 5), form: { sha256: "shape", bytes: 4 } },
+      { ...weight("finder", "absent", 5), form: { sha256: "none", bytes: 4 } },
     ];
     const said = vi.spyOn(console, "log");
     const container_ = container();
@@ -206,9 +206,11 @@ describe("handing model files to the container", () => {
     expect(container_.put.map((p) => p.path)).toEqual(["/weights/one"]);
 
     const calls: { path: string; file: string; put: Put }[] = [];
+    const of: (string | null)[] = [];
     const place = async (path: string, init: Ask) => {
       const file = new Headers(init.headers).get("X-Hone-File") ?? "";
       calls.push({ path, file, put: init.body as Put });
+      of.push(new Headers(init.headers).get("X-Hone-Of"));
       return new Response(null, { status: 204 });
     };
     const home = run();
@@ -223,6 +225,8 @@ describe("handing model files to the container", () => {
       ["/weights/one", "numbers.onnx"],
       ["/weights/shape", "shape.coreml"],
     ]);
+    // A form says which network it is of.
+    expect(of).toEqual([null, "one"]);
     const put = calls[1]?.put;
     expect([put?.length, put?.sha]).toEqual([4, "shape"]);
     // Every opening reads the store again.
@@ -246,7 +250,7 @@ describe("handing model files to the container", () => {
       "A form for the chip did not arrive.",
     ]);
     // What the job may hand lists a form wherever weights.json does.
-    const listed = liveWeights("review").filter((w) => w.chip);
+    const listed = liveWeights("review").filter((w) => w.form);
     expect(listed.map((w) => w.part)).toEqual([
       "numbers-first",
       "numbers",

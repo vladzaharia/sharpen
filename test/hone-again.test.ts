@@ -26,6 +26,7 @@ import { versionsNow } from "../src/team/coaching/record/versions";
 import type { ReplayManifest } from "../src/team/coaching/replay-format";
 import { keyOf } from "../src/team/coaching/resources";
 import { teamModule } from "../src/team/module";
+import manifest from "../video/weights.json";
 import { head } from "./fixtures/record/readings";
 import { guildId, userId, workshop } from "./helpers";
 import { admitted } from "./hone-admitted-fixture";
@@ -87,6 +88,7 @@ async function game(
     request = {},
     index = {},
     versions,
+    nets,
     replay = { parts: 3, mapped: true, record: true },
     level = "own",
   }: {
@@ -95,6 +97,7 @@ async function game(
     request?: object;
     index?: object;
     versions?: object;
+    nets?: object;
     replay?: object | null;
     level?: string;
   } = {},
@@ -131,7 +134,7 @@ async function game(
   await real.HONE_FILM.put(`${folder(id)}index.json`, JSON.stringify(manifest));
   await real.HONE_FILM.put(
     headKey(folder(id)),
-    JSON.stringify({ ...head, versions }),
+    JSON.stringify({ ...head, versions, nets }),
   );
 }
 type Row = {
@@ -451,6 +454,236 @@ describe("the films that are read again", () => {
     await db((sql) => sql.exec("UPDATE team_hone SET plus_enabled=0"));
     expect(await tick()).toEqual([]);
     expect(await wake()).toBe(one + 2 * day);
+  });
+});
+
+describe("films and the networks", () => {
+  const released = manifest.numbers.live;
+  const other = "a".repeat(64);
+  const keeps = (sha256: string, since: number, settled: boolean) =>
+    runInDurableObject(
+      real.HONE_COORDINATOR.getByName("installation"),
+      (_, { storage }) =>
+        storage.kv.put("networks", {
+          v: 1,
+          count: null,
+          networks: [
+            {
+              ...{ part: "numbers", floor: released, since, settled },
+              net: {
+                ...{ sha256, bytes: 5 },
+                form: { sha256: "b".repeat(64), bytes: 4 },
+              },
+            },
+          ],
+        }),
+    );
+
+  it("are not due during a watch, and are after the way back", async () => {
+    const versions = versionsNow();
+    await game("watched", { versions, nets: { numbers: other } });
+    await game("before", { ago: 5, versions, nets: { numbers: released } });
+    await keeps(other, 0, false);
+    expect(await tick()).toEqual([]);
+    await keeps(released, Date.now(), true);
+    const job = await only();
+    expect(job.film).toBe(film("watched"));
+    expect(job.nets?.map((n) => n.net.sha256)).toEqual([released]);
+    // The order is the same however often it is sent, whatever the store says meanwhile.
+    await keeps(other, Date.now() + 1, true);
+    pass(300_000);
+    expect(await only()).toEqual(job);
+  });
+
+  it.each([0, 1, 2])(
+    "are due after a way back to a released network that failed %i times",
+    async (times) => {
+      const versions = versionsNow();
+      const installation = real.HONE_COORDINATOR.getByName("installation");
+      await keeps(released, 0, true);
+      const floor = await installation.netsNow();
+      for (let n = 0; n < times; n++)
+        await installation.netsRan(`no${n}`, {
+          nets: floor,
+          said: { numbers: "failed" },
+        });
+      // Jobs run well afterwards, with the list as it is handed out now.
+      await installation.netsRan("ok", {
+        nets: await installation.netsNow(),
+        said: { numbers: released },
+      });
+      await game("watched", { versions, nets: { numbers: other } });
+      await keeps(other, 1, false);
+      expect(await tick()).toEqual([]);
+      await keeps(released, Date.now(), true);
+      pass(day);
+      expect((await only()).film).toBe(film("watched"));
+      await runInDurableObject(installation, (_, { storage }) =>
+        storage.deleteAll(),
+      );
+    },
+  );
+
+  it("are read with the released network once the operator says released only", async () => {
+    await game("read", { versions: versionsNow(), nets: { numbers: other } });
+    await keeps(other, 1, true);
+    const coordinator = real.HONE_COORDINATOR.getByName("installation");
+    await coordinator.setNetworksWord(
+      "released",
+      "itself",
+      "100000000000000900",
+    );
+    expect((await only()).nets).toEqual([]);
+    await runInDurableObject(coordinator, (_, { storage }) =>
+      storage.deleteAll(),
+    );
+  });
+
+  it("are read with the released network though they rested during a first watch", async () => {
+    await game("watched", {
+      versions: versionsNow(),
+      nets: { numbers: other },
+    });
+    // A night looks at it, finds nothing due and lets it rest.
+    await keeps(other, 1, false);
+    expect(await tick()).toEqual([]);
+    expect(await row("watched")).toMatchObject({ state: "rests" });
+    const coordinator = real.HONE_COORDINATOR.getByName("installation");
+    await coordinator.setNetworksWord(
+      "released",
+      "itself",
+      "100000000000000900",
+    );
+    pass(day);
+    expect((await only()).nets).toEqual([]);
+    await runInDurableObject(coordinator, (_, { storage }) =>
+      storage.deleteAll(),
+    );
+  });
+
+  it("are due for a settled network other than theirs, but not where nothing asked it", async () => {
+    const versions = versionsNow();
+    await game("asked", { versions });
+    await game("unasked", { ago: 1, versions, nets: { numbers: "nothing" } });
+    await keeps(other, 1, true);
+    expect((await only()).film).toBe(film("asked"));
+  });
+});
+
+describe("a list that is not whole", () => {
+  const other = "a".repeat(64);
+  const installation = () =>
+    real.HONE_COORDINATOR.getByName("installation") as DurableObjectStub;
+  const keeps = (networks: object[], word = "itself") =>
+    runInDurableObject(installation(), (_, { storage }) => {
+      storage.kv.put("networks-word", word);
+      storage.kv.put("networks", { v: 1, count: null, networks });
+    });
+  const judge = {
+    part: "puck-judge" as const,
+    floor: manifest["puck-judge"].live,
+    net: { sha256: other, bytes: 5 },
+    since: 1,
+    settled: true,
+  };
+  afterEach(() =>
+    runInDurableObject(installation(), (_, { storage }) => storage.deleteAll()),
+  );
+  const made = () =>
+    game("made", {
+      versions: versionsNow(),
+      nets: { "puck-judge": other },
+    });
+
+  it("leaves a part it does not name as it was, but not under released", async () => {
+    await made();
+    await keeps([judge]);
+    expect(await tick()).toEqual([]);
+    await keeps([]);
+    pass(day);
+    await db((sql) => sql.exec("DELETE FROM hone_again"));
+    expect(await tick()).toEqual([]);
+    await keeps([judge], "released");
+    pass(day);
+    await db((sql) => sql.exec("DELETE FROM hone_again"));
+    expect((await only()).film).toBe(film("made"));
+  });
+
+  it("never makes a film due for a part it leaves out", async () => {
+    await made();
+    await keeps([judge]);
+    expect(await tick()).toEqual([]);
+    await keeps([]);
+    pass(day);
+    await game("released", {
+      versions: versionsNow(),
+      nets: { "puck-judge": judge.floor },
+    });
+    expect(await tick()).toEqual([]);
+  });
+
+  it("starts no film for its network alone when there is no list", async () => {
+    await made();
+    await keeps([judge]);
+    expect(await tick()).toEqual([]);
+    pass(day);
+    await db((sql) => sql.exec("DELETE FROM hone_again"));
+    // What was held against last: another network than the film's.
+    await db((_, { storage }) =>
+      storage.kv.put("again-nets", {
+        "puck-judge": { sha256: "c".repeat(64), since: 2 },
+      }),
+    );
+    expect(
+      await tick({
+        HONE_COORDINATOR: {
+          getByName: () => ({
+            netsReleased: () => Promise.reject(new Error("down")),
+          }),
+        } as unknown as Env["HONE_COORDINATOR"],
+      }),
+    ).toEqual([]);
+  });
+
+  it("is left out of the third try, which remembers what it left out", async () => {
+    await game("first");
+    await keeps([judge]);
+    for (let night = 1; night <= 2; night++) {
+      const job = await only();
+      expect(job.nets).toEqual([judge]);
+      await end(job, "failed");
+      vi.setSystemTime(one + night * day);
+    }
+    const last = await only();
+    expect([last.nets, last.doubted]).toEqual([[], [judge]]);
+    expect(log).toHaveBeenCalledWith(
+      JSON.stringify({ event: "film_networks_released" }),
+    );
+  });
+
+  it("is remembered only while the film waits for another try", async () => {
+    await game("first");
+    await keeps([judge]);
+    await end(await only(), "failed");
+    expect((await row("first"))?.run).toBe(
+      JSON.stringify({ had: [`puck-judge:${other}`] }),
+    );
+    vi.setSystemTime(one + day);
+    await end(await only(), "never");
+    expect(await row("first")).toMatchObject({ state: "rests", run: null });
+  });
+
+  it("stays in the third try when the earlier ones never had it", async () => {
+    await game("first");
+    for (let night = 1; night <= 2; night++) {
+      await end(await only(), "failed");
+      vi.setSystemTime(one + night * day);
+    }
+    // One still on trial does not begin the count of tries anew.
+    const fresh = { ...judge, settled: false };
+    await keeps([fresh]);
+    const last = await only();
+    expect([last.nets, last.doubted]).toEqual([[fresh], undefined]);
   });
 });
 

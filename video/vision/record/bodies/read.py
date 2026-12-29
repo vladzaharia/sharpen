@@ -107,7 +107,7 @@ class Reader:
         pieces = 1
         try:
             try:
-                nets = chip.nets(model.sha, _no_chip, _OPENED)
+                nets = chip.nets("bodies", model.sha, _no_chip, _OPENED)
                 pieces = _AT_ONCE[len(nets) - 1]
                 for net in nets:
                     self.chip.put(net)

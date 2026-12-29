@@ -20,6 +20,7 @@ import { bodyCosts, budgetMonth, holdBody } from "../src/team/coaching/budget";
 import { computeMicrosPerSecond } from "../src/team/coaching/budget-pricing";
 import { forgetFilm } from "../src/team/coaching/forget";
 import {
+  awaitOldBodies,
   type BodyJob,
   type BodyUpdate,
   bodyLimit,
@@ -753,6 +754,20 @@ describe("the queue", () => {
     ]);
   });
 
+  it("passes over a broken receipt where the games from before are queued", async () => {
+    await review("second", start + 3600);
+    const films = await db((sql) => {
+      sql.exec("UPDATE hone_jobs SET coverage='{' WHERE id='first'");
+      sql.exec(
+        `UPDATE hone_jobs SET coverage='{"replay":{"record":true}}' WHERE id='second'`,
+      );
+      sql.exec("DELETE FROM hone_bodies");
+      awaitOldBodies(sql);
+      return sql.exec("SELECT film FROM hone_bodies").toArray();
+    });
+    expect(films).toEqual([{ film: "game-second" }]);
+  });
+
   it("frees the room of a film that went before its start arrived", async () => {
     await machine();
     later(3600);
@@ -830,6 +845,36 @@ describe("the queue", () => {
       expect(await row()).toMatchObject({ state: "without", tries: 3 });
     },
   );
+
+  it.each([
+    ["none of them had a container", [false, false, false]],
+    ["only the last had one", [false, false, true]],
+  ])("does not say that skeletons were tried when %s", async (_, paid) => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const m = await begun();
+    for (const had of paid) {
+      // Without a piece that has a map a try ends before its container.
+      const parts = had
+        ? replay.parts
+        : replay.parts.map((p) => ({ ...p, plain: true }));
+      await real.HONE_FILM.put(
+        `${prefix}index.json`,
+        JSON.stringify({ ...replay, parts, view: [180, 45] }),
+      );
+      if (had) {
+        await m.go(at("film"));
+        later(1);
+        await m.step();
+        m.container.running = false;
+      }
+      await m.go(ended);
+      await m.go();
+      later(3600);
+      await tick();
+    }
+    expect(await row()).toMatchObject({ state: "without", tries: 3 });
+    expect((await stored()).versions?.skeletons).toBeUndefined();
+  });
 
   it("gives a try three hours", async () => {
     const m = await begun();

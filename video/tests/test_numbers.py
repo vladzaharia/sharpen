@@ -226,6 +226,16 @@ class NumberTests(unittest.TestCase):
         both.named()
         self.assertEqual(weights.ran(), {})
 
+    def test_a_first_look_that_fails_says_nothing_of_the_second_network(self) -> None:
+        first = Mock()
+        first.forward.side_effect = cv.error("broken")
+        both = numbers.Numbers(first, net(chance(37, 0.99)))
+        weights.forget()
+        with redirect_stderr(io.StringIO()):
+            both.look(PICTURE, [BOX], [BOX])
+        self.assertTrue(both.failed)
+        self.assertNotEqual(weights.nets(False).get("numbers"), "failed")
+
     def test_past_the_time_what_waits_is_read_and_reading_stops(self) -> None:
         first, second = net(chance(37, 0.99)), net(chance(37, 0.99))
         both = numbers.Numbers(first, second, [("numbers", "a" * 64)])
@@ -419,7 +429,7 @@ class NumberTests(unittest.TestCase):
         for wrong, word in (
             (None, ""),
             (b"not a model", ""),
-            (tiny(chance(37, 0.999), 40), "numbers_not_opened\n"),
+            (tiny(chance(37, np.nan)), "numbers_not_opened\n"),
         ):
             with redirect_stderr(io.StringIO()) as said:
                 self.assertIsNone(self.files(numbers_first=good, numbers=wrong))

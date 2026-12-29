@@ -40,6 +40,8 @@ WRITES = Counter(
         ("processor/__main__.py", "sys.stderr.flush()"): 1,
         ("processor/bodies.py", 'print(f"{said} seconds={seconds}", file=sys.stderr, flush=True)'): 1,
         ("processor/closeups.py", 'print("advice_failed", file=sys.stderr)'): 1,
+        ("processor/count.py", 'print("count_failed stuck", file=sys.stderr, flush=True)'): 1,
+        ("processor/count.py", 'print(f"{said} seconds={seconds}", file=sys.stderr, flush=True)'): 1,
         ("processor/closeups.py", 'print("advice_no_pictures", file=sys.stderr)'): 1,
         ("processor/replay_delivery.py", 'print("record_no_rink flat", file=sys.stderr)'): 1,
         ("processor/again.py", 'print(f"again_refused {why}", file=sys.stderr)'): 1,
@@ -59,6 +61,7 @@ WRITES = Counter(
         ("vision/__init__.py", 'print(f"clips_over_size_limit {len(given) - len(clips)}", file=sys.stderr)'): 1,
         ("reviewer/advice.py", 'print("advice_stopped", file=sys.stderr)'): 1,
         ("vision/chip.py", 'print(f"network_off_chip {weights.part(sha)}", file=sys.stderr)'): 1,
+        ("vision/chip.py", 'print("graphics_refused", file=sys.stderr)'): 1,
         ("vision/crew.py", 'print("helpers_lost", file=sys.stderr)'): 1,
         ("vision/detection.py", 'print("finder_failed", part, file=sys.stderr)'): 1,
         ("vision/detection.py", 'print("finder_not_needed", file=sys.stderr)'): 1,
@@ -247,7 +250,7 @@ if __name__ == "__main__":
             redirect_stderr(out),
         ):
             for _ in range(2):
-                chip.net("ab" * 32, lambda: detection)
+                chip.net("bodies", "ab" * 32, lambda: detection)
             times.end()
         word, line = out.getvalue().splitlines()
         self.assertEqual(word, "network_off_chip other")

@@ -16,6 +16,8 @@ from vision.confine import CODECS, confined
 MAX_WAIT_SECONDS = 20
 # Pictures are stored a little out of order, so a copy stops this much before the game's end.
 END_SECONDS = 0.25
+# A recording may run out a little early: its last picture is at most this long before the game's end.
+SHORT_SECONDS = 2
 _LOCAL = [
     "-protocol_whitelist",
     "file",
@@ -123,7 +125,7 @@ def cut(recording: Path, block: Block, piece: Path) -> tuple[float, float]:
     if (
         streams != ["video"]
         or [picture.hash for picture in kept] != [picture.hash for picture in wanted]
-        or last < end - 2
+        or last < end - SHORT_SECONDS
         or (ends_here and last >= end)
     ):
         raise CutError("The cut film is not the game.")

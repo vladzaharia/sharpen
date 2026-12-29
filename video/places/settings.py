@@ -4,11 +4,15 @@ import sys
 from pathlib import Path
 
 HOST = "sharpen.here"
+# The learning store: asked with a second key, and only while the app says it has time to spare.
+STORE_HOST = "hone-lab.sharpen.here"
 # Where the film program listens: the courier opens it and hands it over.
 LOCAL = ("127.0.0.1", 8787)
 # The courier's own folder: the key and the kept weights.
 HOME = Path.home() / ".hone-courier"
 KEY_FILE = HOME / "key"
+# The second key, for the learning store. No file: the store is never asked.
+STORE_KEY_FILE = HOME / "store-key"
 # What the film's user has to reach: the packages and the job folders. HOME stays closed to it.
 SHARED = Path("/Users/Shared/hone-courier" if sys.platform == "darwin" else "/var/lib/hone-courier")
 # What root keeps for it, in a folder the courier cannot change. A Mac's set-up makes that one.
@@ -19,7 +23,7 @@ LOG_ROOM = 1_000_000
 FILM_USER = "hone-film"
 
 # What the app is told this courier is. A new courier is installed, never sent.
-VERSION = 1
+VERSION = 2
 ASK_EVERY = 30
 BACKOFF = (1, 2, 4, 8, 15)  # The last one repeats.
 APP_TIMEOUT = 60  # Silence.
@@ -33,6 +37,16 @@ PORT_WAIT = 30
 SHORT_REST = 300
 SHORT_IN_A_ROW = 3  # Such jobs without a good one between, and the app is told.
 END_TRIES = 5
+
+# While a job of the store runs, the app is asked this often, and the job ends once it has been
+# silent this long: whatever the app has must not wait for the store.
+SPARE_ASK = 15
+SPARE_SILENCE = 90
+STORE_WAIT = 300  # After a question the store had nothing for.
+STORE_TIMEOUT = 40  # Silence. The store holds a question for calls for up to 25.
+CONNECT_WAIT = 5  # For reaching the store at all.
+STORE_ASK = 10  # For the whole of asking the store for work.
+END_WAIT = 10  # For telling the store that its job ended: the app waits behind it.
 
 MAX_JSON = 64 * 1024
 MAX_PUT = 120_000_000

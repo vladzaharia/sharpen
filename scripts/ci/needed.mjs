@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path/posix";
+import { taken } from "../../lab/version.ts";
 import { ciGroups, suitesOf } from "./browser-groups.mjs";
 
 // A file that no rule sets aside counts for every job, so a new folder is never overlooked.
@@ -109,6 +110,8 @@ export function inputs(files, read) {
     ],
     lab: [
       ...how,
+      ...taken,
+      "cloudflare.config.ts",
       ...files.filter((file) =>
         /^(lab|video)\/|^test\/fixtures\/thumb-rows\.ts$|^(package(-lock)?|tsconfig)\.json$|^\.nvmrc$|^scripts\/ci\/film-package\.sh$/.test(
           file,
@@ -128,7 +131,7 @@ export function inputs(files, read) {
   jobs["film-house"] = [
     ...how,
     ...files.filter((file) =>
-      /^video\/(places|vision|livebarn|processor|reviewer)\/|^video\/tests\/test_walls\.py$/.test(
+      /^video\/(places|teach|vision|livebarn|processor|reviewer)\/|^video\/tests\/(test_walls|test_teach_round|tiny_onnx)\.py$/.test(
         file,
       ),
     ),

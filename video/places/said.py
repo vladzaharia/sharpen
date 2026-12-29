@@ -83,6 +83,7 @@ WORDS = frozenset(
         "finder_not_needed",
         "numbers_not_opened",
         "numbers_failed",
+        "graphics_refused",
         "network_off_chip finder",
         "network_off_chip finder-wide",
         "network_off_chip numbers-first",

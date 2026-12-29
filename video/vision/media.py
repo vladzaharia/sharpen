@@ -350,6 +350,18 @@ def apart(path: Path, index: int) -> float:
         raise VisionError("invalid_video", index) from None
 
 
+def _first_dts(path: Path, index: int) -> float:
+    """When a film's first picture is decoded, on its own clock."""
+    shown = ["-select_streams", "v:0", "-read_intervals", "%+#20", "-show_entries"]
+    command = ["ffprobe", "-v", "error", *_GUARDS, *shown, "packet=dts_time", "-of", "json"]
+    command.append(str(_local_file(index, str(path))))
+    try:
+        first = json.loads(_run(command, index, "invalid_video", 20))["packets"][0]
+        return float(first["dts_time"])
+    except (LookupError, TypeError, ValueError):
+        raise VisionError("invalid_video", index) from None
+
+
 def join(parts: list[tuple[Path, float]], target: Path, index: int) -> None:
     """Put the replay's parts of one half hour together again without encoding any picture.
 
@@ -366,6 +378,9 @@ def join(parts: list[tuple[Path, float]], target: Path, index: int) -> None:
     for i, (path, at) in enumerate(parts):
         lines.append(f"file '{path.name}'")
         if i + 1 < len(parts):
+            # It ends where the next begins: what both filmed is taken from the next.
+            # `outpoint` is a decoding time of the file, which does not start at zero.
+            lines.append(f"outpoint {_first_dts(path, index) + parts[i + 1][1] - at:.6f}")
             lines.append(f"duration {parts[i + 1][1] - at:.6f}")
     listed = parts[0][0].parent / f"join-{index}.txt"
     try:

@@ -1,4 +1,5 @@
 import { InputError } from "../model";
+import type { Word } from "../team/coaching/places/networks";
 import type { StopWord } from "../team/coaching/places/report";
 import type { AppChange } from "./app-versions";
 import { MODULE_IDS } from "./module-registry";
@@ -298,8 +299,13 @@ export function recordOperatorAction(
   });
 }
 
-/** What an operator let the film machine read: from what, to what. */
-export type FilmWorkChange = { from: StopWord; to: StopWord };
+type NetworksWord = Word["word"];
+
+/** What an operator let the film machine read, or which networks new jobs take: from what, to what. */
+export type FilmWorkChange = {
+  from: StopWord | NetworksWord;
+  to: StopWord | NetworksWord;
+};
 
 /** One change as the machine's coordinator wrote it down, to be told to the audit. */
 export type FilmWorkLine = FilmWorkChange & {
@@ -314,15 +320,19 @@ export function recordFilmWork(
   { id, operatorId, at, from, to }: FilmWorkLine,
 ) {
   const detail = JSON.stringify({ id, from, to });
+  const action =
+    to === "itself" || to === "released" ? "networks-word" : "film-work";
   storage.sql.exec(
     `INSERT INTO platform_audit (at, operator_id, action, guild_id, detail)
-     SELECT ?, ?, 'film-work', '', ?
+     SELECT ?, ?, ?, '', ?
      WHERE NOT EXISTS (
-       SELECT 1 FROM platform_audit WHERE action = 'film-work' AND detail = ?
+       SELECT 1 FROM platform_audit WHERE action = ? AND detail = ?
      )`,
     at,
     operatorId,
+    action,
     detail,
+    action,
     detail,
   );
 }
@@ -568,7 +578,7 @@ export function auditRows(storage: DurableObjectStorage, limit = 200) {
     }>(
       `SELECT a.id, a.at, a.operator_id, a.action, a.guild_id, s.name,
          CASE WHEN a.action IN ('app-minimum', 'app-newest') THEN a.detail END AS app,
-         CASE WHEN a.action = 'film-work' THEN a.detail END AS film
+         CASE WHEN a.action IN ('film-work', 'networks-word') THEN a.detail END AS film
        FROM platform_audit a LEFT JOIN platform_servers s ON s.guild_id = a.guild_id
        ORDER BY a.id DESC LIMIT ?`,
       limit,

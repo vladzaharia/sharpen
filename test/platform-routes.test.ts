@@ -135,6 +135,7 @@ const apiPaths = [
   "/api/platform/promotion?country=US",
   "/api/platform/servers",
   "/api/platform/saved-film",
+  "/api/platform/film/learning",
   "/api/platform/audit",
   `/api/platform/servers/${A}`,
   `/api/platform/servers/${A}/film`,

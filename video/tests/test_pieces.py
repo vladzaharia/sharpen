@@ -33,9 +33,10 @@ UNEVEN = "setpts='(N+if(mod(N,7),0,0.4))/30/TB'"
 
 
 def film(
-    path: Path, uneven: bool = False, seconds: int = SECONDS, rate: str = "30"
+    path: Path, uneven: bool = False, seconds: int = SECONDS, rate: str = "30", reordered: int = 0
 ) -> None:
-    """As LiveBarn's: H.264 High, no reordered pictures, a key picture every 1.07 s, sound."""
+    """H.264 High with a key picture every 1.07 s and sound. A league game's cameras reorder
+    two pictures; the other films here reorder none."""
     command = ["ffmpeg", "-nostdin", "-v", "error"]
     command += ["-f", "lavfi", "-i", f"testsrc2=s=640x320:r={rate}:d={seconds}"]
     command += ["-f", "lavfi", "-i", f"sine=d={seconds}"]
@@ -52,7 +53,7 @@ def film(
             "setts=duration=3000",
         ]
     command += ["-c:v", "libx264", "-preset", "veryfast", "-profile:v", "high"]
-    command += ["-pix_fmt", "yuv420p", "-bf", "0", "-g", "32", "-keyint_min", "32"]
+    command += ["-pix_fmt", "yuv420p", "-bf", str(reordered), "-g", "32", "-keyint_min", "32"]
     command += ["-sc_threshold", "0", "-video_track_timescale", "90000"]
     command += ["-c:a", "aac", "-shortest", str(path)]
     subprocess.run(command, check=True)
