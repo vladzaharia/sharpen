@@ -74,6 +74,7 @@ import { References, stopPlayback } from "../lesson";
 import { iceStyle } from "../lesson/ice";
 import { usePlayback } from "../lesson/playback";
 import { Choice } from "../one/choice";
+import { controlOf } from "../one/control";
 import { dateChoice, dateName } from "../one/dates";
 import { type Half, HalfSwitch } from "../one/half";
 import { Head } from "../one/head";
@@ -106,6 +107,7 @@ import { ReviewMatch } from "../scrimmages/match";
 import { scoring } from "../scrimmages/score";
 import { coachingSetup, drillFor } from "../training-choice";
 import css from "./date.css?url";
+import { Figures } from "./figures";
 import { Game } from "./game";
 import { lengthOf } from "./hour-model";
 import { LinkJersey } from "./link";
@@ -462,6 +464,14 @@ export function DatePage(props: Props) {
   // One count on a page: the strip, the line and the numbers all speak of the
   // film's own row of that jersey, and of the review where there is none.
   const spent = own ?? model.review;
+  const whose = subject.kind === "player" ? subject.id : me;
+  // Without a player it would be the whole team's.
+  const puck =
+    subject.kind === "team"
+      ? controlOf(data.evidence?.times, game)
+      : whose && !done
+        ? controlOf(data.evidence?.times, game, whose)
+        : [];
   // A player's reads belong to the jersey of their review, never to another.
   const reads =
     subject.kind === "team"
@@ -777,16 +787,26 @@ export function DatePage(props: Props) {
       </div>
       <div className="hone-date__aside">
         {!beside && told}
-        {subject.kind !== "team" && (spent || official) && (
+        {subject.kind !== "team" && (spent || official || puck.length > 0) && (
           <section>
             <h2 className="hone-date__h">On the ice</h2>
-            <Numbers film={done ? undefined : spent} line={official} />
+            <Numbers
+              film={done ? undefined : spent}
+              line={official}
+              control={puck}
+            />
           </section>
         )}
         {subject.kind === "team" && session && (
           <section>
             <h2 className="hone-date__h">On the ice</h2>
             <TeamFacts session={session} />
+          </section>
+        )}
+        {subject.kind === "team" && puck.length > 0 && (
+          <section>
+            <h2 className="hone-date__h">Puck control</h2>
+            <Figures items={puck} />
           </section>
         )}
         <section>
