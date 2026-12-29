@@ -77,11 +77,7 @@ export function Head({
   const staged = !!useContext(StageContext);
   const paint = paintOfTone(tone, color);
   return (
-    <section
-      className="hone-head"
-      {...paintProps(paint)}
-      aria-busy={waiting || undefined}
-    >
+    <section className="hone-head" aria-busy={waiting || undefined}>
       <FilmStyles href={css} />
       {!staged ? (
         <h1 className="sr-only">{title}</h1>
@@ -90,7 +86,12 @@ export function Head({
       ) : (
         <Told id={id} title={title} paint={paint} />
       )}
-      <div className="hone-head__field">
+      {/* A special theme dresses the app's own color, and the bar over it. */}
+      <div
+        className="hone-head__field"
+        {...paintProps(paint)}
+        data-dress={paint === "accent" ? "flush" : undefined}
+      >
         <div className="hone-head__line">
           <div className="hone-head__name">
             {back ? (
