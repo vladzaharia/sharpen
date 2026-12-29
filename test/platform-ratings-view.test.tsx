@@ -158,11 +158,13 @@ describe("the operator's page of ratings", () => {
           comments: [...one.comments],
         })),
       }),
+      () => {},
     );
     const chips = said.map((line) => line.trim()).filter(Boolean);
     expect(chips.slice(chips.indexOf("All"), chips.indexOf("All") + 8)).toEqual(
       ["All", "16", "Wrong player", "9", "Unclear", "3", "Not read", "4"],
     );
+    expect(said).toContain("14 not shown");
     expect(said.filter((line) => line.startsWith("A model"))).toHaveLength(1);
     // An idea's comments stand only once its row is opened.
     expect(said).not.toContain("That was 17");

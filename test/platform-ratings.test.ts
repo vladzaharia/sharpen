@@ -468,6 +468,7 @@ describe("ideas from the comments", () => {
     "Call (415) 555-0100 about it.",
     "Turn \u202e the words around.",
     "Hide a \u200b mark in it.",
+    "   ",
   ])("drops an idea that says %j", (change) => {
     const text = JSON.stringify({ ideas: [idea(change)] });
     expect(ideasFrom(text, 1)).toEqual([]);

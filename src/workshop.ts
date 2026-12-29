@@ -575,6 +575,7 @@ import { opponentLogoPath } from "./team/card";
 import { autoFilmWake, runAutoFilm } from "./team/coaching/auto-film";
 import { type TapsRead, tapsPress } from "./team/coaching/discord-taps";
 import { feedbackNight } from "./team/coaching/feedback-ideas";
+import { feedbackWake } from "./team/coaching/feedback-read";
 import { forgetFilm, samePerson } from "./team/coaching/forget";
 import { iceCatalog, iceChange } from "./team/coaching/ice-service";
 import { suggestSweater } from "./team/coaching/ice-source";
@@ -13315,16 +13316,15 @@ export class Workshop extends DurableObject<Env> {
         });
     }
     // Removals reach the learning store also from a paused server; nothing is sent from one.
-    let rated = false;
     if (
       serverId &&
       !this.review &&
       !teamBroken({ storage: this.ctx.storage })
     ) {
       const off = halted(this.ctx.storage.kv) || !!this.teamOff();
-      rated = !!(await ratingsDay(this.ctx.storage, this.env, serverId, {
+      await ratingsDay(this.ctx.storage, this.env, serverId, {
         halted: off,
-      }));
+      });
     }
     // Paused and departed servers do no module ticks.
     if (halted(this.ctx.storage.kv)) {
@@ -13365,20 +13365,26 @@ export class Workshop extends DurableObject<Env> {
       await this.schedule();
     // After everything: the model can take minutes, and the server may have been paused meanwhile.
     if (
-      rated &&
+      serverId &&
+      !this.review &&
       !halted(this.ctx.storage.kv) &&
       !this.teamOff() &&
-      !teamBroken({ storage: this.ctx.storage })
-    )
-      await feedbackNight(
+      !teamBroken({ storage: this.ctx.storage }) &&
+      (await feedbackNight(
         this.ctx.storage,
         this.env.AI as unknown as Parameters<typeof feedbackNight>[1],
         Math.floor(Date.now() / 1000),
-        // Set by `schedule`, in this pass or by a request that came in during the model's.
-        async (within) =>
-          ((await this.ctx.storage.getAlarm()) ?? Infinity) <=
-          Date.now() + within,
-      );
+        async (within) => {
+          await this.schedule();
+          // `schedule` puts what is overdue 100 ms ahead.
+          return (
+            ((await this.ctx.storage.getAlarm()) ?? Infinity) <=
+            Date.now() + Math.max(within, 100)
+          );
+        },
+      ))
+    )
+      await this.schedule();
   }
   /** What goes to the learning store by itself. */
   private ratingsDue(now: number, halted: boolean): number[] {
@@ -13387,6 +13393,7 @@ export class Workshop extends DurableObject<Env> {
     return [
       ...ratingsWake(this.ctx.storage, this.env, now, halted),
       ...(halted ? [] : savedSheetsWake(this.ctx.storage, this.env, now)),
+      ...(halted || !this.env.AI ? [] : feedbackWake(this.ctx.storage, now)),
     ];
   }
   /** The sharpening tick's series step: at most 10 due series, each in its own transaction. */

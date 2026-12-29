@@ -2660,6 +2660,8 @@ export const RATING_TOPICS: Record<Theme, string> = {
 /** The chip for comments that no topic was given to yet. */
 export const NOT_READ = "Not read";
 export const notReadSince = (day: string) => `Not read since ${day}`;
+export const notShown = (count: number) =>
+  `${count.toLocaleString("en-US")} not shown`;
 export const IDEA_VERDICTS = {
   help: "Would help",
   not: "Would not help",

@@ -18,6 +18,7 @@ import {
   feedbackNight,
 } from "../src/team/coaching/feedback-ideas";
 import {
+  feedbackWake,
   MODEL,
   readFeedback,
   SINCE,
@@ -82,9 +83,9 @@ afterEach(() => run.mockReset().mockImplementation(async () => answer()));
 const db = <T>(fn: (sql: SqlStorage, storage: DurableObjectStorage) => T) =>
   runInDurableObject(workshop(), (_, { storage }) => fn(storage.sql, storage));
 const read = (at = now) =>
-  runInDurableObject(workshop(), (_, { storage }) =>
-    readFeedback(storage, ai, at),
-  );
+  runInDurableObject(workshop(), async (_, { storage }) => {
+    await readFeedback(storage, ai, at);
+  });
 
 function rating(
   sql: SqlStorage,
@@ -453,6 +454,127 @@ describe("comments read at night", () => {
     });
   });
 
+  it("counts a lone thrower, and four, once the ideas request answers", async () => {
+    await seed(["a", "b", "c"]);
+    await db((sql) =>
+      sql.exec("UPDATE hone_ratings SET person_id='t-b' WHERE id='r2'"),
+    );
+    run.mockImplementation(async (_, input) => {
+      if (JSON.stringify(input).includes("zzmarker")) {
+        if ((input as Input).response_format.json_schema.name === "reading")
+          throw new Error("bad");
+      }
+      return (input as Input).response_format.json_schema.name === "ideas"
+        ? reply('{"ideas":[]}')
+        : answer();
+    });
+    vi.spyOn(console, "log");
+    await night(now);
+    await db((sql) => {
+      for (let i = 0; i < 4; i++)
+        rating(sql, `z${i}`, `zzmarker ${i}`, { at: now - 4000 });
+    });
+    const marked = async () =>
+      (await rows()).filter((row) => String(row.rating_id).startsWith("z"));
+    for (let day = 1; day <= 3; day++) {
+      await night(now + day * 86_400);
+      expect((await marked()).map((row) => row.tries)).toEqual(
+        Array(4).fill(day),
+      );
+      expect(await told(now + day * 86_400)).toBeNull();
+    }
+    await night(now + 4 * 86_400);
+    expect((await marked()).map((row) => row.state)).toEqual(
+      Array(4).fill("aside"),
+    );
+  });
+
+  it("says since when after two nights that gave way, and gives way then only to what is due", async () => {
+    await seed(["one"]);
+    vi.spyOn(console, "log");
+    const soon = async (within: number) => within > 0;
+    await night(now, soon);
+    expect(await told(now)).toBeNull();
+    // The retry an hour later is the same night.
+    await night(now + 3600, async () => true);
+    expect(await told(now + 3600)).toBeNull();
+    await night(now + 86_400, async () => true);
+    expect(await told(now + 86_400)).toBe(now - 7200);
+    expect(run).not.toHaveBeenCalled();
+    await night(now + 2 * 86_400, soon);
+    expect(asked()).toContain("reading");
+    expect(await told(now + 2 * 86_400)).toBeNull();
+  });
+
+  it("has the alarm set for when the night may begin again", async () => {
+    await seed(["one"]);
+    vi.spyOn(console, "log");
+    const wake = () =>
+      runInDurableObject(workshop(), (_, { storage }) =>
+        feedbackWake(storage, now * 1000),
+      );
+    expect(await wake()).toEqual([now * 1000 + 100]);
+    await night(now, async () => true);
+    expect(await wake()).toEqual([(now + 3600) * 1000]);
+    await night(now + 3600);
+    await db((sql) => rating(sql, "new", "two"));
+    expect(await wake()).toEqual([(now + 3600 + 20 * 3600) * 1000]);
+    await db((sql) => sql.exec("DELETE FROM hone_ratings"));
+    expect(await wake()).toEqual([]);
+  });
+
+  it("reads each day's comment by the server's own alarm, with sheets due just after the ratings", async () => {
+    await seed();
+    await db((sql) => {
+      sql.exec("DELETE FROM _migrations");
+      sql.exec(
+        `INSERT INTO division_results(provider,league_ref,season_ref,division_ref,game_ref,home_ref,away_ref,home_score,
+         away_score,fetched_at) VALUES('p','l','s','d','g','1','2',4,2,1)`,
+      );
+    });
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(now * 1000);
+    outbound.mockImplementation(async () =>
+      Response.json({ id: "1", channel_id: "1" }),
+    );
+    await runInDurableObject(workshop(), async (instance, { storage }) => {
+      // The sheets' day comes half a minute after the ratings', every day.
+      storage.kv.put("saved-sheets-next", now * 1000 + 30_000);
+      const self = instance as unknown as {
+        env: object;
+        alarm(): Promise<void>;
+        schedule(): Promise<void>;
+      };
+      self.env = {
+        ...self.env,
+        HONE_RATINGS: { put: async () => ({ kept: [] }) },
+        HONE_SHEETS: {
+          put: async () => {},
+          wants: async () => ({ films: 0, games: [] }),
+        },
+        AI: ai,
+      };
+      for (let day = 0; day < 3; day++) {
+        const start = (now + day * 86_400) * 1000;
+        vi.setSystemTime(Math.max(Date.now(), start));
+        rating(storage.sql, `d${day}`, `day ${day}`, {
+          at: now + day * 86_400 - 7200,
+        });
+        await self.schedule();
+        for (let runs = 0; runs < 200; runs++) {
+          const next = await storage.getAlarm();
+          if (next === null || next >= start + 86_400_000) break;
+          vi.setSystemTime(Math.max(Date.now() + 1, next));
+          await self.alarm();
+        }
+      }
+      await storage.deleteAlarm();
+    });
+    expect((await rows()).map((row) => row.state)).toEqual(
+      Array(3).fill("read"),
+    );
+  });
+
   it("begins no reading when something else is due soon", async () => {
     await seed(["one"]);
     const due = vi.fn(async (within: number) => within >= 150_000);
@@ -530,6 +652,11 @@ describe("comments read at night", () => {
     );
     const seen: unknown[] = [];
     await runInDurableObject(workshop(), async (instance, { storage }) => {
+      // The team's own work is always a minute off here: after a day of giving way the night yields only to what is due.
+      storage.kv.put("feedback-gave-way", {
+        since: now - 86_400,
+        counted: now - 86_400,
+      });
       storage.transactionSync(() => {
         const roles = {
           ...{ captainRoleId: "role-c", alternateRoleId: "role-a" },
@@ -563,9 +690,6 @@ describe("comments read at night", () => {
           },
         },
       };
-      // Nothing else is due soon, or nothing would be read: the night gives way.
-      (instance as unknown as { schedule(): Promise<void> }).schedule =
-        async () => {};
       await (instance as unknown as { alarm(): Promise<void> }).alarm();
     });
     expect(seen).toEqual([{ notices: [], removals: [{ step: "done" }] }]);

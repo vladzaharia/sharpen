@@ -154,6 +154,12 @@ const GOOD = "feedback-good";
 const MISSED = "feedback-missed";
 /** So many nights without one reading, and the operator is told. */
 const UNHEARD = 2;
+/** Not before this is anything looked at again; in seconds. */
+const AGAIN_AT = "feedback-night";
+/** Since when the night has given way, and when that was last counted among the nights without a reading. */
+const WAY = "feedback-gave-way";
+const HOUR = 3_600;
+type Way = { since: number; counted: number };
 
 type Row = {
   id: string;
@@ -364,10 +370,54 @@ export function unreadSince({ sql, kv }: Storage, now: number) {
   return oldest ? (kv.get<number>(GOOD) ?? oldest.at) : null;
 }
 
+const hasRatings = (sql: Sql) =>
+  !!sql
+    .exec("SELECT 1 FROM sqlite_master WHERE name='hone_ratings_read'")
+    .toArray().length;
+
+/**
+ * Whether the night begins now: once in 20 hours. Its key is set before anything, so that the alarm it sets itself is
+ * not what it gives way to. Something due within `busy` milliseconds puts it off by an hour, and after a day of that
+ * only what is already due does. A day on which it was put off counts as one without a reading.
+ */
+export async function nightBegins(
+  { sql, kv }: Storage,
+  now: number,
+  busy: number,
+  due: (within: number) => Promise<boolean>,
+) {
+  if ((kv.get<number>(AGAIN_AT) ?? 0) > now || !hasRatings(sql)) return false;
+  kv.put(AGAIN_AT, now + NIGHT);
+  const way = kv.get<Way>(WAY);
+  if (!(await due(way && now - way.since >= NIGHT ? 0 : busy))) {
+    kv.delete(WAY);
+    return true;
+  }
+  kv.put(AGAIN_AT, now + HOUR);
+  if (waiting(sql, now, 1).length && !(way && now - way.counted < NIGHT)) {
+    kv.put(WAY, { since: way?.since ?? now, counted: now });
+    kv.put(MISSED, (kv.get<number>(MISSED) ?? 0) + 1);
+    console.log(JSON.stringify({ event: "feedback_gave_way" }));
+  }
+  return false;
+}
+
+/** When the alarm has comments to read, in milliseconds: once the newest may go and the night may begin again. */
+export function feedbackWake({ sql, kv }: Storage, now: number): number[] {
+  // The alarm asks this for every server, also for one whose store has no ratings yet.
+  if (!hasRatings(sql)) return [];
+  const rows = waiting(sql, Math.floor(now / 1000) + SETTLED, MOST);
+  if (!rows.length) return [];
+  const settled = Math.min(...rows.map((row) => row.at)) + SETTLED;
+  const again = kv.get<number>(AGAIN_AT) ?? 0;
+  return [Math.max(now + 100, again * 1000, settled * 1000)];
+}
+
 /**
  * Once a night: at most 200 comments, each stored by itself. Only a comment of a rating first made since `SINCE` goes: a
  * changed reason keeps an old comment and renews `at`, never `first`. `now` is in seconds. `due` says whether something
- * else of the server has to run within so many milliseconds: what is left then waits for the next night.
+ * else of the server has to run within so many milliseconds: what is left then waits for the next night. Where every
+ * request threw, it returns what to call once the model is seen to answer: that counts the tries after all.
  */
 export async function readFeedback(
   storage: Storage,
@@ -376,12 +426,12 @@ export async function readFeedback(
   due: (within: number) => Promise<boolean> = async () => false,
 ) {
   const { sql, kv } = storage;
+  if ((kv.get<number>(NEXT) ?? 0) > now) return;
   sql.exec(`DELETE FROM hone_ratings_read WHERE NOT ${stands}`);
   sql.exec(
     "UPDATE hone_ratings_read SET state='aside' WHERE state='failed' AND tries>=?",
     TRIES,
   );
-  if ((kv.get<number>(NEXT) ?? 0) > now) return;
   const rows = waiting(sql, now, MOST);
   if (!rows.length) {
     kv.delete(MISSED);
@@ -423,5 +473,17 @@ export async function readFeedback(
         error: made.find((one) => one.error !== undefined)?.error ?? "",
       }),
     );
+    // Where every request threw and the model then answers another, the fault is the comments' own.
+    if (made.every((one) => one.outcome === "threw"))
+      return () => {
+        for (const { row, tries } of made)
+          sql.exec(
+            "UPDATE hone_ratings_read SET tries=? WHERE rating_id=? AND at=?",
+            tries,
+            row.id,
+            row.at,
+          );
+        kv.delete(MISSED);
+      };
   }
 }

@@ -13,6 +13,7 @@ import {
   IDEAS_NOTE,
   NOT_READ,
   notReadSince,
+  notShown,
   RATING_REASONS,
   RATING_TOPICS,
   RATINGS_HEADING,
@@ -265,6 +266,13 @@ export function Ratings({
     topic === "all"
       ? comments
       : comments.filter((one) => (one.topic ?? "unread") === topic);
+  const all = counted.reduce((sum, one) => sum + one.count, 0);
+  // A chip counts comments that are not loaded yet.
+  const hidden =
+    (topic === "all"
+      ? all
+      : (topics.find(({ value }) => value === topic)?.count ?? 0)) -
+    shown.length;
   if (!comments.length && !missed && !more) {
     if (!counts) return <FailedRead what="ratings" retry={again} />;
     if (!counts.length)
@@ -303,7 +311,7 @@ export function Ratings({
             {
               value: "all",
               label: "All",
-              count: counted.reduce((sum, one) => sum + one.count, 0),
+              count: all,
             },
             ...topics,
           ]}
@@ -314,6 +322,7 @@ export function Ratings({
       )}
       {more && (
         <div className="platform-more">
+          {hidden > 0 && <span>{notShown(hidden)}</span>}
           <Button disabled={loading} onClick={more}>
             {loading ? "Loading" : "Load more"}
           </Button>
