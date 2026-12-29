@@ -8,6 +8,14 @@
     padding: 0;
     border: 0;
   }
+  /* The box round the slope has corners the picture does not: a press there is
+     for what stands above. */
+  .hone-reel--drill {
+    pointer-events: none;
+  }
+  .hone-reel--drill > * {
+    pointer-events: auto;
+  }
   .hone-reel--bleed {
     margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
   }
