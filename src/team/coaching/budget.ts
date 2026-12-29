@@ -256,7 +256,13 @@ export function bodyCosts(sql: Sql, teamId: string, month: string) {
     .one();
 }
 
-/** In the transaction that begins the try. */
+/** Whether the try has its hold: it is asked for again when its answer was lost. */
+export const holdsBody = (sql: Sql, run: string) =>
+  sql
+    .exec("SELECT 1 FROM hone_budget_bodies WHERE run=? AND spent IS NULL", run)
+    .toArray().length > 0;
+
+/** Before the container of the try starts. */
 export function holdBody(
   sql: Sql,
   { teamId, run, micros }: { teamId: string; run: string; micros: number },
@@ -283,7 +289,7 @@ export function settleBody(sql: Sql, run: string, micros: number) {
   );
 }
 
-/** The film went before the start of its try arrived, so nobody tells its end. `before`: any other has told it by now. */
+/** The film went while its try had begun, so nobody tells its end. `before`: any other has told it by now. */
 export function freeLostBodies(sql: Sql, before: number) {
   sql.exec(
     `UPDATE hone_budget_bodies SET spent=0 WHERE spent IS NULL AND at<=?

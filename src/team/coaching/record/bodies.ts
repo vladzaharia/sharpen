@@ -12,6 +12,7 @@ import {
   budgetMonth,
   freeLostBodies,
   holdBody,
+  holdsBody,
   settleBody,
 } from "../budget";
 import { computeMicrosPerSecond } from "../budget-pricing";
@@ -36,6 +37,7 @@ const maxTries = {
   changed: 6,
   busy: 6,
   uncut: 1,
+  room: 6,
 } as const;
 const day = 86_400;
 /** After a try: longer than a write that was given up can still take to land (`lateWait`). */
@@ -45,6 +47,7 @@ const again = {
   failed: 3600,
   form: 3600,
   uncut: 0,
+  room: day,
 } as const;
 /** A start that was lost is sent again. The runner knows a try it already has. */
 const resend = 300;
@@ -119,9 +122,13 @@ export type BodyJob = BodyTicket & {
   closed: number[];
   /** The sheet the film was recorded on, by the building's names: its map is kept under them. */
   sheet?: { venue: string; surface: string };
+  /** We recorded it there: a place of our own may have it. A film somebody uploaded never leaves the container. */
+  recorded?: true;
 };
 export type BodyUpdate =
   | { action: "check"; revision: string }
+  /** The month's room for a container, asked for right before it starts. A place of our own needs none. */
+  | { action: "hold"; revision: string }
   | { action: "done"; revision: string; seconds: number }
   | { action: "end"; why: keyof typeof again; seconds: number };
 
@@ -164,9 +171,14 @@ function sheetOf(sql: Sql, { team_id, film }: Row) {
       film,
     )
     .toArray();
-  const recording = asked && JSON.parse(asked.request).recording;
+  const { recording, feeds } = asked ? JSON.parse(asked.request) : {};
   const sheet = recording && iceRink(recording);
-  return sheet && { sheet: { venue: sheet.venue, surface: sheet.surface } };
+  return (
+    sheet && {
+      sheet: { venue: sheet.venue, surface: sheet.surface },
+      ...(!feeds?.length && { recorded: true as const }),
+    }
+  );
 }
 
 /** While one is under way nothing else begins, so nothing else wakes the server. */
@@ -232,15 +244,8 @@ function begin(core: Core, env: Env, guild: string, now: number) {
       ? "off"
       : !lineupSettings(sql, row.team_id).honePlusEnabled
         ? "plan"
-        : !next.revision
-          ? "film"
-          : !hasRoom(sql, row.team_id, now) && "room";
+        : !next.revision && "film";
     if (!why) {
-      holdBody(
-        sql,
-        { teamId: row.team_id, run: next.run, micros: holdMicros },
-        now,
-      );
       put(row, "running", now + resend, next.run);
       sql.exec(
         "UPDATE hone_bodies SET shut=? WHERE run=?",
@@ -325,7 +330,7 @@ export async function deliverBodies(core: Core) {
 }
 
 /**
- * What the runner asks while it works, and its last word. "check" and "done" hold only for the try that is under way, on
+ * What the runner asks while it works, and its last word. "check", "hold" and "done" hold only for the try that is under way, on
  * a film that is as it was when the try began; the end is taken from every try, so that its cost is known.
  * An end is answered with whether another try may come.
  */
@@ -381,6 +386,15 @@ export function commitBodies(
       revisionOf(sql, teamId, film) !== update.revision
     )
       return false;
+    if (update.action === "hold" && !holdsBody(sql, run)) {
+      if (!hasRoom(sql, teamId, now)) {
+        console.log(
+          JSON.stringify({ event: "film_bodies_wait", code: "room" }),
+        );
+        return false;
+      }
+      holdBody(sql, { teamId, run, micros: holdMicros }, now);
+    }
     if (update.action === "done") {
       settleBody(sql, run, update.seconds * computeMicrosPerSecond);
       sql.exec(

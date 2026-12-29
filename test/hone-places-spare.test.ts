@@ -189,6 +189,59 @@ describe("spare time for the learning store", () => {
     expect(await ask("spare")).toEqual(spare);
   });
 
+  const bodies = async () => {
+    const token = runner();
+    const until = Date.now() + 3 * hour;
+    expect(await coordinator().enterBody(token, until)).toBe(true);
+    return { token, place: await coordinator().chooseBody(token) };
+  };
+
+  it("gives way to the skeletons of a new film, whose lease comes once it is free", async () => {
+    expect(await ask("spare", 3)).toEqual(spare);
+    const { token, place } = await bodies();
+    expect(place).toBe("own");
+    // Told nothing to do for the store, the courier ends its work as "busy": a cut, and no try of the film.
+    expect(await ask("spare", 3)).toEqual(none);
+    expect(leased).toEqual([]);
+    expect(await ask("free", 3)).toMatchObject({ status: 200, spare: null });
+    expect(leased).toEqual([token]);
+    await coordinator().leaveBody(token);
+    expect(await ask("spare", 3)).toEqual(spare);
+  });
+
+  it("gives a film that is read again up for skeletons, and a review comes before both", async () => {
+    await ask("free", 3);
+    const film = runner();
+    expect(await coordinator().enterNight(film, morning)).toBe(true);
+    const { token, place } = await bodies();
+    expect(place).toBe("own");
+    expect(await coordinator().enterNight(film, morning)).toBe(false);
+    const review = runner();
+    Object.assign(HoneRunner.prototype, { yieldBody: () => true });
+    expect(await choose(review)).toMatchObject({ place: "own" });
+    Reflect.deleteProperty(HoneRunner.prototype, "yieldBody");
+    await ask("free", 3);
+    expect(leased).toEqual([review]);
+    expect(await coordinator().chooseBody(token)).toBe("wait");
+  });
+
+  it("has no skeletons for a courier of version 2, nor under the word none", async () => {
+    await ask("free", 2);
+    const { token, place } = await bodies();
+    expect(place).toBe("container");
+    await coordinator().leaveBody(token);
+    await ask("free", 3);
+    await word("games");
+    const games = await bodies();
+    expect(games.place).toBe("own");
+    expect((await ask("free", 3)).status).toBe(200);
+    // An older courier in its stead is not handed them.
+    expect(await ask("free", 2)).toEqual(none);
+    await coordinator().leaveBody(games.token);
+    await word("none");
+    expect((await bodies()).place).toBe("container");
+  });
+
   it("keeps a game's place over a restart of the object", async () => {
     await ask("spare");
     const token = runner();
