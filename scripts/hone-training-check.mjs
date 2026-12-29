@@ -825,7 +825,7 @@ export function checkNet(capture) {
         await history.evaluate((e) => e === document.activeElement),
         true,
       );
-      await button("Goalie coaching").click();
+      await button("What to do").click();
       await heading("Reviews");
       await button(/^Habits/).click();
       await page
