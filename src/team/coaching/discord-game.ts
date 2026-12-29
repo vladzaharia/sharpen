@@ -416,7 +416,7 @@ export function scouting(c: Training) {
     direct && directGames(direct).some((d) => !game || d.id === game.id);
   const ours = forGame(direct?.findings ?? [], game?.id).slice(0, 3);
   if (ours.length) {
-    lines.push("**Head to head**: Our plays");
+    lines.push("**Lines**: Our plays");
     for (const f of ours) {
       lines.push(observation(f) + (game ? "" : `, ${sampleLabel(f)}`));
       setups.push(teachingSetup(f.key));
@@ -436,9 +436,7 @@ export function scouting(c: Training) {
     ),
     row(
       c.open("Full scouting", { scout: side.id, key: focus.key }, game?.id),
-      ...(headToHead
-        ? [c.open("Head to head", { matchup: side.id }, game?.id)]
-        : []),
+      ...(headToHead ? [c.open("Lines", { matchup: side.id }, game?.id)] : []),
       ...(card
         ? [c.open("Game focus", { focus: card.id, recording: game?.id })]
         : []),

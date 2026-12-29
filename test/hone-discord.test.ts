@@ -150,7 +150,7 @@ function view(response: object) {
   // The same choice under the name the Hone+ home gives it.
   const now = (name: string) =>
     ({
-      Coaching: "Team review",
+      "What to do": "Team review",
       TrainAway: "Off the ice",
       Training: "Hone+",
     })[name];
@@ -1499,7 +1499,7 @@ describe("Private scouting", () => {
       section: "scouting",
       detail: `${wolves}.scout1`,
     });
-    appLink(report, "Head to head", rallyHone, {
+    appLink(report, "Lines", rallyHone, {
       section: "matchups",
       detail: wolves,
     });
@@ -1508,7 +1508,7 @@ describe("Private scouting", () => {
     expect(report.text).toContain("Use short backward pushes");
     expect(report.text).not.toContain("Check up the wall");
     expect(report.text).toContain("Goalie");
-    expect(report.text).toContain("Head to head");
+    expect(report.text).toContain("Lines");
     expect(report.has("Bench cues")).toBe(true);
     expect(report.has("Game focus")).toBe(false);
     const dates = report.control("Pick a game").options ?? [];
@@ -1523,7 +1523,7 @@ describe("Private scouting", () => {
       detail: `${wolves}.scout1`,
       game: "past",
     });
-    appLink(past, "Head to head", rallyHone, {
+    appLink(past, "Lines", rallyHone, {
       section: "matchups",
       detail: wolves,
       game: "past",
@@ -1543,7 +1543,7 @@ describe("Private scouting", () => {
     });
     expect(other.text).not.toMatch(/Wall receptions|Shots on target/);
     expect(other.text).toContain("Ice Owls");
-    expect(other.has("Head to head")).toBe(false);
+    expect(other.has("Lines")).toBe(false);
     const inside = await choose(report, "Pick a finding", alternate, "scout4");
     expect(inside.text).toContain("Check up the wall");
     expect(inside.text).not.toContain("Use short backward pushes");
@@ -1593,7 +1593,7 @@ describe("Private scouting", () => {
       detail: `${keyOf(clubKey("Ice Owls"))}.scout1`,
     });
     expect(owls.has("Bench cues")).toBe(false);
-    expect(owls.has("Head to head")).toBe(false);
+    expect(owls.has("Lines")).toBe(false);
     expect(owls.has("Game focus")).toBe(false);
     for (const page of [report, past, other, dated, inside, owls]) {
       expect(page.type).toBe(7);
@@ -1616,7 +1616,7 @@ describe("Private scouting", () => {
     const club = keyOf(JSON.stringify(["club", "other"]));
     const page = await click(`${staff}-scout:${club}`, alternate);
     const past = await choose(page, "Pick a game", captain, keyOf("past"));
-    appLink(past, "Head to head", rallyHone, {
+    appLink(past, "Lines", rallyHone, {
       section: "matchups",
       detail: club,
       game: "past",
@@ -1681,7 +1681,7 @@ describe("Private scouting", () => {
     expect(misses.text).not.toContain(topics.scout1.action);
     expect(misses.has("Practice a drill")).toBe(false);
     expect(misses.has("Game focus")).toBe(false);
-    expect(misses.has("Head to head")).toBe(false);
+    expect(misses.has("Lines")).toBe(false);
   });
 
   it("rechecks the exact club, game, role and bench target after eviction", async () => {
@@ -1794,7 +1794,7 @@ describe("Private scouting", () => {
     expect(next.text).toContain(club(25));
     expect(next.has("Next")).toBe(false);
     expect(next.has("Bench cues")).toBe(false);
-    expect(next.has("Head to head")).toBe(false);
+    expect(next.has("Lines")).toBe(false);
     const prev = await click(next.id("Previous"), alternate);
     expect(prev.control("Pick an opponent").options).toEqual(
       page.control("Pick an opponent").options,
@@ -1817,9 +1817,7 @@ describe("Review and game prep", () => {
   it("links only the selected game’s own replay and never promotes a scouting clip", async () => {
     await seed();
     await db(film);
-    expect((await filmList(await click(personal))).has("Game replays")).toBe(
-      false,
-    );
+    expect((await filmList(await click(personal))).has("All film")).toBe(false);
     // A replay for the same opponent on another date is not this review.
     await db((sql) => {
       sql.exec(`INSERT INTO games(id,team_id,starts_at,ends_at,time_zone,local_date,local_time,opponent,source,status,created_at,updated_at)
@@ -1833,9 +1831,7 @@ describe("Review and game prep", () => {
         filmJob,
       );
     });
-    expect((await filmList(await click(personal))).has("Game replays")).toBe(
-      true,
-    );
+    expect((await filmList(await click(personal))).has("All film")).toBe(true);
     expect((await click(`${personal}-report`)).has("Watch replay")).toBe(false);
     await db((sql) => {
       sql.exec(
@@ -1852,7 +1848,7 @@ describe("Review and game prep", () => {
       // The staff screen is the group's own; the Hone+ home is the player's.
       if (scope === personal)
         expect(home.url("Privacy").searchParams.get("section")).toBe("privacy");
-      appLink(await filmList(home, member), "Game replays", path, {
+      appLink(await filmList(home, member), "All film", path, {
         section: "replays",
       });
       const review = await gameNotes(
@@ -1870,7 +1866,7 @@ describe("Review and game prep", () => {
     }
     const scout = await click(`${staff}-scout`, captain);
     expect(scout.has("Watch replay")).toBe(false);
-    expect(scout.has("Game replays")).toBe(false);
+    expect(scout.has("All film")).toBe(false);
     expect(scout.url("Full scouting").searchParams.get("section")).toBe(
       "scouting",
     );
@@ -1878,11 +1874,9 @@ describe("Review and game prep", () => {
       sql.exec("DELETE FROM hone_clips");
       sql.exec("DELETE FROM game_film");
     });
-    expect((await filmList(await click(personal))).has("Game replays")).toBe(
-      true,
-    );
+    expect((await filmList(await click(personal))).has("All film")).toBe(true);
     expect(
-      (await click(staff, actor(userId, [role], "8"))).has("Game replays"),
+      (await click(staff, actor(userId, [role], "8"))).has("All film"),
     ).toBe(false);
     await db((sql) => {
       sql.exec("UPDATE team_hone SET plus_granted=0");
@@ -1892,9 +1886,7 @@ describe("Review and game prep", () => {
       [staff, captain],
     ] as const) {
       expect(
-        (await filmList(await click(scope, member), member)).has(
-          "Game replays",
-        ),
+        (await filmList(await click(scope, member), member)).has("All film"),
       ).toBe(false);
       expect((await click(`${scope}-report`, member)).has("Watch replay")).toBe(
         false,
@@ -2103,7 +2095,7 @@ describe("Review and game prep", () => {
     const options =
       page.control("Practice a drill").options?.map((o) => o.value) ?? [];
     expect(page.text).not.toContain("…");
-    expect(page.text).toContain("Head to head");
+    expect(page.text).toContain("Lines");
     expect(new Set(options).size).toBe(options.length);
     expect(options).toEqual(
       expect.arrayContaining(["1.2s", "1.3s", "7.3g", "35.1s", "38.2s"]),
@@ -2575,7 +2567,7 @@ describe("Player review positions in Discord", () => {
     expect(sample.text).not.toMatch(
       /My cue|Private partner cue|Wall receptions|Player 2/,
     );
-    expect(sample.url("Full coaching").searchParams.get("role")).toBe("skater");
+    expect(sample.url("Full review").searchParams.get("role")).toBe("skater");
     await db((sql) =>
       sql.exec("DELETE FROM hone_reads WHERE clip='shared-example'"),
     );
@@ -3035,7 +3027,7 @@ describe("Private scrimmages in Discord", () => {
       [staff, captain, "/apps/gameday/team/hone"],
     ] as const) {
       const home = await click(scope, member);
-      expect((await filmList(home, member)).has("Game replays")).toBe(false);
+      expect((await filmList(home, member)).has("All film")).toBe(false);
       const archive = await click(
         (await filmList(home, member)).id("Scrimmages"),
         member,
@@ -3281,7 +3273,7 @@ describe("Skills, coaching and TrainAway in private messages", () => {
   it("keeps team, skater and goalie reports separate after every selection", async () => {
     await seed();
     await db((sql) => film(sql));
-    const privateOnly = await click((await click(personal)).id("Coaching"));
+    const privateOnly = await click((await click(personal)).id("What to do"));
     expect(privateOnly.text).toContain("My game");
     expect(privateOnly.has("Pick a report")).toBe(false);
     await db((sql) => {
@@ -3294,7 +3286,7 @@ describe("Skills, coaching and TrainAway in private messages", () => {
         "INSERT INTO hone_reads(clip,side,metric,observed,confidence,at) VALUES('team-clip','home','onTime',1,0.95,35)",
       );
     });
-    const personalPage = await click((await click(personal)).id("Coaching"));
+    const personalPage = await click((await click(personal)).id("What to do"));
     expect(personalPage.text).not.toMatch(/Private partner cue|Player 2/);
     expect(
       personalPage.control("Pick a report").options?.map((o) => o.label),
@@ -3302,9 +3294,9 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     const p = await click(staff, captain);
     expect(p.has("Video")).toBe(false);
     expect(
-      (await filmList(p)).url("Reviewed clips").searchParams.get("section"),
+      (await filmList(p)).url("All film").searchParams.get("section"),
     ).toBe("watch");
-    const teamPage = await click(p.id("Coaching"), captain);
+    const teamPage = await click(p.id("What to do"), captain);
     const menu = teamPage.control("Pick a report").options;
     const player = menu?.find((o) => o.label.includes("Player 2"));
     expect(player).toBeDefined();
