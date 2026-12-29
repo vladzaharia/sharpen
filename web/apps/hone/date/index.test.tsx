@@ -3,8 +3,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { StageContext } from "../../../shell/stage";
 import type { HubData, Visit } from "../data";
+import { reviewsModel } from "../reviews/model";
 import { DatePage } from "./index";
-import { reportKey, watchVisit } from "./model";
+import { dateModel, reportKey, watchVisit } from "./model";
 
 const seen = vi.hoisted(() => ({
   rows: [] as Record<string, unknown>[],
@@ -179,5 +180,37 @@ describe("the page of one date", () => {
     const own = reportKey({ kind: "personal" }, "g1");
     expect(own).not.toBe(reportKey({ kind: "team" }, "g1"));
     expect(own).not.toBe(reportKey({ kind: "personal" }, "g2"));
+  });
+
+  it("opens a recording the same way from a date as from Reviews", () => {
+    const session = "a".repeat(32);
+    const data = {
+      ...read,
+      replays: [
+        {
+          id: "r1",
+          game: "open-ice",
+          title: "Open ice",
+          startsAt: 1800000100,
+          sessionId: session,
+        },
+        {
+          id: "r2",
+          game: "skate",
+          title: "Scrimmage",
+          startsAt: 1800000200,
+          kind: "scrimmage",
+        },
+      ],
+    } as unknown as HubData;
+    const subject = { kind: "personal" } as const;
+    const dates = dateModel(data, subject, "g1").dates;
+    const { film } = reviewsModel(data, subject);
+    for (const game of ["open-ice", "skate"]) {
+      const row = dates.find((d) => d.id === game);
+      expect(row?.open).toEqual(film.find((d) => d.id === game)?.open);
+      expect(row?.open?.page).toBe("replays");
+      expect(row?.note).toBeUndefined();
+    }
   });
 });

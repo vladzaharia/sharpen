@@ -617,7 +617,11 @@ export function DatePage(props: Props) {
                 dateChoice(dressed(d, results.data)),
               )}
               paint={looks ? "steel" : "plus"}
-              onChange={(id) => id && here({ game: id, detail: visit.detail })}
+              onChange={(id) => {
+                const open = model.dates.find((d) => d.id === id)?.open;
+                if (open) leave(open);
+                else if (id) here({ game: id, detail: visit.detail });
+              }}
             />
           }
           under={who}

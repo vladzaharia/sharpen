@@ -7,7 +7,12 @@ import {
 } from "../../../../src/team/coaching/topics";
 import type { HoneData } from "../../../../src/team/coaching/view";
 import type { Visit } from "../data";
-import { type DateSubject, dateVisit, subjectKey } from "../date/model";
+import {
+  type DateSubject,
+  dateVisit,
+  recordingVisit,
+  subjectKey,
+} from "../date/model";
 import { personalIce } from "../ice/model";
 import { type Dated, datedReplay } from "../one/dates";
 import { clipsOf, type Seen } from "../review/clips";
@@ -69,22 +74,13 @@ export function reviewsModel(data: HoneData, subject: DateSubject) {
   };
   for (const listing of data.replays ?? []) {
     const row = datedReplay(listing);
-    const { sessionId } = listing;
-    if (sessionId)
+    const open = recordingVisit(listing, ice, row.id);
+    if (open)
       film.set(row.id, {
         ...row,
         replay: listing.id,
-        list: "ice",
-        open: ice.has(sessionId)
-          ? { page: "ice", detail: sessionId }
-          : { page: "replays", game: listing.id },
-      });
-    else if (listing.kind === "scrimmage" && !row.id.startsWith(SCRIMMAGE))
-      film.set(row.id, {
-        ...row,
-        replay: listing.id,
-        list: "scrimmages",
-        open: { page: "replays", game: listing.id },
+        list: listing.sessionId ? "ice" : "scrimmages",
+        open,
       });
     else add({ ...row, replay: listing.id, note: "Not reviewed" });
   }
