@@ -214,6 +214,7 @@ class MadeUpLine(unittest.TestCase):
         return path.read_text() if path.exists() else ""
 
 
+@unittest.skipUnless(sys.platform == "darwin" and os.getuid() != 0, "A Mac's script, not as root")
 class JudgeTests(MadeUpLine):
     def test_a_release_that_holds_is_named(self) -> None:
         self.assertEqual(follow.judge(), self.second)
@@ -482,6 +483,7 @@ class JudgeTests(MadeUpLine):
         self.assertIn("refused for root", done.stderr)
 
 
+@unittest.skipUnless(sys.platform == "darwin" and os.getuid() != 0, "A Mac's script, not as root")
 class PinTests(MadeUpLine):
     def said(self, *words: str) -> tuple[int, str]:
         with redirect_stdout(io.StringIO()) as out:
@@ -572,6 +574,7 @@ class Clock:
             self.slept.pop(0)()
 
 
+@unittest.skipUnless(sys.platform == "darwin" and os.getuid() != 0, "A Mac's script, not as root")
 class RunTests(MadeUpLine):
     def setUp(self) -> None:
         super().setUp()

@@ -134,6 +134,7 @@ test("the set-up's rehearsal runs for what it installs and tries", () => {
     "video/places/own/follow.py",
     "video/places/own/follow.plist",
     "video/tests/test_walls.py",
+    "video/tests/test_follow.py",
     "scripts/ci/film-house-rehearsal.sh",
   ])
     assert.ok(after(file).includes("film-house"), file);

@@ -39,8 +39,16 @@ report() {
     echo "--- the courier, as launchd and the folder show it"
     sudo launchctl print "system/$LABEL"
     sudo ls -la /var/log/hone-courier
-    echo "--- processes of accounts made here"
-    ps -axo uid=,pid=,ppid=,lstart=,command= | awk '$1 >= 401 && $1 < 500'
+    echo "--- the updater, as launchd and its folder show it"
+    sudo launchctl print "system/$LABEL.follow" | grep -E 'state =|runs =|last '
+    sudo ls -la /opt/hone /opt/hone/new /opt/hone/kept/follow
+    for file in kept/follow/said kept/follow/clear record live/commit; do
+        echo "--- $file"
+        sudo cat "/opt/hone/$file"
+    done
+    echo "--- processes of accounts made here, and of the set-up and the updater"
+    ps -axo uid=,pid=,ppid=,lstart=,command= |
+        awk '($1 >= 401 && $1 < 500) || /[s]etup\.sh|[n]ext\.sh|[\/]opt\/hone/'
     echo "::endgroup::"
 }
 trap 'report; [ -z "${ANSWERING:-}" ] || kill "$ANSWERING"' EXIT
@@ -431,6 +439,17 @@ folder_as_link() {
     NOTE="refused, /etc/sudoers.d untouched; installs again without the link"
 }
 
+# The updater's own tests. They make keys and repositories of their own, and nothing of this machine.
+updater_tests() {
+    (cd "$CHECKOUT/video" && PYTHONDONTWRITEBYTECODE=1 \
+        "$LIVE/python/bin/python3" -m unittest -v tests.test_follow) >"$SAID" 2>&1 || {
+        cat "$SAID"
+        return 1
+    }
+    not grep -E "skipped" "$SAID"
+    NOTE="$(grep -E '^(Ran |OK)' "$SAID" | paste -sd ' ' -)"
+}
+
 # The tests that need a whole ffmpeg and the film program's packages, with what the set-up fetched.
 walls_tests() {
     git -C "$WORK" checkout -q "$TWO"
@@ -502,7 +521,7 @@ refused_deletion() {
 }
 
 # What a power cut leaves: every process of the set-up and of what it started gone at once.
-cut() { # the set-up's word
+power_lost() { # the set-up's word
     sudo pkill -9 -f "[s]etup.sh $1" || true
     sudo pkill -9 -f '[/]opt/hone' || true
     sudo launchctl bootout "system/$LABEL.trial" 2>/dev/null || true
@@ -524,7 +543,7 @@ cut_after_swap() {
         sleep 0.2
         left=$((left - 1))
     done
-    cut update
+    power_lost update
     not wait "$run"
     not said "updated to $THREE"
     sudo grep -qx "untried:$THREE" /opt/hone/record
@@ -580,7 +599,7 @@ newer_updater() {
     grep -q '"newer:"' "$WORK/video/places/own/follow.py"
 }
 
-follow_word() { cut -d ' ' -f 1,2 /opt/hone/kept/follow/said 2>/dev/null; }
+follow_word() { awk '{ print $1, $2 }' /opt/hone/kept/follow/said 2>/dev/null; }
 
 # Starts the updater now instead of in ten minutes, as if the last try were an hour old.
 follows_to() { # the word and the commit
@@ -686,6 +705,7 @@ step "stop and go" stop_and_go
 step "a game being read" game_being_read
 step "a folder turned into a link" folder_as_link
 step "the walls' tests" walls_tests
+step "the updater's tests" updater_tests
 step "a run cut after the swap" cut_after_swap
 step "following the releases" following
 step "a refused deletion" refused_deletion
