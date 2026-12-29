@@ -1335,13 +1335,16 @@ export async function runLeagueJobs(core: Core, nowMs = Date.now()) {
       fail(core, current, "no answer", now);
       return !!sql
         .exec(
-          "SELECT 1 FROM league_jobs WHERE id = ? AND state <> 'due' AND NOT EXISTS (SELECT 1 FROM league_jobs WHERE state = 'waiting' AND request_key = ?)",
+          `SELECT 1 FROM league_jobs WHERE id = ? AND state <> 'due' AND NOT EXISTS (SELECT 1 FROM league_jobs WHERE state = 'waiting' AND request_key = ?)
+           AND NOT EXISTS (SELECT 1 FROM hone_saved_sheets WHERE key = ? AND numbers IS NULL AND outcome IS NULL)`,
           current.id,
+          current.request_key,
           current.request_key,
         )
         .toArray().length;
     });
-    // A job given up takes its queued request with it, so nothing is read for nobody.
+    // A job given up takes its queued request with it, so nothing is read for nobody. A team's season numbers may wait
+    // for the same page without a job.
     if (over && row.request_key)
       await league
         .feed(payloadOf(row).provider)

@@ -1265,6 +1265,38 @@ describe("review fixes", () => {
     });
   });
 
+  it.each([
+    ["wait for", null, 0],
+    ["were answered about", "partial", 1],
+  ])(
+    "takes a queued page that a team's season numbers %s only when nothing waits",
+    async (_, outcome, forgotten) => {
+      await inServer(async (ctx) => {
+        ctx.link();
+        let now = NOW;
+        let key = "";
+        for (let i = 0; i < 40; i++) {
+          const sent = await ctx.run(now);
+          if (!key) {
+            key =
+              sent.find((one) => one.jobId.startsWith("season-import"))?.key ??
+              "";
+            ctx.sql.exec(
+              "INSERT INTO hone_saved_sheets(provider,league_ref,season_ref,game_ref,key,tries,next_at,outcome) VALUES('khl','9941','2143','2143/1',?,1,0,?)",
+              key,
+              outcome,
+            );
+          }
+          now += HOUR;
+        }
+        expect(key).not.toBe("");
+        expect(ctx.feed.forgotten.filter((one) => one === key)).toHaveLength(
+          forgotten,
+        );
+      });
+    },
+  );
+
   it("does not send a new job for a page that already failed five times", async () => {
     await inServer(async (ctx) => {
       ctx.link();
