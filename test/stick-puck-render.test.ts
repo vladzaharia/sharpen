@@ -26,6 +26,7 @@ import {
   dropInWeek,
   goerIds,
   krakenDoc,
+  saidTimes,
   WEEK_MONDAY,
 } from "./stick-puck-fixtures";
 
@@ -115,14 +116,109 @@ describe("one arena's post", () => {
       ahead.map((_, at) => (at ? "open" : "next")),
     );
     expect(json(all(other).pictures)).not.toMatch(CLOCK);
-    // The words say the times and count the others, all of them once.
-    const words = said(week);
-    const [, rest = "0"] = /(\d+) more time/.exec(words) ?? [];
-    expect([...words.matchAll(CLOCK)].length + Number(rest)).toBe(
-      timesOf(week).length,
-    );
     expect(json(message)).toContain(SEATTLE.rinks[0]?.url as string);
     expect(ids(message)).toEqual([goingWeekId("stick-puck", "2026-11-30")]);
+  });
+
+  it("lists every time of every rink, none counted", () => {
+    const [pat] = goerIds(1) as [string];
+    for (const make of [arenaWeek, dropInWeek])
+      for (const { id } of SEATTLE.rinks) {
+        const week = make(id, 0);
+        const times = timesOf(week);
+        if (!times.length) continue;
+        const listed = times.map(({ date, clock }) => `${date} ${clock}`);
+        for (const goes of [false, true]) {
+          if (goes) week.going.set(times[1]?.key ?? "", [pat]);
+          const words = said(week);
+          // Each once, also the one somebody goes to.
+          expect(saidTimes(words, week.today).toSorted()).toEqual(
+            listed.toSorted(),
+          );
+          expect(words).not.toMatch(/\d more/);
+        }
+      }
+  });
+
+  it("names who goes to each of five times, a full one too, and loses none in a long post", () => {
+    const skating = known("Kim", "Rae", "Tay", "Lou");
+    const ids = goerIds(4);
+    const busy = (id: string) => {
+      const week = arenaWeek("lynnwood", 0);
+      const full = { left: 0, capacity: 20 };
+      const sessions = week.sessions.map((one, at) =>
+        at === 7 ? { ...one, rinkId: id, spots: full } : { ...one, rinkId: id },
+      );
+      const made = {
+        ...week,
+        rink: { ...week.rink, id, name: `Rink ${id}` },
+        sessions,
+      };
+      for (const at of [0, 1, 3, 5, 7])
+        made.going.set(timesOf(made)[at]?.key ?? "", ids);
+      return made;
+    };
+    const week = busy("a");
+    const listed = timesOf(week).map(({ date, clock }) => `${date} ${clock}`);
+    const words = said(week, skating);
+    expect(words.match(/Going: Kim, Rae, Tay and Lou/g)).toHaveLength(5);
+    expect(words).toContain(", full. Going: Kim, Rae, Tay and Lou");
+    expect(saidTimes(words, week.today).toSorted()).toEqual(listed.toSorted());
+    const cards = texts(
+      iceMessage(
+        Array.from({ length: 10 }, (_, at) =>
+          busy(`${"long ".repeat(12)}${at}`),
+        ),
+        skating,
+      ),
+    ).filter((one) => one.startsWith("**[Rink"));
+    expect(cards.length).toBeGreaterThan(0);
+    for (const one of cards) {
+      expect(saidTimes(one, week.today).toSorted()).toEqual(listed.toSorted());
+      expect(one).toMatch(/, full/);
+      expect(one).not.toMatch(/Going:\s+and/);
+    }
+  });
+
+  it("puts days with the same times into one line, and a time on two sheets once", () => {
+    const base = arenaWeek("kraken", 0);
+    const at = (day: number, time: string, surface = "Rink 1"): Session => {
+      const startsAt = zonedEpoch(`2026-12-${14 + day}`, `${time}:00`, LA);
+      if (startsAt === null) throw new Error("time");
+      const ref = `${day}-${time}-${surface}`;
+      return {
+        rinkId: "kraken",
+        ref,
+        kind: "stick-puck",
+        startsAt,
+        endsAt: startsAt + 3600,
+        surface,
+      };
+    };
+    const lines = (sessions: Session[]) =>
+      said({ ...base, sessions })
+        .split("\n")
+        .slice(3);
+    const early = ["06:15", "07:30", "11:45", "12:00", "20:15"];
+    expect(
+      lines([
+        ...[1, 2, 3].flatMap((day) => early.map((time) => at(day, time))),
+        at(3, "06:15", "Rink 2"),
+        at(0, "19:00"),
+        at(4, "19:00"),
+        at(5, "09:00"),
+        at(6, "09:00"),
+        at(6, "10:00"),
+      ]),
+    ).toEqual([
+      "**Tonight and Fri** 7:00 PM",
+      "**Tomorrow to Thu** 6:15, 7:30 and 11:45 AM, 12:00 and 8:15 PM",
+      "**Sat** 9:00 AM",
+      "**Sun** 9:00 and 10:00 AM",
+    ]);
+    expect(lines([0, 2, 5].map((day) => at(day, "06:15")))).toEqual([
+      "**Today, Wed and Sat** 6:15 AM",
+    ]);
   });
 
   it("names no sheet where the arena has one", () => {
@@ -322,8 +418,11 @@ describe("one arena's post", () => {
     const others = texts(message)
       .join("\n")
       .split("\n")
-      .filter((line) => /^\*\*Rink \d+\*\*, /.test(line));
+      .filter((line) => /^\*\*Rink \d+\*\*: /.test(line));
     expect(others).toHaveLength(18);
+    expect(others[0]).toMatch(
+      /: Today 5:00, 7:00 and 9:00\sAM\. Tomorrow to Sun 5:00 and 7:00\sAM$/,
+    );
   });
 
   it("says through which day a partly listed week is listed, never that it is over", () => {
@@ -475,6 +574,83 @@ describe("one arena's post", () => {
               expect(texts(message).join("\n")).toContain(rink.name);
           }
         }
+  });
+
+  it("lists every time of eight rinks with ice from morning to night", () => {
+    const weeks = SEATTLE.rinks.map((rink, n) => {
+      const week = arenaWeek("kraken", 0);
+      const sessions = Array.from({ length: 7 }, (_, day) =>
+        Array.from({ length: 5 }, (_, slot) => {
+          const minute = String((day * 7 + slot * 3 + n) % 60).padStart(2, "0");
+          const time = `${String(6 + slot * 3).padStart(2, "0")}:${minute}:00`;
+          const startsAt = zonedEpoch(`2026-12-${14 + day}`, time, LA) ?? 0;
+          return {
+            rinkId: rink.id,
+            ref: `${day}-${slot}`,
+            kind: "stick-puck" as const,
+            startsAt,
+            endsAt: startsAt + 3600,
+          };
+        }),
+      ).flat();
+      return { ...week, rink, sessions };
+    });
+    const message = iceMessage(weeks);
+    expectRich(message);
+    expect(messageSize(message).text).toBeLessThanOrEqual(4000);
+    expect(message.pictures).toHaveLength(8);
+    expect(saidTimes(texts(message).join("\n"), WEEK_MONDAY)).toHaveLength(
+      8 * 35,
+    );
+  });
+
+  it("stays within the limit for a city of rinks with many named skates, and leaves out no rink", () => {
+    const names = [
+      "Beginner scrimmage",
+      "Women’s hour",
+      "Over thirty-five",
+      "Intermediate and up",
+    ];
+    for (const [rinks, slots] of [
+      [22, 5],
+      [39, 3],
+      [39, 5],
+    ] as const) {
+      const weeks = Array.from({ length: rinks }, (_, n) => {
+        const rink = VANCOUVER.rinks[n % VANCOUVER.rinks.length];
+        const week = dropInWeek("snoking-renton", 0);
+        if (!rink) throw new Error("rink");
+        const sessions = week.sessions
+          .filter(({ ref }) => Number(ref.split("-").at(-1)) < slots)
+          .map((one, at) => ({
+            ...one,
+            rinkId: rink.id,
+            startsAt: one.startsAt + (at + n) * 60,
+            name: names[(at + n) % names.length] as string,
+          }));
+        return { ...week, rink, sessions };
+      });
+      const message = iceMessage(weeks);
+      expectRich(message);
+      expect(messageSize(message).text).toBeLessThanOrEqual(4000);
+      const words = texts(message).join("\n");
+      for (const { rink } of weeks) expect(words).toContain(rink.name);
+    }
+  });
+
+  it("keeps the names of the skates on the short line of a rink", () => {
+    const weeks = Array.from({ length: 11 }, (_, n) => {
+      const week = dropInWeek("lynnwood", 0);
+      const sessions = week.sessions
+        .slice(0, 2)
+        .map((one, at) => ({ ...one, name: n % 2 || !at ? "Novice" : "Open" }));
+      return { ...week, rink: { ...week.rink, name: `Rink ${n}` }, sessions };
+    });
+    const words = texts(iceMessage(weeks)).join("\n").replaceAll("\u00a0", " ");
+    expect(words).toContain(
+      "**Rink 10**: Today 5:00 AM, Novice. 7:00 AM, Open",
+    );
+    expect(words).toContain("**Rink 9**, Novice: Today 5:00 and 7:00 AM");
   });
 
   it("says for how long once, without each when one time is left", () => {
@@ -658,7 +834,7 @@ describe("drop-in lines", () => {
     const [first] = timesOf(week);
     if (!first) throw new Error("fixture");
     week.going.set(first.key, goerIds(1));
-    expect(said(week, known("Kim"))).toContain(". Full. Going: Kim");
+    expect(said(week, known("Kim"))).toContain(", full. Going: Kim");
     expect(ids(all(week))).toEqual([goingWeekId("stick-puck", WEEK_MONDAY)]);
     expectRich(all(week));
   });
@@ -673,7 +849,7 @@ describe("drop-in lines", () => {
         goalies: { left: 1, capacity: 2 },
       })),
     };
-    expect(said(week)).toContain("goalie spots only");
+    expect(said(week)).toContain("**Today** 5:00 AM, goalie spots only");
     expect(ids(all(week))).toEqual([goingWeekId("drop-in", WEEK_MONDAY)]);
     expectRich(all(week));
   });
