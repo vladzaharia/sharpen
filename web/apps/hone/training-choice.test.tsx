@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -33,8 +34,8 @@ vi.mock("../../offline/signal", async (original) => ({
   ...(await original<typeof import("../../offline/signal")>()),
   useSignal: () => ({ on: true, waiting: 0 }),
 }));
-vi.mock("./privacy-ways", () => ({ PrivacyFoot: () => null }));
 vi.mock("./hub/home.css?url", () => ({ default: "/home.css" }));
+vi.mock("./hub/overview.css?url", () => ({ default: "/overview.css" }));
 vi.mock("./film/plus.css?url", () => ({ default: "/plus.css" }));
 vi.mock("./film/gap.css?url", () => ({ default: "/gap.css" }));
 vi.mock("./replay/answer.css?url", () => ({ default: "/answer.css" }));
@@ -143,24 +144,26 @@ const stage = {
 const noSave = async () => false;
 function render(data: HoneData, staff = false) {
   return renderToStaticMarkup(
-    <StageContext
-      value={{
-        setTop: nothing,
-        setLit: nothing,
-        setQuiet: nothing,
-        name: nothing,
-        arrive: nothing,
-      }}
-    >
-      <Hub
-        data={{ ...data, csrf: "", guildId: "g" }}
-        busy={false}
-        staff={staff}
-        go={nothing}
-        examples={nothing}
-        send={noSave}
-      />
-    </StageContext>,
+    <QueryClientProvider client={new QueryClient()}>
+      <StageContext
+        value={{
+          setTop: nothing,
+          setLit: nothing,
+          setQuiet: nothing,
+          name: nothing,
+          arrive: nothing,
+        }}
+      >
+        <Hub
+          data={{ ...data, csrf: "", guildId: "g" }}
+          busy={false}
+          staff={staff}
+          go={nothing}
+          examples={nothing}
+          send={noSave}
+        />
+      </StageContext>
+    </QueryClientProvider>,
   );
 }
 function exercise(

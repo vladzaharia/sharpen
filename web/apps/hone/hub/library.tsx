@@ -10,10 +10,12 @@ import { trainingPosition } from "../../../../src/team/coaching/practice-reads";
 import { previewDrill } from "../../../../src/training/practice";
 import { summaries } from "../../../../src/training/summary";
 import { Task } from "../../../shell/side";
+import { Sign } from "../../../shell/sign";
 import { DrillStill } from "../film";
 import type { HomeProps } from "../hub";
+import { wings } from "../places";
 import { setupCode } from "../training-choice";
-import { TrainingWings } from "./doors";
+import { Heading } from "./clips";
 
 const MIN = 5;
 const MAX = 60;
@@ -83,7 +85,24 @@ export function Library({
         ) : (
           <p role="status">No drills found</p>
         )}
-        <TrainingWings {...props} onClose={onClose} />
+        {wings(data, staff).map(({ name, doors }) => (
+          <section key={name} className="hone-home__wing" data-wing={name}>
+            <Heading>{name}</Heading>
+            <ul className="hone-home__doors">
+              {doors.map((door) => (
+                <li key={door.name}>
+                  <button
+                    type="button"
+                    onClick={leave(() => props.go(...door.go))}
+                  >
+                    <Sign of={door.sign} />
+                    {door.name}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
       </div>
     </Task>
   );
