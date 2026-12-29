@@ -6,10 +6,12 @@ import {
   CalendarDays,
   ChevronRight,
   FileText,
+  NotebookPen,
   Plus,
   Scissors,
   Send,
   Shirt,
+  Swords,
   Target,
   TrendingUp,
   Tv,
@@ -75,6 +77,7 @@ import { gameFocus, opportunityFor } from "../learning";
 import { References, stopPlayback } from "../lesson";
 import { iceStyle } from "../lesson/ice";
 import { usePlayback } from "../lesson/playback";
+import { reviewLink } from "../links";
 import { Choice } from "../one/choice";
 import { controlOf } from "../one/control";
 import { dateChoice, dateName } from "../one/dates";
@@ -114,6 +117,7 @@ import { Game } from "./game";
 import { lengthOf } from "./hour-model";
 import { LinkJersey } from "./link";
 import {
+  benchOf,
   type DateClip,
   type DateModel,
   type DateSubject,
@@ -542,6 +546,7 @@ export function DatePage(props: Props) {
     !session && !done && model.review ? filmFacts(model.review) : undefined;
   const venue =
     !session && [data.next, data.last].find((g) => g?.id === game)?.rink;
+  const { met, notes } = benchOf(data, staff, subject, game);
   const rest = (
     <>
       {session && resourceCount(session, data.learning) && (
@@ -591,6 +596,17 @@ export function DatePage(props: Props) {
                 },
               ]
             : []),
+          ...(met
+            ? [
+                {
+                  label: "Lines",
+                  fact: met.name,
+                  sign: Swords,
+                  go: () =>
+                    leave(reviewLink({ name: "match", id: met.id, game })),
+                },
+              ]
+            : []),
           ...(mayReport
             ? [{ label: "Report a wrong jersey", sign: Shirt, go: begin }]
             : []),
@@ -599,6 +615,18 @@ export function DatePage(props: Props) {
             : []),
         ]}
       />
+      {notes.length > 0 && (
+        <details className="hone-date__guides">
+          <summary>
+            <NotebookPen aria-hidden />
+            Game notes
+            <ChevronRight aria-hidden />
+          </summary>
+          {notes.map(({ note }) => (
+            <p key={note}>{note}</p>
+          ))}
+        </details>
+      )}
       {session && !staff && !mine && data.scrimmages?.reviewRoster && (
         <ReviewMatch guild={data.guildId} />
       )}
@@ -611,6 +639,7 @@ export function DatePage(props: Props) {
           <summary>
             <BookOpen aria-hidden />
             Videos and guides
+            <ChevronRight aria-hidden />
           </summary>
           <References i={drill} x={setup?.x} />
         </details>

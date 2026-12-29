@@ -318,6 +318,7 @@ export function Reviews(props: Props) {
             <summary>
               <BookOpen aria-hidden />
               Videos and guides
+              <ChevronRight aria-hidden />
             </summary>
             <References i={topic.drill} x={drill?.x} />
           </details>

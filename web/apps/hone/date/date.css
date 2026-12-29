@@ -429,14 +429,29 @@
   .hone-date__guides > summary {
     display: flex;
     align-items: center;
-    gap: 10px;
     min-block-size: 44px;
     font-weight: 650;
     cursor: pointer;
   }
   .hone-date__guides > summary > svg {
-    inline-size: calc(20 * var(--icon));
-    block-size: calc(20 * var(--icon));
+    flex: none;
+    inline-size: calc(22 * var(--icon));
+    block-size: calc(22 * var(--icon));
+    margin-inline: 5px 17px;
+  }
+  .hone-date__guides > summary > svg:last-child {
+    inline-size: calc(18 * var(--icon));
+    block-size: calc(18 * var(--icon));
+    margin-inline: auto 0;
+    color: var(--muted);
+  }
+  .hone-date__guides[open] > summary > svg:last-child {
+    rotate: 90deg;
+  }
+
+  .hone-date__guides > p {
+    margin: 0 0 12px;
+    white-space: pre-line;
   }
 
   /* Before anything is read, everything has its size. */
