@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { nudgeReach } from "../src/team/nudges";
 import { full } from "./scenes/01-trouble";
 import { Bench, type Out } from "./scenes/bench";
 import { answers, closed, club, game, TEAM } from "./scenes/club";
@@ -76,6 +77,70 @@ describe("the Captain's list of what is open", () => {
     const sent = lists(made).length;
     await made.alarm(3);
     expect(lists(made)).toHaveLength(sent);
+  });
+
+  it("offers a reminder only for those one can still reach", async () => {
+    const made = await listed();
+    const { left, reminded } = await made.inServer((_, sql) => {
+      const { id } = sql
+        .exec<{ id: string }>("SELECT id FROM games ORDER BY starts_at LIMIT 1")
+        .one();
+      const [one, ...rest] = nudgeReach(sql, id);
+      expect(rest.length).toBeGreaterThan(0);
+      for (const person of rest)
+        sql.exec(
+          "INSERT INTO nudges (game_id, person_id, at, by) VALUES (?, ?, ?, 'Hollander')",
+          id,
+          person,
+          Date.parse("2026-12-13T20:00:00Z") / 1000,
+        );
+      return { left: one as string, reminded: rest };
+    });
+    await monday(made);
+    const list = JSON.stringify(lists(made).at(-1)?.message);
+    expect(list).toContain(`"label":"Remind ${left}"`);
+    // Who was reminded and still has not answered stays counted.
+    expect(list).toContain(`${reminded.length + 1} have not answered Thu`);
+    const remind = list.match(/tm:dm:[^"]+:list-remind/)?.[0] as string;
+    const answer = await made.pressDirect(remind, "Hollander");
+    expect(JSON.stringify(answer?.message)).not.toContain(
+      "Nobody could be reminded",
+    );
+    expect(
+      await made.inServer(
+        (_, sql) =>
+          sql
+            .exec(
+              "SELECT person_id FROM nudges WHERE person_id = ? AND by = 'Hollander'",
+              left,
+            )
+            .toArray().length,
+      ),
+    ).toBe(1);
+  });
+
+  it("still names who has not answered when everybody was reminded", async () => {
+    const made = await listed();
+    const names = await made.inServer((_, sql) => {
+      const { id } = sql
+        .exec<{ id: string }>("SELECT id FROM games ORDER BY starts_at LIMIT 1")
+        .one();
+      const all = nudgeReach(sql, id);
+      for (const person of all)
+        sql.exec(
+          "INSERT INTO nudges (game_id, person_id, at, by) VALUES (?, ?, ?, 'Hollander')",
+          id,
+          person,
+          Date.parse("2026-12-13T20:00:00Z") / 1000,
+        );
+      return all;
+    });
+    expect(names.length).toBeGreaterThan(0);
+    await monday(made);
+    const list = JSON.stringify(lists(made).at(-1)?.message);
+    expect(list).toContain(`${names.length} have not answered Thu`);
+    expect(list).toContain(names[0]);
+    expect(list).not.toContain("list-remind");
   });
 
   it("asks once when a line is pressed twice at once", async () => {

@@ -196,7 +196,7 @@
     .kt-none > p {
       margin: 0;
       font-family: var(--heading);
-      font-size: clamp(2.5rem, 14cqi, 5.5rem);
+      font-size: clamp(min(2.5rem, 12cqi), 14cqi, 5.5rem);
       font-stretch: 62%;
       font-weight: 900;
       line-height: 0.9;

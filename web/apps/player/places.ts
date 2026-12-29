@@ -305,6 +305,7 @@ export function stridePlaces(
         "log",
         "shared",
         "development",
+        "path",
         "skate",
         "#",
         ...(plus ? ["goalies"] : []),

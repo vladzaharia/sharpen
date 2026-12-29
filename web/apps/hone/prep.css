@@ -971,6 +971,10 @@
     .hone-prep__weigh b:last-of-type {
       grid-column: 3;
     }
+    /* A name with nothing under it stands level with its counts. */
+    .hone-prep__weigh b + span:not(:has(~ .hone-prep__of)) {
+      grid-row: 1 / span 2;
+    }
   }
   .hone-prep__weigh b[data-lead] {
     border-color: currentColor;

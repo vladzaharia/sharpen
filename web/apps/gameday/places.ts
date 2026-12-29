@@ -283,6 +283,7 @@ export function rallyPlaces(
           "log",
           "shared",
           "development",
+          "path",
           "skate",
           "#",
         ].map(hone);
@@ -293,6 +294,12 @@ export function rallyPlaces(
         hone("goalies"),
         "goalie drills crease",
       );
+      // Their list of drills is this place, not everybody's.
+      const net = entries.at(-1);
+      if (net)
+        net.also = [
+          link(view("hone"), { section: "library", detail: "goalie" }),
+        ];
       add(
         "training",
         signFor("credits"),

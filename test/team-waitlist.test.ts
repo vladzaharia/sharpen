@@ -639,7 +639,8 @@ describe("team sweep wake", () => {
     // schedule() reads the server's clock, set here; the step ran out ten seconds before it.
     const now = Date.UTC(2030, 0, 1, 17) / 1000;
     vi.setSystemTime(now * 1000);
-    await seed(now + 5 * 86400);
+    // Six days off: who will come is first counted five days before a game.
+    await seed(now + 6 * 86400);
     await runInDurableObject(workshop(), (_, state) => {
       state.storage.kv.put("settings", {
         timeZone: "America/Los_Angeles",
@@ -649,6 +650,11 @@ describe("team sweep wake", () => {
       });
       state.storage.kv.put("modules", {
         team: { on: true, at: 0, by: "test" },
+      });
+      // Today's count of who came is done, so its next one is tomorrow's.
+      state.storage.kv.put("who-comes:night", {
+        date: "2030-01-01",
+        after: null,
       });
     });
     // With no ask, the server's other wakes come later than anything the sweep asks for below.

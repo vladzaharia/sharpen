@@ -27,7 +27,14 @@
     inline-size: 128px;
     block-size: 64px;
   }
-  .hone-log__cut > *,
+  /* A narrow phone: the words come first. */
+  @media (max-width: 22.5em) {
+    .hone-log__cut {
+      inline-size: 88px;
+      block-size: 44px;
+    }
+  }
+  .hone-log__quick .hone-log__cut > *,
   .hone-log__cut .hone-library__small {
     inline-size: 100%;
     block-size: 100%;
