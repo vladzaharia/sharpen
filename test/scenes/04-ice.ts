@@ -212,6 +212,23 @@ const MANY = [18, 19, 20].flatMap((day) =>
     ice(day, hour),
   ),
 );
+/** Rinks with ice all day long, 60 times in all. */
+const BUSY: IceTime[] = [
+  ...MANY,
+  ...renton(
+    [17, 18, 19, 20].flatMap((day) =>
+      ["06:15", "07:30", "11:45", "13:00", "21:30"].map((hour) =>
+        ice(day, hour, hour === "21:30" ? { going: ["Moreau"] } : {}),
+      ),
+    ),
+  ),
+  ...kirkland(
+    [17, 18, 20].flatMap((day) =>
+      ["10:15", "12:15", "20:00"].map((hour) => ice(day, hour)),
+    ),
+  ),
+  ...lynnwood([ice(19, "06:00")]),
+];
 const DROP_ONE: IceTime[] = GOALIE.filter((time) => !time.rink).concat(
   drop(15, "11:30", { going: ["Jonesy"] }),
 );
@@ -235,6 +252,7 @@ const scenes: Scene[] = [
   },
   post("A week of ice for every rink", WEEK, THURSDAY, WEEK_LISTING),
   post("Several times on one day", SATURDAY, "2026-12-19T05:10", WEEK_LISTING),
+  post("Ice all day long", BUSY, THURSDAY, WEEK_LISTING),
   post("One rink, one time left", ONE_LEFT, "2026-12-20T10:00"),
   post("Done for the week", DONE, "2026-12-20T17:30"),
   post(

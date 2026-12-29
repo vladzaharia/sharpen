@@ -212,10 +212,12 @@ export const called = (
     return known ? write(known) : `<@${id}>`;
   });
 /** "Kim, Rae and Tay", and from the fourth on "Kim, Rae and 2 more". */
-export const few = (people: readonly string[], most = 3) =>
-  people.length > most
-    ? `${people.slice(0, most - 1).join(", ")} and ${people.length - most + 1} more`
+export const few = (people: readonly string[], most = 3) => {
+  const shown = Math.max(1, most - 1);
+  return people.length > most
+    ? `${people.slice(0, shown).join(", ")} and ${people.length - shown} more`
     : list(people);
+};
 
 /** Who goes at all this week, and the club they skate for. */
 export const skatingOf = (core: Core, week: ArenaWeek): Skating =>
