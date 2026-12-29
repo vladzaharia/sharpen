@@ -51,7 +51,14 @@ import {
   type Unread,
 } from "./orders";
 import { casesOf, type Rated, sums, type Tallied } from "./ratings";
-import { type Film, type Next, Rounds, type TurnRow } from "./rounds";
+import {
+  type Film,
+  type HeadNets,
+  type Looked,
+  type Next,
+  Rounds,
+  type TurnRow,
+} from "./rounds";
 import {
   PARTS,
   type Part,
@@ -236,6 +243,7 @@ type ReadingRow = {
   until: number;
   read_at: number | null;
   reader: string | null;
+  judge: string | null;
   /** So many nights in a row the machine fell silent over it, and in nothing else; and the last of them. */
   quiet: number;
   quiet_night: string | null;
@@ -347,9 +355,13 @@ const tell = (event: string, facts: object) =>
 
 type Readable = Unread & {
   saved_at: number;
+  /** `allow-list`: saved for this alone, and for no team. */
+  basis: string;
   read_at: number | null;
   reader: string | null;
+  judge: string | null;
   made: string | null;
+  minutes: number | null;
 };
 
 const FILM = "id, game, home, away, starts_at, purpose, state, expires_at";
@@ -375,13 +387,20 @@ export async function sendPart(
   }
 }
 
-/** Whether a record's head names the colors of both teams. */
-function hasSides(head: string): boolean {
+/** Whether a record's head names the colors of both teams, and what it says of the networks that made it. */
+type Looks = { sided: boolean; nets: HeadNets };
+function looksOf(text: string): Looks {
   try {
-    const { sides } = JSON.parse(head) as Pick<Head, "sides">;
-    return typeof sides.a === "number" && typeof sides.b === "number";
+    const head = JSON.parse(text) as Partial<Pick<Head, "sides">> & {
+      nets?: HeadNets;
+    };
+    const { a, b } = head.sides ?? {};
+    return {
+      sided: typeof a === "number" && typeof b === "number",
+      nets: head.nets ?? {},
+    };
   } catch {
-    return false;
+    return { sided: false, nets: {} };
   }
 }
 
@@ -389,8 +408,8 @@ function hasSides(head: string): boolean {
 export class HoneLab extends DurableObject<Env> {
   private readonly sql: SqlStorage;
   private readonly rounds: Rounds;
-  /** By the head's file, which never changes: whether it names both sides. */
-  private readonly sided = new Map<string, boolean>();
+  /** By the head's file, which never changes: what it says. */
+  private readonly heads = new Map<string, Looks>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -509,6 +528,9 @@ export class HoneLab extends DurableObject<Env> {
     );
     this.addColumn("readings", "quiet", "INTEGER NOT NULL DEFAULT 0");
     this.addColumn("readings", "quiet_night", "TEXT");
+    // The judge of the puck a reading was made with, as `reader`, and how long it took.
+    this.addColumn("readings", "judge", "TEXT");
+    this.addColumn("readings", "minutes", "INTEGER");
     this.addColumn("nights", "turns", "INTEGER NOT NULL DEFAULT 0");
     this.rounds = new Rounds(
       this.sql,
@@ -1823,8 +1845,6 @@ export class HoneLab extends DurableObject<Env> {
         sha256: string;
         piece_offset: number | null;
         piece_length: number | null;
-        reader: string | null;
-        made: string | null;
         package: string | null;
         tries: number | null;
         night: string | null;
@@ -1832,9 +1852,9 @@ export class HoneLab extends DurableObject<Env> {
       };
     const rows = this.sql
       .exec<Row>(
-        `SELECT films.id AS film, game, sheet, starts_at, ends_at, home, away, purpose, saved_at,
+        `SELECT films.id AS film, game, sheet, starts_at, ends_at, home, away, purpose, saved_at, basis,
            sides.numbers, sides.puck, files.id AS file, bytes, sha256, piece_offset, piece_length,
-           readings.package, tries, readings.night, cuts, read_at, made, reader
+           readings.package, tries, readings.night, cuts, read_at, made, reader, judge, readings.minutes
          FROM films JOIN sides ON sides.film_id = films.id
            JOIN files ON files.film_id = films.id AND kind = 'film' AND place = 'bucket' AND stored_at IS NOT NULL
            LEFT JOIN readings ON readings.film_id = films.id
@@ -1915,6 +1935,10 @@ export class HoneLab extends DurableObject<Env> {
       const head = own.find(
         ({ kind, name }) => kind === "kept" && name === "head.json",
       );
+      const isMissing = !head || head.missed >= HEAD_NIGHTS;
+      const looks = head && this.heads.get(head.id);
+      const netOf = (net: string | null, part: Part) =>
+        net ? (JSON.parse(net) as Net) : floorOf(part);
       return {
         film: row.film,
         game: numberOf(row.game),
@@ -1925,10 +1949,15 @@ export class HoneLab extends DurableObject<Env> {
         rests: row.read_at === null && row.tries >= TRIES,
         made: row.made,
         readBy: row.reader && (JSON.parse(row.reader) as Net).sha256,
-        sided:
-          head && head.missed < HEAD_NIGHTS
-            ? (this.sided.get(head.id) ?? null)
-            : false,
+        sided: isMissing ? false : (looks?.sided ?? null),
+        nets: isMissing ? {} : (looks?.nets ?? null),
+        savedAt: row.saved_at,
+        own: row.basis === "allow-list",
+        with: {
+          numbers: netOf(row.reader, "numbers"),
+          puck: netOf(row.judge, "puck"),
+        },
+        minutes: row.minutes,
         ...(home &&
           away && {
             dressed: {
@@ -1942,22 +1971,24 @@ export class HoneLab extends DurableObject<Env> {
   }
 
   /**
-   * Looks into the heads of the exam and choosing games: whether the record tells the two teams apart. The head as it was
-   * kept says it, never a second reading with a candidate. One that cannot be read now is looked at again next time, and
-   * a night in which it was needed is counted.
+   * Looks into the heads of the exam and choosing games, and of those a trial may count: whether the record tells the two
+   * teams apart, and which networks made it. The head as it was kept says it, never a second reading with a candidate.
+   * One that cannot be read now is looked at again next time, and a night in which it was needed is counted.
    */
   private async lookForSides(night?: string) {
     const heads = this.sql
       .exec<{ id: string; key: string }>(
-        `SELECT id, film_id || '/' || id AS key FROM files JOIN sides USING (film_id)
-         WHERE kind = 'kept' AND name = 'head.json' AND stored_at IS NOT NULL AND numbers <> 'teach'`,
+        `SELECT files.id, film_id || '/' || files.id AS key FROM files JOIN sides USING (film_id)
+           JOIN films ON films.id = film_id
+         WHERE kind = 'kept' AND name = 'head.json' AND stored_at IS NOT NULL AND (numbers <> 'teach'
+           OR EXISTS (SELECT 1 FROM rounds WHERE rounds.state IN ('passed', 'trial') AND began < films.saved_at))`,
       )
       .toArray();
     for (const { id, key } of heads) {
-      if (this.sided.has(id)) continue;
+      if (this.heads.has(id)) continue;
       try {
         const head = await this.env.FILMS.get(key);
-        this.sided.set(id, hasSides((await head?.text()) ?? ""));
+        this.heads.set(id, looksOf((await head?.text()) ?? ""));
         this.sql.exec(
           `UPDATE files SET missed = 0, missed_night = NULL WHERE id = ? AND missed > 0`,
           id,
@@ -2041,19 +2072,19 @@ export class HoneLab extends DurableObject<Env> {
       this.rounds.letGo(`film_id = ?`, stale);
       this.sql.exec(
         `UPDATE readings SET read_at = NULL, tries = 0, wanted = ? WHERE film_id = ?`,
-        next ? JSON.stringify(next.net) : null,
+        next?.net ? JSON.stringify(next.net) : null,
         stale,
       );
       film = nextOrder(this.unread(night), now, night);
     }
     if (typeof film === "string") return film;
     this.sql.exec(
-      `INSERT INTO readings (film_id, package, tries, night, cuts, runner, began, until, made, reader)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO readings (film_id, package, tries, night, cuts, runner, began, until, made, reader, judge)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (film_id) DO UPDATE SET package = excluded.package, tries = excluded.tries, night = excluded.night,
            cuts = excluded.cuts, runner = excluded.runner, began = excluded.began, until = excluded.until, made = excluded.made,
-           reader = coalesce(wanted, excluded.reader),
-          quiet = CASE package WHEN excluded.package THEN quiet ELSE 0 END`,
+           reader = coalesce(wanted, excluded.reader), judge = excluded.judge,
+           quiet = CASE package WHEN excluded.package THEN quiet ELSE 0 END`,
       film.film,
       own,
       film.tries,
@@ -2064,6 +2095,7 @@ export class HoneLab extends DurableObject<Env> {
       night.until,
       record.made,
       JSON.stringify(this.rounds.live.of("numbers").net),
+      JSON.stringify(this.rounds.live.of("puck").net),
     );
     this.opened(film.film, film.pieces[0]?.file);
     return null;
@@ -2085,16 +2117,18 @@ export class HoneLab extends DurableObject<Env> {
       runner,
       kind: next.do,
       round: next.round,
-      film_id: next.do === "record" ? next.film : null,
-      nets: next.do === "record" ? JSON.stringify(next.nets) : null,
+      film_id: "film" in next ? next.film : null,
+      role: next.do === "beside" ? next.role : null,
+      nets: "nets" in next ? JSON.stringify(next.nets) : null,
       night: night.day,
       began,
-      until: next.do === "record" ? night.until : next.until,
+      until: "until" in next ? next.until : night.until,
     };
     this.rounds.begunTurn(turn);
-    const films = turn.film_id
-      ? [turn.film_id]
-      : (this.rounds.order(turn)?.films ?? []);
+    const films =
+      turn.nets && turn.film_id
+        ? [turn.film_id]
+        : (this.rounds.order(turn)?.films ?? []);
     for (const film of new Set(films)) this.opened(film);
   }
   /** Whether a try is open. */
@@ -2141,7 +2175,9 @@ export class HoneLab extends DurableObject<Env> {
           numbers: reading?.reader
             ? (JSON.parse(reading.reader) as Net)
             : this.rounds.live.of("numbers").net,
-          puck: this.rounds.live.of("puck").net,
+          puck: reading?.judge
+            ? (JSON.parse(reading.judge) as Net)
+            : this.rounds.live.of("puck").net,
         };
     const order = lessonsOrder(film, nets, !!turn);
     const gifts = order.whole.map((given, at) => ({
@@ -2297,7 +2333,7 @@ export class HoneLab extends DurableObject<Env> {
     this.ctx.storage.transactionSync(() => {
       this.sql.exec(
         `UPDATE readings SET runner = NULL, read_at = ?, tries = CASE WHEN ? THEN ${TRIES} ELSE tries + ? END,
-           cuts = cuts + ?, quiet = ?, quiet_night = ?, wanted = CASE WHEN ? THEN NULL ELSE wanted END
+           cuts = cuts + ?, quiet = ?, quiet_night = ?, wanted = CASE WHEN ? THEN NULL ELSE wanted END, minutes = ?
          WHERE runner = ?`,
         done ? now : null,
         rests ? 1 : 0,
@@ -2306,6 +2342,7 @@ export class HoneLab extends DurableObject<Env> {
         rests ? 0 : quiet,
         row.night,
         done ? 1 : 0,
+        done ? minutes : null,
         runner,
       );
       this.sql.exec(
@@ -2331,11 +2368,26 @@ export class HoneLab extends DurableObject<Env> {
     await this.schedule();
   }
 
+  /** What the head of a reading for a trial says, once it lies there. */
+  private async headOf(turn: TurnRow): Promise<Looked | undefined> {
+    const spot = this.rounds.looksAt(turn);
+    if (!spot) return;
+    // It is held against the head of the kept reading, which a restart forgot.
+    await this.lookForSides();
+    const head = await this.env.FILMS.get(spot.head);
+    if (!head) return;
+    const { nets } = looksOf(await head.text());
+    return { nets, lies: !!(await this.env.HONE_WEIGHTS.head(spot.net)) };
+  }
+
   /** The same for a turn of a round, or a second reading for it. */
   private async overTurn(turn: TurnRow, end: End, told?: Told) {
+    const looked = end.end === "done" ? await this.headOf(turn) : undefined;
+    // Told twice, the other one was faster.
+    if (!this.rounds.turn(turn.runner)) return;
     const minutes = Math.round((Date.now() - turn.began) / 60_000);
     const done = end.end === "done" ? 1 : 0;
-    const isTurn = turn.film_id === null;
+    const isTurn = turn.nets === null;
     const round = this.ctx.storage.transactionSync(() => {
       this.sql.exec(
         `UPDATE nights SET films = films + ?, turns = turns + ?, minutes = minutes + ?, gave_way = gave_way + ? WHERE day = ?`,
@@ -2345,7 +2397,7 @@ export class HoneLab extends DurableObject<Env> {
         end.end === "cut" && end.why === "busy" ? 1 : 0,
         turn.night,
       );
-      return this.rounds.over(turn, end, told);
+      return this.rounds.over(turn, end, told, looked);
     });
     const { part } = round;
     const why = end.end === "done" ? (end.said?.state ?? null) : end.why;
@@ -2357,11 +2409,7 @@ export class HoneLab extends DurableObject<Env> {
         of: told?.of ?? 0,
         why,
       });
-    // A form that came leaves the round as it was.
-    const outcome =
-      turn.kind === "form" && round.state === "passed"
-        ? null
-        : Rounds.outcome(round);
+    const outcome = Rounds.outcome(round, turn.kind);
     if (outcome) tell("round_over", outcome);
     await this.clear();
     await this.schedule();

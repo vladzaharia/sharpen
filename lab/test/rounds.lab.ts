@@ -274,7 +274,7 @@ describe("a round of teaching", () => {
     "begins no other round of its part while one is in its %s",
     async (state) => {
       await passed();
-      await sql(`UPDATE rounds SET state = ?`, state);
+      await sql(`UPDATE rounds SET state = ?, form_at = 1`, state);
       await idle();
       expect(await rows("rounds")).toHaveLength(1);
     },
@@ -560,9 +560,9 @@ describe("the two sides of a record", () => {
     );
     await sql(
       `INSERT INTO rounds (name, part, n, state, began, ended, base, base_net, program, judge, package, teach, choose,
-         onnx, onnx_bytes, form, form_bytes, form_at, count_cuts, floor)
+         onnx, onnx_bytes, form, form_bytes, form_at, count_cuts, floor, yes_at)
        VALUES ('numbers-1', 'numbers', 1, 'trial', ?1, ?1, ?2, ?3, 'program-1', 'j', 'x', '[]', '[]',
-         ?4, 1, ?5, 1, ?1, 100, ?2)`,
+         ?4, 1, ?5, 1, ?1, 100, ?2, ?1)`,
       NOW,
       LIVE,
       NET,
@@ -578,11 +578,9 @@ describe("the two sides of a record", () => {
     await runInDurableObject(lab(), (instance) => {
       const { rounds } = instance as unknown as {
         rounds: {
-          switchTo(name: string): string | null;
           held(part: string): boolean;
         };
       };
-      expect(rounds.switchTo("numbers-1")).toBeNull();
       expect(rounds.held("numbers")).toBe(true);
     });
   };

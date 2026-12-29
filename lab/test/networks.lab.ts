@@ -57,7 +57,11 @@ const move = <T>(run: (rounds: Moves) => T) =>
   runInDurableObject(lab(), (instance) =>
     run((instance as unknown as { rounds: Moves }).rounds),
   );
-const switchTo = (name: string) => move((rounds) => rounds.switchTo(name));
+/** Its trial has said yes. */
+const switchTo = async (name: string) => {
+  await sql(`UPDATE rounds SET yes_at = 1 WHERE name = ?`, name);
+  return move((rounds) => rounds.switchTo(name));
+};
 const round = async (name: string) =>
   (await rows("rounds")).find((one) => one.name === name);
 const inBucket = async (key: string) => !!(await env.HONE_WEIGHTS.head(key));
@@ -280,8 +284,9 @@ describe("which network is live", () => {
     await floorEntered("puck");
     await trial("puck-1", B, PUCK_FLOOR);
     expect(await switchTo("puck-1")).toBe("watch");
+    // The end of that watch was all that was missing.
     await move((rounds) => rounds.held("numbers"));
-    expect(await switchTo("puck-1")).toBeNull();
+    expect(await round("puck-1")).toMatchObject({ state: "watch" });
     expect(of(await say(), "puck-judge")).toMatchObject({
       net: { sha256: B },
       settled: false,
@@ -295,9 +300,10 @@ describe("which network is live", () => {
     await say(counted(B));
     await trial("numbers-2", B, A);
     expect(await switchTo("numbers-2")).toBe("days");
+    vi.setSystemTime(NOW + 14 * DAY - 1);
+    expect(of(await say(counted(B)))?.net.sha256).toBe(A);
     vi.setSystemTime(NOW + 14 * DAY);
-    await say(counted(B));
-    expect(await switchTo("numbers-2")).toBeNull();
+    expect(of(await say(counted(B)))?.net.sha256).toBe(B);
   });
 });
 
@@ -312,6 +318,7 @@ describe("what a switch waits for", () => {
     form_bytes: 1,
     form_at: 1,
     count_cuts: 100,
+    yes_at: NOW,
   };
   const all = { said, lastSwitch: null, watched: false, unmarked: true };
 

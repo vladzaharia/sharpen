@@ -92,6 +92,8 @@ export function missingOf(
     form_bytes: number | null;
     form_at: number | null;
     count_cuts: number | null;
+    /** When its trial said yes. */
+    yes_at: number | null;
   },
   now: number,
   {
@@ -109,7 +111,7 @@ export function missingOf(
     unmarked: boolean;
   },
 ): Missing | null {
-  if (round.state !== "trial") return "trial";
+  if (round.state !== "trial" || round.yes_at === null) return "trial";
   if (!round.onnx_bytes || round.onnx_bytes > maxNetwork) return "size";
   if (round.part === "numbers") {
     const { form, form_bytes, form_at } = round;
