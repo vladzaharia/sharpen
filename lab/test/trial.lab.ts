@@ -911,6 +911,57 @@ describe("the trial of a new network", { timeout: 60_000 }, () => {
     expect(await rows("beside")).toEqual([]);
   });
 
+  it("never goes live on another floor, also when its end broke off", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await trial(2, false);
+    await pair("on");
+    await pair("passed", YES);
+    await sql(`UPDATE rounds SET floor = ?`, OTHER);
+    await sql(
+      `CREATE TRIGGER torn BEFORE UPDATE OF state ON rounds WHEN NEW.state = 'closed'
+       BEGIN SELECT RAISE(ABORT, 'torn'); END`,
+    );
+    await say(await counted());
+    await idle();
+    expect(await round()).toMatchObject({ state: "trial", live_at: null });
+    expect(await live()).toBeUndefined();
+    await sql(`DROP TRIGGER torn`);
+    await idle();
+    expect(await round()).toMatchObject({ state: "closed" });
+  });
+
+  it("is named after three nights in which the first reading of its game was cut off", async () => {
+    await trial();
+    await idle();
+    expect(await round()).toMatchObject({ state: "trial" });
+    await game(0);
+    const cut = async () => {
+      const courier = await taken(new Films());
+      expect(courier.handed).not.toHaveProperty("kind");
+      await courier.begin();
+      await courier.end("busy");
+      await courier.until(over);
+    };
+    for (let n = 1; n < 5; n++) {
+      night(n);
+      await cut();
+      expect((await learned()).exceptions).toEqual(
+        n < 3
+          ? [NO_PUCK]
+          : [{ what: "trial", part: "numbers", nights: n }, NO_PUCK],
+      );
+    }
+    // A game that comes later changes nothing.
+    await game(1);
+    expect((await learned()).exceptions).toContainEqual({
+      what: "trial",
+      part: "numbers",
+      nights: 4,
+    });
+    await reading();
+    expect((await learned()).exceptions).toEqual([NO_PUCK]);
+  });
+
   it("keeps its counted games when the other part switches, and reads half a game again", async () => {
     await trial(2);
     await pair("on");

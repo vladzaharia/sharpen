@@ -39,13 +39,16 @@ import { PARTS, type Part, type Side } from "./rules";
 import type { End } from "./runner";
 
 /** A night has the date of its day everywhere. */
-const today = () => new Date().toISOString().slice(0, 10);
+const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10);
+const today = () => dayOf(Date.now());
 
 // Rounds of teaching: when one is due, what each turn is given, and what its answer means. All of it follows from
 // rules.json and the rows here. The teaching program (video/teach) looks at the same rules again.
 
 const minute = 60_000;
 const DAY = 24 * 60 * minute;
+/** From 1 to 7 AM. */
+const NIGHT = 6 * 60 * minute;
 /** A turn is begun only with this much of the night left, and takes at most the other. */
 const TURN_NEEDS = 30 * minute;
 const TURN_MOST = 110 * minute;
@@ -59,6 +62,8 @@ const CHOOSE = 3;
 const BREAKS = 3;
 /** So often a round gives way in one night. Every try hands all of its files over again. */
 const GIVES = 5;
+/** What throws in these holds up no round, so it ends none: the page alone, and lessons that are read again. */
+const ASIDE = `('told', 'beside', 'stale')`;
 /** After so many nights without a form, or in which a round got no step further, the page says so, and after so many it ends. */
 const LATE = 3;
 const NIGHTS = 14;
@@ -606,6 +611,7 @@ export class Rounds {
       return made;
     } catch (error) {
       console.error("round_failed", error);
+      this.expire();
       this.sql.exec(
         `INSERT INTO broken (part, what, day, days) VALUES (?, ?, ?, 1)
          ON CONFLICT (part, what) DO UPDATE SET days = days + (day <> excluded.day), day = excluded.day`,
@@ -616,11 +622,21 @@ export class Rounds {
       return null;
     }
   }
-  /** On so many days in a row something of this part threw, and on so many before today. */
+  /** What has not thrown again for two days is over: what is said once may never come again and go well. */
+  private expire() {
+    this.sql.exec(
+      `DELETE FROM broken WHERE day < ?`,
+      dayOf(Date.now() - 2 * DAY),
+    );
+  }
+  /** On so many days something of this part threw, and on so many before today something that holds up its round. */
   private brokenFor(part: Part) {
+    this.expire();
     return this.sql
       .exec<{ days: number; before: number }>(
-        `SELECT coalesce(max(days), 0) AS days, coalesce(max(days - (day = ?)), 0) AS before FROM broken WHERE part = ?`,
+        `SELECT coalesce(max(days), 0) AS days,
+           coalesce(max(days - (day = ?)) FILTER (WHERE what NOT IN ${ASIDE}), 0) AS before
+         FROM broken WHERE part = ?`,
         today(),
         part,
       )
@@ -847,22 +863,24 @@ export class Rounds {
         for (const row of this.rows(part)) {
           const { state } = row;
           if (!["open", "passed", "trial", "watch"].includes(state)) continue;
-          const floor = weightsOf(part).live;
-          if (state !== "open" && row.onnx === floor) {
+          if (state !== "open" && row.onnx === weightsOf(part).live) {
             this.forget(row.name);
             this.set(row.name, { state: "live" });
-          } else if (
-            ((state === "trial" || state === "watch") &&
-              row.floor !== null &&
-              row.floor !== floor) ||
-            // In its watch a round's network is the base itself.
-            (state !== "watch" &&
-              (this.base(part)?.onnx !== row.base ||
-                (state === "open" && row.program !== LAB_TEACH.program)))
-          )
-            this.close(row);
+          } else if (this.isGone(row)) this.close(row);
         }
       });
+  }
+  /** Whether a round stands on what is gone: another floor, base or teaching program. */
+  private isGone({ part, state, floor, base, program }: RoundRow): boolean {
+    return (
+      ((state === "trial" || state === "watch") &&
+        floor !== null &&
+        floor !== weightsOf(part).live) ||
+      // In its watch a round's network is the base itself.
+      (state !== "watch" &&
+        (this.base(part)?.onnx !== base ||
+          (state === "open" && program !== LAB_TEACH.program)))
+    );
   }
 
   // Going live, and back.
@@ -886,6 +904,8 @@ export class Rounds {
         lastSwitch: switches.length ? Math.max(...switches) : null,
         watched: rows.some(({ state }) => state === "watch"),
         unmarked: !!onnx && !this.marked(part, onnx),
+        // Its end may have broken off just now.
+        gone: this.isGone(row),
       });
       if (missing || !onnx || !onnx_bytes) return missing;
       const floor = weightsOf(part).live;
@@ -1133,12 +1153,7 @@ export class Rounds {
     const rests = row.cuts >= CUTS || row.gave_way >= GIVES;
     if (row.night === night.day && rests) return null;
     const of = (game: string) => films.find((film) => film.game === game);
-    const wanted =
-      row.wait === "reading"
-        ? listOf(row.again)
-        : row.wait === "exam"
-          ? listOf(row.exam)
-          : [];
+    const wanted = this.wanted(row);
     const games = [row.teach, row.choose, row.aside, row.exam].flatMap(listOf);
     const set =
       part === "numbers"
@@ -1187,6 +1202,46 @@ export class Rounds {
         : this.anew(row, film);
     }
     return "turn";
+  }
+  /** The games whose second reading a round of teaching waits for. */
+  private wanted({ wait, again, exam }: RoundRow): string[] {
+    if (wait === "reading") return listOf(again);
+    return wait === "exam" ? listOf(exam) : [];
+  }
+  /**
+   * So many nights in a row a round got no step further. Nights in which the film program did not come to the end of a
+   * game that it waits for are among them: no turn of the round begins in those.
+   */
+  private stands(row: RoundRow, films: Film[]): number {
+    const { state, exam, aside } = row;
+    const games = [...(exam ? [] : listOf(aside)), ...this.wanted(row)];
+    const awaited =
+      state === "open"
+        ? films.filter(({ game }) => games.includes(game))
+        : this.compares(row)
+          ? this.triable(row, films).filter(
+              (film) => this.fits(row, film) !== "no",
+            )
+          : [];
+    const unread = awaited.filter(({ read, rests }) => !read && !rests);
+    if (!unread.length) return row.still;
+    const since = Math.max(
+      row.live_at ?? row.began,
+      Math.min(...unread.map(({ savedAt }) => savedAt)),
+      ...awaited.map(({ readAt }) => readAt ?? 0),
+    );
+    const [last = ""] = [row.still_night, row.form_night]
+      .flatMap((night) => night ?? [])
+      .sort()
+      .reverse();
+    const { nights } = this.sql
+      .exec<{ nights: number }>(
+        `SELECT count(*) AS nights FROM nights WHERE until - ${NIGHT} > ? AND day > ?`,
+        since,
+        last,
+      )
+      .one();
+    return row.still + nights;
   }
   /** The live networks, with the round's own in the place of its part's. */
   private withNew(row: RoundRow) {
@@ -2719,6 +2774,7 @@ export class Rounds {
       bar,
       ...(last && isPastExam(last) && { trial: true as const }),
     });
+    const still = last ? this.stands(last, films) : 0;
     const of = (): Learned["exceptions"] => {
       // What failed before the last one went back is told no more.
       const at = Math.max(0, ...all.map(({ back_at }) => back_at ?? 0));
@@ -2750,16 +2806,13 @@ export class Rounds {
             Date.now() - yes_at >= LATE * DAY &&
             isEnough({ share, set }) === null;
           return [
-            ...(last.still >= LATE
-              ? [{ what: state, part, nights: last.still }]
-              : []),
+            ...(still >= LATE ? [{ what: state, part, nights: still }] : []),
             ...(isUncounted ? [{ what: "uncounted" as const }] : []),
             ...lacks,
           ];
         }
         case "open": {
-          if (last.still >= LATE)
-            return [{ what: "teaching", part, nights: last.still }];
+          if (still >= LATE) return [{ what: "teaching", part, nights: still }];
           if (last.wait !== "night" || this.nextSet(part, films, last))
             return [];
           const needed = this.lacking(part, films, last);
