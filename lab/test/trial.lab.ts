@@ -145,6 +145,8 @@ class Films extends Reader {
     readonly refuses: Record<string, string> = {},
     /** What its head says instead. */
     readonly says: object = {},
+    /** Whether the number reader ran in its form. */
+    readonly formed: boolean | null = null,
   ) {
     super();
   }
@@ -166,7 +168,11 @@ class Films extends Reader {
       "puck-judge": puck?.sha256,
       ...this.says,
     };
-    this.files["head.json"] = bytesOf(JSON.stringify({ sides: SIDES, nets }));
+    const forms =
+      this.formed === null ? {} : { forms: { numbers: this.formed } };
+    this.files["head.json"] = bytesOf(
+      JSON.stringify({ sides: SIDES, nets, ...forms }),
+    );
     await this.finish();
   }
 }
@@ -593,6 +599,13 @@ describe("the trial of a new network", { timeout: 60_000 }, () => {
     // The game that was counted stays so.
     expect((await reading())?.keep).toEqual(["record"]);
     expect((await compare("on")).beside?.earlier).toEqual([COUNTS]);
+  });
+
+  it("goes back for another form when its form was taken and did not run", async () => {
+    await trial(1);
+    await reading(new Films({}, {}, false));
+    expect(await round()).toMatchObject({ state: "passed", form_at: null });
+    expect(await files("record")).toEqual([]);
   });
 
   it("reads the missing half again when the version of the record changes", async () => {
@@ -1483,5 +1496,151 @@ describe("the watch over a network that went live", { timeout: 60_000 }, () => {
       part: "puck",
       bar: "twoPlaces",
     });
+  });
+});
+
+describe("another form for a network that is live", { timeout: 60_000 }, () => {
+  const NEXT = "another form";
+  const another = async (text = NEXT) => ({
+    [`${await sha(bytesOf(text))}.coreml`]: text,
+  });
+  const form = async () => `${(await round()).form}`;
+  const given = async () => (await say()).networks[0]?.net.form?.sha256;
+  /** A night in which the live network read a game, in its form or not. */
+  async function read(n: number, nth: number, ran: boolean) {
+    night(n);
+    await say();
+    await game(nth);
+    return reading(new Films({}, {}, ran));
+  }
+  /** The next order is no form. */
+  const none = async () => {
+    const courier = await taken(new Films());
+    expect(courier.handed).not.toMatchObject({ kind: "teach" });
+    await courier.begin();
+    await courier.end("busy");
+    await courier.until(over);
+  };
+  /** Its watch is over, and nothing but its form is left to do. */
+  async function aired() {
+    await watched();
+    await sql(`UPDATE rounds SET state = 'live'`);
+  }
+
+  it("is made once the old one did not run, and takes its place", async () => {
+    await aired();
+    const [old, candidate] = [await form(), await sha(CANDIDATE)];
+    await read(1, 2, false);
+    const order = await turn({ state: "passed" }, await another());
+    expect(order).toMatchObject({
+      do: "form",
+      base: { onnx: { sha256: candidate } },
+      games: [],
+    });
+    const next = await sha(bytesOf(NEXT));
+    expect(await given()).toBe(next);
+    expect(await round()).toMatchObject({
+      state: "live",
+      form: next,
+      form_bytes: NEXT.length,
+      next_form: null,
+    });
+    // Jobs that were made name the old one.
+    expect(await networks()).toEqual(expect.arrayContaining([old, next]));
+    // The film it did not run in is no reason for another one.
+    night(2);
+    await say();
+    await game(3);
+    const again = await reading(new Films({}, {}, true));
+    expect(again?.weights).toMatchObject({
+      numbers: { sha256: candidate, chip: { sha256: next } },
+    });
+    expect(await round()).toMatchObject({ form_nights: 1 });
+    // It ran again, so its nights count from the start.
+    await none();
+    expect(await round()).toMatchObject({ form_nights: 0 });
+  });
+
+  it("comes in a watch too, and the watch goes on", async () => {
+    await watched();
+    await next(2, "on");
+    await read(1, 3, false);
+    await reading();
+    await compare("on");
+    expect((await turn({ state: "passed" }, await another())).do).toBe("form");
+    expect(await round()).toMatchObject({ state: "watch" });
+    expect(await given()).toBe(await sha(bytesOf(NEXT)));
+    expect((await learned()).beside).toMatchObject([{ done: 2 }]);
+  });
+
+  it("leaves the old one in its place when it fails, is asked for once a night, named after three and ends after fourteen", async () => {
+    await aired();
+    const old = await form();
+    await read(1, 2, false);
+    for (let n = 1; n <= 14; n++) {
+      night(n);
+      await say();
+      const made = n % 2 ? await another(`form ${n}`) : {};
+      const order = await turn({ state: n % 3 ? "failed" : "passed" }, made);
+      // Made and passed, it takes the place, and the next film says the same of it.
+      if (n % 3 === 0 && n % 2) {
+        await game(n);
+        await reading(new Films({}, {}, false));
+      }
+      expect(order.do).toBe("form");
+      expect(await round()).toMatchObject({
+        state: "live",
+        form_nights: n,
+        next_form: null,
+      });
+      if (n < 3) expect(await given()).toBe(old);
+      const named = { what: "form", part: "numbers", nights: n };
+      const { exceptions } = await learned();
+      if (n < 3) expect(exceptions).not.toContainEqual(named);
+      else expect(exceptions).toContainEqual(named);
+    }
+    expect(await networks()).not.toContain(await sha(bytesOf("form 1")));
+    expect(await networks()).toContain(old);
+    night(15);
+    await say();
+    await game(20);
+    await none();
+    expect(await round()).toMatchObject({ state: "live", form_nights: 14 });
+  });
+
+  it("goes on after a restart between every two steps, and a doubled answer changes nothing", async () => {
+    await aired();
+    const old = await form();
+    await read(1, 2, false);
+    const program = new Teacher();
+    const next = await another();
+    await broken(program, "/status", () =>
+      program.says({ state: "passed" }, next),
+    );
+    const [name = ""] = Object.keys(next);
+    expect(await given()).toBe(name.slice(0, 64));
+    expect(await round()).toMatchObject({ form_nights: 1, next_form: null });
+    expect(await networks()).toContain(old);
+  });
+
+  it("is not wanted any more when the network went back meanwhile", async () => {
+    await aired();
+    const old = await form();
+    await read(1, 2, false);
+    const program = new Teacher();
+    const courier = await taken(program);
+    await courier.begin();
+    await courier.until(() => !!program.turn);
+    const failed = { part: "numbers" as const, sha256: await sha(CANDIDATE) };
+    await say({ failed: [{ ...failed, inRow: 2 }] });
+    await program.says({ state: "passed" }, await another());
+    await courier.until(free);
+    expect(await round()).toMatchObject({
+      state: "back",
+      form: old,
+      next_form: null,
+    });
+    expect(await live()).toBe(LIVE);
+    expect(await networks()).not.toContain(await sha(bytesOf(NEXT)));
   });
 });

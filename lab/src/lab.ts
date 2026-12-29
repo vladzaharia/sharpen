@@ -54,6 +54,7 @@ import {
 import { casesOf, type Rated, sums, type Tallied } from "./ratings";
 import {
   type Film,
+  type HeadForms,
   type HeadNets,
   type Looked,
   type Next,
@@ -408,19 +409,21 @@ export async function sendPart(
 }
 
 /** Whether a record's head names the colors of both teams, and what it says of the networks that made it. */
-type Looks = { sided: boolean; nets: HeadNets };
+type Looks = { sided: boolean; nets: HeadNets; forms: HeadForms };
 function looksOf(text: string): Looks {
   try {
     const head = JSON.parse(text) as Partial<Pick<Head, "sides">> & {
       nets?: HeadNets;
+      forms?: HeadForms;
     };
     const { a, b } = head.sides ?? {};
     return {
       sided: typeof a === "number" && typeof b === "number",
       nets: head.nets ?? {},
+      forms: head.forms ?? {},
     };
   } catch {
-    return { sided: false, nets: {} };
+    return { sided: false, nets: {}, forms: {} };
   }
 }
 
@@ -1966,11 +1969,13 @@ export class HoneLab extends DurableObject<Env> {
         numbers: row.numbers,
         puck: row.puck,
         read: row.read_at !== null,
+        readAt: row.read_at,
         rests: row.read_at === null && row.tries >= TRIES,
         made: row.made,
         readBy: row.reader && (JSON.parse(row.reader) as Net).sha256,
         sided: isMissing ? false : (looks?.sided ?? null),
         nets: isMissing ? {} : (looks?.nets ?? null),
+        forms: isMissing ? {} : (looks?.forms ?? null),
         savedAt: row.saved_at,
         own: row.basis === "allow-list",
         with: {
@@ -1991,8 +1996,8 @@ export class HoneLab extends DurableObject<Env> {
   }
 
   /**
-   * Looks into the heads of the exam and choosing games, and of those a trial or watch may count: whether the record tells the two
-   * teams apart, and which networks made it. The head as it was kept says it, never a second reading with a candidate.
+   * Looks into the heads of the exam and choosing games, of those a trial or watch may count, and of the last one read:
+   * whether the record tells the two teams apart, and which networks made it, in which form. The head as it was kept says it, never a second reading with a candidate.
    * One that cannot be read now is looked at again next time, and a night in which it was needed is counted.
    */
   private async lookForSides(night?: string) {
@@ -2001,7 +2006,8 @@ export class HoneLab extends DurableObject<Env> {
         `SELECT files.id, film_id || '/' || files.id AS key FROM files JOIN sides USING (film_id)
            JOIN films ON films.id = film_id
          WHERE kind = 'kept' AND name = 'head.json' AND stored_at IS NOT NULL AND (numbers <> 'teach'
-           OR EXISTS (SELECT 1 FROM rounds WHERE rounds.state IN ('passed', 'trial', 'watch') AND began < films.saved_at))`,
+           OR EXISTS (SELECT 1 FROM rounds WHERE rounds.state IN ('passed', 'trial', 'watch') AND began < films.saved_at)
+           OR film_id = (SELECT film_id FROM readings JOIN sides USING (film_id) WHERE read_at IS NOT NULL ORDER BY read_at DESC LIMIT 1))`,
       )
       .toArray();
     for (const { id, key } of heads) {
@@ -2401,8 +2407,12 @@ export class HoneLab extends DurableObject<Env> {
     await this.lookForSides();
     const head = await this.env.FILMS.get(spot.head);
     if (!head) return;
-    const { nets } = looksOf(await head.text());
-    return { nets, lies: !!(await this.env.HONE_WEIGHTS.head(spot.net)) };
+    const { nets, forms } = looksOf(await head.text());
+    return {
+      nets,
+      forms,
+      lies: !!(await this.env.HONE_WEIGHTS.head(spot.net)),
+    };
   }
 
   /** The same for a turn of a round, or a second reading for it. */

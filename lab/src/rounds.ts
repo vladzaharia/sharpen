@@ -81,6 +81,7 @@ export type Film = Record<Part, Side> & {
   game: string;
   played: string;
   read: boolean;
+  readAt: number | null;
   /** No reading of it comes any more with this film program. */
   rests: boolean;
   /** The version of the record its reading was made with. */
@@ -95,6 +96,7 @@ export type Film = Record<Part, Side> & {
   /** The networks its reading was ordered with, and by its head what became of each. Null as with `sided`. */
   with: Record<Part, Net>;
   nets: HeadNets | null;
+  forms: HeadForms | null;
   /** So long its reading took. Null for one from before that was kept. */
   minutes: number | null;
   dressed?: { home: number[]; away: number[] };
@@ -160,6 +162,10 @@ type RoundRow = {
   form: string | null;
   form_bytes: number | null;
   form_at: number | null;
+  /** Another form for a network that is live, until its turn has passed. */
+  next_form: string | null;
+  next_bytes: number | null;
+  next_at: number | null;
   /** The last night in which a form was ordered, and how many there were. */
   form_night: string | null;
   form_nights: number;
@@ -218,8 +224,10 @@ export type TurnRow = {
 };
 /** What a head says of each network: the hash that ran, `failed`, or `nothing` where it had nothing to do. */
 export type HeadNets = Partial<Record<string, string>>;
+/** Whether a network ran in its form for Apple's chip, where it has one. */
+export type HeadForms = Partial<Record<Part, boolean>>;
 /** The head of a reading for a trial or watch, and whether the bucket still has the network it was made for. */
-export type Looked = { nets: HeadNets; lies: boolean };
+export type Looked = { nets: HeadNets; forms: HeadForms; lies: boolean };
 export type Next =
   | { do: "turn" | "form"; round: string; until: number }
   | {
@@ -457,6 +465,10 @@ export class Rounds {
         form_at INTEGER,
         form_night TEXT,
         form_nights INTEGER NOT NULL DEFAULT 0,
+        -- Another form of a network that is live. It takes the place of the one before once its turn has passed.
+        next_form TEXT,
+        next_bytes INTEGER,
+        next_at INTEGER,
         still_night TEXT,
         still INTEGER NOT NULL DEFAULT 0,
         yes_at INTEGER,
@@ -842,6 +854,7 @@ export class Rounds {
         word: null,
         same: 0,
         still: 0,
+        form_nights: 0,
       });
       return null;
     });
@@ -1009,6 +1022,12 @@ export class Rounds {
       const next = goOn(row);
       if (next) return next;
     }
+    const formless = this.formless(films, night);
+    if (formless) {
+      if (left >= TURN_NEEDS)
+        return { do: "form", round: formless.name, until };
+      late = true;
+    }
     for (const part of PARTS) {
       const due = this.due(part, films);
       if (!due || "lacks" in due) continue;
@@ -1127,6 +1146,34 @@ export class Rounds {
       whole: null,
     });
     return null;
+  }
+  /** The round of the number reader that is live. */
+  private onAir(): RoundRow | undefined {
+    const { sha256 } = this.live.of("numbers").net;
+    return this.rows("numbers").findLast(
+      ({ state, onnx }) =>
+        (state === "watch" || state === "live") && onnx === sha256,
+    );
+  }
+  /**
+   * The round whose live network did not run in its form in the last film, until it has another one. The film was read
+   * on the processors, so it is asked for once a night.
+   */
+  private formless(films: Film[], night: Night): RoundRow | null {
+    const row = this.onAir();
+    const [last] = films
+      .filter(({ readAt }) => readAt !== null)
+      .sort((a, b) => (b.readAt ?? 0) - (a.readAt ?? 0));
+    const ran = last?.forms?.numbers;
+    if (!row?.form || last?.readBy !== row.onnx || ran === undefined)
+      return null;
+    if (ran) {
+      if (row.form_nights) this.set(row.name, { form_nights: 0 });
+      return null;
+    }
+    const isNewer = (row.form_at ?? 0) >= (last.readAt ?? 0);
+    const isSpent = row.form_night === night.day || row.form_nights >= NIGHTS;
+    return isNewer || isSpent ? null : row;
   }
   /** Whether another round came to the same network, and that one did not stand its trial or its watch. */
   private wasTried({ name, part, onnx }: RoundRow): boolean {
@@ -1601,7 +1648,8 @@ export class Rounds {
   wants({ round, kind, film_id, earlier }: TurnRow): boolean {
     const row = this.row(round);
     const { state } = row;
-    if (kind === "form") return state === "passed";
+    if (kind === "form")
+      return state === "passed" || this.onAir()?.name === round;
     if (kind === "turn" || kind === "record") return state === "open";
     const counted = this.counted(row).map(({ film }) => film);
     // A game that is taken out takes its readings along, and the comparison that was told of its counts.
@@ -1858,12 +1906,16 @@ export class Rounds {
       stored: known && row[`${kind}_at`] !== null,
     };
   }
-  private keepForm(
-    { name, form, form_at }: RoundRow,
-    made: Made,
-  ): Place | "wrong" {
+  private keepForm(row: RoundRow, made: Made): Place | "wrong" {
+    const { name, form, form_at } = row;
     const { sha256, bytes } = made;
     if (made.name !== `${sha256}.coreml` || bytes > maxForm) return "wrong";
+    if (row.live_at !== null) {
+      const known = row.next_form === sha256;
+      if (!known) this.dropNext(name);
+      this.set(name, { next_form: sha256, next_bytes: bytes });
+      return { net: true, key: sha256, stored: known && row.next_at !== null };
+    }
     const known = form === sha256;
     if (!known) this.dropForm(name);
     this.set(name, { form: sha256, form_bytes: bytes });
@@ -1873,6 +1925,19 @@ export class Rounds {
     const { form } = this.row(name);
     if (form) this.leave({ net: true, key: form });
     this.set(name, { form: null, form_bytes: null, form_at: null });
+  }
+  /** The form that was made for a live network goes, and the one it has stays. */
+  private dropNext(name: string) {
+    const { next_form } = this.row(name);
+    if (next_form) this.leave({ net: true, key: next_form });
+    this.set(name, { next_form: null, next_bytes: null, next_at: null });
+  }
+  /** A live network runs in its new form from now on. The one before stays in the bucket: jobs that were made name it. */
+  private takeNext({ name, part, next_form, next_bytes }: RoundRow) {
+    const form = { form: next_form, form_bytes: next_bytes };
+    this.live.reform(part, next_form, next_bytes);
+    this.set(name, { ...form, form_at: Date.now() });
+    this.set(name, { next_form: null, next_bytes: null, next_at: null });
   }
   private keepState(round: string, n: number, { bytes, sha256 }: Made): Place {
     const { stored_at } = this.sql
@@ -1948,9 +2013,12 @@ export class Rounds {
     const now = Date.now();
     if (net) {
       const network = key.startsWith("nets/") ? "net" : "onnx";
-      const kind = turn.kind === "form" ? "form" : network;
+      const isLive = this.row(turn.round).live_at !== null;
+      const form = isLive ? "next" : "form";
+      const kind = turn.kind === "form" ? form : network;
+      const column = kind === "next" ? "next_form" : kind;
       const found = this.sql.exec(
-        `UPDATE rounds SET ${kind}_at = coalesce(${kind}_at, ?) WHERE name = ? AND ${kind} = ? RETURNING name`,
+        `UPDATE rounds SET ${kind}_at = coalesce(${kind}_at, ?) WHERE name = ? AND ${column} = ? RETURNING name`,
         now,
         turn.round,
         key.replace("nets/", ""),
@@ -2028,7 +2096,7 @@ export class Rounds {
           `SELECT 1 FROM nets WHERE onnx = ?1 OR 'nets/' || net = ?1
            UNION SELECT 1 FROM rounds
              WHERE (state IN ('open', 'passed', 'trial', 'watch', 'live') OR live_at IS NOT NULL)
-             AND (onnx = ?1 OR 'nets/' || net = ?1 OR form = ?1)
+             AND (onnx = ?1 OR 'nets/' || net = ?1 OR form = ?1 OR next_form = ?1)
            UNION SELECT 1 FROM live WHERE onnx = ?1 OR form = ?1
              OR before ->> '$.sha256' = ?1 OR before ->> '$.form.sha256' = ?1`,
           key,
@@ -2060,9 +2128,14 @@ export class Rounds {
     this.letGo(`kind <> 'kept' AND stored_at IS NULL`);
     this.leaveStates(`round = ? AND stored_at IS NULL`, turn.round);
     const row = this.row(turn.round);
+    const passed = end.end === "done" && end.said?.state === "passed";
+    if (turn.kind === "form" && row.live_at !== null) {
+      if (wanted && passed && row.next_at !== null) this.takeNext(row);
+      else this.dropNext(row.name);
+      return this.row(row.name);
+    }
     if (!wanted) return row;
     if (turn.kind === "form") {
-      const passed = end.end === "done" && end.said?.state === "passed";
       if (!passed || row.form_at === null) this.dropForm(row.name);
       return this.row(row.name);
     }
@@ -2128,7 +2201,10 @@ export class Rounds {
       this.drop(row, turn);
       return this.trouble(row, "files", turn);
     }
-    if (turn.role === "new" && own.form && taken[own.form.sha256] === false) {
+    const isFormless =
+      looked.forms[part] === false ||
+      (own.form && taken[own.form.sha256] === false);
+    if (turn.role === "new" && isFormless) {
       // The network stays, and is brought into its form anew the next night.
       this.drop(row, turn);
       this.dropForm(row.name);
@@ -2537,7 +2613,12 @@ export class Rounds {
         }
         return lacks;
       };
-      return [...gone.slice(-1), ...of()];
+      const live = part === "numbers" ? this.onAir() : undefined;
+      const formless =
+        live && live.form_nights >= LATE
+          ? [{ what: "form" as const, part, nights: live.form_nights }]
+          : [];
+      return [...gone.slice(-1), ...formless, ...of()];
     });
   }
   /** What a line in the log says of a round that ended. */

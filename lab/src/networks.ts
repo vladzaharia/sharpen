@@ -217,6 +217,16 @@ export class Live {
     );
   }
 
+  /** The live network has another form. */
+  reform(part: Part, form: string | null, bytes: number | null) {
+    this.sql.exec(
+      `UPDATE live SET form = ?, form_bytes = ? WHERE part = ?`,
+      form,
+      bytes,
+      part,
+    );
+  }
+
   hear(word: Word["word"], at: number) {
     this.sql.exec(
       `INSERT OR REPLACE INTO said (one, word, at) VALUES (1, ?, ?)`,
