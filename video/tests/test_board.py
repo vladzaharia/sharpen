@@ -383,6 +383,22 @@ class ReadingTests(unittest.TestCase):
                 self.assertEqual({*reading.why["home"][:20]}, {"before"})
                 self.assertEqual({*reading.why["guest"][355:]}, {"after"})
 
+    def test_light_beside_a_dark_first_digit_is_no_digit(self) -> None:
+        def face(t: float) -> Face:
+            return Face(1080 - max(0, t - 10))
+
+        board, times = self.boards["segment"], np.arange(0, 720, 2.0)
+        film = _pictures(board, face, times)
+        x, y = np.add(BOXES["clock"][0][:2], ROOM)
+        for t, picture in zip(times, film, strict=True):
+            if face(t).clock < 600:
+                part = picture[y + 2 : y + 30, x + 12 : x + 20]
+                part[:] = np.maximum(part, 140)
+        reading = _read(board, film, times)
+        self._true(reading, face, times)
+        self.assertEqual(reading.periods, [10])
+        self.assertGreater(np.mean([v is not None for v in reading.values["clock"][-60:]]), 0.9)
+
     def test_the_last_minute_shows_seconds_and_tenths(self) -> None:
         def face(t: float) -> Face:
             return Face(max(0, 1080 - max(0, t - 10)), int(t >= 1060))
@@ -445,6 +461,9 @@ def _told(face: Callable[[float], Face], until: int) -> tuple[Reading, Any]:
     lit = {f: np.array([[one.lit] * 4 for one in faces]) for f in boards.FIELDS}
     reading = boards._game(times.tolist(), values, lit)
     return reading, boards.rows(reading)
+
+
+HEAD_LONG: Any = {"parts": {"places": {"files": 20}}}
 
 
 def _long(t: float) -> Face:
@@ -559,7 +578,113 @@ class PeriodTests(unittest.TestCase):
         self.assertEqual(goal(2520, (0, 0), late=60), None)
 
 
+class FallTests(unittest.TestCase):
+    """A goal for home at 400 s, one at 600 s that falls at 640 s, and one for guest at 900 s."""
+
+    def _goals(
+        self, after: Callable[[float, Face], Face], first: tuple[int, int] = (1, 2)
+    ) -> tuple[list[tuple[str, int, int]], Any]:
+        def face(t: float) -> Face:
+            home = 0 if t < 400 else first[0] if t < 600 else first[1]
+            now = _long(t)._replace(home=home, guest=int(t >= 900))
+            return after(t, now) if t >= 640 else now
+
+        reading, part = _told(face, 1200)
+        check_part("scoreboard", json.loads(json.dumps(part)), HEAD_LONG)
+        return _scores(reading), reading
+
+    def test_a_goal_taken_back_leaves_and_the_count_goes_on(self) -> None:
+        def back(t: float, now: Face) -> Face:
+            return now._replace(home=1)
+
+        goals, reading = self._goals(back)
+        self.assertEqual(goals, [("home", 0, 1), ("guest", 0, 1)])
+        self.assertNotIn("after", reading.why["home"] + reading.why["guest"])
+        # The board is told as it was.
+        self.assertEqual(reading.values["home"][310], 2)
+
+        def again(t: float, now: Face) -> Face:
+            return now._replace(home=1 if t < 1000 else 2)
+
+        self.assertEqual(self._goals(again)[0], [("home", 0, 1), ("guest", 0, 1), ("home", 1, 2)])
+
+    def test_the_clock_may_stand_while_a_goal_is_taken_back(self) -> None:
+        def stood(t: float, now: Face) -> Face:
+            return now._replace(home=1, clock=now.clock + min(t - 640, 100))
+
+        self.assertEqual(self._goals(stood)[0], [("home", 0, 1), ("guest", 0, 1)])
+
+    def test_any_other_fall_ends_the_score(self) -> None:
+        def anew(t: float, now: Face) -> Face:
+            return now._replace(home=1, clock=1720 - t)
+
+        def both(t: float, now: Face) -> Face:
+            return now._replace(home=1 if t < 660 else 0)
+
+        def far(t: float, now: Face) -> Face:
+            return now._replace(home=0)
+
+        def unlit(t: float, now: Face) -> Face:
+            return now._replace(home=1, lit=t < 660)
+
+        for after in (anew, both, far, unlit):
+            with self.subTest(after.__name__):
+                goals, reading = self._goals(after)
+                self.assertEqual(goals, [("home", 0, 1), ("home", 1, 2)])
+                self.assertEqual({*reading.why["guest"][320:]}, {"after"})
+
+    def test_a_fall_at_the_end_of_a_period_ends_the_score(self) -> None:
+        reading, _ = _told(lambda t: _long(t)._replace(home=int(1000 <= t < 1150)), 1600)
+        self.assertEqual(_scores(reading), [("home", 0, 1)])
+        self.assertEqual({*reading.why["guest"][575:]}, {"after"})
+
+    def test_a_number_the_side_never_had_ends_the_score(self) -> None:
+        goals, _ = self._goals(lambda t, now: now._replace(home=2), (1, 3))
+        self.assertEqual(goals, [("home", 0, 1), ("home", 1, 3)])
+
+
 class PlaceTests(unittest.TestCase):
+    def test_a_screen_with_another_page_is_in_its_place(self) -> None:
+        board, film = opened(_stored("type")), _around(Face(700))
+        page = np.random.default_rng(7).integers(0, 255, (HIGH, WIDE), np.uint8)
+        y, x = board.corners[0][::-1].astype(int)
+        film[y : y + HIGH, x : x + WIDE] = page
+        corners, agree = find(board, film)
+        self.assertGreater(agree, 0.95)
+        self.assertLess(np.abs(corners - board.corners).max(), 0.5)
+
+    def test_a_board_out_of_its_place_or_half_covered_is_not_found(self) -> None:
+        for kind in ("segment", "type"):
+            board = opened(_stored(kind))
+            film = np.array(board.still)
+            left, top = (board.corners.min(0) - 14).astype(int)
+            right, low = (board.corners.max(0) + 14).astype(int)
+            for by in (2, 4, 8, 16):
+                with self.subTest(kind, camera=by):
+                    corners, agree = find(board, np.roll(film, (by // 2, by), (0, 1)))
+                    self.assertGreater(agree, 0.95)
+                    off = corners - board.corners - (by, by // 2)
+                    self.assertLess(np.abs(off).max(), 0.5)
+            for by in (8, 16):
+                with self.subTest(kind, board=by):
+                    moved = film.copy()
+                    moved[top + by // 2 : low + by // 2, left + by : right + by] = film[
+                        top:low, left:right
+                    ]
+                    self.assertLess(find(board, moved)[1], boards.AGREE)
+            half, middle = (left + right) // 2, (top + low) // 2
+            for place in (
+                np.s_[top - 16 : low + 16, left - 16 : half],
+                np.s_[top - 16 : low + 16, half : right + 16],
+                np.s_[top - 16 : middle, left - 16 : right + 16],
+                np.s_[middle : low + 16, left - 16 : right + 16],
+            ):
+                with self.subTest(kind, covered=place):
+                    covered = film.copy()
+                    covered[place] = 90
+                    self.assertLess(find(board, covered)[1], boards.AGREE)
+            self.assertLess(find(board, film[:, ::-1].copy())[1], boards.AGREE)
+
     def test_a_moved_board_is_found_and_a_covered_one_is_not(self) -> None:
         board, film = opened(_stored("segment")), _around(Face(700, 2, 1))
         corners, agree = find(board, film)
