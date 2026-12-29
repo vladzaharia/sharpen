@@ -686,6 +686,8 @@ class FallTests(unittest.TestCase):
             "unseen and back": (
                 lambda t: goal(t, 314), lambda t: 0 if t < 300 else None, lambda t: max(0, 1180 - t),
             ),
+            # The other side falls too, a little later.
+            "both": (goal, lambda t: int(t < 330), lambda t: max(0, 1180 - t)),
             # The clock was set for the next game before the numbers were.
             "started": (
                 lambda t: int(200 <= t < 1250),
