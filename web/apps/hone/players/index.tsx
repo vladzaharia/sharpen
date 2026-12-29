@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Film, Layers, Play, Upload, Users } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { Button, Poster } from "../../../../packages/ui/src";
 import { Slab } from "../../../../packages/ui/src/slab";
 import { ALL_DATES, REVIEWS } from "../../../../src/copy";
@@ -10,9 +10,10 @@ import { keyOf } from "../../../../src/team/coaching/report-key";
 import { PageBack } from "../../../shell/back";
 import { gamesQuery } from "../../player/api";
 import { opponentTeam } from "../../player/shared";
+import { scrollerOf } from "../../scroller";
 import type { Visit } from "../data";
 import dates from "../date/date.css?url";
-import { type DateClip, dateVisit } from "../date/model";
+import { type DateClip, dateVisit, shownClip } from "../date/model";
 import { Bare } from "../empty/art";
 import { FilmStyles } from "../film/styles";
 import { stopPlayback } from "../lesson";
@@ -216,13 +217,12 @@ function One(props: PlayersProps & { id: string }) {
   const choices = useDressed(props, of.dates);
   const info = person(data, id);
   const me = data.practice.self?.id === id;
-  const [half, turn] = useState<Half>(visit.half ? "todo" : "happened");
-  const [picked, pick] = useState(visit.watch);
-  const [habit, setHabit] = useState(visit.detail);
+  // In the visit, so that Back returns to the same clip and half.
+  const half: Half = visit.half ? "todo" : "happened";
+  const turn = (next: Half) =>
+    change({ ...visit, half: next === "todo" ? "do" : undefined });
   const clip =
-    of.clips.find((c) => c.id === picked && c.habit === habit) ??
-    of.clips.find((c) => c.id === picked) ??
-    of.clips.find((c) => c.habit === habit) ??
+    shownClip(of.clips, { id: visit.watch, habit: visit.detail }) ??
     of.clips[0];
   const surface: Surface = {
     data,
@@ -248,10 +248,8 @@ function One(props: PlayersProps & { id: string }) {
     of,
     clip,
     player: { id, name: info?.name ?? "", number: info?.number },
-    pick: (next: DateClip) => {
-      setHabit(next.habit);
-      pick(next.id);
-    },
+    pick: (next: DateClip) =>
+      change({ ...visit, detail: next.habit, watch: next.id }),
   };
   return (
     <Page
@@ -292,10 +290,9 @@ function One(props: PlayersProps & { id: string }) {
         {...both}
         pick={(next) => {
           both.pick(next);
-          document
-            .querySelector(".hone-players")
-            ?.closest(".shell-place")
-            ?.scrollTo?.({ top: 0 });
+          scrollerOf(document.querySelector(".hone-players"))?.scrollTo({
+            top: 0,
+          });
         }}
       />
     </Page>

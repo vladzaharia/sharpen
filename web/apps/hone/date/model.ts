@@ -10,6 +10,7 @@ import {
 } from "../../../../src/team/coaching/topics";
 import type { HoneData, Recap } from "../../../../src/team/coaching/view";
 import type { Visit } from "../data";
+import { personalIce } from "../ice/model";
 import { type Dated, datedReplay } from "../one/dates";
 import { clipsOf, type Seen } from "../review/clips";
 import { forGame, person, resolve } from "../review/model";
@@ -32,8 +33,9 @@ export type DateModel = {
   game: string;
   /** The date itself. Nothing where no list has it. */
   date?: Dated;
-  /** Every date of this subject, the newest first. */
-  dates: Dated[];
+  /** Every date of this subject, the newest first. A recording that is no
+   * date says where it opens. */
+  dates: (Dated & { open?: Visit })[];
   findings: Finding[];
   clips: DateClip[];
   review?: Recap;
@@ -44,6 +46,20 @@ export type DateModel = {
   /** Nobody said yet which of the two sides on the film is ours. */
   sides: boolean;
 };
+
+/** Where a recording that is no date opens: open ice on its session or its
+ * replay, a scrimmage without a date of its own on its replay. */
+export function recordingVisit(
+  listing: NonNullable<HoneData["replays"]>[number],
+  ice: ReadonlySet<string>,
+  id: string,
+): Visit | undefined {
+  const { sessionId } = listing;
+  if (sessionId && ice.has(sessionId))
+    return { page: "ice", detail: sessionId };
+  if (sessionId || (listing.kind === "scrimmage" && !isScrimmage(id)))
+    return { page: "replays", game: listing.id };
+}
 
 /** The address of a scrimmage starts with this. */
 export const isScrimmage = (game: string) => game.startsWith("scrimmage-");
@@ -88,13 +104,17 @@ export function dateModel(
   const reviews = (data.reviews ?? []).filter(
     (r) => id !== undefined && r.personId === id,
   );
-  const rows = new Map<string, Dated>();
+  const rows = new Map<string, DateModel["dates"][number]>();
+  const ice = new Set(personalIce(data.replays).map((i) => i.sessionId));
   // The film has the least to say of a date, so what was seen in it wins.
-  for (const listing of data.replays ?? [])
+  for (const listing of data.replays ?? []) {
+    const row = datedReplay(listing);
+    const open = recordingVisit(listing, ice, row.id);
     rows.set(listing.game, {
-      ...datedReplay(listing),
-      note: "Not reviewed",
+      ...row,
+      ...(open ? { open } : { note: "Not reviewed" }),
     });
+  }
   for (const r of reviews)
     rows.set(r.gameId, {
       id: r.gameId,
@@ -163,6 +183,20 @@ export function habitOf(
 ): Metric | undefined {
   if (isMetric(asked) && findings.some((f) => f.key === asked)) return asked;
   return clips[0]?.habit ?? findings[0]?.key;
+}
+
+/** The clip on a page. One clip can count for two habits, so the habit it was
+ * chosen under tells the two rows apart. */
+export function shownClip(
+  clips: DateClip[],
+  picked: { id?: string; habit?: string },
+  habit = picked.habit,
+): DateClip | undefined {
+  return (
+    clips.find((c) => c.id === picked.id && c.habit === picked.habit) ??
+    clips.find((c) => c.id === picked.id) ??
+    clips.find((c) => c.habit === habit)
+  );
 }
 
 /** The jersey a scrimmage opens on. An address can name another, or "all". */
@@ -237,3 +271,14 @@ export const dateVisit = (
   },
   ...more,
 });
+
+/** The film of one subject that no date of theirs holds, of the chosen game
+ * where one was chosen. */
+export const watchVisit = (subject: string, game?: string): Visit => ({
+  page: "watch",
+  filters: { subject, game },
+});
+
+/** A reported jersey is one subject's, on one date. */
+export const reportKey = (subject: DateSubject, game: string) =>
+  `${subjectKey(subject)} ${game}`;

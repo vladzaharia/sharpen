@@ -4,7 +4,7 @@ import { isMetric } from "../../../src/team/coaching/topics";
 import type { HoneData } from "../../../src/team/coaching/view";
 import type { Search } from "../../router";
 import { drillBookmark } from "./bookmark";
-import type { Visit } from "./data";
+import { opened, openedViews, type Visit } from "./data";
 import type { FilmExample, Page, Subject } from "./review/model";
 
 // This choice scopes a visit to already authorized film. It must not run
@@ -412,8 +412,11 @@ const addresses: Record<string, Address> = {
 
 export function honeEntry(search: Search, hash = ""): Visit {
   const { section, detail } = search;
-  if (section && Object.hasOwn(addresses, section))
-    return dated((addresses[section] as Address)(search, hash));
+  if (section && Object.hasOwn(addresses, section)) {
+    const visit = dated((addresses[section] as Address)(search, hash));
+    const inside = openedViews.find((view) => view === search.view);
+    return inside ? opened(inside, visit) : visit;
+  }
   return section && /^\d{1,9}$/.test(section)
     ? { page: Number(section), detail }
     : { page: "hub" };
@@ -456,5 +459,6 @@ export function honeSearch(visit: Visit): Search {
         : ["before", "bench", "after", "cues"][phase],
     role: visit.role,
     lesson: visit.resource ? keyOf(visit.resource) : visit.lesson,
+    view: visit.inside,
   };
 }
