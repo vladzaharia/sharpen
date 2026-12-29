@@ -1487,6 +1487,11 @@ describe("the watch over a network that went live", () => {
     const at = Date.now();
     vi.setSystemTime(at + 13 * DAY);
     expect((await learned()).exceptions).toContainEqual(back);
+    // Nor does it hide behind a set that is missing.
+    await sql(`DELETE FROM sets`);
+    expect((await learned()).exceptions).toEqual(
+      expect.arrayContaining([{ what: "empty", part: "numbers" }, back]),
+    );
     vi.setSystemTime(at + 14 * DAY);
     expect((await learned()).exceptions).not.toContainEqual(back);
   });

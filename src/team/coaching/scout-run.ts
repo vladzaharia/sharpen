@@ -357,7 +357,7 @@ export function autoScoutResponse(core: Core, response: FeedResponse) {
   const key = sheetAskKey(response.key);
   const asked = kv.get<Asked>(key);
   if (!asked) return;
-  // A page that is missing or refused for good ends the ask. After any other failure it is asked for again.
+  // The mark of a page that is missing or refused goes: an open reading that asks again sets its own.
   const over =
     response.refused === "disallowed" || [404, 410].includes(response.status);
   if (!over && (response.status !== 200 || response.refused)) return;
