@@ -1,7 +1,6 @@
 import {
   ANNOUNCEMENTS,
   BLOCKED_PEOPLE,
-  COACHING,
   DUTIES_HEADING,
   OPEN_ICE,
   RULEBOOK,
@@ -218,14 +217,15 @@ export function rallyPlaces(
         "training",
         signFor("film"),
         "Reviews",
-        hone("findings"),
-        "film clips replays scrimmages focus manage",
+        hone("reviews"),
+        "film clips game replays scrimmages focus manage coaching coach notes player follow-up",
       );
       const reviews = entries.at(-1);
       // One player's review, the team's and what the film shows are this page too.
       if (reviews)
         reviews.also = [
-          "reviews",
+          "findings",
+          "coaching",
           "review",
           "players",
           "team",
@@ -240,13 +240,6 @@ export function rallyPlaces(
       // A goalie's own reviews are reviews, not the goalie's ice time.
       reviews?.also?.push(
         link(view("hone"), { section: "goalies", detail: "findings" }),
-      );
-      add(
-        "training",
-        signFor("coaching"),
-        COACHING,
-        hone("coaching"),
-        "coach notes",
       );
       add(
         "training",

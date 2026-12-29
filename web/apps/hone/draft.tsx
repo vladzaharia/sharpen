@@ -436,7 +436,7 @@ function Matchup({
         </HoneLink>
       ))}
       <HoneLink staff team={team} section="matchups">
-        Head to head
+        Lines
       </HoneLink>
     </section>
   );

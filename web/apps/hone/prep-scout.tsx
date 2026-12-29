@@ -629,7 +629,7 @@ export function Meeting({
         <Strip
           paint="steel"
           sign={<Swords />}
-          name="Head to head"
+          name="Lines"
           fact={direct.name}
           onPress={() => open({ name: "match", id: direct.id, game })}
         />

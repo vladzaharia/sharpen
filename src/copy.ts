@@ -1530,7 +1530,6 @@ export const HONE_PLUS = "Hone+";
 export const MY_PLAN = "My plan";
 export const GROUP_PLAN = "Group plan";
 export const SKILL_PLAN = "Skill plan";
-export const COACHING = "Coaching";
 export const MY_FOCUS = "My focus";
 export const GAME_FOCUS = "Game focus";
 export const OPEN_ICE = "Open ice";

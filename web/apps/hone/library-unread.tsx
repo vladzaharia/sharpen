@@ -3,7 +3,6 @@ import type { ReactElement, ReactNode } from "react";
 import { Band } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
 import {
-  COACHING,
   DRILLS,
   GAME_FILM,
   GAME_FOCUS,
@@ -106,8 +105,6 @@ function headOf(
     case "development":
     case "path":
       return plus(SKILL_PLAN, "your skill plan", "black");
-    case "coaching":
-      return plus(COACHING, "coaching");
     case "focus":
       return plus(staff ? GAME_FOCUS : MY_FOCUS, "your focus");
     case "ice":
@@ -124,6 +121,7 @@ function headOf(
         staff ? "scouting" : "game prep",
       );
     case "date":
+    case "coaching":
     case "findings":
     case "review":
     case "team":
