@@ -9,7 +9,7 @@ import tempfile
 import threading
 import unittest
 from collections.abc import Callable
-from contextlib import closing
+from contextlib import closing, redirect_stderr
 from hashlib import sha256
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -60,6 +60,18 @@ class ChipTests(unittest.TestCase):
         assert times._job is not None
         told: dict[str, int] = json.loads(times._job.line().removeprefix("film_times "))
         return told.get("off_chip")
+
+    def test_a_head_says_whether_the_form_ran_to_the_end(self) -> None:
+        with patch.dict(chip._FORMS, {"numbers": _FORM}):
+            nets = {"numbers": "ab" * 32, "puck-judge": "cd" * 32}
+            self.assertEqual(chip.ran(nets), {"numbers": True})
+            with redirect_stderr(io.StringIO()):
+                chip.left(["ab" * 32])
+            self.assertEqual(chip.ran(nets), {"numbers": False})
+            for word in ("failed", "nothing"):
+                self.assertEqual(chip.ran({"numbers": word}), {})
+            with patch.object(chip, "HERE", False):
+                self.assertEqual(chip.ran(nets), {})
 
     def test_reads_any_count_in_its_one_size(self) -> None:
         net = chip.net("onnx", "onnx", self.processors)

@@ -20,6 +20,7 @@ from processor import weights
 
 from record_made_up import map_spots
 from test_record_puck import judge
+from vision import chip
 from vision.board import _nothing
 from vision.record import build as record_build
 from vision.record import form
@@ -508,7 +509,8 @@ class FormTests(unittest.TestCase):
                 (folder / "0.json").write_text(json.dumps(ticks))
                 of = {"map": "drawn.1", "rules": "1"}
                 seen = Sightings(finder, finder, judge())
-                build(index, folder, _rink(), of, {}, {}, sightings=seen)
+                with mock.patch.object(chip, "HERE", new=True):
+                    build(index, folder, _rink(), of, {}, {}, sightings=seen)
                 files = {
                     f.relative_to(folder): f.read_bytes()
                     for f in (folder / "record").rglob("*")
@@ -517,6 +519,7 @@ class FormTests(unittest.TestCase):
             # The head is in the record too, and it alone may differ: by the new field.
             said = json.loads(files.pop(Path("record/head.json")))
             self.assertEqual(said.pop("nets"), ran)
+            self.assertEqual(said.pop("forms", None), {"numbers": True} if ran else None)
             made.append((said, files))
         self.assertIn("puck", made[0][0]["parts"])
         self.assertTrue(made[0][1])

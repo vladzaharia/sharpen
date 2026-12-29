@@ -17,7 +17,7 @@ import tempfile
 import threading
 import zipfile
 from collections import deque
-from collections.abc import Callable, Generator, Iterable
+from collections.abc import Callable, Generator, Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from ctypes import c_long, c_void_p
@@ -107,6 +107,16 @@ def left(shas: Iterable[str]) -> None:
         times.put("off_chip", len(_off))
         for sha in new:
             print(f"network_off_chip {weights.part(sha)}", file=sys.stderr)
+
+
+def ran(nets: Mapping[str, str]) -> dict[str, bool]:
+    """For a record's head: whether each network that ran, and has a form here, did so in its
+    form to the end. None on another machine."""
+    return {
+        part: sha not in _off
+        for part, sha in nets.items()
+        if HERE and part in _FORMS and weights.SHA.fullmatch(sha)
+    }
 
 
 def forget() -> None:

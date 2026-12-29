@@ -62,9 +62,14 @@ export type Head = {
    * "nothing" where nothing asked it. None at all: an old record.
    */
   nets?: { numbers?: string; "puck-judge"?: string };
+  /** Only from a machine with a graphics chip: whether the network ran on it to the end. */
+  forms?: { numbers: boolean };
 };
 /** The head as a reader gets it: nothing of how a part was made. */
-export type SentHead = Omit<Head, "parts" | "prior" | "versions" | "nets"> & {
+export type SentHead = Omit<
+  Head,
+  "parts" | "prior" | "versions" | "nets" | "forms"
+> & {
   parts: { places: { files: number } } & Partial<
     Record<PartName, { files: number }>
   >;
@@ -542,6 +547,9 @@ const nets = (v: unknown) =>
       /^([0-9a-f]{64}|failed|nothing)$/.test(sha),
   );
 
+const forms = (v: unknown) =>
+  fields(v, "numbers") && typeof v.numbers === "boolean";
+
 function validBase(v: unknown): v is Row & { seconds: number } {
   return (
     row(v) &&
@@ -553,6 +561,7 @@ function validBase(v: unknown): v is Row & { seconds: number } {
       ...(Object.hasOwn(v, "puck") ? ["puck"] : []),
       ...(Object.hasOwn(v, "versions") ? ["versions"] : []),
       ...(Object.hasOwn(v, "nets") ? ["nets"] : []),
+      ...(Object.hasOwn(v, "forms") ? ["forms"] : []),
     ) &&
     v.v === 1 &&
     v.rate === RATE &&
@@ -565,7 +574,8 @@ function validBase(v: unknown): v is Row & { seconds: number } {
     (!Object.hasOwn(v, "kits") || kits(v.kits, v.sides)) &&
     (!Object.hasOwn(v, "puck") || figure(v.puck, v.parts)) &&
     (!Object.hasOwn(v, "versions") || versions(v.versions)) &&
-    (!Object.hasOwn(v, "nets") || nets(v.nets))
+    (!Object.hasOwn(v, "nets") || nets(v.nets)) &&
+    (!Object.hasOwn(v, "forms") || forms(v.forms))
   );
 }
 
@@ -595,7 +605,14 @@ export const isSent = (
   !PARTS[name].drawing;
 
 export function sentHead(head: Head): SentHead {
-  const { parts, prior: _, versions: __, nets: ___, ...rest } = head;
+  const {
+    parts,
+    prior: _,
+    versions: __,
+    nets: ___,
+    forms: ____,
+    ...rest
+  } = head;
   const known = Object.entries(parts).filter(([name]) => isSent(name));
   return {
     ...rest,
@@ -611,6 +628,7 @@ export function validSentHead(v: unknown): v is SentHead {
     Object.hasOwn(v, "prior") ||
     Object.hasOwn(v, "versions") ||
     Object.hasOwn(v, "nets") ||
+    Object.hasOwn(v, "forms") ||
     !row(v.parts)
   )
     return false;

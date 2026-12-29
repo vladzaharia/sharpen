@@ -115,6 +115,8 @@ class Head(TypedDict):
     # Each network the store may change: the hash of the one that ran, "failed", or
     # "nothing" where nothing asked it. No key at all: an old record.
     nets: NotRequired[dict[str, str]]
+    # Only where the graphics chip is: whether the network ran on it to the end.
+    forms: NotRequired[dict[str, bool]]
 
 
 PathMinute = TypedDict(
@@ -532,10 +534,15 @@ def _nets(v: object) -> bool:
     )
 
 
+def _forms(v: object) -> bool:
+    """Whether a network ran on the graphics chip to the end. The puck's judge never does."""
+    return _fields(v, "numbers") and type(v["numbers"]) is bool
+
+
 def check_head(raw: object) -> Head:
     """The head as given, or a ValueError. A part of a later version is left alone."""
     known = ("v", "seconds", "rate", "looks", "rink", "cam", "sides", "parts")
-    optional = ("prior", "kits", "puck", "versions", "nets")
+    optional = ("prior", "kits", "puck", "versions", "nets", "forms")
     if (
         type(raw) is not dict
         or not _fields(raw, *known, *(k for k in optional if k in raw))
@@ -549,6 +556,7 @@ def check_head(raw: object) -> Head:
         or ("puck" in raw and not _figure(raw["puck"], raw["parts"]))
         or ("versions" in raw and not _versions(raw["versions"]))
         or ("nets" in raw and not _nets(raw["nets"]))
+        or ("forms" in raw and not _forms(raw["forms"]))
         or not _parts(raw["parts"], raw["seconds"])
         or ("prior" in raw and not _parts(raw["prior"], raw["seconds"]))
         or len(json.dumps(raw, separators=(",", ":"))) > HEAD_BYTES

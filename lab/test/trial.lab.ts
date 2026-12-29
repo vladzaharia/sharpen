@@ -1163,10 +1163,9 @@ describe("the watch over a network that went live", { timeout: 60_000 }, () => {
 
   it("does not take the word of a trial", async () => {
     await watched();
-    await game(2);
-    await reading();
-    await reading();
-    await compare("passed", YES);
+    // Early enough for the yes of a trial.
+    await next(2, "on");
+    await next(3, "passed", YES);
     await compare("failed", { better: false });
     expect(await round()).toMatchObject({ state: "watch", same: 2 });
   });

@@ -79,6 +79,20 @@ describe("the form of a record", () => {
       expect(() => read(bad)).toThrow();
   });
 
+  it("reads whether a network ran on the graphics chip, and keeps that from the page", () => {
+    const read = (forms: unknown) =>
+      readHead(
+        new TextEncoder().encode(JSON.stringify({ ...head, forms })).buffer,
+      );
+    expect(read({ numbers: false }).forms).toEqual({ numbers: false });
+    expect(sentHead(read({ numbers: true }))).not.toHaveProperty("forms");
+    expect(validSentHead({ ...sentHead(head), forms: { numbers: true } })).toBe(
+      false,
+    );
+    for (const bad of [{ "puck-judge": true }, { numbers: 1 }, {}, null])
+      expect(() => read(bad)).toThrow();
+  });
+
   it("looks at the size before the content", async () => {
     for (const name of ["places", "plays"] as const)
       await expect(

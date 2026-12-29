@@ -14,6 +14,7 @@ from typing import Any
 import numpy as np
 from processor import weights
 
+from .. import chip
 from ..board import Boards
 from ..board import rows as board_rows
 from ..media import Record
@@ -448,6 +449,8 @@ def build(
     if late:
         print("record_out_of_time", *late, file=sys.stderr)
     head["nets"] = weights.nets("puck" in parts)
+    if forms := chip.ran(head["nets"]):
+        head["forms"] = forms
     for name, blobs in packed.items():
         for n, data in enumerate(blobs):
             file = out / record_file(name, parts[name]["make"], n, len(blobs))
