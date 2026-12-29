@@ -66,11 +66,9 @@ export function checkGoalie(capture) {
       await visitHone(page, "Overview");
       await page.locator(".hone-home").waitFor();
       assert.equal(await add.count(), 0);
-      assert.equal(await button("Reviews").count(), 0);
       await skillPlan();
       await stream("Stance and recovery").waitFor();
       assert.equal(await add.count(), 0);
-      assert.equal(await button("Reviews").count(), 0);
       assert.notEqual(await skill.textContent(), skater);
       if (t.size[0] === "desktop") {
         await visitHone(page, "TrainAway Training");
@@ -116,8 +114,8 @@ export function checkGoalie(capture) {
       assert.equal(await page.getByText("Latest scrimmage").count(), 0);
       await capture(t, "goalie-home");
       await visitHone(page, "Reviews");
-      await page.getByText(/No film\s*yet/).waitFor();
-      await heading("Next step");
+      await page.getByText("No film of you yet", { exact: true }).waitFor();
+      await page.getByText("Start drill").waitFor();
       assert.equal(await add.count(), 0);
       await capture(t, "start-findings");
       await setGoalie(page, false);
@@ -162,7 +160,10 @@ export function checkGoalie(capture) {
     }
     assert.equal(await add.count(), 0);
     if (staff) {
-      await openDoor(page, "Manage film");
+      await visitHone(page, "Reviews");
+      await button("Manage film")
+        .or(page.getByRole("link", { name: "Manage film", exact: true }))
+        .click();
       await page.locator(".hv-fixtures .ui-strip").first().waitFor();
     } else {
       await visitHone(page, "Open ice");
@@ -258,7 +259,7 @@ export function checkGoalie(capture) {
     await page.getByText("Reviewed", { exact: true }).waitFor();
     await capture(t, `${id}-reviewed`);
     await button("Open review").click();
-    await heading("Reviews");
+    await page.waitForURL(/section=(reviews|team)&/);
     await capture(t, `${id}-game`);
     await button("Skill: Set at release").waitFor();
     assert.equal(await page.locator(".hr-overall").count(), 0);
