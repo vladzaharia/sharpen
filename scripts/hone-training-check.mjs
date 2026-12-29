@@ -742,73 +742,102 @@ export function checkNet(capture) {
     // The goalie side opens the one Reviews page.
     await button("Reviews").click();
     await heading("Reviews");
-    if (!staff) await numbers(page);
-    const period = page.getByRole("group", { name: "Game", exact: true });
-    const chosen = period.getByRole("button", { pressed: true });
-    await chosen.filter({ hasText: "All dates" }).waitFor();
-    const markers = page.locator(".hr-trend strong > :first-child");
-    await unfold(page, "Follow-up");
-    await heading("In net");
-    assert.deepEqual(await markers.allTextContents(), [
-      "Set at release",
-      "Pucks held",
-      "Second efforts",
-    ]);
-    await capture(t, `${id}-goalies`);
-    // The Falcons game is the older one.
-    const older = period.getByRole("button").last();
-    const oneGame = async () => {
-      await page
-        .locator(".hone-frame__plot-who", { hasText: "Falcons" })
+    // A captain reads a goalie's numbers on the goalie's own page.
+    const ownNet = async () => {
+      await numbers(page);
+      const period = page.getByRole("group", { name: "Game", exact: true });
+      const chosen = period.getByRole("button", { pressed: true });
+      await chosen.filter({ hasText: "All dates" }).waitFor();
+      const markers = page.locator(".hr-trend strong > :first-child");
+      await unfold(page, "Follow-up");
+      await heading("In net");
+      assert.deepEqual(await markers.allTextContents(), [
+        "Set at release",
+        "Pucks held",
+        "Second efforts",
+      ]);
+      await capture(t, `${id}-goalies`);
+      // The Falcons game is the older one.
+      const older = period.getByRole("button").last();
+      // One date has its own page, and the way back returns to the numbers.
+      const oneGame = async () => {
+        await heading("Sat Oct 31, Falcons");
+        await page.getByText("Set at release").first().waitFor();
+      };
+      await older.click();
+      await oneGame();
+      assert.equal(await page.locator(".hr-overall").count(), 0);
+      // Its habit and the drill for it, started from there.
+      await button("Follow-up").click();
+      await heading("What to practice");
+      await page.getByText("Across and set").first().waitFor();
+      await button(/^Start drill/)
+        .first()
         .waitFor();
-      assert.equal(await older.getAttribute("aria-pressed"), "true");
-      await page.getByRole("button", { name: /Set at release/ }).waitFor();
+      await button("Back").click();
+      await oneGame();
+      await button("Back").click();
+      await chosen.filter({ hasText: "All dates" }).waitFor();
+      await unfold(page, "Follow-up");
+      await heading("In net");
+      const history = button("History, Second efforts");
+      await history.press("Enter");
+      await heading("Reviews");
+      await button("Back").press("Enter");
+      await heading("In net");
+      assert.equal(
+        await history.evaluate((e) => e === document.activeElement),
+        true,
+      );
+      await button("Goalie coaching").click();
+      await heading("Reviews");
+      await button(/^Habits/).click();
+      await page
+        .getByRole("dialog", { name: "Habits" })
+        .getByRole("button", { name: "Second efforts" })
+        .click();
+      await page.getByText("Reset after the save").first().waitFor();
+      // The drill runs at once, and leads back to where it was started.
+      await button(/^Start drill/)
+        .first()
+        .click();
+      await button("Pause").waitFor();
+      await button("End session").click();
+      await page
+        .getByRole("dialog", { name: "End session?" })
+        .getByRole("button", { name: /^(End session|Leave without logging)$/ })
+        .click();
+      await heading("Reviews");
+      await page.getByText("Reset after the save").first().waitFor();
+      await back("Reviews");
+      await back("Reviews");
     };
-    await older.click();
-    await oneGame();
-    assert.equal(await page.locator(".hr-overall").count(), 0);
-    await unfold(page, "Follow-up");
-    await button("Across and set").click();
-    await heading("Across and set");
-    await back("Reviews");
-    await oneGame();
-    assert.equal(await page.locator(".hr-overall").count(), 0);
-    await period
-      .getByRole("button", { name: "All dates", exact: true })
-      .click();
-    await chosen.filter({ hasText: "All dates" }).waitFor();
-    await unfold(page, "Follow-up");
-    await heading("In net");
-    const history = button("History, Second efforts");
-    await history.press("Enter");
-    await heading("Reviews");
-    await button("Back").press("Enter");
-    await heading("In net");
-    assert.equal(
-      await history.evaluate((e) => e === document.activeElement),
-      true,
-    );
-    await button("Goalie coaching").click();
-    await heading("What to practice");
-    const habit = page
-      .getByRole("radiogroup", { name: "Focus", exact: true })
-      .locator('input[value="reset"]');
-    await habit.check();
-    await page
-      .locator(".hone-coach", { hasText: "Reset after the save" })
-      .waitFor();
-    // The drill runs at once, and leads back to where it was started.
-    await button(/^Start /).click();
-    await button("Pause").waitFor();
-    await button("End session").click();
-    await page
-      .getByRole("dialog", { name: "End session?" })
-      .getByRole("button", { name: /^(End session|Leave without logging)$/ })
-      .click();
-    await heading("What to practice");
-    assert.equal(await habit.isChecked(), true);
-    await back("Reviews");
-    if (!staff) await back("Reviews");
+    const theirNet = async () => {
+      await page.getByRole("button", { name: /You/ }).first().click();
+      await button("Compare dates").waitFor();
+      await capture(t, `${id}-goalies`);
+      await page.getByRole("button", { name: /^Numbers/ }).click();
+      await page
+        .getByRole("dialog", { name: "Numbers", exact: true })
+        .getByRole("button", { name: /Northshore/ })
+        .click();
+      await heading("Wed Dec 9, Northshore");
+      await page.getByText("Set at release").first().waitFor();
+      // The drill runs at once, and leads back to the date.
+      await button(/^Start drill/)
+        .first()
+        .click();
+      await button("Pause").waitFor();
+      await button("End session").click();
+      await page
+        .getByRole("dialog", { name: "End session?" })
+        .getByRole("button", { name: /^(End session|Leave without logging)$/ })
+        .click();
+      await heading("Wed Dec 9, Northshore");
+      await back("Reviews");
+      await back("Reviews");
+    };
+    await (staff ? theirNet : ownNet)();
     await back("OnIce Training");
     await libraryRow(page, "Sessions", "Crease basics").waitFor();
     await capture(t, `${id}-crease`);
@@ -869,7 +898,8 @@ export function checkNet(capture) {
             { op: "position", position: "skater" },
           ],
     );
-    assert.deepEqual(traffic.clips, []);
+    // The pages of the film cut their clips from one recording.
+    assert.deepEqual([...new Set(traffic.clips)], staff ? [] : ["first"]);
     assert.deepEqual(t.errors, []);
   };
 }
