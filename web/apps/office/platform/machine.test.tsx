@@ -95,6 +95,7 @@ describe("what the learning store says is wrong", () => {
         { what: "broken", part: "puck", nights: 3 },
         { what: "games", part: "puck", side: "watch", needed: 2 },
         { what: "uncounted" },
+        { what: "released", part: "numbers" },
       ]),
     ).toEqual([
       "Numbers: no graphics form for 3 nights",
@@ -104,6 +105,7 @@ describe("what the learning store says is wrong", () => {
       "Puck: failing for 3 nights",
       "Puck: 2 more games needed for the watch",
       "Numbers: not counted yet",
+      "Numbers: released network failing",
     ]);
   });
 

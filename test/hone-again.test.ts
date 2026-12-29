@@ -495,6 +495,35 @@ describe("films and the networks", () => {
     expect(await only()).toEqual(job);
   });
 
+  it.each([0, 1, 2])(
+    "are due after a way back to a released network that failed %i times",
+    async (times) => {
+      const versions = versionsNow();
+      const installation = real.HONE_COORDINATOR.getByName("installation");
+      await keeps(released, 0, true);
+      const floor = await installation.netsNow();
+      for (let n = 0; n < times; n++)
+        await installation.netsRan(`no${n}`, {
+          nets: floor,
+          said: { numbers: "failed" },
+        });
+      // Jobs run well afterwards, with the list as it is handed out now.
+      await installation.netsRan("ok", {
+        nets: await installation.netsNow(),
+        said: { numbers: released },
+      });
+      await game("watched", { versions, nets: { numbers: other } });
+      await keeps(other, 1, false);
+      expect(await tick()).toEqual([]);
+      await keeps(released, Date.now(), true);
+      pass(day);
+      expect((await only()).film).toBe(film("watched"));
+      await runInDurableObject(installation, (_, { storage }) =>
+        storage.deleteAll(),
+      );
+    },
+  );
+
   it("are read with the released network once the operator says released only", async () => {
     await game("read", { versions: versionsNow(), nets: { numbers: other } });
     await keeps(other, 1, true);

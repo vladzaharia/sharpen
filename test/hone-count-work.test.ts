@@ -425,6 +425,20 @@ describe("the count of a number reader in the app's container", () => {
     expect(await kept("body")).toBeUndefined();
   });
 
+  it("waits three days anew after a release with another open set", async () => {
+    await releasedIsCounted();
+    await ask();
+    // As it was kept before the release.
+    await runInDurableObject(coordinator(), (_, { storage }) => {
+      const asked = storage.kv.get<object>("count-asked");
+      storage.kv.put("count-asked", { ...asked, set: "0".repeat(64) });
+    });
+    vi.setSystemTime(Date.now() + 3 * day);
+    expect(await uncounted()).toEqual([]);
+    vi.setSystemTime(Date.now() + 3 * day);
+    expect(await uncounted()).toEqual(["uncounted"]);
+  });
+
   it("is told after three days without a count", async () => {
     await releasedIsCounted();
     await ask();

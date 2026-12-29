@@ -90,6 +90,10 @@ class Refused(ValueError):
     pass
 
 
+class Unchecked(Exception):
+    """A form's check could not run, which says nothing about the form."""
+
+
 def _number(data: memoryview, at: int) -> tuple[int, int]:
     value = 0
     for shift in range(0, 70, 7):
@@ -314,8 +318,10 @@ def _tried(root: Path, name: str, of: str, data: bytes) -> None:
         raise Refused("network")
     try:
         formcheck.check(network.data, data)
-    except Exception as error:  # Whatever it did, the form is not used.
+    except formcheck.Unfit as error:  # It answered, and not as its network does.
         raise Refused("form") from error
+    except Exception as error:  # A hang or no chip. The form is not used this time.
+        raise Unchecked from error
 
 
 def take(
@@ -362,6 +368,9 @@ def take(
     except Refused as error:
         part.unlink(missing_ok=True)
         return 400, str(error)
+    except Unchecked:  # The app sends a file once per job, so each job tries once at most.
+        part.unlink(missing_ok=True)
+        return 503, "unchecked"
     except OSError:
         part.unlink(missing_ok=True)
         return 500, "disk"

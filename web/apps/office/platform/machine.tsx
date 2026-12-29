@@ -16,6 +16,7 @@ import {
   NETWORK_GAMES,
   NETWORK_MISSED,
   NETWORK_PART,
+  NETWORK_RELEASED_FAILING,
   NETWORK_WORSE,
   NETWORKS_WORD,
 } from "../../../../src/copy";
@@ -133,6 +134,8 @@ function exception(one: Exception) {
       return `${PART[one.part]}: ${one.what} stuck for ${nights(one.nights)}`;
     case "broken":
       return `${PART[one.part]}: failing for ${nights(one.nights)}`;
+    case "released":
+      return `${PART[one.part]}: ${NETWORK_RELEASED_FAILING}`;
     case "uncounted":
       return `${PART.numbers}: not counted yet`;
   }
