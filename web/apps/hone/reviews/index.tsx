@@ -142,7 +142,7 @@ export function Reviews(props: Props) {
     () => reviewsModel(data, subject),
     [data, subject],
   );
-  const root = useOrigin(props.origin);
+  const root = useOrigin(props.origin, visit.list && ".hone-reviews__film");
   const finding =
     findings.find((f) => f.key === visit.detail) ?? findings.at(0);
   const habit = finding?.key;
@@ -1023,10 +1023,6 @@ function FilmList({
 }) {
   const [picked, choose] = useState(start ?? "all");
   const [whole, show] = useState(false);
-  const top = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    if (start) top.current?.scrollIntoView({ block: "start" });
-  }, [start]);
   const options = LISTS.map((option) => ({
     ...option,
     count: film.filter((d) => option.value === "all" || d.list === option.value)
@@ -1036,7 +1032,7 @@ function FilmList({
   const rows = film.filter((d) => kind === "all" || d.list === kind);
   if (!film.length) return null;
   return (
-    <section ref={top} className="hone-reviews__film">
+    <section className="hone-reviews__film">
       <h2 className="hone-date__h">Film</h2>
       {options.length > 2 && (
         <Chips
