@@ -22,6 +22,8 @@ import tarfile
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
 VIDEO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -300,6 +302,62 @@ class Rounds(unittest.TestCase):
         (folder / "head.json").write_text('{"parts": {}}')
         (folder / "numbers.json").write_text("[]")
         (folder / "solver.json").write_text('{"looks": [], "reads": {}}')
+
+
+@unittest.skipUnless(INSTALLED, "Needs what teaching needs installed (teach/requirements.txt)")
+class Noise(unittest.TestCase):
+    """A judge that is off today's by just what noise explains: the exam lets it through,
+    choosing does not."""
+
+    def setUp(self) -> None:
+        sys.path.insert(0, str(VIDEO / "teach"))
+        from parts import puck
+
+        self.puck = puck
+        held = tempfile.TemporaryDirectory()
+        self.addCleanup(held.cleanup)
+        self.work = Path(held.name)
+        (self.work / "chance").mkdir()
+        self.round = SimpleNamespace(work=self.work, onnx=None, sets=None, check=lambda: None)
+        self.old = {"seen_in_play": 20.0, "record": 40.0, **dict.fromkeys(puck.WRONG, 1.0)}
+        wrong = {name: 1.0 + puck.NOISE[bar] for name, bar in puck.WRONG.items()}
+        self.near = {"seen_in_play": 30.0, "record": 50.0, **wrong}
+
+    def exam(self, right: int, wrong: int) -> dict:
+        got = {"today": dict(self.old), "candidate": dict(self.near)}
+        drawn = iter(([[479, 1000, 158, 60000]], [[right, 1000, wrong, 60000]]))
+        with (
+            mock.patch.object(self.puck, "figures", return_value=got),
+            mock.patch.object(self.puck, "told", side_effect=lambda *_: next(drawn)),
+        ):
+            return self.puck.exam(self.round, [])[2]
+
+    def test_the_exam_leaves_room_for_noise(self) -> None:
+        self.assertEqual([name for name, met in self.exam(470, 214).items() if not met], [])
+        self.assertEqual(
+            [name for name, met in self.exam(469, 215).items() if not met],
+            ["drawn games, right", "drawn games, wrong"],
+        )
+        self.near |= {name: self.near[name] + 0.01 for name in self.puck.WRONG}
+        self.assertEqual(sum(not met for met in self.exam(470, 214).values()), 4)
+
+    def test_choosing_leaves_none(self) -> None:
+        import torch
+
+        def figures(_round, _games, judges: dict) -> dict:
+            return {name: dict(self.old if name == "today" else self.near) for name in judges}
+
+        def net(_file) -> SimpleNamespace:
+            return SimpleNamespace(o=[SimpleNamespace(bias=torch.zeros(1))])
+
+        with (
+            mock.patch.object(self.puck, "figures", figures),
+            mock.patch.object(self.puck, "net", net),
+            mock.patch.object(self.puck, "export"),
+            mock.patch.object(self.puck, "stop_at", return_value=Path("kept")),
+        ):
+            said = self.puck.choose(self.round, [])
+        self.assertEqual((said["fits"], said["after"]["held"]), (False, 0), said)
 
 
 if __name__ == "__main__":
