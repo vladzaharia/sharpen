@@ -145,4 +145,9 @@
       outline: 2px solid Highlight;
     }
   }
+  @media (prefers-reduced-motion: reduce) {
+    .hone-drills__name::before {
+      transition: none;
+    }
+  }
 }

@@ -232,7 +232,7 @@ function FilmCut({
   jump,
   watch,
 }: {
-  jump: LearningJump;
+  jump: Extract<LearningJump, { kind: "replay" }>;
   watch?: (jump: LearningJump) => void;
 }) {
   const time = filmClock(jump.at);
