@@ -26,6 +26,7 @@ import {
   dropInWeek,
   goerIds,
   krakenDoc,
+  saidTimes,
   WEEK_MONDAY,
 } from "./stick-puck-fixtures";
 
@@ -115,14 +116,68 @@ describe("one arena's post", () => {
       ahead.map((_, at) => (at ? "open" : "next")),
     );
     expect(json(all(other).pictures)).not.toMatch(CLOCK);
-    // The words say the times and count the others, all of them once.
-    const words = said(week);
-    const [, rest = "0"] = /(\d+) more time/.exec(words) ?? [];
-    expect([...words.matchAll(CLOCK)].length + Number(rest)).toBe(
-      timesOf(week).length,
-    );
     expect(json(message)).toContain(SEATTLE.rinks[0]?.url as string);
     expect(ids(message)).toEqual([goingWeekId("stick-puck", "2026-11-30")]);
+  });
+
+  it("lists every time of every rink, none counted", () => {
+    const [pat] = goerIds(1) as [string];
+    for (const make of [arenaWeek, dropInWeek])
+      for (const { id } of SEATTLE.rinks) {
+        const week = make(id, 0);
+        const times = timesOf(week);
+        if (!times.length) continue;
+        const listed = times.map(({ date, clock }) => `${date} ${clock}`);
+        for (const goes of [false, true]) {
+          if (goes) week.going.set(times[1]?.key ?? "", [pat]);
+          const words = said(week);
+          expect(saidTimes(words, week.today).toSorted()).toEqual(
+            listed.toSorted(),
+          );
+          expect(words).not.toMatch(/\d more/);
+        }
+      }
+  });
+
+  it("puts days with the same times into one line, and a time on two sheets once", () => {
+    const base = arenaWeek("kraken", 0);
+    const at = (day: number, time: string, surface = "Rink 1"): Session => {
+      const startsAt = zonedEpoch(`2026-12-${14 + day}`, `${time}:00`, LA);
+      if (startsAt === null) throw new Error("time");
+      const ref = `${day}-${time}-${surface}`;
+      return {
+        rinkId: "kraken",
+        ref,
+        kind: "stick-puck",
+        startsAt,
+        endsAt: startsAt + 3600,
+        surface,
+      };
+    };
+    const lines = (sessions: Session[]) =>
+      said({ ...base, sessions })
+        .split("\n")
+        .slice(3);
+    const early = ["06:15", "07:30", "11:45", "12:00", "20:15"];
+    expect(
+      lines([
+        ...[1, 2, 3].flatMap((day) => early.map((time) => at(day, time))),
+        at(3, "06:15", "Rink 2"),
+        at(0, "19:00"),
+        at(4, "19:00"),
+        at(5, "09:00"),
+        at(6, "09:00"),
+        at(6, "10:00"),
+      ]),
+    ).toEqual([
+      "**Tonight and Fri** 7:00 PM",
+      "**Tomorrow to Thu** 6:15, 7:30 and 11:45 AM, 12:00 and 8:15 PM",
+      "**Sat** 9:00 AM",
+      "**Sun** 9:00 and 10:00 AM",
+    ]);
+    expect(lines([0, 2, 5].map((day) => at(day, "06:15")))).toEqual([
+      "**Today, Wed and Sat** 6:15 AM",
+    ]);
   });
 
   it("names no sheet where the arena has one", () => {
@@ -322,8 +377,11 @@ describe("one arena's post", () => {
     const others = texts(message)
       .join("\n")
       .split("\n")
-      .filter((line) => /^\*\*Rink \d+\*\*, /.test(line));
+      .filter((line) => /^\*\*Rink \d+\*\*: /.test(line));
     expect(others).toHaveLength(18);
+    expect(others[0]).toMatch(
+      /: Today 5:00, 7:00 and 9:00\sAM\. Tomorrow to Sun 5:00 and 7:00\sAM$/,
+    );
   });
 
   it("says through which day a partly listed week is listed, never that it is over", () => {
@@ -673,7 +731,7 @@ describe("drop-in lines", () => {
         goalies: { left: 1, capacity: 2 },
       })),
     };
-    expect(said(week)).toContain("goalie spots only");
+    expect(said(week)).toContain("**Today** Goalie spots only at 5:00 AM");
     expect(ids(all(week))).toEqual([goingWeekId("drop-in", WEEK_MONDAY)]);
     expectRich(all(week));
   });
