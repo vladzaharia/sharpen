@@ -92,12 +92,13 @@ function store() {
 const HOME = "24004";
 const AWAY = "22824";
 const PAGES: Record<string, string> = { [HOME]: shoresys, [AWAY]: hansons };
+// Three of the first team wear 0 on the page, one of the second.
 const SIX = {
   skaters: [
-    0, 1, 13, 22, 34, 38, 39, 44, 46, 52, 54, 59, 60, 61, 76, 77, 78, 84, 88,
-    91, 94,
+    1, 13, 22, 34, 38, 39, 44, 46, 52, 54, 59, 60, 61, 76, 77, 78, 84, 88, 91,
+    94,
   ],
-  goalies: [0, 1, 38, 54],
+  goalies: [1, 38, 54],
 };
 const BROS = {
   skaters: [
@@ -129,6 +130,7 @@ type Sent = {
   key: string;
   cls: number;
   background?: boolean;
+  notBefore?: number;
 };
 
 function harness(storage: DurableObjectStorage) {
@@ -146,9 +148,9 @@ function harness(storage: DurableObjectStorage) {
       guildId: guild,
       fetch: "full",
       feed: () => ({
-        async request(guild, id, { key, cls, background }) {
+        async request(guild, id, { key, cls, background, notBefore }) {
           if (state.cut) throw new Error("Cut off");
-          sent.push({ guild, id, key, cls, background });
+          sent.push({ guild, id, key, cls, background, notBefore });
         },
         image: unused,
         scope: unused,
@@ -194,6 +196,11 @@ function harness(storage: DurableObjectStorage) {
   };
 }
 const FILMED = "2030-01-10T20:00";
+/** The league's starts are Pacific time, and a list counts from a page read 12 hours on. */
+const listedFrom = (start: string) =>
+  Temporal.PlainDateTime.from(start).toZonedDateTime("America/Los_Angeles")
+    .epochMilliseconds +
+  12 * HOUR;
 const TEAMS = [
   [HOME, "Shoresy's Six"],
   [AWAY, "Hanson Bros"],
@@ -240,6 +247,7 @@ describe("the numbers of a saved league game", () => {
           ),
           cls: 0,
           background: true,
+          notBefore: listedFrom(FILMED),
         })),
       );
       ctx.answerAll();
@@ -283,6 +291,59 @@ describe("the numbers of a saved league game", () => {
       expect(ctx.to.kept.has(last)).toBe(false);
     }));
 
+  it("reads a team's page once more, 12 hours after a game it was read too early for", () =>
+    run(async (ctx) => {
+      await ctx.day();
+      ctx.answerAll();
+      // This game started two hours before those pages were read.
+      const next = "2030-01-15T10:00";
+      game(ctx.sql, "53471", next);
+      ctx.to.films.add(next);
+      ctx.answer({}, page);
+      await ctx.day();
+      expect([...ctx.to.kept.keys()]).toEqual([FILMED]);
+      expect(ctx.sent).toHaveLength(2);
+      vi.setSystemTime(listedFrom(next) - 1);
+      ctx.core.storage.kv.put("saved-sheets-next", 0);
+      await ctx.day();
+      expect(ctx.sent).toHaveLength(2);
+      later(DAY);
+      await ctx.day();
+      expect(ctx.sent.slice(2).map((one) => one.notBefore)).toEqual([
+        listedFrom(next),
+        listedFrom(next),
+      ]);
+      for (const one of ctx.sent.slice(2)) ctx.answer({}, one);
+      await ctx.day();
+      expect(ctx.to.kept.get(next)).toEqual({ home: SIX, away: BROS });
+      later(DAY);
+      await ctx.day();
+      expect(ctx.sent).toHaveLength(4);
+    }));
+
+  it("asks for no page until a game it lacks is 12 hours old", () =>
+    run(async (ctx) => {
+      ctx.to.films.delete(FILMED);
+      const next = "2030-01-15T10:00";
+      game(ctx.sql, "53471", next);
+      ctx.to.films.add(next);
+      await ctx.day();
+      expect(ctx.sent).toEqual([]);
+      later(DAY);
+      await ctx.day();
+      expect(ctx.sent).toHaveLength(2);
+    }));
+
+  it("reads 0 as no number where two of a team wear it", () =>
+    run(async (ctx) => {
+      await ctx.day();
+      ctx.answerAll();
+      await ctx.day();
+      const { home, away } = ctx.to.kept.get(FILMED) as SavedSheet;
+      expect([...home.skaters, ...home.goalies]).not.toContain(0);
+      expect(away.skaters).toContain(0);
+    }));
+
   it("leaves out the number of anybody left out", () =>
     run(async (ctx) => {
       ctx.sql.exec(
@@ -310,8 +371,8 @@ describe("the numbers of a saved league game", () => {
       ctx.answerAll();
       await ctx.day();
       expect(ctx.to.kept.get(FILMED)?.home).toEqual({
-        skaters: SIX.skaters.filter((n) => ![0, 76, 91].includes(n)),
-        goalies: [1, 38, 54],
+        skaters: SIX.skaters.filter((n) => ![76, 91].includes(n)),
+        goalies: SIX.goalies,
       });
     }));
 
@@ -330,6 +391,24 @@ describe("the numbers of a saved league game", () => {
       ctx.answerAll();
       await ctx.day();
       expect(ctx.to.kept.get(FILMED)?.home.skaters).not.toContain(91);
+    }));
+
+  it("holds back numbers when somebody else is left out in another's place", () =>
+    run(async (ctx) => {
+      const leave = (table: string, ref: string) =>
+        ctx.sql.exec(
+          `INSERT INTO ${table}(provider,league_ref,player_ref) VALUES(?,'9941',?)`,
+          provider,
+          ref,
+        );
+      leave("forgotten_league_players", "684790");
+      await ctx.day();
+      ctx.answerAll();
+      ctx.sql.exec("DELETE FROM forgotten_league_players");
+      leave("forgotten_league_players", "664622");
+      await ctx.day();
+      expect(ctx.to.puts).toEqual([]);
+      expect(JSON.stringify(ctx.stored())).not.toMatch(/684790|664622/);
     }));
 
   it.each<[string, Partial<FeedResponse>, string]>([

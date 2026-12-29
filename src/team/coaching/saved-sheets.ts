@@ -1,9 +1,11 @@
 // The sweater numbers of both teams' season, for the league games whose film the learning store holds. Once a day, and
 // when a results page brings new games, the server names its final games and the store says which of them lack their
-// numbers. Each of their teams' page of the season is asked for behind everything else, at most once a week; the league's
-// feed often has it from the division read. Names are dropped as the page arrives.
+// numbers. Each of their teams' page of the season is asked for behind everything else, at most once a week and once
+// more after a game it was read too early for; the league's feed often has it from the division read. Names are dropped
+// as the page arrives.
 import type { Core } from "../../core/module";
 import type { Env } from "../../env";
+import { sha256Hex } from "../../sha256";
 import { leagueDay } from "../league/feed";
 import { effectiveScope } from "../league/jobs";
 import type { FeedResponse } from "../league/provider";
@@ -46,12 +48,14 @@ type Asked = {
   outcome: "partial" | "refused" | null;
 };
 type Dressed = SavedSheet["home"];
-/** As a row keeps them: with how many people of the league were left out then. */
-type Held = Dressed & { out: number };
+/** As a row keeps them: with when the page was read, and a hash of who of the league was left out then. */
+type Held = Dressed & { at: number; out: string };
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const WEEK = 7 * DAY;
+/** A list is of a game only when its page was read this long after the game's start. */
+const LISTED = 12 * HOUR;
 /** A team with fewer numbers than this has no list to go by. */
 const FEWEST = 8;
 /** The most games the store takes at once. */
@@ -152,6 +156,19 @@ const leftOut = (sql: Sql, provider: string, leagueRef: string) =>
       .map((found) => found.player_ref),
   );
 
+/** Tells one choice of people left out from another, without naming anybody. */
+const whoIsOut = (sql: Sql, provider: string, leagueRef: string) =>
+  sha256Hex(
+    new TextEncoder().encode(
+      JSON.stringify([...leftOut(sql, provider, leagueRef)].sort()),
+    ),
+  );
+
+const listedFrom = ({ provider, start }: Game) =>
+  Temporal.PlainDateTime.from(start).toZonedDateTime(
+    leagueSource(provider)?.zone ?? "America/Los_Angeles",
+  ).epochMilliseconds + LISTED;
+
 /** From the alarm: hands over what waits here and asks for what is missing. False when nothing was due. */
 export async function savedSheetsDay(core: Core): Promise<boolean> {
   const { storage, env, league } = core;
@@ -211,11 +228,13 @@ async function lookUp(
   const named = games.map(said);
   const { films, games: places } = await within(store.wants(named));
   const known = new Map(asked(sql).map((row) => [refs(row).join(), row]));
-  const teams = new Map<string, { team: string; row: Asked }>();
+  // `from`: of the team's games that can be listed by now, when the newest was.
+  const teams = new Map<string, { team: string; row: Asked; from: number }>();
   const sheets: Handed[] = [];
   for (const [place, game] of games.entries()) {
     if (!places.includes(place)) continue;
     const { provider, league_ref, season_ref } = game;
+    const from = listedFrom(game);
     const [home, away] = [game.home_ref, game.away_ref].map((team) => {
       const game_ref = `${season_ref}/${team}`;
       const ref = refs({ provider, league_ref, game_ref }).join();
@@ -223,11 +242,18 @@ async function lookUp(
         ...{ provider, league_ref, season_ref, game_ref },
         ...{ key: "", next_at: 0, numbers: null, outcome: null },
       };
-      teams.set(ref, { team, row });
+      const ripe = from <= now ? from : 0;
+      teams.set(ref, {
+        team,
+        row,
+        from: Math.max(ripe, teams.get(ref)?.from ?? 0),
+      });
       if (!row.numbers || row.next_at <= now) return undefined;
+      const { at, out, ...held } = JSON.parse(row.numbers) as Held;
       // Numbers from before somebody else was left out may still hold theirs.
-      const { out, ...held } = JSON.parse(row.numbers) as Held;
-      return out === leftOut(sql, provider, league_ref).size ? held : undefined;
+      return at >= from && out === whoIsOut(sql, provider, league_ref)
+        ? held
+        : undefined;
     });
     if (home && away) sheets.push({ game: place, sheet: { home, away } });
   }
@@ -241,8 +267,11 @@ async function lookUp(
     sql.exec(`DELETE FROM hone_saved_sheets WHERE ${ONE}`, ...refs(row));
   }
   const scope = effectiveScope(core, league.fetch);
-  for (const { team, row } of teams.values())
-    if (row.next_at <= now) await ask(core, league, scope, team, row, now);
+  for (const { team, row, from } of teams.values()) {
+    const early = row.numbers && (JSON.parse(row.numbers) as Held).at < from;
+    if (from && (row.next_at <= now || early))
+      await ask(core, league, scope, team, row, from, now);
+  }
   return { films, tied: places.length };
 }
 
@@ -268,6 +297,7 @@ async function ask(
   scope: ReturnType<typeof effectiveScope>,
   team: string,
   row: Asked,
+  from: number,
   now: number,
 ) {
   const { provider, league_ref: leagueRef, season_ref: seasonRef } = row;
@@ -290,14 +320,13 @@ async function ask(
     ...[provider, leagueRef, seasonRef, row.game_ref, request.key],
     now + WEEK,
   );
-  await league
-    .feed(provider)
-    .request(
-      league.guildId,
-      `saved-numbers:${team}`,
-      { ...request, cls: 0, background: true },
-      scope,
-    );
+  await league.feed(provider).request(
+    league.guildId,
+    `saved-numbers:${team}`,
+    // A copy read before then does not serve.
+    { ...request, cls: 0, background: true, notBefore: from },
+    scope,
+  );
 }
 
 /**
@@ -338,6 +367,9 @@ function seasonNumbers(
       )
       .map((p) => p.number),
   );
+  // Where two of a team wear 0, it is what the page says for no number.
+  const zeros = [...skaters, ...goalies].filter((p) => p.number === 0);
+  if (new Set(zeros.map((p) => p.playerRef)).size > 1) out.add(0);
   const of = (lines: { number?: number }[]) =>
     [
       ...new Set(
@@ -394,7 +426,8 @@ export function savedSheetsResponse(
       `UPDATE hone_saved_sheets SET numbers=?,next_at=?,outcome=NULL WHERE ${ONE}`,
       JSON.stringify({
         ...numbers,
-        out: leftOut(sql, row.provider, row.league_ref).size,
+        at: response.fetchedAt,
+        out: whoIsOut(sql, row.provider, row.league_ref),
       }),
       Math.max(response.fetchedAt + WEEK, Date.now() + DAY),
       ...refs(row),
