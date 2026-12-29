@@ -46,6 +46,7 @@ from .contract import (
     validate,
     whole_film,
 )
+from .cut import MAX_WAIT_SECONDS, SHORT_SECONDS
 from .director import Observation
 from .keep import Keep
 from .media import Halves, RecordingGate, Usage, acquire
@@ -261,7 +262,10 @@ def _given(job: Record, raw: Path, gate: RecordingGate | None, usage: Usage) -> 
     def checked(part: Path, piece: Record) -> Video:
         source = {"path": str(part), "angle": "rink", "offset": 0}
         film = probe(0, source, panorama=True, ordered=True)
-        require(abs(film.duration_ms - piece["seconds"] * 1000) <= 1000, "whole_broken")
+        # A length nobody measured is the game's own: a cut may start and end that much inside it.
+        short = MAX_WAIT_SECONDS + SHORT_SECONDS if piece.get("nominal") else 1
+        length = film.duration_ms / 1000
+        require(piece["seconds"] - short <= length <= piece["seconds"] + 1, "whole_broken")
         return film
 
     if len(parts) == 1:

@@ -45,7 +45,7 @@ export type LessonsOrder = {
   recordOnly: true;
   saved: [];
   /** The film's pieces in order. `offset`: how far into its game a piece's first picture is, in seconds. */
-  whole: (Given & { offset: number; seconds: number })[];
+  whole: (Given & { offset: number; seconds: number; nominal?: true })[];
   /** `record` alone, without cuts, is a second reading. */
   keep: (Part | "record")[];
   weights?: Partial<Record<Part, Net>>;
@@ -263,6 +263,7 @@ export type Unread = {
     sha256: string;
     offset: number;
     seconds: number;
+    nominal?: true;
   }[];
   /** Of the film program that is online. */
   tries: number;
@@ -329,13 +330,10 @@ export function lessonsOrder(
     },
     recordOnly: true,
     saved: [],
-    whole: film.pieces.map(({ bytes, sha256, offset, seconds }, file) => ({
+    whole: film.pieces.map(({ file: _, ...piece }, file) => ({
       file,
       name: "film",
-      bytes,
-      sha256,
-      offset,
-      seconds,
+      ...piece,
     })),
     keep,
     weights: { numbers: asNet(nets.numbers), puck: asNet(nets.puck) },
