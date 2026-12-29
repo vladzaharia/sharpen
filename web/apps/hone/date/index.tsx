@@ -63,6 +63,7 @@ import { type HubData, opened, type Visit } from "../data";
 import {
   DrillReel,
   DrillRuler,
+  DrillStill,
   FilmMoments,
   FilmStill,
   momentStills,
@@ -135,6 +136,7 @@ import {
   subjectOf,
   watchVisit,
 } from "./model";
+import { Play } from "./play";
 import { Report } from "./report";
 import { Resources, resourceCount } from "./resources";
 import {
@@ -230,6 +232,7 @@ export function DatePage(props: Props) {
   });
   const clips = model.clips;
   const clip = shownClip(clips, watched.game === game ? watched : {}, habit);
+  const tape = useTape(clip, props.clip);
   const pick = (next: DateClip) => {
     watch({ game, id: next.id, habit: next.habit });
     if (next.habit !== habit) here({ detail: next.habit });
@@ -696,7 +699,8 @@ export function DatePage(props: Props) {
           under={who}
         >
           <Film
-            {...{ props, model, clip, half, habit }}
+            {...{ data, model, clip, half, habit }}
+            {...tape}
             blank={picture}
             step={(next) => next && pick(next)}
             onReport={mayReport ? begin : undefined}
@@ -843,6 +847,12 @@ export function DatePage(props: Props) {
         </Head>
       </div>
       <div className="hone-date__aside">
+        {/* A clip that is a file of its own has no replay around it. */}
+        {beside && clip && !clip.plain && setup && (
+          <Play film={tape.film} clip={clip}>
+            <DrillStill drill={setup.x} />
+          </Play>
+        )}
         {!beside && told}
         {subject.kind !== "team" && (spent || official || puck.length > 0) && (
           <section>
@@ -1160,38 +1170,14 @@ function useBeside(root: RefObject<HTMLElement | null>, origin?: Origin) {
   return beside;
 }
 
-/** The clip on top, with the drill over it in the other half. */
-function Film({
-  props: { data, clip: load },
-  model,
-  clip,
-  half,
-  habit,
-  blank,
-  step,
-  onReport,
-}: {
-  props: Props;
-  model: DateModel;
-  clip?: DateClip;
-  half: Half;
-  habit?: DateClip["habit"];
-  /** What stands in the place of a clip. */
-  blank: ReactNode;
-  step: (clip?: DateClip) => void;
-  onReport?: () => void;
-}) {
+/** The film of one clip, for the picture and for the ice beside it. */
+function useTape(clip: DateClip | undefined, load: Props["clip"]) {
   const angles = useContext(AngleContext);
   const plain = usePlainClips(load);
   const { start = 0, decision = 0 } = clip?.moment ?? {};
   const length = clip?.plain ? plain.lengths[clip.id] : undefined;
   const end = length ? start + length : (clip?.moment.end ?? 1);
-  const none = useMemo(() => {
-    const film = new Playhead({ id: "", start, end }, decision);
-    film.fail("gone");
-    return film;
-  }, [start, end, decision]);
-  const tape = useFilm(
+  const film = useFilm(
     {
       id: clip?.film ?? "",
       start,
@@ -1202,13 +1188,48 @@ function Film({
   );
   // A file that was asked to play goes on when its length is known.
   const now = clip?.id;
-  const last = useRef({ now, tape });
+  const last = useRef({ now, film });
   useLayoutEffect(() => {
     const before = last.current;
-    last.current = { now, tape };
-    if (before.now === now && before.tape !== tape && before.tape.state.playing)
-      tape.play();
-  }, [now, tape]);
+    last.current = { now, film };
+    if (before.now === now && before.film !== film && before.film.state.playing)
+      film.play();
+  }, [now, film]);
+  return { film, angles: clip?.plain ? plain.angles : angles };
+}
+
+/** The clip on top, with the drill over it in the other half. */
+function Film({
+  data,
+  film,
+  angles,
+  model,
+  clip,
+  half,
+  habit,
+  blank,
+  step,
+  onReport,
+}: {
+  data: HubData;
+  film: Playhead;
+  angles: ReturnType<typeof useTape>["angles"];
+  model: DateModel;
+  clip?: DateClip;
+  half: Half;
+  habit?: DateClip["habit"];
+  /** What stands in the place of a clip. */
+  blank: ReactNode;
+  step: (clip?: DateClip) => void;
+  onReport?: () => void;
+}) {
+  const { start, end } = film.source;
+  const { decision = 0 } = clip?.moment ?? {};
+  const none = useMemo(() => {
+    const film = new Playhead({ id: "", start, end }, decision);
+    film.fail("gone");
+    return film;
+  }, [start, end, decision]);
   const recorded = useRecorded(clip, clip?.habit ?? "onTime");
   const { near, pictures } = useStills(clip ? momentStills(clip.item) : {});
   const parts = clip?.moment.sequence && {
@@ -1232,12 +1253,12 @@ function Film({
     half === "happened" &&
     model.subject.kind === "personal" &&
     data.cues?.some(
-      (c) => c.drawing && c.habit === clip?.habit && c.clip === now,
+      (c) => c.drawing && c.habit === clip?.habit && c.clip === clip?.id,
     );
   if (!clip && !drawn) return <div className="hone-date__reel">{blank}</div>;
   const cut = (
     <Clip
-      film={clip ? tape : none}
+      film={clip ? film : none}
       label={label}
       picture={pictures.decision ?? pictures.before}
       near={near}
@@ -1279,7 +1300,7 @@ function Film({
     >
       {clip && parts && same.length > 0 && (
         <FilmMoments
-          film={tape}
+          film={film}
           moment={parts}
           times={stamps([parts.before, parts.decision, parts.after])}
           plain
@@ -1289,7 +1310,7 @@ function Film({
   );
   return (
     <div className="hone-date__reel">
-      <AngleContext value={clip?.plain ? plain.angles : angles}>
+      <AngleContext value={angles}>
         {told && recorded ? recorded(cut) : cut}
       </AngleContext>
     </div>
