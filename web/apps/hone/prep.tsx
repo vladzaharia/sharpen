@@ -1,7 +1,6 @@
 import { ChevronRight, Film, ListPlus, Maximize, Tv } from "lucide-react";
 import { Button, Crest } from "../../../packages/ui/src";
 import { paintProps } from "../../../packages/ui/src/paint";
-import { ALL_DATES } from "../../../src/copy";
 import {
   benchReads,
   forGame,
@@ -10,6 +9,7 @@ import {
 import type { Metric } from "../../../src/team/coaching/topics";
 import type { HoneGame } from "../../../src/team/coaching/view";
 import { dayLabel } from "../../team/format";
+import { ALL_FILM } from "./one/names";
 import { Row, Rows } from "./one/row";
 import { Bench } from "./prep-bench";
 import { Board, Jobs } from "./prep-board";
@@ -226,7 +226,7 @@ export function After({ surface, game }: { surface: Surface; game?: string }) {
         {visit && (
           <Row
             still={<Tv aria-hidden />}
-            name={ALL_DATES}
+            name={ALL_FILM}
             end={to}
             onOpen={() => visit({ page: "replays" })}
           />

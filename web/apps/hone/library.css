@@ -135,6 +135,22 @@
     --h: 158px;
     margin: 12px calc(var(--pad-r) * -1) 0 calc(var(--pad) * -1);
   }
+  /* Drawn large: the sweaters are what one sees first. */
+  .hone-library
+    .hone-library__ice[data-near]
+    > .hone-library__ice-in
+    > .hone-library__cut
+    > .hone-drills__still
+    > svg {
+    scale: 1.35;
+  }
+  .hone-library__facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 18px;
+    margin: 14px 0 0;
+    font: 600 1rem / 1.3 var(--body);
+  }
   .hone-library__duo {
     display: flex;
     flex-wrap: wrap;
@@ -1043,6 +1059,19 @@
     }
   }
 
+  /* A session's two pictures are as tall as the button beneath allows. */
+  .hone-library__place .hone-library__first > .hone-library__ice[data-near] {
+    --h: clamp(110px, calc(100svh - 690px), 216px);
+  }
+  @media (min-height: 700.01px) and (max-width: 47.99em) {
+    .hone-library__place .hone-library__first > .hone-library__ice[data-near] {
+      --h: clamp(96px, calc(100svh - 684px), 200px);
+      & + .ui-poster {
+        --tall: 0.17;
+      }
+    }
+  }
+
   /* The plan's bar takes a row of the first screen: what leads stands closer. */
   @media (min-height: 700.01px) and (max-width: 47.99em) {
     .hone-library:has(.hone-library__planfoot) {
@@ -1067,7 +1096,9 @@
     .hone-library__place .hone-library__clip {
       --reel: 76px;
     }
-    .hone-library__place .hone-library__first > .hone-library__ice {
+    .hone-library__place
+      .hone-library__first
+      > .hone-library__ice:is([data-near], *) {
       --h: 84px;
     }
     .hone-library__first > :is(.hone-start, .hone-library__duo) {

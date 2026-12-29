@@ -40,6 +40,10 @@
     gap: 8px;
     min-inline-size: 0;
   }
+  /* A long heading climbs towards what stands above it. */
+  .hone-date section:has(> .hone-strength) {
+    margin-block-start: 12px;
+  }
   .hone-date__h {
     margin: 0;
     font: 900 1.75rem / 1 var(--heading);
@@ -199,6 +203,13 @@
   /* The drill covers the film to the point. */
   .hone-date__drill .hone-reel__cut {
     block-size: 100%;
+  }
+  /* Boards that would stand inside the picture stand at its edge. */
+  .hone-date__drill .hone-rink {
+    margin-inline-start: calc(
+      max(0px, 50% - var(--w) * (0.5 + var(--after, 9))) -
+      max(0px, 50% - var(--w) * (0.5 + var(--before, 9)))
+    );
   }
 
   .hone-date .hone-head__under > :first-child {
@@ -436,6 +447,19 @@
 
   .hone-date__ways {
     min-inline-size: 0;
+  }
+  /* What a special theme hangs at the seam stays clear of the row's sign. */
+  @media screen and (forced-colors: none) {
+    .hone-date__ways
+      .list-row[data-wear]:is(:root[data-worn]:not([data-volume="calm"]) *):not(
+        [data-plain] *
+      ),
+    .hone-date__aside
+      .list-row[data-wear]:is(:root[data-worn]:not([data-volume="calm"]) *):not(
+        [data-plain] *
+      ) {
+      padding-inline-start: 8px;
+    }
   }
   .hone-date__ways .list-row {
     padding-inline: 0;

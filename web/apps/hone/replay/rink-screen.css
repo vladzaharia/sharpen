@@ -85,9 +85,8 @@
       background: var(--film);
       color: var(--film-ink);
     }
-    & .hone-room__compare .hone-answer__switch {
+    & .hone-room__compare .hone-half {
       --slab-height: 44px;
-      margin: 0;
     }
     &[data-view="answer"]:has(.hone-room__compare:not(:empty))
       .hone-room__panel--moment {

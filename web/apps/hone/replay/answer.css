@@ -151,6 +151,38 @@
     overflow: clip;
     background: var(--block);
   }
+  /* The light ice of every drill: its colors come with the drawing. */
+  .hone-answer__rink[data-whole] {
+    --beyond: var(--film);
+    --quiet: color-mix(in srgb, var(--route) 34%, var(--sheet));
+    --tail: color-mix(in srgb, var(--mark) 42%, var(--sheet));
+    background: var(--sheet);
+  }
+  .hone-answer__rink[data-whole] {
+    .hone-answer__ice {
+      stroke: var(--rink-red);
+    }
+    .hone-answer__ice [data-net],
+    .hone-answer__ice [data-out] {
+      stroke: var(--mark);
+    }
+    .hone-answer__way [data-way="done"] {
+      stroke: var(--route);
+    }
+    .hone-answer__way [data-head] {
+      fill: var(--route);
+    }
+    .hone-answer__way [data-way="puck"] {
+      stroke: var(--mark);
+    }
+    .hone-answer__puck {
+      background: var(--mark);
+      box-shadow: 0 0 0 max(1.5px, calc(var(--man) * 0.05)) var(--sheet);
+    }
+  }
+  .hone-answer__rink[data-whole] + button {
+    --focus: var(--black);
+  }
   .hone-answer__rink > svg {
     position: absolute;
     inset: 0;
@@ -353,9 +385,6 @@
   }
 
   @media (min-width: 768px) {
-    .hone-answer__switch {
-      --slab-height: 56px;
-    }
     .hone-answer__line {
       font-size: 1.0625rem;
     }

@@ -11,17 +11,25 @@ export function Strip({
   drills,
   open,
   film,
+  near,
 }: {
   drills: DrillChoice[];
   open?: (drill: DrillChoice) => void;
   /** A piece of film, ahead of the drills. */
   film?: ReactNode;
+  /** Drawn large: only the first two pieces, cut close to their marks. */
+  near?: boolean;
 }) {
+  const shown = near ? drills.slice(0, film ? 1 : 2) : drills;
   return (
-    <span className="hone-library__ice" aria-hidden={open ? undefined : true}>
+    <span
+      className="hone-library__ice"
+      data-near={near || undefined}
+      aria-hidden={open ? undefined : true}
+    >
       <span className="hone-library__ice-in">
         {film}
-        {drills.map((drill, at) => {
+        {shown.map((drill, at) => {
           const style = { "--m": drill.x.minutes } as CSSProperties;
           const key = `${drill.i} ${at}`;
           return open ? (

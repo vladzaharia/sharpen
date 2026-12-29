@@ -121,7 +121,7 @@ describe("a game without film", () => {
     const words = (html: string) => html.replace(/<[^>]*>/g, "");
     const html = renderToStaticMarkup(<GoneFilm heading={heading} />);
     expect(words(html)).toContain("Film not found");
-    expect(ways(html)).toEqual(["Game replays"]);
+    expect(ways(html)).toEqual(["All film"]);
     expect(
       ways(renderToStaticMarkup(<GoneFilm heading={heading} session />)),
     ).toEqual(["Scrimmages"]);

@@ -4,7 +4,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
-    background: var(--block);
+    background: var(--ground);
     color: var(--ink);
   }
   .hone-scout > * {
@@ -43,8 +43,21 @@
     transform: skewY(var(--slope));
     transform-origin: 0 100%;
   }
+  /* A long heading climbs towards what stands above it. */
+  .hone-scout__part:has(> .hone-strength):not(:first-child) {
+    margin-block-start: 16px;
+  }
   .hone-scout__part .list-rows {
     --list-inset: 0px;
+  }
+  /* What a special theme hangs at the seam stays clear of the row's words. */
+  @media screen and (forced-colors: none) {
+    .hone-scout
+      .list-row[data-wear]:is(:root[data-worn]:not([data-volume="calm"]) *):not(
+        [data-plain] *
+      ) {
+      padding-inline-start: 8px;
+    }
   }
   .hone-scout__score {
     margin: 0;
@@ -263,9 +276,38 @@
     --reel-least: 0px;
     --reel: clamp(132px, calc(100dvh - 710px), 62.5cqi);
   }
+  /* The keys of the drawn play run from edge to edge, as the film's do. */
+  .hone-scout .hone-prep__keys {
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+    background: var(--film);
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+    :is(.hone-answer__row, .hone-answer__steps) {
+      transform: none;
+    }
+    .hone-answer__steps > button:first-child {
+      padding-inline-start: var(--pad);
+    }
+  }
   @container hone-scout (min-width: 34rem) {
     .hone-scout .hone-prep__habit {
-      --reel: clamp(132px, calc(100dvh - 760px), 62.5cqi);
+      --reel: clamp(132px, calc(100dvh - 760px + var(--more, 0px)), 62.5cqi);
+    }
+    /* Keys and steps are one bar here. The ice takes the room of the other, so
+       the switch under it stays where it is. */
+    .hone-scout .hone-prep__habit:has(.hone-prep__stage[data-side="do"]) {
+      --more: 46px;
+    }
+    .hone-scout .hone-prep__keys:has(> .hone-prep__strip:not(:empty)) {
+      display: grid;
+      grid-template-columns: 236px minmax(0, 1fr);
+      padding-inline-end: var(--pad-r);
+      .hone-answer__steps {
+        padding-block-start: 0;
+      }
+      .hone-answer__steps > button:first-child {
+        padding-inline-start: 9px;
+      }
     }
   }
   /* Four signs stand in one row, in large letters two and two. */
@@ -307,7 +349,7 @@
         /* The headline is taller on the widest pages. */
         --reel: clamp(
           132px,
-          calc(100dvh - 694px - max(0px, 18cqi - 146px)),
+          calc(100dvh - 694px + var(--more, 0px) - max(0px, 18cqi - 146px)),
           62.5cqi
         );
       }
