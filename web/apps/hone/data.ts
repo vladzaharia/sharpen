@@ -86,7 +86,6 @@ export type Visit = {
   run?: true;
   resource?: string;
   lesson?: string;
-  followMine?: boolean;
   /** The other half of one date: what to do. */
   half?: "do";
   /** The clip a date opens on. Never in an address. */
