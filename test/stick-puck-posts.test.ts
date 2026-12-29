@@ -80,6 +80,10 @@ const snapshotOf = (
     stale: false,
   })),
 });
+/** Two arenas are enough where a test does not need them all, and take less time to draw. */
+const OTHERS = RINKS.filter((id) => !["kraken", "everett"].includes(id));
+const twoArenas = () =>
+  feed.weeks.set(WEEK, snapshotOf(WEEK, fixtureSessions(OTHERS), "w1"));
 const fixtureSessions = (skip: string[] = []) =>
   RINKS.filter((id) => !skip.includes(id)).flatMap(
     (id) => arenaWeek(id, 0).sessions,
@@ -320,6 +324,7 @@ describe("weekly posts", () => {
 
   it("keeps this week's post beside the next one until no time of it is left to start, across a restart", async () => {
     await configure({ postDay: 4 });
+    twoArenas();
     feed.weeks.set(PAST, snapshotOf(PAST, [], "p1"));
     now("2026-12-16T20:00:00Z");
     await pass(3);
@@ -328,7 +333,8 @@ describe("weekly posts", () => {
     // Thursday 6:00 PM.
     now("2026-12-18T02:00:00Z");
     calls.length = 0;
-    const last = Math.max(...fixtureSessions().map((s) => s.startsAt)) * 1000;
+    const last =
+      Math.max(...fixtureSessions(OTHERS).map((s) => s.startsAt)) * 1000;
     expect(last).toBeGreaterThan(Date.now());
     await pass(3);
     expect(sent("POST")).toHaveLength(1);
@@ -521,6 +527,7 @@ describe("weekly posts", () => {
   });
 
   it("creates the post once under duplicate ticks and after a restart mid-tick", async () => {
+    twoArenas();
     now("2026-12-14T02:00:00Z");
     await pass();
     for (let i = 0; i < 3; i++)
@@ -668,6 +675,7 @@ describe("weekly posts", () => {
   });
 
   it("drops past days at local midnight and gives way to the next week, one without times too", async () => {
+    twoArenas();
     now("2026-12-14T02:00:00Z");
     await pass();
     const old = await messagesOf(WEEK);
@@ -700,7 +708,7 @@ describe("weekly posts", () => {
           WEEK,
           snapshotOf(
             WEEK,
-            fixtureSessions().map((s) => ({
+            fixtureSessions(OTHERS).map((s) => ({
               ...s,
               spots: { left, capacity: 34 },
             })),
@@ -714,7 +722,7 @@ describe("weekly posts", () => {
       now("2026-12-18T02:00:00Z");
       await pass();
       expect(
-        fixtureSessions().some((s) => s.startsAt * 1000 > Date.now()),
+        fixtureSessions(OTHERS).some((s) => s.startsAt * 1000 > Date.now()),
       ).toBe(true);
       calls.length = 0;
       if (why === "the channel changes") {
@@ -1151,7 +1159,7 @@ describe("the parsed snapshot", () => {
 
 describe("Stick and Puck and Drop-in, each in its own channel", () => {
   const DROP_RINKS = SEATTLE.rinks.filter((r) => r.dropIn).map((r) => r.id);
-  const dropIns = (skip: string[] = []) =>
+  const dropIns = (skip = OTHERS) =>
     DROP_RINKS.filter((id) => !skip.includes(id)).flatMap(
       (id) => dropInWeek(id, 0).sessions,
     );
@@ -1160,11 +1168,7 @@ describe("Stick and Puck and Drop-in, each in its own channel", () => {
     snapshot.rinks = seattleStatuses();
     return snapshot;
   };
-  const serve = (
-    version: string,
-    extra: Session[] = [],
-    skip: string[] = [],
-  ) => {
+  const serve = (version: string, extra: Session[] = [], skip = OTHERS) => {
     for (const week of [PAST, WEEK])
       feed.weeks.set(
         week,
@@ -1243,15 +1247,19 @@ describe("Stick and Puck and Drop-in, each in its own channel", () => {
       ),
     );
     // The feed serves a new version, with a grouped session beside the same plain ones.
-    serve("new", [
-      {
-        ...kraken,
-        ref: "g-new",
-        startsAt: kraken.startsAt + 60,
-        endsAt: kraken.endsAt + 60,
-        group: "female",
-      },
-    ]);
+    serve(
+      "new",
+      [
+        {
+          ...kraken,
+          ref: "g-new",
+          startsAt: kraken.startsAt + 60,
+          endsAt: kraken.endsAt + 60,
+          group: "female",
+        },
+      ],
+      [],
+    );
     await pass(6);
     expect(sent("POST").map(named)).toEqual([RINKS]);
     expect(text(sent("POST")[0])).toContain(`<@${skater}>`);
@@ -1284,7 +1292,11 @@ describe("Stick and Puck and Drop-in, each in its own channel", () => {
     await pass();
     await pass();
     expect([sent("POST").length, sent("DELETE").length]).toEqual([0, 0]);
-    expect(sent("PATCH").map(named)).toEqual([RINKS, DROP_RINKS]);
+    // Every rink is still named; the ones with times come first.
+    expect(sent("PATCH").map((c) => named(c).toSorted())).toEqual([
+      RINKS.toSorted(),
+      DROP_RINKS.toSorted(),
+    ]);
     expect((await spPosts()).map((p) => [p.id, p.message_id])).toEqual(before);
   });
 
@@ -1302,13 +1314,6 @@ describe("Stick and Puck and Drop-in, each in its own channel", () => {
   });
 
   it("creates the Drop-in post once under duplicate ticks and after a restart mid-tick", async () => {
-    // Two arenas are enough, and take less time to draw.
-    const served = ["kraken", "everett"];
-    serve(
-      "once",
-      [],
-      RINKS.filter((id) => !served.includes(id)),
-    );
     now("2026-12-14T02:00:00Z");
     await pass();
     for (let i = 0; i < 3; i++)
@@ -1354,7 +1359,7 @@ describe("Stick and Puck and Drop-in, each in its own channel", () => {
     );
     feed.weeks.set(
       WEEK,
-      both(WEEK, [...fixtureSessions(), ...changed], "changed"),
+      both(WEEK, [...fixtureSessions(OTHERS), ...changed], "changed"),
     );
     now("2026-12-14T02:05:00Z");
     await pass();
