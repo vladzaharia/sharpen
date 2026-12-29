@@ -39,6 +39,7 @@ import {
   type Beside,
   HEAD_NIGHTS,
   type Idle,
+  isMapped,
   lessonsOrder,
   type Made,
   type Night,
@@ -1945,7 +1946,11 @@ export class HoneLab extends DurableObject<Env> {
             seconds: one.piece_length ?? length - (one.piece_offset ?? 0),
             ...(one.piece_length === null && { nominal: true as const }),
           })),
-          tries: row.package === this.env.HONE_PACKAGE ? (row.tries ?? 0) : 0,
+          tries: !isMapped(row.sheet)
+            ? TRIES
+            : row.package === this.env.HONE_PACKAGE
+              ? (row.tries ?? 0)
+              : 0,
           cuts: night && row.night === night.day ? (row.cuts ?? 0) : 0,
         };
       });

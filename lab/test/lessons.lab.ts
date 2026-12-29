@@ -2,7 +2,9 @@ import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import rules from "../../video/teach/rules.json";
 import config from "../cloudflare.config.ts?raw";
+import list from "../leagues.json";
 import { doors } from "../src/doors";
+import { MAPS } from "../src/orders";
 import { most } from "../src/runner";
 import {
   ask,
@@ -237,6 +239,41 @@ describe("a reading", () => {
     await taken();
   });
 
+  it("rests from a rink that has no map, and holds up no other", async () => {
+    await saved(1, "2026-12-03", 6);
+    await idle();
+    expect(await rows("nights")).toMatchObject([{ idle_why: "resting" }]);
+    expect(await learned()).toMatchObject({ stuck: null, why: "resting" });
+    const film = await saved(2);
+    await taken();
+    expect(await rows("readings")).toMatchObject([{ film_id: film }]);
+  });
+
+  it("comes after the films that were never tried, once it failed", async () => {
+    const first = await saved(1, "2026-12-03");
+    const second = await saved(2);
+    await fail();
+    expect(await rows("readings")).toMatchObject([
+      { film_id: first, tries: 1 },
+    ]);
+    await taken();
+    expect(await rows("readings")).toContainEqual(
+      expect.objectContaining({ film_id: second }),
+    );
+  });
+
+  it("knows the sheet of every rink map there is", () => {
+    const files = Object.keys(
+      import.meta.glob("../../video/vision/rinks/*.json"),
+    ).map((path) => path.replace(/^.*\/|\.json$/g, ""));
+    expect(Object.keys(MAPS)).toEqual(files.sort());
+    expect(
+      Object.values(MAPS).every((sheet) =>
+        list.sheets.some(({ id }) => id === sheet),
+      ),
+    ).toBe(true);
+  });
+
   it("is not the film's fault when the machine is wanted, and comes twice a night", async () => {
     await saved(1);
     for (let n = 0; n < 2; n++) {
@@ -369,20 +406,17 @@ describe("a reading", () => {
   });
 
   it("does not hold up the others when its order cannot be sent", async () => {
-    const first = await saved(1, "2026-12-08");
+    await saved(1, "2026-12-08", 3);
     const next = await saved(2, "2026-12-09");
-    const sheet = (value: number) =>
-      runInDurableObject(lab(), (_, state) => {
-        state.storage.sql.exec(
-          `UPDATE films SET sheet = ? WHERE id = ?`,
-          value,
-          first,
-        );
-      });
-    await sheet(99);
-    // Three questions end a try, and two tries a night are all it gets.
-    for (let n = 0; n < 6; n++) expect((await ask()).status).not.toBe(200);
-    await taken();
+    const at = list.sheets.findIndex(({ id }) => id === 3);
+    const gone = list.sheets.splice(at, 1);
+    try {
+      // Three questions end a try, and two tries a night are all it gets.
+      for (let n = 0; n < 6; n++) expect((await ask()).status).not.toBe(200);
+      await taken();
+    } finally {
+      list.sheets.splice(at, 0, ...gone);
+    }
     expect(
       (await rows("readings")).filter(({ runner }) => runner),
     ).toMatchObject([{ film_id: next }]);

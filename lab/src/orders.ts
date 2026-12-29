@@ -12,6 +12,12 @@ export const READING_NEEDS = 45 * minute;
 export const CUTS = 2;
 /** Failed this often with one film program, a film rests until there is another. */
 export const TRIES = 3;
+/**
+ * The sheet each map of video/vision/rinks is of. A reading that finds no map gives no puck and fails at its very end,
+ * so a film from any other sheet rests until a release brings its map.
+ */
+export const MAPS: Record<string, number> = { r1: 3, r3: 7, r4: 1, r5: 2 };
+export const isMapped = (sheet: number) => Object.values(MAPS).includes(sheet);
 /** Not to be read in so many nights in a row, a head counts as missing. */
 export const HEAD_NIGHTS = 5;
 
@@ -283,8 +289,10 @@ export function nextOrder(
   const ready = films.filter(({ tries, cuts }) => tries < TRIES && cuts < CUTS);
   const teaches = (film: Unread) =>
     PARTS.some((part) => film[part] === "teach") ? 0 : 1;
+  // What failed once comes after what was never tried, so one bad film holds up no night.
   const [first] = ready.sort(
     (a, b) =>
+      a.tries - b.tries ||
       teaches(a) - teaches(b) ||
       a.starts_at.localeCompare(b.starts_at) ||
       a.game.localeCompare(b.game),
