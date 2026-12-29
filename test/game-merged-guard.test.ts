@@ -129,6 +129,7 @@ describe("tables that follow a merged game", () => {
         "sweaters",
         "team_events",
         "team_questions",
+        "who-comes",
       ].sort(),
     );
   });

@@ -686,6 +686,7 @@ import { lineupSettings } from "./team/smartmatch/method";
 import { currentSeason } from "./team/stats";
 import { passOver } from "./team/sub-asks";
 import { tellClash } from "./team/sub-messages";
+import { poolWhoComes } from "./team/who-comes/directory";
 import { teamMemberIds } from "./team/whos-in";
 import "./team/suspension-refresh";
 import {
@@ -1810,6 +1811,12 @@ export class Workshop extends DurableObject<Env> {
     this.directoryOnly();
     if (!isSnowflake(guildId)) throw new InputError("Choose a Discord server.");
     recordSummary(this.ctx.storage, guildId, cleanSummary(summary), Date.now());
+  }
+  /** Directory side: a server's sums of who came, replaced; answers with the total of all other servers'. */
+  platformWhoComes(guildId: string, body: unknown) {
+    this.directoryOnly();
+    if (!isSnowflake(guildId)) throw new InputError("Choose a Discord server.");
+    return poolWhoComes(this.ctx.storage.sql, guildId, body, Date.now());
   }
   /** Directory side: an operator's write, audited. */
   recordPlatformAction(entry: {
@@ -8351,7 +8358,7 @@ export class Workshop extends DurableObject<Env> {
         if (
           error instanceof DiscordError &&
           error.status === 403 &&
-          !/:gdedit:|^undone:|^final:edit:/.test(notice.id)
+          !/:gdedit:|^undone:|^final:edit:|^answers:/.test(notice.id)
         )
           sql.exec(
             "INSERT INTO dm_channels (user_id, blocked_at, checked_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET blocked_at = excluded.blocked_at, checked_at = excluded.checked_at",

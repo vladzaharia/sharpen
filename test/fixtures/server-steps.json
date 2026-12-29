@@ -27,6 +27,7 @@
   "core-0025-app-versions": "eaba41df201d",
   "core-0096-server-deletion": "dcedbdce5c2e",
   "core-0099-removed-people": "b1a565f7cadb",
+  "core-0100-who-comes": "e11422528a33",
   "sp-0001-tables": "65b47e906298",
   "sp-0002-cleanup": "156598fcb5bc",
   "sp-0003-drop-in": "9f7558519462",
@@ -151,5 +152,6 @@
   "team-0123-lineup-receipts": "b78edae7f972",
   "team-0124-clip-drawings": "ff99714865de",
   "team-0125-hone-again-busy": "c7408f0873b7",
-  "team-0126-rule-vectors": "3fda3ad11ffd"
+  "team-0126-rule-vectors": "3fda3ad11ffd",
+  "team-0129-who-comes": "067491a22d0e"
 }
