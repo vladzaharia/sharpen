@@ -5,6 +5,7 @@ from __future__ import annotations
 import errno
 import io
 import json
+import os
 import subprocess
 import tempfile
 import unittest
@@ -727,6 +728,31 @@ class FilmTests(unittest.TestCase):
                 with self.assertRaises(OSError):
                     watched.read(7200)
                 watched.close()
+
+    def test_a_file_without_its_pipe_is_closed(self) -> None:
+        board = opened(_stored("segment"))
+        real = tempfile.TemporaryFile
+        made: list[Any] = []
+
+        def kept(**how: Any) -> Any:
+            made.append(real(**how))
+            return made[-1]
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "film.mp4"
+            self._film(path)
+            watched = Boards([board], Path(folder))
+            # Only the name in this module: the decoder opens pipes of its own.
+            system = mock.Mock(wraps=os)
+            system.pipe.side_effect = OSError(errno.EMFILE, "none")
+            with (
+                mock.patch("vision.board.tempfile.TemporaryFile", side_effect=kept),
+                mock.patch("vision.board.os", system),
+            ):
+                self._watch(watched, path)
+            self.assertTrue(made)
+            self.assertTrue(all(file.closed for file in made))
+            watched.close()
 
 
 def _quick(t: float) -> Face:

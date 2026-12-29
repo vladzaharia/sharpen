@@ -619,7 +619,7 @@ describe("An automatically read scrimmage", () => {
         "INSERT INTO hone_numbers(job,person_id,number,goalie,color) VALUES(?,'t-d',9,0,1)",
         id,
       );
-      nameScrimmage(sql, "t", id, "game", { clips: [], rows: [...row(17)] });
+      nameScrimmage(sql, "t", id, "game", [...row(17)]);
       expect(named(sql)).toEqual(["t-d 9/1"]);
     }));
 
