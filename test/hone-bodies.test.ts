@@ -51,6 +51,7 @@ import {
   lateWait,
   withBody,
 } from "../src/team/coaching/record/store";
+import { versionsNow } from "../src/team/coaching/record/versions";
 import {
   mapBytes,
   movieBytes,
@@ -448,8 +449,9 @@ describe("the bodies of a film", () => {
   const drawn = { ...made.rink, id: "found-0123456789ab" };
   const sheet = { venue: "Sno-King Renton", surface: "Large Ice" };
 
-  it("hand the program a picture's own span and the map drawn from its film", async () => {
-    const map = JSON.stringify({ sheet_id: drawn.id, version: drawn.version });
+  const map = JSON.stringify({ sheet_id: drawn.id, version: drawn.version });
+  /** A film of a sheet whose map was drawn from a film and is kept. */
+  async function mapped(view?: number[]) {
     // Kept under the names the building's directory uses, which are what an order asks for.
     await keepRink(real.HONE_FILM, { ...sheet, surface: "Rink #1" }, map);
     await db((sql) =>
@@ -461,14 +463,51 @@ describe("the bodies of a film", () => {
     const m = await begun();
     await real.HONE_FILM.put(
       `${prefix}index.json`,
-      JSON.stringify({ ...replay, view: [180, 45] }),
+      JSON.stringify({ ...replay, view }),
     );
     await real.HONE_FILM.put(
       headKey(prefix),
       JSON.stringify({ ...(await stored()), rink: drawn }),
     );
+    return m;
+  }
+
+  it("hand the program a picture's own span and the map drawn from its film", async () => {
+    const m = await mapped([180, 45]);
     await m.go();
     expect(m.host.posts[0]).toMatchObject({ view: [180, 45], rink: map });
+  });
+
+  // Only the picture four times as wide as high was measured with such a map.
+  it("are not ordered of a film twice as wide as high on a map drawn from a film", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const m = await mapped();
+    await m.go();
+    expect(m.container.start).not.toHaveBeenCalled();
+    expect(await row()).toMatchObject({ state: "without", tries: 1 });
+    expect(await costs()).toEqual({ held: 0, spent: 0 });
+  });
+
+  it("try again when the kept map cannot be read", async () => {
+    const m = await mapped([180, 45]);
+    let lost = false;
+    const bucket = real.HONE_FILM;
+    m.host.film = {
+      put: bucket.put.bind(bucket),
+      list: bucket.list.bind(bucket),
+      delete: bucket.delete.bind(bucket),
+      async get(key: string) {
+        if (key.startsWith("rinks/") && !lost) {
+          lost = true;
+          throw new Error("The store did not answer");
+        }
+        return bucket.get(key);
+      },
+    } as unknown as R2Bucket;
+    await m.go();
+    expect(lost).toBe(true);
+    expect(await row()).toMatchObject({ state: "done" });
+    expect(m.host.posts[0]).toMatchObject({ rink: map });
   });
 
   // It is built with its maps: one drawn from a film must be the one that is kept for the sheet.
@@ -762,6 +801,35 @@ describe("the queue", () => {
     ]);
     await nothing();
   });
+
+  it.each([
+    ["four times as wide as high", [180, 45], versionsNow().skeletons],
+    ["twice as wide as high", undefined, undefined],
+  ])(
+    "says of a film %s that its skeletons were tried, when it is left without",
+    async (_, view, tried) => {
+      vi.spyOn(console, "log").mockImplementation(() => {});
+      const m = await begun();
+      await real.HONE_FILM.put(
+        `${prefix}index.json`,
+        JSON.stringify({ ...replay, view }),
+      );
+      for (let n = 1; n <= 3; n++) {
+        await m.go(at("film"));
+        await m.step();
+        m.container.running = false;
+        await m.go(ended);
+        // Not while another try may come.
+        expect((await stored()).versions?.skeletons).toBe(
+          n < 3 ? undefined : tried,
+        );
+        await m.go();
+        later(3600);
+        await tick();
+      }
+      expect(await row()).toMatchObject({ state: "without", tries: 3 });
+    },
+  );
 
   it("gives a try three hours", async () => {
     const m = await begun();

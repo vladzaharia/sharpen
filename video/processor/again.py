@@ -10,7 +10,7 @@ import gzip
 import json
 import shutil
 import sys
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import NoReturn
 
@@ -19,7 +19,6 @@ from vision import chip
 from vision.media import VisionError, apart, join, probe
 from vision.record.bodies.make import Bodies, Piece
 from vision.record.form import record_file, unpack
-from vision.rinkmap import Rink
 
 from . import game_record, weights
 from .bodies import _BROKEN
@@ -150,14 +149,7 @@ def layout(job: Record) -> tuple[Record, list]:
     return index, [0] * len(parts)
 
 
-def finish(
-    job: Record,
-    root: Path,
-    dest: Path,
-    head: Record,
-    stopped: Stopped,
-    rinks: Iterable[Rink] = (),
-) -> list:
+def finish(job: Record, root: Path, dest: Path, head: Record, stopped: Stopped) -> list:
     """Put the maps and the skeletons into the record, the head last. The pieces with a map."""
     make = job["again"]["make"]
     out = dest / "record"
@@ -183,7 +175,7 @@ def finish(
     chip.forget()
     files = {}
     try:
-        with Bodies(model, head, parts, (), chip.cpus(), drawn=rinks) as bodies:
+        with Bodies(model, head, parts, (), chip.cpus()) as bodies:
             for n, told in bodies.look_each(pieces()):
                 try:
                     told()

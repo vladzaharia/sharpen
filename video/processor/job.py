@@ -229,7 +229,7 @@ def _record_alone(
         _record(job, archive, replay, sources, inputs, pano, deadline)
     if "again" in job and "record" in archive.record:
         head = archive.record["record"]
-        maps = again.finish(job, dest.parent.parent, dest, head, stopped, archive.rinks.values())
+        maps = again.finish(job, dest.parent.parent, dest, head, stopped)
         archive.record["maps"] = maps
     for path in dest.iterdir() if dest.exists() else ():
         if path.name != "record":

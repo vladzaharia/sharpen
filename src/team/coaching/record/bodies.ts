@@ -327,6 +327,7 @@ export async function deliverBodies(core: Core) {
 /**
  * What the runner asks while it works, and its last word. "check" and "done" hold only for the try that is under way, on
  * a film that is as it was when the try began; the end is taken from every try, so that its cost is known.
+ * An end is answered with whether another try may come.
  */
 export function commitBodies(
   storage: DurableObjectStorage,
@@ -347,7 +348,8 @@ export function commitBodies(
       .toArray();
     if (update.action === "end") {
       settleBody(sql, run, update.seconds * computeMicrosPerSecond);
-      if (row?.state !== "running") return true;
+      // False: the film is left without them, also when that is told again.
+      if (row?.state !== "running") return row?.state !== "without";
       const { why } = update;
       // Whatever ended it: once its container began, it was paid for.
       // What the program cannot cut stays so, though no container began.
@@ -368,7 +370,7 @@ export function commitBodies(
         teamId,
         film,
       );
-      return true;
+      return !left;
     }
     // Its answer was lost.
     if (update.action === "done" && row?.state === "done") return true;

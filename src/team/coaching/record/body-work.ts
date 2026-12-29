@@ -14,10 +14,11 @@ import { type Handover, handover, handWeights, liveWeights } from "../weights";
 import { type BodyJob, type BodyUpdate, bodyLimit } from "./bodies";
 import { type Head, headKey, type Made, recordKey, validHead } from "./form";
 import { madeIn } from "./making";
-import { isMapOf, keptRink } from "./rinks";
+import { isMapOf, readRink } from "./rinks";
 import {
   lateWait,
   nameBody,
+  spendSkeletons,
   tidyBodies,
   transferBody,
   withBody,
@@ -262,18 +263,20 @@ export class BodyWork {
     ]);
     if (!validHead(head) || !validReplayManifest(replay))
       return this.end(work, "failed");
-    // The program cuts whole-rink pictures, whose index has a lens. It is built with its maps: one drawn from a film it
-    // has to be handed, the very one the record was made with. Said before a container is paid for.
+    // The program cuts whole-rink pictures, whose index has a lens. It is built with its maps: one drawn from a film only
+    // counts for a film four times as wide as high, the one picture measured with it. It has to be handed that map, the
+    // very one the record was made with. Said before a container is paid for.
+    work.view = replay.view;
     const found = head.rink.id.startsWith("found-");
-    const rink = found
-      ? await keptRink(env.HONE_FILM, work.job.sheet)
+    const measured = found && replay.view?.join() === "180,45";
+    const rink = measured
+      ? await readRink(env.HONE_FILM, work.job.sheet)
       : undefined;
     if (!replay.lens || (found && !isMapOf(rink, head.rink)))
       return this.end(work, "uncut");
     work.etag = record.etag;
     work.head = head;
     work.lens = replay.lens;
-    work.view = replay.view;
     work.rink = rink;
     // A piece from a flat camera has no map: nobody's place in it is known.
     work.pieces = replay.parts.flatMap(({ start, seconds, plain }, n) =>
@@ -518,7 +521,10 @@ export class BodyWork {
     await this.keep(work);
     await this.leave();
     if (work.wrote) await tidyBodies(bucket, madeIn(job));
-    await this.tell(work, { action: "end", ...end });
+    // Left without: a later raise of another part does not give a four to one film three more paid tries.
+    const again = await this.tell(work, { action: "end", ...end });
+    if (!again && work.view?.join() === "180,45")
+      await spendSkeletons(bucket, madeIn(job));
     if (!work.wrote) return this.forget(work);
     work.late = Date.now() + lateWait;
     await this.next(work, lateWait);
