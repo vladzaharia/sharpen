@@ -12,6 +12,12 @@ export const READING_NEEDS = 45 * minute;
 export const CUTS = 2;
 /** Failed this often with one film program, a film rests until there is another. */
 export const TRIES = 3;
+/**
+ * Kent Valley and Everett's main arena: no map of them came of their films so far (video/vision/rinks). Without one a
+ * reading fails at its very end, so their films rest until the release that brings the map takes the sheet from here.
+ * Any other sheet is tried.
+ */
+export const UNMAPPED = [6, 9];
 /** Not to be read in so many nights in a row, a head counts as missing. */
 export const HEAD_NIGHTS = 5;
 
@@ -283,8 +289,10 @@ export function nextOrder(
   const ready = films.filter(({ tries, cuts }) => tries < TRIES && cuts < CUTS);
   const teaches = (film: Unread) =>
     PARTS.some((part) => film[part] === "teach") ? 0 : 1;
+  // What failed once comes after what was never tried, so one bad film holds up no night.
   const [first] = ready.sort(
     (a, b) =>
+      a.tries - b.tries ||
       teaches(a) - teaches(b) ||
       a.starts_at.localeCompare(b.starts_at) ||
       a.game.localeCompare(b.game),

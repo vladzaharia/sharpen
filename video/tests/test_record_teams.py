@@ -254,7 +254,7 @@ class Splits(unittest.TestCase):
                 self.assertEqual(self._shades(shades, on, {**reads, **some}), [0, None, side, 1])
 
     def test_a_shade_with_the_numbers_of_one_side_is_that_sides(self) -> None:
-        shades, on = (20, 40, 90), [(4, 2, 5)] * 30
+        shades, on = (20, 40, 90), [(4, 2, 5)] * 27 + [(3, 3, 5)] * 3
         dark, light = range(1, 11), range(11, 21)
         self.assertEqual(self._shades(shades, on, {}), [0, None, 1])
         self.assertEqual(self._shades(shades, on, _reads((dark, dark, light), *on)), [0, 0, 1])
@@ -266,16 +266,21 @@ class Splits(unittest.TestCase):
         self.assertEqual(self._shades(shades, on, both), [0, None, 1])
 
     def test_the_numbers_say_whose_a_shade_is_when_five_cannot(self) -> None:
-        shades, on = (20, 40, 60, 90), [(4, 1, 2, 4)] * 30
+        shades, on = (20, 40, 60, 90), [(4, 1, 2, 4)] * 27 + [(3, 3, 2, 4)] * 3
         dark, light = range(1, 11), range(11, 21)
         for wears, side in ((dark[:3], 0), (light[:3], 1)):
             with self.subTest(side=side):
                 reads = _reads((dark, wears, (), light), *on)
                 self.assertEqual(self._shades(shades, on, reads), [0, side, None, 1])
 
-    def _small(self, wears: Sequence[int], dark: Sequence[int] = range(1, 11)) -> int | None:
-        """The side of one man in a shade of his own, who by five a side is on the dark one."""
-        shades, on = (20, 40, 47, 90), [(5, 0, 2, 5), (4, 1, 2, 4), (4, 1, 2, 5)] * 10
+    def _small(
+        self, wears: Sequence[int], dark: Sequence[int] = range(1, 11), *, together: bool = False
+    ) -> int | None:
+        """The side of a shade of its own, which by five a side is on the dark one: one man
+        at a time, or three together in the last shifts."""
+        one = [(5, 0, 2, 5), (4, 1, 2, 4), (4, 1, 2, 5)]
+        on = one * 9 + ([(4, 3, 2, 3)] * 3 if together else one)
+        shades = 20, 40, 47, 90
         self.assertEqual(self._shades(shades, on, {}), [0, 0, None, 1])
         reads = _reads((dark, wears, (), range(11, 21)), *on)
         a, side, official, b = self._shades(shades, on, reads)
@@ -288,12 +293,17 @@ class Splits(unittest.TestCase):
         self.assertEqual(self._small((*[11] * 9, 1)), 0)
         self.assertEqual(self._small((11, 12)), 0)
         self.assertEqual(self._small((*[11, 12] * 9, 13)), 0)  # The third in one shift only.
-        self.assertEqual(self._small((11, 12, 13)), 1)
+        # One man read as three numbers, one after the other.
+        self.assertEqual(self._small((11, 12, 13)), 0)
+
+    def test_the_numbers_of_three_who_are_on_the_ice_together_move_a_shade(self) -> None:
+        self.assertEqual(self._small((11, 12), together=True), 0)
+        self.assertEqual(self._small((11, 12, 13), together=True), 1)
 
     def test_a_number_read_wrong_now_and_then_does_not_hide_whose_a_shade_is(self) -> None:
-        self.assertEqual(self._small((*[11, 12, 13] * 3, 1)), 1)
+        self.assertEqual(self._small((*[11, 12, 13] * 3, 1), together=True), 1)
         dark = (*[*range(1, 11)] * 6, 11, 12, 13)
-        self.assertEqual(self._small((11, 12, 13), dark), 1)
+        self.assertEqual(self._small((11, 12, 13), dark, together=True), 1)
 
     def test_officials_read_as_numbers_of_one_side_now_and_then_stay_nobodys(self) -> None:
         shades, on = (20, 90, 55), [(5, 5, 2)] * 30

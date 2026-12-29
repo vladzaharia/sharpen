@@ -65,13 +65,13 @@ export async function call(
   return { status: reply.status, ...(await reply.json<object>()) };
 }
 export const FILM = bytesOf("film of a drawn game");
-export async function saved(number: number, day = "2026-12-10") {
+export async function saved(number: number, day = "2026-12-10", sheet = 1) {
   const { film } = await call("begin", {
     game: {
       calendar: "kraken",
       game: number,
       type: "g",
-      sheet: 1,
+      sheet,
       start: `${day}T20:00:00`,
       end: `${day}T21:15:00`,
       home: { id: 11, name: "Shoresy's Six", division: 3216 },

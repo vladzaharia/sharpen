@@ -67,7 +67,6 @@ _NUMBERED = 5 * MINUTE  # Numbers say whose a pile is only by so much time with 
 _NO_TEAMS = 0.25
 _ONE_SIDES = 0.80  # Of a pile's time with a number, in numbers that one side wears elsewhere:
 _WEARS = MINUTE, 4  # for so long, and so many times as long as the other side.
-_SEVERAL = 3  # So many such numbers, each for a minute. One person's number moves no pile.
 _STARTS = 4
 _ROUNDS = 40
 _TO_XYZ = np.array([[0.4124, 0.3576, 0.1805], [0.2126, 0.7152, 0.0722], [0.0193, 0.1192, 0.9505]])
@@ -217,10 +216,29 @@ def _own(some: Iterable[tuple[float, int, float]]) -> int:
     return number if n >= max(_OWN[0], _OWN[1] * sure.total()) else -1
 
 
-def _ways(pile: Ints, size: int, own: Ints, time: Floats, read: Some) -> list[Team]:
+def _together(numbers: Ints, seen: Sequence[Sequence[Ints]]) -> NDArray[np.bool_]:
+    """Which of these numbers, one of each path, were on the ice at the same moment."""
+    moments = [np.concatenate(some) for some in seen]
+    _, at = np.unique(np.concatenate(moments), return_inverse=True)
+    on = np.zeros((numbers.max() + 1, at.max() + 1), np.float32)
+    on[np.repeat(numbers, [len(some) for some in moments]), at] = 1
+    return on @ on.T > 0
+
+
+def _ways(
+    pile: Ints,
+    size: int,
+    own: Ints,
+    time: Floats,
+    read: Some,
+    seen: Sequence[Sequence[Ints]],
+) -> list[Team]:
     """Every way to give out these piles that the numbers read do not speak against.
 
     read are the paths whose numbers were looked for: reading may end before the film.
+    seen are the moments of each path. A pile's side is fixed by its numbers only if three of
+    them, each worn for a minute, were on the ice two and two at the same time: one person
+    read as three numbers is never twice on the ice.
     """
     shown = np.zeros((size, own.max(initial=0) + 1))  # Time in each number.
     np.add.at(shown, (pile[own >= 0], own[own >= 0]), time[own >= 0])
@@ -229,6 +247,11 @@ def _ways(pile: Ints, size: int, own: Ints, time: Floats, read: Some) -> list[Te
     due = usual * np.bincount(pile[read], time[read], size)
     nobodys = (due >= _NUMBERED) & (numbered < _NO_TEAMS * due)
     tells = np.flatnonzero(~nobodys & (numbered >= _NUMBERED))
+    together = {}
+    for n in tells:
+        some = np.flatnonzero((pile == n) & (own >= 0))
+        together[n] = _together(own[some], [seen[i] for i in some])
+        np.fill_diagonal(together[n], False)
 
     def may(team: Ints) -> bool:
         if (team[nobodys] >= 0).any():
@@ -238,12 +261,13 @@ def _ways(pile: Ints, size: int, own: Ints, time: Floats, read: Some) -> list[Te
             a, b = (shown[others & (team == s)].sum(0) for s in (0, 1))
             for side, mine, theirs in ((0, a, b), (1, b, a)):
                 worn = (mine >= _WEARS[0]) & (mine >= _WEARS[1] * theirs)
-                its = shown[n][worn]
-                if (
-                    team[n] != side
-                    and (its >= MINUTE).sum() >= _SEVERAL
-                    and its.sum() >= _ONE_SIDES * numbered[n]
-                ):
+                if team[n] == side or shown[n][worn].sum() < _ONE_SIDES * numbered[n]:
+                    continue
+                some = np.flatnonzero(worn & (shown[n] >= MINUTE))
+                if not some.size:
+                    continue
+                two = together[n][np.ix_(some, some)]
+                if ((two @ two) & two).any():  # Three, any two of them at once.
                     return False
         return True
 
@@ -339,7 +363,8 @@ def split(found: Ways, worn: Worn, reads: Reads) -> Split | Why:
     own = np.array([_own(reads.get(ident, ())) for ident in known])
     last = max((second for some in reads.values() for second, _, _ in some), default=-1) * RATE
     read = np.array([found[ident].first <= last for ident in known])
-    ways = [_ways(pile, _PILES[0] + k, own, time, read) for k, pile in enumerate(piles)]
+    seen = [found[ident].t for ident in known]
+    ways = [_ways(pile, _PILES[0] + k, own, time, read, seen) for k, pile in enumerate(piles)]
     if not any(ways):
         return "mixed"
 

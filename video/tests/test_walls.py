@@ -570,6 +570,8 @@ class TeachingWallsTests(unittest.TestCase):
         with listening() as out:
             port = out.getsockname()[1]
             for what, other in (("program", "teach"), ("teach", "program")):
+                # HOME is the job's own folder: no Python packages are taken from in there.
+                self.assertEqual(film.environment(jobs[what], what)["PYTHONNOUSERSITE"], "1")
                 own, theirs = jobs[what] / files[what], jobs[other] / files[other]
                 tries = [
                     ("reads its own file", "read", str(own)),

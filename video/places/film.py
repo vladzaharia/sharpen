@@ -79,6 +79,7 @@ def environment(job: Path, what: str = "program") -> dict[str, str]:
         "OPENCV_LOG_LEVEL": "SILENT",
         "ORT_DISABLE_TELEMETRY": "1",
         "PYTHONDONTWRITEBYTECODE": "1",
+        "PYTHONNOUSERSITE": "1",
         "PYTHONWARNINGS": "ignore",
     }
 

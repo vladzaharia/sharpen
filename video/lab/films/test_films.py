@@ -26,6 +26,7 @@ from zoneinfo import ZoneInfo
 from livebarn import Block, LiveBarnError, Quote, Recording, client, plan_blocks
 from livebarn.catalog import resolve
 from livebarn.planning import milliseconds
+from processor import cut as taking
 from processor import job as processor
 from processor.contract import JobError, given
 from processor.media import Usage
@@ -1725,6 +1726,10 @@ class KeyTest(Films):
 @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "ffmpeg is missing")
 class TakenTest(unittest.TestCase):
     """What `cut` makes of a recording is what the film program takes from this Mac."""
+
+    def test_both_programs_cut_by_the_same_numbers(self):
+        for name in ("MAX_WAIT_SECONDS", "END_SECONDS", "SHORT_SECONDS"):
+            self.assertEqual(getattr(cutting, name), getattr(taking, name), name)
 
     def test_a_film_of_this_mac_is_taken_with_the_length_of_its_game(self):
         folder = tempfile.TemporaryDirectory()
