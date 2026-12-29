@@ -762,7 +762,13 @@ export async function recordPlayer(t) {
  * @param {Harness} t @param {Traffic} traffic */
 export async function clipIce(t, traffic) {
   const { page } = t;
-  await page.locator('.hone-home [data-job="clips"]').waitFor();
+  // The Overview draws no ice. A clip stands on the page of its date, which the
+  // large clip of "New" opens.
+  await page
+    .locator(".hone-overview")
+    .getByRole("button", { name: /^Lane covered / })
+    .click();
+  await page.getByText("Clip 1 of 2").waitFor();
   const ice = page.locator(".hone-home__ice");
   if (t.size[0] === "phone") {
     assert.equal(await ice.count(), 0);
