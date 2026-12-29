@@ -97,6 +97,7 @@ const FAILED: Record<
   short: "Film jobs keep ending early",
   port: "Another program was in the way",
   learning: "No teaching for 7 days",
+  behind: "The machine runs an older version",
 };
 /** How a game ended, where it did not simply finish. A failed safety check stands in the list below. */
 const ENDED: Record<string, string> = {
@@ -157,11 +158,8 @@ function exception(one: Exception) {
   }
 }
 
-export const exceptionLines = (all: Exception[], why?: Learned["why"]) => [
-  // Said on its own: nothing is read until it is updated, so it does not wait for the week without teaching.
-  ...(why === "behind" ? [WHY.behind] : []),
-  ...all.flatMap((one) => exception(one) ?? []),
-];
+export const exceptionLines = (all: Exception[]) =>
+  all.flatMap((one) => exception(one) ?? []);
 
 /** How far the trial or the watch of a part is: "watch 3 of 5 games". */
 export const besideLines = (all: Learned["beside"], part: Part) =>
@@ -178,7 +176,6 @@ export const WHY: Record<NonNullable<Learned["why"]>, string> = {
   no_time: "No time left",
   resting: "Films failed three times",
   no_map: "Only films without a rink map",
-  behind: "The machine runs an older version",
 };
 
 /** "Last night" only when it is; an older one by its day. */
@@ -390,7 +387,7 @@ function Film({
   const last = machine?.last?.report?.last;
   const failures = machine?.failures.slice(-5).reverse() ?? [];
   const untaught = failures.find(({ what }) => what === "learning");
-  const exceptions = exceptionLines(learned?.exceptions ?? [], learned?.why);
+  const exceptions = exceptionLines(learned?.exceptions ?? []);
   return (
     <>
       {/* Read with the page: a bar styled only once it shows changes size as it is measured. */}
@@ -506,8 +503,6 @@ function Film({
                 at === untaught?.at &&
                   what === "learning" &&
                   learned?.why &&
-                  // Already a line of its own.
-                  learned.why !== "behind" &&
                   WHY[learned.why],
                 lately(at),
               ]

@@ -2088,32 +2088,25 @@ export class HoneLab extends DurableObject<Env> {
       return { package: own, ...(sent && { runner: open.runner }) };
     }
     const night = nightOf(now);
-    if (!night || state !== "free" || !own || !has) return { package: own };
+    if (!night || state !== "free" || !own || has !== own)
+      return { package: own };
     this.sql.exec(
       `INSERT OR IGNORE INTO nights (day, until) VALUES (?, ?)`,
       night.day,
       night.until,
     );
-    // Another film program gets no work; the next ask with this one writes over it.
-    if (has !== own) {
-      this.sql.exec(
-        `UPDATE nights SET idle_why = 'behind' WHERE day = ?`,
-        night.day,
-      );
-      await this.schedule();
-      return { package: own };
-    }
     await this.clear();
     await this.lookForSides(night.day);
     const runner = this.env.LAB_RUNNERS.newUniqueId().toString();
     const idle = this.ctx.storage.transactionSync(() =>
       this.plan(night, now, runner),
     );
-    this.sql.exec(
-      `UPDATE nights SET idle_why = ? WHERE day = ?`,
-      idle,
-      night.day,
-    );
+    if (idle)
+      this.sql.exec(
+        `UPDATE nights SET idle_why = ? WHERE day = ?`,
+        idle,
+        night.day,
+      );
     await this.schedule();
     if (idle) return { package: own };
     const sent = await this.sendOrder(runner);

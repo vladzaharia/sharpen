@@ -277,9 +277,8 @@ export type Unread = {
   cuts: number;
 };
 
-/** `no_map`: the films left are all of rinks without a map, so nothing failed. `behind`: the machine asked with
- * another film program. */
-export type Idle = "no_film" | "no_time" | "resting" | "no_map" | "behind";
+/** `no_map`: the films left are all of rinks without a map, so nothing failed. */
+export type Idle = "no_film" | "no_time" | "resting" | "no_map";
 
 /** The film to read now, or why there is none. */
 export function nextOrder(

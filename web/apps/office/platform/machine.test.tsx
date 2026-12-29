@@ -42,13 +42,6 @@ describe("what the learning store says is wrong", () => {
     expect(WHY.no_map).toBe("Only films without a rink map");
   });
 
-  it("says at once that the machine runs an older version", () => {
-    expect(exceptionLines([], "behind")).toEqual([
-      "The machine runs an older version",
-    ]);
-    expect(exceptionLines([], "no_film")).toEqual([]);
-  });
-
   it("says what each missing game is for", () => {
     expect(
       exceptionLines([
