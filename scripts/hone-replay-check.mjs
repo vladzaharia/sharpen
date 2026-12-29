@@ -1130,7 +1130,9 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
       traffic,
       capture && (() => capture(t, "scout-frames")),
     );
-  assert.deepEqual(traffic.clips, []);
+  // On the way back a desk's Reviews reads the length of the clip on top of it.
+  const onTop = !staff && t.size[0] === "desktop" ? ["second"] : [];
+  assert.deepEqual(traffic.clips, onTop);
   assert.deepEqual(traffic.writes, []);
 }
 
