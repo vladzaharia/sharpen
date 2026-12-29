@@ -594,7 +594,7 @@ describe("comments read at night", () => {
     );
     await runInDurableObject(workshop(), async (instance, { storage }) => {
       // The sheets' day comes half a minute after the ratings', every day.
-      storage.kv.put("saved-sheets-next", now * 1000 + 30_000);
+      storage.kv.put("saved-numbers-next", now * 1000 + 30_000);
       const self = instance as unknown as {
         env: object;
         alarm(): Promise<void>;

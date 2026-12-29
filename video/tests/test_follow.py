@@ -63,6 +63,28 @@ sys.exit(1)
 """
 
 
+class Clock:
+    """Time that passes only while the program sleeps."""
+
+    def __init__(self) -> None:
+        self.now = float(NOW)
+        self.slept: list[Callable[[], None]] = []  # One of them after each sleep.
+
+    def time(self) -> float:
+        return self.now
+
+    monotonic = time
+
+    def strftime(self, _form: str) -> str:
+        return "now"
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+        time.sleep(0.01)
+        if self.slept:
+            self.slept.pop(0)()
+
+
 class MadeUpLine(unittest.TestCase):
     """A repository whose `main` has two releases, the first one installed. No tests of its own."""
 
@@ -74,7 +96,7 @@ class MadeUpLine(unittest.TestCase):
         for name in ("ours", "other"):
             words = ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(self.top / name)]
             subprocess.run(words, check=True)
-        self.when = NOW
+        self.when = NOW - 3600
         self.code.mkdir()
         self.git("init", "-q", "-b", "main")
         program = {"video/places/own/setup.sh": PROGRAM}
@@ -101,7 +123,12 @@ class MadeUpLine(unittest.TestCase):
             "STAND_IN": str(self.top),
             "HOME": str(self.top / "home"),
         }
-        for held in (patch.dict(os.environ, env), patch.object(follow, "ROOT", str(self.root))):
+        self.clock = Clock()
+        for held in (
+            patch.dict(os.environ, env),
+            patch.object(follow, "ROOT", str(self.root)),
+            patch.object(follow, "time", self.clock),
+        ):
             held.start()
             self.addCleanup(held.stop)
         self.install(self.first)
@@ -454,6 +481,44 @@ class JudgeTests(MadeUpLine):
                 else:
                     self.not_ours(old)
 
+    def test_one_of_ours_with_a_date_ahead_refuses_no_later_one(self) -> None:
+        now, self.when = self.when, NOW + 400 * DAY
+        ahead = self.release({FILM: "a wrong clock"})
+        self.live(ahead)
+        self.assertEqual(follow.judge(), ahead)
+        self.install(ahead)
+        self.when = now
+        fresh = self.release({FILM: "fresh"})
+        self.live(fresh)
+        # Also on a machine that was off for long.
+        for days in (0, 60):
+            with self.subTest(days):
+                self.clock.now = NOW + days * DAY
+                self.assertEqual(follow.judge(), fresh)
+        self.install(fresh)
+        self.git("checkout", "-q", "-B", "given-up", fresh)
+        self.when = NOW - 31 * DAY
+        old = self.commit({FILM: "given up"})
+        self.git("checkout", "-q", "main")
+        self.live(self.merge("given-up"))
+        self.not_ours(old)
+
+    def test_a_wrong_clock_of_the_machine_refuses_no_release(self) -> None:
+        for days in (-3, 10_000):
+            with self.subTest(days):
+                self.git("checkout", "-q", "main")
+                self.when = NOW - 5 * DAY
+                self.install(self.release({FILM: f"installed {days}"}))
+                self.when = NOW
+                live = self.release({FILM: f"live {days}"})
+                self.live(live)
+                self.clock.now = NOW + days * DAY
+                self.assertEqual(follow.judge(), live)
+
+    def test_a_clock_behind_all_there_is_gives_no_answer(self) -> None:
+        self.clock.now = 0.0
+        self.refused("clock")
+
     def test_the_checks_have_to_have_passed(self) -> None:
         red = {"conclusion": "failure"}
         for name, runs in (
@@ -555,6 +620,7 @@ class PinTests(MadeUpLine):
             self.assertEqual(self.said("try")[0], 1)
 
     def test_a_program_that_never_ends_is_no_fault_of_the_updater(self) -> None:
+        follow.fetch()  # What does end has its usual time for it.
         with patch.object(follow, "ASK_LIMIT", 0.3):
             self.program(self.top / "stubs/ssh-keygen", "#!/bin/sh\nexec sleep 100\n")
             self.assertEqual(self.said("try")[0], follow.LATER)
@@ -593,28 +659,6 @@ class PinTests(MadeUpLine):
         self.assertIn("not ours", said)
 
 
-class Clock:
-    """Time that passes only while the program sleeps."""
-
-    def __init__(self) -> None:
-        self.now = float(NOW)
-        self.slept: list[Callable[[], None]] = []  # One of them after each sleep.
-
-    def time(self) -> float:
-        return self.now
-
-    monotonic = time
-
-    def strftime(self, _form: str) -> str:
-        return "now"
-
-    def sleep(self, seconds: float) -> None:
-        self.now += seconds
-        time.sleep(0.01)
-        if self.slept:
-            self.slept.pop(0)()
-
-
 @unittest.skipUnless(sys.platform == "darwin" and os.getuid() != 0, "A Mac's script, not as root")
 class RunTests(MadeUpLine):
     def setUp(self) -> None:
@@ -627,13 +671,9 @@ class RunTests(MadeUpLine):
         self.clear = kept / "follow/clear"
         self.stop = kept / "stop-here/word"
         self.program(self.top / "locked", LOCKED)
-        self.clock = Clock()
-        for held in (
-            patch.object(follow, "time", self.clock),
-            patch.object(follow.signal, "signal"),
-        ):
-            held.start()
-            self.addCleanup(held.stop)
+        held = patch.object(follow.signal, "signal")
+        held.start()
+        self.addCleanup(held.stop)
 
     def follows(self, status: int = 0) -> str:
         with redirect_stdout(io.StringIO()) as out:
@@ -671,6 +711,31 @@ class RunTests(MadeUpLine):
         self.assertEqual(self.said.stat().st_mode & 0o777, 0o644)
         self.clock.now += 2 * 3600
         self.assertEqual(self.follows(), "")
+
+    def test_many_merges_together_take_no_longer_than_one_limit(self) -> None:
+        git, looked = follow.git, []
+
+        def slow(*words: str, **how: object) -> tuple[int, bytes]:
+            if words[0] == "merge-tree":
+                looked.append(how.get("limit", follow.GIT_LIMIT))
+                self.clock.now += 100
+            return git(*words, **how)
+
+        # The last thing it would come to is a commit that nobody signed.
+        self.git("checkout", "-q", "-B", "work", self.second)
+        self.commit({FILM: "nobody's"}, key=None)
+        self.git("checkout", "-q", "main")
+        tip = self.merge("work")
+        tree = f"{tip}^{{tree}}"
+        for _ in range(12):
+            tip = self.made(tree, tip, self.first)
+        self.live(tip)
+        with patch.object(follow, "git", slow):
+            self.assertIn("took too long", self.follows(follow.LATER))
+        self.assertEqual(looked, [600, 500, 400, 300, 200, 100])
+        self.assertFalse(self.said.exists())
+        self.assertIsNone(self.cleared())
+        self.assertEqual(self.did(), [])
 
     def locked(self) -> bool:
         with (self.root / "opt/hone/kept/updating").open() as mark:
