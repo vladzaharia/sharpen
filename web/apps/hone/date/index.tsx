@@ -487,8 +487,13 @@ export function DatePage(props: Props) {
     <Game
       key={game}
       guild={data.guildId}
+      team={data.team}
       staff={staff}
       game={game}
+      film={model.replay}
+      onWatch={(at) =>
+        model.replay && leave({ page: "replays", game: model.replay.id, at })
+      }
       shifts={
         model.review?.role === "skater" ? model.review.shiftSeconds : undefined
       }

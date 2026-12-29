@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
+import { Play } from "lucide-react";
 import { type CSSProperties, type ReactNode, useState } from "react";
 import { nextIndex } from "../../../../packages/ui/src/slab";
+import type { ReplayListing } from "../../../../src/team/coaching/replay-format";
 import { filmClock } from "../../../../src/team/film-facts";
 import { plural } from "../../../team/format";
 import { useGameRead } from "../../gameday/data";
@@ -15,13 +17,18 @@ import {
   spread,
 } from "../../player/game/goals";
 import { Row, Rows } from "../one/row";
+import { playsAt, useFoundGoals } from "./found";
 import { shiftBars } from "./model";
 import { Strip } from "./strip";
 
 type Props = {
   guild: string;
+  team: string;
   staff: boolean;
   game: string;
+  /** The film of the whole game. A goal found on it plays from there. */
+  film?: ReplayListing;
+  onWatch: (at: number) => void;
   /** The length of each shift, where the film was read. */
   shifts?: readonly number[];
   /** A practice has no goals of its own to read. */
@@ -36,13 +43,13 @@ type Props = {
 };
 
 /** The night in one strip: the goals of both teams over the shifts. */
-export function Game({ staff, session, ...props }: Props) {
+export function Game({ session, ...props }: Props) {
   if (session)
     return <Night {...props} name="Shifts" waiting={false} steps={[]} />;
-  return staff ? <RallyGame {...props} /> : <StrideGame {...props} />;
+  return props.staff ? <RallyGame {...props} /> : <StrideGame {...props} />;
 }
 
-function StrideGame(props: Omit<Props, "staff" | "session">) {
+function StrideGame(props: Omit<Props, "session">) {
   const { data, isPending } = useQuery(gameQuery(props.guild, props.game));
   return (
     <Night
@@ -53,7 +60,7 @@ function StrideGame(props: Omit<Props, "staff" | "session">) {
   );
 }
 
-function RallyGame(props: Omit<Props, "staff" | "session">) {
+function RallyGame(props: Omit<Props, "session">) {
   const { data, isPending } = useGameRead(props.guild, props.game);
   const { result } = props;
   const steps =
@@ -74,11 +81,19 @@ function Night({
   them,
   steps,
   waiting,
-}: Pick<Props, "part" | "blank" | "shifts" | "them"> & {
+  guild,
+  team,
+  staff,
+  film,
+  onWatch,
+}: Omit<Props, "session" | "game" | "result"> & {
   name?: string;
   steps: RecapStep[];
   waiting: boolean;
 }) {
+  const shown = part !== "picture" && steps.length > 0;
+  const found = useFoundGoals(guild, team, staff, shown ? film : undefined);
+  const plays = playsAt(steps, found ?? []);
   const bars = shiftBars(shifts);
   if (!bars.length && !steps.length && !waiting) return blank;
   const at = spread(steps as GoalStep[]);
@@ -111,21 +126,36 @@ function Night({
       {part === "all" && strip}
       {steps.length > 0 && (
         <Rows label="Goals" plain small>
-          {steps.map((step) => (
-            <Row
-              key={step.key}
-              item={step.key}
-              name={
-                step.ours
-                  ? isNamed(step.ours.scorer)
-                    ? step.ours.scorer
-                    : "Goal"
-                  : them
-              }
-              fact={timeOf(step)}
-              end={step.score?.join("–")}
-            />
-          ))}
+          {steps.map((step) => {
+            const from = plays.get(step.key);
+            return (
+              <Row
+                key={step.key}
+                item={step.key}
+                name={
+                  step.ours
+                    ? isNamed(step.ours.scorer)
+                      ? step.ours.scorer
+                      : "Goal"
+                    : them
+                }
+                fact={timeOf(step)}
+                end={
+                  <span className="hone-date__goal">
+                    {film && (
+                      <i data-on={from === undefined ? undefined : ""}>
+                        {from !== undefined && (
+                          <Play role="img" aria-label="Watch" />
+                        )}
+                      </i>
+                    )}
+                    {step.score?.join("–")}
+                  </span>
+                }
+                onOpen={from === undefined ? undefined : () => onWatch(from)}
+              />
+            );
+          })}
         </Rows>
       )}
     </section>

@@ -47,6 +47,28 @@
     transform: skewY(var(--slope));
     transform-origin: 0 100%;
   }
+  /* A goal that its film shows has a sign. Its place is kept until then. */
+  .hone-date__goal {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .hone-date__goal > i {
+    display: grid;
+    inline-size: calc(16 * var(--icon));
+    aspect-ratio: 1;
+    color: var(--hone);
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  .hone-date__goal > i[data-on] {
+    opacity: 1;
+  }
+  .hone-date__goal svg {
+    inline-size: 100%;
+    block-size: 100%;
+    fill: currentColor;
+  }
   .hone-date__none {
     margin: 0;
     color: var(--muted);
