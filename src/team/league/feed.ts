@@ -256,30 +256,8 @@ export class LeagueFeed extends DurableObject<Env> {
     this.deliveries = new FeedDeliveries(ctx.storage.sql);
     // Sheets queued before `background` existed. It matches nothing, and writes nothing, once they are marked.
     ctx.storage.sql.exec(
-      "UPDATE queue SET request=json_set(request,'$.background',json('true')) WHERE cls=0 AND (job_id LIKE 'saved-sheet:%' OR job_id LIKE 'sheet-backfill:%') AND json_extract(request,'$.background') IS NOT 1",
+      "UPDATE queue SET request=json_set(request,'$.background',json('true')) WHERE cls=0 AND job_id LIKE 'sheet-backfill:%' AND json_extract(request,'$.background') IS NOT 1",
     );
-    this.releaseHost();
-  }
-
-  /** Once: before a refusal held only its kind of page, a background page's held the host too, at the instant it paused background reading. */
-  private releaseHost() {
-    const hold = this.hold("");
-    const pause = this.pause("background");
-    if (hold?.reason !== "refused" || !pause) return;
-    const days = Math.min(MAX_PAUSE_DAYS, 2 ** (pause.step - 1));
-    if (Math.abs(hold.until - DAY - (pause.until - days * DAY)) > 1000) return;
-    // The pause did not name the kind; the background reading still queued is of it.
-    const page = this.ctx.storage.sql
-      .exec<{ page: string }>(
-        "SELECT json_extract(request,'$.page') AS page FROM queue WHERE json_extract(request,'$.background') IS 1 GROUP BY 1 ORDER BY COUNT(*) DESC LIMIT 1",
-      )
-      .toArray()[0]?.page;
-    if (!page) return;
-    this.kv.put(`kind:${page}`, pause);
-    this.kv.put("refused", page);
-    this.kv.delete("hold");
-    this.kv.delete("background");
-    void this.ctx.storage.setAlarm(Date.now());
   }
 
   private get sql() {
