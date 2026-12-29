@@ -8,7 +8,7 @@ import type {
 } from "../../src/team/coaching/places/networks";
 import openSet from "../../video/open-set.json";
 import manifest from "../../video/weights.json";
-import { floorOf } from "../src/networks";
+import { firstOf, floorOf } from "../src/networks";
 import type { TeachOrder } from "../src/orders";
 import type { Part } from "../src/rules";
 import {
@@ -986,8 +986,9 @@ describe("the trial of a new network", () => {
     });
     await reading();
     const third = await reading();
+    const first = firstOf("numbers").sha256;
     expect(third?.keep).toEqual(["record"]);
-    expect(third?.weights).toMatchObject({ numbers: { sha256: LIVE } });
+    expect(third?.weights).toMatchObject({ numbers: { sha256: first } });
     const three = { ...COUNTS, floor: line(58) };
     // Without the floor's line it is not counted.
     await compare("on");
@@ -998,7 +999,7 @@ describe("the trial of a new network", () => {
     const order = await compare("on", {}, three);
     expect(order.beside?.readings).toMatchObject({
       old: { net: OTHER },
-      floor: { net: LIVE },
+      floor: { net: first },
     });
     expect(order.games[0]?.floor?.length).toBe(4);
     expect((await rows("beside")).map(({ role }) => role).sort()).toEqual([
@@ -1006,6 +1007,57 @@ describe("the trial of a new network", () => {
       "new",
       "old",
     ]);
+  });
+
+  it("makes the third reading with the first network after a release", async () => {
+    await trial();
+    const net = await sha(CANDIDATE);
+    const first = firstOf("puck");
+    const versions = manifest["puck-judge"].versions as Record<
+      string,
+      { bytes: number }
+    >;
+    versions[OTHER] = { ...versions[JUDGE], bytes: 1 };
+    manifest["puck-judge"].live = OTHER;
+    try {
+      // As a round of the puck's judge that began after the release.
+      await sql(
+        `UPDATE rounds SET name = 'puck-1', part = 'puck', base = ?1, floor = ?1, form = NULL, form_bytes = NULL, form_at = NULL`,
+        OTHER,
+      );
+      await sql(`UPDATE nets SET part = 'puck' WHERE onnx = ?`, net);
+      await sql(
+        `INSERT INTO nets (part, onnx, onnx_bytes, net, net_bytes, taught, at) VALUES ('puck', ?, 1, 'p', 1, '[]', 0)`,
+        OTHER,
+      );
+      await env.HONE_WEIGHTS.put(OTHER, "x");
+      await env.HONE_WEIGHTS.put(first.sha256, new Uint8Array(first.bytes));
+      await game(0, "puck");
+      await reading();
+      await reading();
+      expect((await reading())?.weights).toMatchObject({ puck: first });
+      const order = await compare("on", {}, { ...COUNTS, floor: line(58) });
+      expect(order.beside?.readings.floor?.onnx).toMatchObject({
+        sha256: first.sha256,
+        bytes: first.bytes,
+      });
+      // Not with a network that saw a game taken out: the released one is the old one here, so none is left to make.
+      await sql(
+        `INSERT INTO nets (part, onnx, onnx_bytes, net, net_bytes, taught, marked, at) VALUES ('puck', ?, 1, 'q', 1, '[]', 1, 0)`,
+        first.sha256,
+      );
+      await game(1, "puck");
+      await reading();
+      await reading();
+      const next = await compare("on");
+      expect(Object.keys(next.beside?.readings ?? {}).sort()).toEqual([
+        "new",
+        "old",
+      ]);
+    } finally {
+      manifest["puck-judge"].live = JUDGE;
+      delete versions[OTHER];
+    }
   });
 
   it("holds the puck's judge against the live one on the same looks", async () => {
