@@ -119,8 +119,13 @@ export function dated(visit: Visit): Visit {
   }
 }
 
-const playerKey = (player: string) =>
-  `player-${/^[a-f0-9]{16}$/.test(player) ? player : keyOf(player)}`;
+/** A player stands in an address by a key, never by the id. */
+const opaque = (player: string) =>
+  /^[a-f0-9]{16}$/.test(player) ? player : keyOf(player);
+const playerKey = (player: string) => `player-${opaque(player)}`;
+
+/** A date asks for a jersey, which is a number, or for all of them. */
+const JERSEY = /^(\d{1,3}|all)$/;
 
 /** A film link identifies an observation in the reader's own response.
  * Never put names, a roster, a clip URL or a playback request in history. */
@@ -324,7 +329,7 @@ const addresses: Record<string, Address> = {
             game: search.game,
             ...skating(search),
             ...(search.player &&
-              /^(\d{1,3}|all)$/.test(search.player) && {
+              JERSEY.test(search.player) && {
                 player: search.player,
               }),
             ...(search.lesson && { lesson: search.lesson }),
@@ -436,6 +441,7 @@ export function honeSearch(visit: Visit): Search {
       game: example?.game ?? visit.game,
       ...(visit.role && { role: visit.role }),
     };
+  const { player } = visit;
   const subject = filters?.subject;
   return {
     section:
@@ -443,13 +449,15 @@ export function honeSearch(visit: Visit): Search {
     half: visit.half,
     detail,
     game: visit.game ?? filters?.game,
-    player: visit.player,
+    player: player && (JERSEY.test(player) ? player : opaque(player)),
     move: visit.move,
     replay: at === undefined ? undefined : String(Number(at.toFixed(6))),
     perspective: visit.playerView ? "player" : undefined,
     subject: subject?.startsWith("scout-")
       ? `club-${keyOf(subject.slice(6))}`
-      : subject,
+      : subject?.startsWith("player-")
+        ? playerKey(subject.slice(7))
+        : subject,
     topic: filters?.topic,
     spacing: filters?.spacing,
     teamNote: filters?.teamNote,

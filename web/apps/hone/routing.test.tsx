@@ -233,7 +233,7 @@ describe("Hone navigation", () => {
       {
         page: "goalies",
         detail: "findings",
-        filters: { subject: "player-one" },
+        filters: { subject: `player-${keyOf("one")}` },
       },
       {
         page: "date",
@@ -266,7 +266,7 @@ describe("Hone navigation", () => {
         page: "watch",
         filters: { subject: "team", topic: "touch" },
       },
-      { page: "review", player: "p1" },
+      { page: "review", player: keyOf("p1") },
       {
         page: "date",
         game: "scrimmage-2026-12-05",
@@ -292,6 +292,32 @@ describe("Hone navigation", () => {
         visit,
       );
     }
+  });
+
+  it("writes a player into an address by a key, never by the id", () => {
+    const id = "100000000000000042";
+    const subject = `player-${id}`;
+    const visits: Visit[] = [
+      { page: "players", player: id },
+      { page: "review", player: id },
+      { page: "date", game: "g1", filters: { subject } },
+      { page: "findings", filters: { subject } },
+      { page: "coaching", detail: "goalie", filters: { subject, game: "g1" } },
+      { page: "goalies", detail: "findings", filters: { subject } },
+    ];
+    for (const visit of visits) {
+      const search = honeSearch(visit);
+      expect(JSON.stringify(search)).not.toContain(id);
+      expect(search.player ?? search.subject?.slice(7)).toBe(keyOf(id));
+      // Written again, it is the same address.
+      expect(honeSearch(honeEntry(search))).toMatchObject(
+        honeSearch(dated(visit)),
+      );
+    }
+    for (const player of ["8", "0", "all"])
+      expect(honeSearch({ page: "date", game: "g1", player }).player).toBe(
+        player,
+      );
   });
 
   it("sends only catalog positions and valid groups through sign-in", () => {

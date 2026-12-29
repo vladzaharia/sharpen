@@ -4,7 +4,7 @@ import {
   type ReplayGoal,
   validGoals,
 } from "../../../../src/team/coaching/replay-goals";
-import { ApiError, endpoint, request } from "../../../client";
+import { ApiError, endpoint, request, workspaceKey } from "../../../client";
 import type { RecapStep } from "../../gameday/recap-words";
 
 /** Where the goals of the score sheet play on the film, by the key of the goal.
@@ -40,7 +40,7 @@ export function useFoundGoals(
   replay?: ReplayListing,
 ) {
   const { data } = useQuery({
-    queryKey: ["hone-goals", guild, team, staff, replay?.id],
+    queryKey: [...workspaceKey(guild), "hone-goals", team, staff, replay?.id],
     queryFn: async ({ signal }) => {
       try {
         const answer = await request(
