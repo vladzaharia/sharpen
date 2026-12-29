@@ -393,14 +393,15 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
   const home = <Hub {...shared} />;
   const plus = data.plus && data.hone;
   const usual = query.data?.practice.position ?? query.data?.practice.usual;
-  const reviewPositions =
-    page === "findings" &&
+  // Whoever also played the other side reaches it, with or without film of the usual one.
+  const both =
     !staff &&
-    plus &&
-    usual &&
-    query.data &&
+    !!usual &&
+    !!query.data &&
     (data.practice.position !== usual ||
-      hasReview(query.data, usual === "goalie" ? "skater" : "goalie")) ? (
+      hasReview(query.data, usual === "goalie" ? "skater" : "goalie"));
+  const reviewPositions =
+    page === "findings" && plus && both ? (
       <Slab
         label="Position"
         buttons
@@ -467,12 +468,6 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
     // Old bookmarks and widget links must follow the current app’s role.
     if (staff && (page === "log" || page === "away" || page === "development"))
       return home;
-    const both =
-      !staff &&
-      !!usual &&
-      !!query.data &&
-      hasReview(query.data, "goalie") &&
-      hasReview(query.data, "skater");
     if (page === "reviews") {
       if (!plus) return home;
       return (
