@@ -282,6 +282,8 @@ export type Learned = {
       }
     | { what: "long"; films: number }
     | { what: "games"; part: Part; side: Side | "trial"; needed: number }
+    /** So many nights its form for Apple's chip was tried, and none came. */
+    | { what: "form"; part: Part; nights: number }
     /** So many exam and choosing games count as without a head, since the bucket did not give it for days. */
     | { what: "heads"; missing: number }
   )[];
@@ -2084,9 +2086,10 @@ export class HoneLab extends DurableObject<Env> {
       kind: next.do,
       round: next.round,
       film_id: next.do === "record" ? next.film : null,
+      nets: next.do === "record" ? JSON.stringify(next.nets) : null,
       night: night.day,
       began,
-      until: next.do === "turn" ? next.until : night.until,
+      until: next.do === "record" ? night.until : next.until,
     };
     this.rounds.begunTurn(turn);
     const films = turn.film_id
@@ -2121,7 +2124,7 @@ export class HoneLab extends DurableObject<Env> {
     const row = reading ?? turn;
     if (!row) return undefined;
     const { until } = row;
-    if (turn?.kind === "turn") {
+    if (turn && !turn.nets) {
       const made = this.rounds.order(turn);
       return (
         made && { kind: "teach", order: made.order, gifts: made.gifts, until }
@@ -2130,16 +2133,17 @@ export class HoneLab extends DurableObject<Env> {
     const film = (turn ? this.leagueFilms() : this.unread()).find(
       (one) => one.film === row.film_id,
     );
-    const candidate = turn && this.rounds.candidate(turn.round);
-    if (!film || candidate === null) return null;
+    if (!film || (turn && !this.rounds.wants(turn))) return null;
     // Frozen into the job: whatever is switched later, every step of it names these.
-    const live = {
-      numbers: reading?.reader
-        ? (JSON.parse(reading.reader) as Net)
-        : this.rounds.live.of("numbers").net,
-      puck: this.rounds.live.of("puck").net,
-    };
-    const order = lessonsOrder(film, live, candidate);
+    const nets = turn?.nets
+      ? (JSON.parse(turn.nets) as Record<Part, Net>)
+      : {
+          numbers: reading?.reader
+            ? (JSON.parse(reading.reader) as Net)
+            : this.rounds.live.of("numbers").net,
+          puck: this.rounds.live.of("puck").net,
+        };
+    const order = lessonsOrder(film, nets, !!turn);
     const gifts = order.whole.map((given, at) => ({
       key: `${film.film}/${film.pieces[at]?.file}`,
       given,
@@ -2331,7 +2335,7 @@ export class HoneLab extends DurableObject<Env> {
   private async overTurn(turn: TurnRow, end: End, told?: Told) {
     const minutes = Math.round((Date.now() - turn.began) / 60_000);
     const done = end.end === "done" ? 1 : 0;
-    const isTurn = turn.kind === "turn";
+    const isTurn = turn.film_id === null;
     const round = this.ctx.storage.transactionSync(() => {
       this.sql.exec(
         `UPDATE nights SET films = films + ?, turns = turns + ?, minutes = minutes + ?, gave_way = gave_way + ? WHERE day = ?`,
@@ -2353,7 +2357,11 @@ export class HoneLab extends DurableObject<Env> {
         of: told?.of ?? 0,
         why,
       });
-    const outcome = Rounds.outcome(round);
+    // A form that came leaves the round as it was.
+    const outcome =
+      turn.kind === "form" && round.state === "passed"
+        ? null
+        : Rounds.outcome(round);
     if (outcome) tell("round_over", outcome);
     await this.clear();
     await this.schedule();

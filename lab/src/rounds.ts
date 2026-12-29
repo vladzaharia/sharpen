@@ -1,7 +1,8 @@
-import type {
-  Answer,
-  Net,
-  Word,
+import {
+  type Answer,
+  maxForm,
+  type Net,
+  type Word,
 } from "../../src/team/coaching/places/networks";
 import record from "../../video/record-versions.json";
 import rules from "../../video/teach/rules.json";
@@ -50,6 +51,9 @@ const CHOOSE = 3;
 const BREAKS = 3;
 /** So often a round gives way in one night. Every try hands all of its files over again. */
 const GIVES = 5;
+/** After so many nights without a form the page says so, and after so many the round has failed. */
+const FORM_LATE = 3;
+const FORM_NIGHTS = 14;
 
 /** Put in by the build (version.ts): the teaching program, empty while there is none, and the form of its lessons. */
 declare const LAB_TEACH: { program: string; forms: Record<Part, number> };
@@ -141,6 +145,9 @@ type RoundRow = {
   form: string | null;
   form_bytes: number | null;
   form_at: number | null;
+  /** The last night in which a form was ordered, and how many there were. */
+  form_night: string | null;
+  form_nights: number;
   /** So many cuts the count of its network was ordered for. */
   count_cuts: number | null;
   /** The switch that made it live. From then on its files stay. */
@@ -172,19 +179,26 @@ type Due = {
   choose: string[];
   aside: string[] | null;
 };
-/** An open try that is no first reading: a turn of a round, or a second reading with its candidate. */
+/** An open try that is no first reading: a turn of a round, its network's form, or a second reading with its candidate. */
 export type TurnRow = {
   runner: string;
-  kind: "turn" | "record";
+  kind: "turn" | "form" | "record";
   round: string;
   film_id: string | null;
+  /** The networks of a reading, as they were when it was ordered. */
+  nets: string | null;
   night: string;
   began: number;
   until: number;
 };
 export type Next =
-  | { do: "turn"; round: string; until: number }
-  | { do: "record"; round: string; film: string }
+  | { do: "turn" | "form"; round: string; until: number }
+  | {
+      do: "record";
+      round: string;
+      film: string;
+      nets: Record<Part, Net>;
+    }
   /** Its reading is thrown away, and it is read anew, with this number reader. */
   | { do: "anew"; film: string; net: Net };
 
@@ -237,7 +251,7 @@ const PUCK_BARS = [
 ] as const;
 const missed = ({ counted }: RoundRow) => {
   const { bars = {} } = JSON.parse(counted ?? "{}") as Partial<Said>;
-  const [bar] = Object.entries(bars).find(([, met]) => !met) ?? [];
+  const [bar] = Object.entries(bars).find(([, met]) => met === false) ?? [];
   return bar === undefined ? null : (BARS[bar] ?? null);
 };
 
@@ -324,6 +338,8 @@ export class Rounds {
         form TEXT,
         form_bytes INTEGER,
         form_at INTEGER,
+        form_night TEXT,
+        form_nights INTEGER NOT NULL DEFAULT 0,
         count_cuts INTEGER,
         live_at INTEGER,
         floor TEXT,
@@ -358,9 +374,10 @@ export class Rounds {
       ) STRICT;
       CREATE TABLE IF NOT EXISTS turns (
         runner TEXT PRIMARY KEY,
-        kind TEXT NOT NULL CHECK (kind IN ('turn', 'record')),
+        kind TEXT NOT NULL CHECK (kind IN ('turn', 'form', 'record')),
         round TEXT NOT NULL,
-        film_id TEXT CHECK ((film_id IS NULL) = (kind = 'turn')),
+        film_id TEXT CHECK ((film_id IS NULL) = (kind IN ('turn', 'form'))),
+        nets TEXT CHECK ((nets IS NULL) = (film_id IS NULL)),
         night TEXT NOT NULL,
         began INTEGER NOT NULL,
         until INTEGER NOT NULL
@@ -450,19 +467,21 @@ export class Rounds {
         .toArray().length > 0
     );
   }
+  private netRow(part: Part, onnx: string | null): NetRow | undefined {
+    return this.sql
+      .exec<NetRow>(
+        `SELECT * FROM nets WHERE part = ? AND onnx = ?`,
+        part,
+        onnx,
+      )
+      .toArray()[0];
+  }
   /** What the start of a round was taught on. */
   private taught({
     part,
     base,
   }: Pick<RoundRow, "part" | "base">): string | null {
-    const [net] = this.sql
-      .exec<{ taught: string }>(
-        `SELECT taught FROM nets WHERE part = ? AND onnx = ?`,
-        part,
-        base,
-      )
-      .toArray();
-    return net?.taught ?? null;
+    return this.netRow(part, base)?.taught ?? null;
   }
   private open(part: Part) {
     return this.sql
@@ -775,26 +794,29 @@ export class Rounds {
   next(night: Night, now: number, pack: string): Next | "no_time" | null {
     const films = this.shelf();
     const left = night.until - now;
-    const turn = (round: string): Next => ({
-      do: "turn",
-      round,
-      until: Math.min(night.until, now + TURN_MOST),
-    });
+    const until = Math.min(night.until, now + TURN_MOST);
     let late = false;
-    const open = this.sql
+    // What waits to go live comes before what is still being taught.
+    const underway = this.sql
       .exec<RoundRow>(
-        `SELECT * FROM rounds WHERE state = 'open' ORDER BY began, part`,
+        `SELECT * FROM rounds WHERE state IN ('open', 'passed') ORDER BY state = 'open', began, part`,
       )
       .toArray();
-    const goOn = (row: RoundRow) => {
-      const step = this.step(row, films, night);
+    const goOn = (row: RoundRow): Next | null => {
+      const step =
+        row.state === "open"
+          ? this.step(row, films, night)
+          : this.toTrial(row, night);
       if (!step) return null;
-      if (left >= (step === "turn" ? TURN_NEEDS : READING_NEEDS))
-        return step === "turn" ? turn(row.name) : step;
-      late = true;
-      return null;
+      if (left < (typeof step === "string" ? TURN_NEEDS : READING_NEEDS)) {
+        late = true;
+        return null;
+      }
+      return typeof step === "string"
+        ? { do: step, round: row.name, until }
+        : step;
     };
-    for (const row of open) {
+    for (const row of underway) {
       const next = goOn(row);
       if (next) return next;
     }
@@ -860,10 +882,39 @@ export class Rounds {
       if (againOf(film, row.onnx)) continue;
       // Old and new are compared on readings of one version.
       return film.made === record.made
-        ? ({ do: "record", round: row.name, film: film.film } as const)
+        ? ({
+            do: "record",
+            round: row.name,
+            film: film.film,
+            nets: this.withNew(row),
+          } as const)
         : this.anew(row, film);
     }
     return "turn";
+  }
+  /** The live networks, with the round's own in the place of its part's. */
+  private withNew({ part, onnx, onnx_bytes, form, form_bytes }: RoundRow) {
+    const live = {
+      numbers: this.live.of("numbers").net,
+      puck: this.live.of("puck").net,
+    };
+    if (!onnx || !onnx_bytes) throw new Error("The round has no network");
+    const net: Net = {
+      sha256: onnx,
+      bytes: onnx_bytes,
+      ...(form && form_bytes && { form: { sha256: form, bytes: form_bytes } }),
+    };
+    return { ...live, [part]: net };
+  }
+  /** What a round that passed its exam still needs for its trial: a number reader also runs on Apple's chip. */
+  private toTrial(row: RoundRow, night: Night): "form" | null {
+    if (row.part === "puck" || row.form_at !== null) return null;
+    if (this.live.said()?.word === "released") return null;
+    if (row.form_night === night.day) return null;
+    if (row.form_nights < FORM_NIGHTS) return "form";
+    this.set(row.name, { word: "form" });
+    this.finish(row, "failed");
+    return null;
   }
 
   private anew({ part, base }: RoundRow, { film }: Film) {
@@ -1057,15 +1108,23 @@ export class Rounds {
 
   begunTurn(turn: TurnRow) {
     this.sql.exec(
-      `INSERT INTO turns (runner, kind, round, film_id, night, began, until) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO turns (runner, kind, round, film_id, nets, night, began, until) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       turn.runner,
       turn.kind,
       turn.round,
       turn.film_id,
+      turn.nets,
       turn.night,
       turn.began,
       turn.until,
     );
+    // The night is spent as it begins, however it ends.
+    if (turn.kind === "form")
+      this.sql.exec(
+        `UPDATE rounds SET form_night = ?, form_nights = form_nights + 1 WHERE name = ?`,
+        turn.night,
+        turn.round,
+      );
   }
   turn(runner?: string): TurnRow | undefined {
     return this.sql
@@ -1076,31 +1135,21 @@ export class Rounds {
       .toArray()[0];
   }
   /** Whether what the try makes is still wanted. */
-  wants({ round }: TurnRow): boolean {
-    return this.row(round).state === "open";
+  wants({ round, kind }: TurnRow): boolean {
+    return this.row(round).state === (kind === "form" ? "passed" : "open");
   }
   /** The open try, if its round has ended without it. */
   unwanted(): TurnRow | undefined {
     const turn = this.turn();
     return turn && !this.wants(turn) ? turn : undefined;
   }
-  /** The network a second reading is made with. */
-  candidate(round: string): { sha256: string; bytes: number } | null {
-    const { state, onnx, onnx_bytes, onnx_at } = this.row(round);
-    return state === "open" && onnx && onnx_bytes && onnx_at
-      ? { sha256: onnx, bytes: onnx_bytes }
-      : null;
-  }
-
   /** What the teaching program is told and given, and the films that were opened for it. Null when something is gone. */
   order(
     turn: TurnRow,
   ): { order: TeachOrder; gifts: Gift[]; films: string[] } | null {
+    if (!this.wants(turn)) return null;
     const row = this.row(turn.round);
     const { part } = row;
-    const base = this.base(part);
-    const open = this.open(part);
-    if (row.state !== "open" || base?.onnx !== row.base || !open) return null;
     const shelf = this.shelf();
     const gifts: Gift[] = [];
     const films: string[] = [];
@@ -1113,6 +1162,38 @@ export class Rounds {
       gifts.push({ ...spot, given });
       return given;
     };
+    const pair = (of: Omit<NetRow, "part" | "marked">) => ({
+      net: give({ net: true, key: netKey(of.net) }, `${part}.safetensors`, {
+        bytes: of.net_bytes,
+        sha256: of.net,
+      }),
+      onnx: give({ net: true, key: of.onnx }, `${part}.onnx`, {
+        bytes: of.onnx_bytes,
+        sha256: of.onnx,
+      }),
+      taught: listOf(of.taught),
+    });
+    const always = {
+      v: 1,
+      round: row.name,
+      part,
+      night: turn.night,
+      until: new Date(turn.until - LAST).toISOString(),
+      chip: true,
+    } as const;
+    if (turn.kind === "form") {
+      const own = this.netRow(part, row.onnx);
+      if (!own) return null;
+      const none = { games: [], history: [], stock: [], lessons: [] };
+      return {
+        order: { ...always, do: "form", base: pair(own), ...none },
+        gifts,
+        films,
+      };
+    }
+    const base = this.base(part);
+    const open = this.open(part);
+    if (base?.onnx !== row.base || !open) return null;
     const lessons: Given[] = [];
     let gone = false;
     const game = (number: string, side: Side): Game => {
@@ -1153,24 +1234,9 @@ export class Rounds {
       )
       .toArray();
     const order: TeachOrder = {
-      v: 1,
-      round: row.name,
-      part,
+      ...always,
       do: "round",
-      night: turn.night,
-      until: new Date(turn.until - LAST).toISOString(),
-      chip: true,
-      base: {
-        net: give({ net: true, key: netKey(base.net) }, `${part}.safetensors`, {
-          bytes: base.net_bytes,
-          sha256: base.net,
-        }),
-        onnx: give({ net: true, key: base.onnx }, `${part}.onnx`, {
-          bytes: base.onnx_bytes,
-          sha256: base.onnx,
-        }),
-        taught: listOf(base.taught),
-      },
+      base: pair(base),
       open: give(
         { net: true, key: `sets/${part}/${open.sha256}` },
         "open.tar",
@@ -1211,6 +1277,7 @@ export class Rounds {
       return this.keepFile(turn.film_id ?? "", "record", row.onnx, made);
     }
     if (made.name === "package.json") return "skip";
+    if (turn.kind === "form") return this.keepForm(row, made);
     const [, state] = /^state-(\d{1,6})$/.exec(made.name) ?? [];
     if (state) return this.keepState(row.name, Number(state), made);
     const [, game] = /^lesson-(\d{1,12})\.tar$/.exec(made.name) ?? [];
@@ -1242,6 +1309,22 @@ export class Rounds {
       key: kind === "onnx" ? made.sha256 : netKey(made.sha256),
       stored: known && row[`${kind}_at`] !== null,
     };
+  }
+  private keepForm(
+    { name, form, form_at }: RoundRow,
+    made: Made,
+  ): Place | "wrong" {
+    const { sha256, bytes } = made;
+    if (made.name !== `${sha256}.coreml` || bytes > maxForm) return "wrong";
+    const known = form === sha256;
+    if (!known) this.dropForm(name);
+    this.set(name, { form: sha256, form_bytes: bytes });
+    return { net: true, key: sha256, stored: known && form_at !== null };
+  }
+  private dropForm(name: string) {
+    const { form } = this.row(name);
+    if (form) this.leave({ net: true, key: form });
+    this.set(name, { form: null, form_bytes: null, form_at: null });
   }
   private keepState(round: string, n: number, { bytes, sha256 }: Made): Place {
     const { stored_at } = this.sql
@@ -1307,7 +1390,8 @@ export class Rounds {
     if (!this.wants(turn)) return false;
     const now = Date.now();
     if (net) {
-      const kind = key.startsWith("nets/") ? "net" : "onnx";
+      const network = key.startsWith("nets/") ? "net" : "onnx";
+      const kind = turn.kind === "form" ? "form" : network;
       const found = this.sql.exec(
         `UPDATE rounds SET ${kind}_at = coalesce(${kind}_at, ?) WHERE name = ? AND ${kind} = ? RETURNING name`,
         now,
@@ -1413,12 +1497,18 @@ export class Rounds {
 
   /** The try is over: its row goes, and the round takes its next step or ends. Returns the round as it is then. */
   over(turn: TurnRow, end: End, told?: Told): RoundRow {
+    const wanted = this.wants(turn);
     this.sql.exec(`DELETE FROM turns WHERE runner = ?`, turn.runner);
     // What was begun and did not arrive is made again.
     this.letGo(`kind <> 'kept' AND stored_at IS NULL`);
     this.leaveStates(`round = ? AND stored_at IS NULL`, turn.round);
     const row = this.row(turn.round);
-    if (row.state !== "open") return row;
+    if (!wanted) return row;
+    if (turn.kind === "form") {
+      const passed = end.end === "done" && end.said?.state === "passed";
+      if (!passed || row.form_at === null) this.dropForm(row.name);
+      return this.row(row.name);
+    }
     const { cuts, gave_way } =
       row.night === turn.night ? row : { cuts: 0, gave_way: 0 };
     const gaveWay = end.end === "cut" && ["busy", "night"].includes(end.why);
@@ -1515,7 +1605,7 @@ export class Rounds {
           !isWhole ||
           !taught_on?.length ||
           !met.length ||
-          !met.every(Boolean)
+          !met.every((one) => one === true)
         )
           return this.trouble(row, "package");
         const base = listOf(this.base(part)?.taught ?? null);
@@ -1626,7 +1716,11 @@ export class Rounds {
         case "failed":
           return [{ what: "failed", part, bar: missed(last) }, ...lacks];
         case "stopped":
-          return [{ what: "failed", part, bar: null }];
+          return [{ what: "failed", part, bar: null }, ...lacks];
+        case "passed":
+          return last.form_at === null && last.form_nights >= FORM_LATE
+            ? [{ what: "form", part, nights: last.form_nights }]
+            : [];
         case "back": {
           const bar = [...Object.values(BARS), ...PUCK_BARS].find(
             (one) => one === last.word,

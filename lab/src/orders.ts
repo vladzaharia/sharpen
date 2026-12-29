@@ -69,12 +69,26 @@ export type Spot = { net?: true; key: string };
 export type Place = Spot & { stored: boolean };
 export type Gift = Spot & { given: Given };
 
+/** Who made a reading of a trial: the network that is live, the new one, or the floor. */
+export type Role = "old" | "new" | "floor";
+/** The readings of one game side by side, and the counts of those before it (`compare.py`). */
+export type Beside = {
+  stage: "trial";
+  /** `onnx`: the network itself, which the puck's comparison opens. */
+  readings: Partial<
+    Record<
+      Role,
+      { net: string; onnx?: Given; made: string; minutes: number | null }
+    >
+  >;
+  earlier: Partial<Record<Role, object>>[];
+};
 /** `POST /run` of the teaching program: one turn of a round. It names no team and nobody. */
 export type TeachOrder = {
   v: 1;
   round: string;
   part: Part;
-  do: "round";
+  do: "round" | "form" | "compare";
   night: string;
   until: string;
   chip: true;
@@ -84,8 +98,9 @@ export type TeachOrder = {
   history: History[];
   stock: { game: string; played: string }[];
   lessons: Given[];
-  open: Given;
+  open?: Given;
   state?: Given;
+  beside?: Beside;
 };
 export type Game = {
   game: string;
@@ -97,6 +112,8 @@ export type Game = {
   /** The second reading, and the network it was made with. */
   again?: Given[];
   again_with?: string;
+  /** The reading by the floor, in a trial. */
+  floor?: Given[];
   dressed?: { home: number[]; away: number[] };
 };
 /** A round as the next ones see it. */
@@ -121,15 +138,22 @@ const SAID = [
   "failed",
   "refused",
   "broken",
+  "counted",
+  "unfit",
 ] as const;
+const VERDICTS = ["on", "passed", "failed"] as const;
 /** What the teaching program says at the end of a turn. */
 export type Said = {
   state: (typeof SAID)[number];
   wants?: { games: string[]; candidate: string };
   before?: object;
   after?: object;
-  bars?: Record<string, boolean>;
+  /** Whether each was met. A form's are its measures. */
+  bars?: Record<string, boolean | number>;
   taught_on?: string[];
+  /** Of a comparison: the counts of each reading, and whether the trial goes on. */
+  counts?: Record<string, unknown>;
+  verdict?: (typeof VERDICTS)[number];
 };
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -142,7 +166,7 @@ const gamesOf = (value: unknown): string[] | null =>
     ? value
     : null;
 /** Numbers alone, under names that are no game's number. Everything else is left behind. */
-function countsOf(value: unknown, depth = 0): object {
+function countsOf(value: unknown, depth = 0): Record<string, unknown> {
   if (!isObject(value) || depth > 3) return {};
   return Object.fromEntries(
     Object.entries(value)
@@ -165,6 +189,7 @@ export function saidOf(value: unknown): Said | null {
   const games = isObject(wants) && gamesOf(wants.games);
   const candidate = isObject(wants) && wants.candidate;
   const taught = gamesOf(taught_on);
+  const verdict = VERDICTS.find((one) => one === value.verdict);
   if (
     !state ||
     (isGiven(wants) &&
@@ -173,9 +198,12 @@ export function saidOf(value: unknown): Said | null {
       !(
         isObject(bars) &&
         Object.entries(bars).every(
-          ([bar, met]) => bar.length <= 60 && typeof met === "boolean",
+          ([bar, met]) =>
+            bar.length <= 60 &&
+            (typeof met === "boolean" || Number.isFinite(met)),
         )
       )) ||
+    (isGiven(value.verdict) && !verdict) ||
     (isGiven(taught_on) && !taught)
   )
     return null;
@@ -184,8 +212,10 @@ export function saidOf(value: unknown): Said | null {
     ...(games && { wants: { games, candidate: candidate as string } }),
     before: countsOf(value.before),
     after: countsOf(value.after),
-    ...(isObject(bars) && { bars: bars as Record<string, boolean> }),
+    ...(isObject(bars) && { bars: bars as Said["bars"] }),
     ...(taught && { taught_on: taught }),
+    ...(isObject(value.counts) && { counts: countsOf(value.counts) }),
+    ...(verdict && { verdict }),
   };
 }
 const SHA = /^[0-9a-f]{64}$/;
@@ -266,13 +296,13 @@ const asNet = ({ form, ...net }: Parameters<typeof lessonsOrder>[1][Part]) => ({
 });
 
 /**
- * The program is not told who dressed: it must read an exam without knowing the answers. With a candidate it reads a
- * second time, for the record alone.
+ * The program is not told who dressed: it must read an exam without knowing the answers. A second reading is for the
+ * record alone.
  */
 export function lessonsOrder(
   film: Unread,
-  live: Record<Part, { sha256: string; bytes: number; form?: Net["chip"] }>,
-  candidate?: Net,
+  nets: Record<Part, { sha256: string; bytes: number; form?: Net["chip"] }>,
+  second: boolean,
 ): LessonsOrder {
   const sheet = list.sheets.find(({ id }) => id === film.sheet);
   if (!sheet) throw new Error("No such sheet");
@@ -305,11 +335,7 @@ export function lessonsOrder(
       offset,
       seconds,
     })),
-    keep: candidate ? ["record"] : [...PARTS],
-    weights: {
-      numbers: asNet(live.numbers),
-      puck: asNet(live.puck),
-      ...(candidate && { numbers: candidate }),
-    },
+    keep: second ? ["record"] : [...PARTS],
+    weights: { numbers: asNet(nets.numbers), puck: asNet(nets.puck) },
   };
 }

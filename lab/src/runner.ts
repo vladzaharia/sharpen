@@ -69,7 +69,8 @@ export type Job = {
 );
 /** Fixed words. `cut` says nothing of the film: the machine was wanted, was gone, or the night was over. */
 export type End =
-  | { end: "done"; said?: Said | null }
+  /** `nets`: whether the film program took each network it was handed, by hash. One that did not arrive is not named. */
+  | { end: "done"; said?: Said | null; nets?: Record<string, boolean> }
   | { end: "failed"; why: string }
   | { end: "cut"; why: string };
 type Work = {
@@ -80,6 +81,7 @@ type Work = {
   gift: number;
   sent: number;
   weights?: Handover;
+  nets?: Record<string, boolean>;
   begins: number;
   made: Made[];
   /** Those that are done with, by name and hash. */
@@ -127,7 +129,7 @@ function madeOf(files: unknown, { kind, order }: Job): Made[] | null {
   const fits = files.every(
     (file: Partial<Made> | null) =>
       typeof file?.name === "string" &&
-      /^[a-z0-9][a-z0-9.-]{0,59}$/.test(file.name) &&
+      /^[a-z0-9][a-z0-9.-]{0,79}$/.test(file.name) &&
       Number.isInteger(file.bytes) &&
       Number(file.bytes) > 0 &&
       Number(file.bytes) <= MAX_MADE &&
@@ -148,10 +150,26 @@ function weightsOf({ weights }: LessonsOrder): Weight[] {
   const live = [...liveWeights("review"), ...liveWeights("bodies")];
   return live.map((weight) => {
     const part = PARTS.find((one) => rules.parts[one].weights === weight.part);
-    const net = part && weights?.[part];
-    return net ? { part: weight.part, file: weight.file, ...net } : weight;
+    const given = part && weights?.[part];
+    if (!given) return weight;
+    const { chip, ...net } = given;
+    return {
+      part: weight.part,
+      file: weight.file,
+      ...net,
+      ...(chip && { form: chip }),
+    };
   });
 }
+/** The film program refuses a file for these though nothing is wrong with the network. */
+const notItsFault = new Set([
+  "disk",
+  "size",
+  "hash",
+  "name",
+  "network",
+  "unknown",
+]);
 
 export class LabRunner extends DurableObject<Env> implements LeaseRunner {
   private readonly leases: Leases;
@@ -377,12 +395,21 @@ export class LabRunner extends DurableObject<Env> implements LeaseRunner {
       );
     }
     const weights = work.weights ?? handover((job.until - Date.now()) / 2);
-    const state = { ...work, weights };
+    const nets = { ...work.nets };
+    const state = { ...work, weights, nets };
     const more =
       job.kind === "film" &&
       (await handWeights(
         this.env.HONE_WEIGHTS,
-        ask,
+        async (path, init) => {
+          const reply = await ask(path, init);
+          const sha = path.slice("/weights/".length);
+          if (reply.ok) nets[sha] = true;
+          if (reply.status !== 400) return reply;
+          const { error } = await reply.json<{ error?: unknown }>();
+          if (!notItsFault.has(wordOf(error))) nets[sha] = false;
+          return new Response(null, { status: 400 });
+        },
         weights,
         () => {
           if (this.work()?.end) throw new Over();
@@ -431,7 +458,9 @@ export class LabRunner extends DurableObject<Env> implements LeaseRunner {
     if (made) return this.bring(work, made, ask);
     return this.end(work, {
       end: "done",
-      ...(work.job.kind === "teach" && { said: work.said ?? null }),
+      ...(work.job.kind === "teach"
+        ? { said: work.said ?? null }
+        : { nets: work.nets ?? {} }),
     });
   }
 
