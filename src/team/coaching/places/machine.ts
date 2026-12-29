@@ -40,8 +40,9 @@ const untaught = 7 * 24 * hour;
 const storeWait = 1000;
 /** A count asked for that has not come by then is told. */
 const uncountedAfter = 72 * hour;
-/** So many tries of one hash may fail; then it is not counted again, and that is told at once. */
-const countTries = 3;
+/** So many tries of one hash may fail in a release, or be stopped under way; then it is not counted again, and that
+ * is told at once. A release stops the container, so stops have room of their own. */
+const countMost = { try: 3, stop: 6 };
 
 const messages = {
   walls: "Film walls do not hold. Games go elsewhere.",
@@ -126,7 +127,7 @@ type Failed = Word["failed"][number];
 type Counted = NonNullable<Word["counted"]>;
 /** The count the store asks for, and since when. */
 type Asked = ModelFile & { since: number };
-type Tries = { failed: number; token: string };
+type Tries = { try: number; stop: number; token: string };
 
 const only = (v: unknown, keys: string[]): v is Record<string, unknown> =>
   typeof v === "object" &&
@@ -382,34 +383,47 @@ export class MachineNotes {
     const done = this.#storage.kv.get<{ release: string }>("counted-released");
     return done?.release === release ? undefined : file;
   }
-  #tries(sha256: string) {
-    return this.#storage.kv.get<Tries>(`count-tries:${sha256}`);
+  #tries(sha256: string, release = this.#released().release) {
+    return this.#storage.kv.get<Tries>(`count-tries:${release}:${sha256}`);
   }
   #spent(sha256: string) {
-    return (this.#tries(sha256)?.failed ?? 0) >= countTries;
+    const tries = this.#tries(sha256);
+    return (
+      !!tries && (tries.try >= countMost.try || tries.stop >= countMost.stop)
+    );
   }
   /** A try told twice counts once. */
-  countFailed(sha256: string, token: string) {
-    const before = this.#tries(sha256);
+  countFailed(
+    sha256: string,
+    release: string,
+    token: string,
+    how: "try" | "stop",
+  ) {
+    const before = this.#tries(sha256, release);
     if (before?.token === token) return;
-    this.#storage.kv.put<Tries>(`count-tries:${sha256}`, {
-      failed: (before?.failed ?? 0) + 1,
-      token,
-    });
+    const tries = { try: 0, stop: 0, ...before, token };
+    tries[how]++;
+    this.#storage.kv.put<Tries>(`count-tries:${release}:${sha256}`, tries);
   }
   /** What is to be counted now: what the store asks for, else the released reader once after a release. */
-  toCount(): ModelFile | undefined {
+  toCount(): { file: ModelFile; release: string } | undefined {
     const asked = this.#uncounted();
+    const { release } = this.#released();
     if (asked && !this.#spent(asked.sha256))
-      return { sha256: asked.sha256, bytes: asked.bytes };
-    const released = this.#releasedUncounted();
-    return released && !this.#spent(released.sha256) ? released : undefined;
+      return { file: { sha256: asked.sha256, bytes: asked.bytes }, release };
+    const file = this.#releasedUncounted();
+    return file && !this.#spent(file.sha256) ? { file, release } : undefined;
   }
-  counted(sha256: string, { share, cuts }: { share: number; cuts: number }) {
-    if (cuts !== openSet.cuts) return;
+  /** A result ordered before a release is dropped: the release is counted anew. */
+  counted(
+    sha256: string,
+    ordered: string,
+    { share, cuts }: { share: number; cuts: number },
+  ) {
+    const { file, release } = this.#released();
+    if (cuts !== openSet.cuts || ordered !== release) return;
     const { kv } = this.#storage;
     const found: Counted = { sha256, share, cuts };
-    const { file, release } = this.#released();
     if (sha256 === file.sha256)
       kv.put("counted-released", { release, ...found });
     if (kv.get<Asked>("count-asked")?.sha256 === sha256)

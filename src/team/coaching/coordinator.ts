@@ -175,14 +175,27 @@ export class HoneCoordinator extends DurableObject<Env> implements Choosing {
   /** Each hour: which networks are live, and whether a number reader waits to be counted. */
   async wake() {
     await this.notes.networks();
-    const file = this.env.HONE_PROCESSING === "on" && this.notes.toCount();
-    if (file) await this.env.HONE_RUNNERS.getByName("count").startCount(file);
+    const next = this.env.HONE_PROCESSING === "on" && this.notes.toCount();
+    if (next)
+      await this.env.HONE_RUNNERS.getByName("count").startCount(
+        next.file,
+        next.release,
+      );
   }
-  counted(sha256: string, result: { share: number; cuts: number }) {
-    this.notes.counted(sha256, result);
+  counted(
+    sha256: string,
+    release: string,
+    result: { share: number; cuts: number },
+  ) {
+    this.notes.counted(sha256, release, result);
   }
-  countFailed(sha256: string, token: string) {
-    this.notes.countFailed(sha256, token);
+  countFailed(
+    sha256: string,
+    release: string,
+    token: string,
+    how: "try" | "stop",
+  ) {
+    this.notes.countFailed(sha256, release, token, how);
   }
   netsNow() {
     return this.notes.netsNow();

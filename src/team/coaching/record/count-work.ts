@@ -27,6 +27,8 @@ const patience = 6;
 type Result = { share: number; cuts: number };
 type Work = {
   file: ModelFile;
+  /** The release it was ordered in: its result and its failure count only there. */
+  release: string;
   /** Of this try alone: the container's password, and the sign that nothing newer took its place. */
   token: string;
   stage: "enter" | "open" | "network" | "set" | "order" | "follow" | "end";
@@ -37,11 +39,12 @@ type Work = {
   /** Tries of this step, kept before each. */
   fails: number;
   result?: Result;
-  /** The try failed: told to the coordinator, which allows only a few for one hash. */
-  failed?: true;
+  /** Told to the coordinator, which allows only a few of either for one hash in a release. */
+  failed?: "try" | "stop";
 };
 type Status =
-  | { state: "empty" | "working" }
+  | { state: "empty" }
+  | { state: "working" }
   | ({ state: "done" } & Result)
   | { state: "failed"; code: string };
 /** The step belongs to a try that ended meanwhile. */
@@ -55,11 +58,12 @@ export class CountWork {
   ) {}
 
   /** One at a time: a try that is under way goes on. */
-  async start(file: ModelFile) {
+  async start(file: ModelFile, release: string) {
     const { storage } = this.on().ctx;
     if (!storage.kv.get("count"))
       storage.kv.put<Work>("count", {
         file,
+        release,
         token: crypto.randomUUID(),
         stage: "enter",
         until: Date.now() + limit,
@@ -115,17 +119,17 @@ export class CountWork {
   private async again(token: string) {
     const work = this.stored();
     if (work?.token !== token) return;
-    // An end is told until it is heard.
-    await this.keep(work, Math.min(300, 5 * 2 ** work.fails) * second);
+    // An end is told until it is heard. A step is tried again before the container idles out.
+    const most = work.stage === "end" ? 300 : 30;
+    await this.keep(work, Math.min(most, 5 * 2 ** work.fails) * second);
   }
-  /** `failed` names why, where that is worth a line: giving way is not. */
-  private async end(work: Work, failed?: string) {
+  /** `why` is given where it is worth a line: giving way is not. A stop is not the network's failure. */
+  private async end(work: Work, why?: string, failed: Work["failed"] = "try") {
     this.mine(work);
-    if (failed)
-      console.error(
-        JSON.stringify({ event: "film_count_failed", code: failed }),
-      );
-    if (failed) work.failed = true;
+    if (why) {
+      console.error(JSON.stringify({ event: "film_count_failed", code: why }));
+      work.failed = failed;
+    }
     work.stage = "end";
     this.counting.abort();
     await this.next(work);
@@ -152,7 +156,8 @@ export class CountWork {
     await this.keep(work);
     if (work.stage === "enter") return this.enter(work);
     if (work.stage === "open") return this.open(work);
-    if (!this.on().ctx.container?.running) return this.end(work, "stopped");
+    if (!this.on().ctx.container?.running)
+      return this.end(work, "stopped", "stop");
     if (work.stage === "network")
       return this.give(work, "set", `/weights/${work.file.sha256}`, work.file, {
         "X-Hone-Part": "numbers",
@@ -280,15 +285,18 @@ export class CountWork {
     const status = await reply.json<Status>();
     if (status.state === "working") return this.next(work, 5 * second);
     // "empty": the program began anew and knows nothing of the order.
-    if (status.state !== "done")
+    if (status.state === "empty") return this.end(work, "restarted", "stop");
+    if (status.state === "failed")
       return this.end(
         work,
-        status.state === "failed" ? status.code : "restarted",
+        status.code,
+        status.code === "stopped" ? "stop" : "try",
       );
     const { share, cuts } = status;
     // Only the released number of cuts is a count. Whether the share is enough, the store says.
-    if (cuts !== openSet.cuts || !(share >= 0 && share <= 100))
-      return this.end(work, "cuts");
+    if (cuts !== openSet.cuts) return this.end(work, "cuts");
+    if (!Number.isFinite(share) || share < 0 || share > 100)
+      return this.end(work, "share");
     work.result = { share, cuts };
     await this.end(work);
   }
@@ -298,11 +306,14 @@ export class CountWork {
     work.fails++;
     await this.keep(work);
     await this.shut();
-    const { file, result, began, failed, token } = work;
+    const { file, release, result, began, failed, token } = work;
     const coordinator = this.coordinator();
-    if (failed) await this.answer(coordinator.countFailed(file.sha256, token));
+    if (failed)
+      await this.answer(
+        coordinator.countFailed(file.sha256, release, token, failed),
+      );
     if (result) {
-      await this.answer(coordinator.counted(file.sha256, result));
+      await this.answer(coordinator.counted(file.sha256, release, result));
       console.log(
         JSON.stringify({
           event: "film_count_done",

@@ -127,8 +127,29 @@ const kept = (key: string) =>
 /** Counts the released reader before the tests that are about another. */
 const releasedIsCounted = () =>
   runInDurableObject(coordinator(), (instance) =>
-    instance.counted(released.sha256, { share: 17.71, cuts: openSet.cuts }),
+    instance.counted(
+      released.sha256,
+      `${released.sha256}:${openSet.sha256}:${real.HONE_PACKAGE}`,
+      { share: 17.71, cuts: openSet.cuts },
+    ),
   );
+/** Another release, as the coordinator knows it. */
+const release = (mark: string) =>
+  runInDurableObject(coordinator(), (instance) => {
+    Object.assign((instance as unknown as { env: Env }).env, {
+      HONE_PACKAGE: mark,
+    });
+  });
+const uncounted = async () =>
+  (await coordinator().learned())?.exceptions.map(({ what }) => what);
+/** Steps until the count is ordered and followed. */
+const underWay = async () => {
+  for (let n = 0; n < 10; n++) {
+    if ((await work())?.stage === "follow") return;
+    await step();
+  }
+  throw new Error("Never followed");
+};
 const review = () =>
   coordinator().enter("review", false, Date.now() + 3_600_000);
 
@@ -297,9 +318,7 @@ describe("the count of a number reader in the app's container", () => {
       expect(Date.now() - from).toBeLessThan(30 * 60_000);
       expect(host.running).toBe(false);
       expect(host.start).toHaveBeenCalledTimes(tried);
-      expect(
-        (await coordinator().learned())?.exceptions.map(({ what }) => what),
-      ).toEqual(tried < 3 ? [] : ["uncounted"]);
+      expect(await uncounted()).toEqual(tried < 3 ? [] : ["uncounted"]);
     }
     await ask();
     expect(await work()).toBeUndefined();
@@ -308,6 +327,54 @@ describe("the count of a number reader in the app's container", () => {
     asked = { sha256: "b".repeat(64), bytes: 7 };
     await ask();
     expect((await work())?.file.sha256).toBe("b".repeat(64));
+  });
+
+  it("tries a hash three times anew after a release", async () => {
+    expectLogs("film_count_failed");
+    const before = real.HONE_PACKAGE;
+    await releasedIsCounted();
+    host.status = { state: "failed", code: "failed" };
+    for (let tried = 0; tried < 3; tried++) {
+      await ask();
+      await go();
+    }
+    await ask();
+    expect(await work()).toBeUndefined();
+    await release("repaired");
+    host.status = { state: "done", share: 17.71, cuts: openSet.cuts };
+    await ask();
+    await go();
+    expect(await kept("counted")).toMatchObject({ share: 17.71 });
+    await release(before);
+  });
+
+  it("uses up no try when the container is stopped, but not for ever", async () => {
+    expectLogs("film_count_failed");
+    await releasedIsCounted();
+    host.status = { state: "working" };
+    for (let stopped = 1; stopped <= 6; stopped++) {
+      await ask();
+      await underWay();
+      host.running = false;
+      await go();
+      expect(await uncounted()).toEqual(stopped < 6 ? [] : ["uncounted"]);
+    }
+    await ask();
+    expect(await work()).toBeUndefined();
+    expect(host.start).toHaveBeenCalledTimes(6);
+  });
+
+  it("drops a result ordered before a release", async () => {
+    const before = real.HONE_PACKAGE;
+    await releasedIsCounted();
+    host.status = { state: "working" };
+    await ask();
+    await underWay();
+    await release("another");
+    host.status = { state: "done", share: 17.71, cuts: openSet.cuts };
+    await go();
+    expect(await kept("counted")).toBeUndefined();
+    await release(before);
   });
 
   it("starts no container for a file the bucket lacks", async () => {
@@ -323,8 +390,6 @@ describe("the count of a number reader in the app's container", () => {
   it("is told after three days without a count", async () => {
     await releasedIsCounted();
     await ask();
-    const uncounted = async () =>
-      (await coordinator().learned())?.exceptions.map(({ what }) => what);
     vi.setSystemTime(Date.now() + 3 * day - 1000);
     expect(await uncounted()).toEqual([]);
     vi.setSystemTime(Date.now() + 2000);

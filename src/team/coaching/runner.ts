@@ -584,8 +584,8 @@ export class HoneRunner extends DurableObject<Env> implements LeaseRunner {
   }
   /** A number reader is counted in an object of its own as well. */
   private counting = new CountWork(() => ({ ctx: this.ctx, env: this.env }));
-  startCount(file: ModelFile): Promise<void> {
-    return this.counting.start(file);
+  startCount(file: ModelFile, release: string): Promise<void> {
+    return this.counting.start(file, release);
   }
   /** A film that is read again at night has an object for each try. */
   private nightly = new AgainWork(() => ({
