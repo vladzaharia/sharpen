@@ -365,7 +365,9 @@ update() {
 }
 
 broken_update() {
-    sed -i '' 's/return 0 if held else 1$/return 1/' "$WORK/video/places/own/first_trial.py"
+    # The trial names a wall that did not hold, as `walls.py` does for a real one.
+    sed -i '' 's/^    wrong: list\[str\] = \[\]$/    wrong: list[str] = ["broken"]/' "$WORK/video/places/walls.py"
+    grep -q '\["broken"\]' "$WORK/video/places/walls.py"
     commit -am bad
     BAD=$(git -C "$WORK" rev-parse HEAD)
     publish
