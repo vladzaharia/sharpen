@@ -1,5 +1,5 @@
 import { ChevronRight, Film, ListPlus, Maximize, Tv } from "lucide-react";
-import { Button } from "../../../packages/ui/src";
+import { Button, Crest } from "../../../packages/ui/src";
 import { paintProps } from "../../../packages/ui/src/paint";
 import { ALL_DATES } from "../../../src/copy";
 import {
@@ -192,13 +192,29 @@ function Sheet({
   );
 }
 
-/** Where the played games are looked at. */
+/** Where the played games are looked at: the last one first, with what held. */
 export function After({ surface, game }: { surface: Surface; game?: string }) {
-  const { open, visit } = surface;
+  const { data, open, visit } = surface;
+  const last = data.last?.id === game ? undefined : data.last;
   const to = <ChevronRight aria-hidden />;
   return (
     <Part name="After the game">
       <Rows label="After the game" small>
+        {last && (
+          <Row
+            item={last.id}
+            still={
+              <Crest
+                team={{ name: last.title, colour: last.color ?? null }}
+                size={28}
+                decorative
+              />
+            }
+            name={last.title}
+            end={last.score ? result(last.score) : to}
+            onOpen={() => open({ name: "prep", phase: 2 })}
+          />
+        )}
         <Row
           still={<Film aria-hidden />}
           name="Reviews"
@@ -220,7 +236,7 @@ export function After({ surface, game }: { surface: Surface; game?: string }) {
 
 function NoGame({ surface, after }: { surface: Surface; after: boolean }) {
   const { data, open, visit } = surface;
-  const other = after ? data.next : data.last;
+  const other = after ? data.next : undefined;
   return (
     <Bare
       surface={surface}
@@ -229,18 +245,17 @@ function NoGame({ surface, after }: { surface: Surface; after: boolean }) {
       aside={
         <>
           {other && (
-            <Part name={after ? "Next game" : "Last game"}>
-              <Rows label={after ? "Next game" : "Last game"} plain small>
+            <Part name="Next game">
+              <Rows label="Next game" plain small>
                 <Row
                   name={other.title}
-                  fact={[
-                    dayLabel(other.startsAt, Date.now() / 1000, data.timeZone),
-                    other.score ? result(other.score) : "",
-                  ]
-                    .filter(Boolean)
-                    .join(", ")}
+                  fact={dayLabel(
+                    other.startsAt,
+                    Date.now() / 1000,
+                    data.timeZone,
+                  )}
                   end={<ChevronRight aria-hidden />}
-                  onOpen={() => open({ name: "prep", phase: after ? 0 : 2 })}
+                  onOpen={() => open({ name: "prep", phase: 0 })}
                 />
               </Rows>
             </Part>

@@ -50,6 +50,10 @@
     inline-size: 44px;
     block-size: 44px;
   }
+  .hone-row[data-small] .hone-row__still > .crest {
+    inline-size: 28px;
+    block-size: 28px;
+  }
   .hone-row__still > svg:not(.crest) {
     inline-size: calc(22 * var(--icon));
     block-size: calc(22 * var(--icon));
