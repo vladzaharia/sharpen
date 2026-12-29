@@ -18,6 +18,14 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .office-platform .platform-choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 24px;
+  }
+  .office-platform .platform-choices > * {
+    flex: 1 1 18rem;
+  }
   .office-platform .platform-name {
     display: flex;
     flex-wrap: wrap;

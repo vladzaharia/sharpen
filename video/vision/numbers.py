@@ -271,6 +271,9 @@ class Numbers:
         except (cv.error, ValueError, TimeoutError):
             # A model's file never ends a review. Today's reader goes on.
             print("numbers_failed", file=sys.stderr)
+            # The first look is another network's: it says nothing of this one.
+            if net is self._second:
+                weights.failed("numbers")
             self._miss()
             self.failed, self._queue = True, []
             return None
@@ -448,11 +451,13 @@ def _open(folder: str) -> Numbers | None:
             return None
         try:
             whole = np.frombuffer(model.data, np.uint8)
-            net = chip.net(model.sha, partial(cv.dnn.readNetFromONNX, whole))
+            net = chip.net(name, model.sha, partial(cv.dnn.readNetFromONNX, whole))
             # Some files open and fail only at their first look. Let that one be blank.
             chip.within(CALL, partial(_chances, net, [np.zeros((112, 128, 3), np.uint8)]))
         except (cv.error, ValueError, TimeoutError):
             print("numbers_not_opened", file=sys.stderr)
+            if name == "numbers":
+                weights.failed(name)
             return None
         nets.append(net)
         shas.append((name, model.sha))

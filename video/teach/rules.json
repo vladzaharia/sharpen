@@ -1,0 +1,92 @@
+{
+  "never": ["398913", "398914", "398915", "398916", "399142", "375399"],
+  "neverDays": ["2026-11-15", "2026-12-13"],
+  "judge": "b79423f60907f4f2fd10b513c6e4c38709f9ca703c4670d0c5f3788eaffb36d6",
+  "new": 3,
+  "set": 2,
+  "uses": 3,
+  "runs": 2,
+  "hours": 8,
+  "exam": [
+    "399331",
+    "397507",
+    "401398",
+    "401835",
+    "398912",
+    "401871",
+    "398917"
+  ],
+  "teach": [
+    "400258",
+    "399881",
+    "399135",
+    "398905",
+    "399668",
+    "398908",
+    "402081",
+    "400154",
+    "400136",
+    "401763",
+    "398910",
+    "398909",
+    "398911",
+    "399137",
+    "398920",
+    "398918",
+    "399145",
+    "398919"
+  ],
+  "byHand": {
+    "numbers": { "398911": "choose" },
+    "puck": { "398917": "choose" }
+  },
+  "beside": {
+    "films": 5,
+    "longer": 1.15,
+    "early": { "2": 3, "3": 2 },
+    "lost": 3,
+    "back": { "lower": 3, "row": 2, "large": 2, "early": 1 },
+    "numbers": {
+      "mean": 0,
+      "better": 3,
+      "fall": 5,
+      "offRoster": 1,
+      "agree": 95,
+      "agreeMargin": 1
+    },
+    "puck": {
+      "mean": 0,
+      "better": 3,
+      "fall": 5,
+      "tooFast": 0.019,
+      "twoPlaces": 0.73,
+      "outside": 6.6,
+      "hidden": 0.19
+    }
+  },
+  "parts": {
+    "numbers": {
+      "weights": "numbers",
+      "bars": {
+        "answered": 10,
+        "sure": 2,
+        "offRoster": 0,
+        "agree": 95,
+        "open": 16.71
+      }
+    },
+    "puck": {
+      "weights": "puck-judge",
+      "bars": {
+        "seen": 5.0,
+        "seenRecord": 5.0,
+        "tooFast": 0,
+        "twoPlaces": 0,
+        "outside": 0,
+        "hidden": 0,
+        "drawnRight": 47.9,
+        "drawnWrong": 1.58
+      }
+    }
+  }
+}

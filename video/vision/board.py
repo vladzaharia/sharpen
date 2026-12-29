@@ -887,6 +887,7 @@ class Boards:
         board = self._boards[n]
         w, h, x, y = board.look if still else board.cut
         self._drop((src.index, n, still))
+        file = None
         try:
             here = sum(os.fstat(file.fileno()).st_size for file, _ in self._files.values())
             if shutil.disk_usage(self._folder).free < self._bytes - here + _SPARE:
@@ -897,6 +898,8 @@ class Boards:
             file = tempfile.TemporaryFile(dir=self._folder, buffering=0)  # noqa: SIM115
             reads, writes = os.pipe()
         except OSError:
+            if file:
+                file.close()
             self._lose()
             return None
         # Not the decoder's own file: a full disk would end its reading of the film.

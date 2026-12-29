@@ -88,6 +88,13 @@ class FormTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             check_head({**head, "sides": {"a": None, "b": None}, "kits": {"a": "#72b2d5"}})
 
+    def test_the_head_may_say_whether_the_graphics_form_ran(self):
+        for forms in ({"numbers": True}, {"numbers": False}):
+            self.assertEqual(check_head({**self.head, "forms": forms})["forms"], forms)
+        for forms in ({"puck-judge": True}, {"numbers": 1}, {}, None):
+            with self.assertRaises(ValueError):
+                check_head({**self.head, "forms": forms})
+
     def test_files(self):
         for case in self.cases["files"]:
             with self.subTest(f"{case['part']}: {case['name']}"):

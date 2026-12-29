@@ -1,3 +1,4 @@
+import ast
 import hashlib
 import http.client
 import io
@@ -64,7 +65,7 @@ def listening() -> socket.socket:
     return one
 
 
-def as_film(shared: Path, command: list[str], walled: bool = True) -> list[str]:
+def as_film(shared: Path, command: list[str], walled: bool = True, tools: str = MEDIA) -> list[str]:
     """What sudo would start on macOS, as this user and at another place. Never a signal."""
     if command[0] != str(walls.HERE / "film"):
         return command
@@ -73,12 +74,12 @@ def as_film(shared: Path, command: list[str], walled: bool = True) -> list[str]:
     code = (
         "import sys; from pathlib import Path; sys.path.insert(0, sys.argv.pop(1)); import film;"
         "film.SHARED = Path(sys.argv.pop(1)); film.TOOLS = sys.argv.pop(1);"
-        "film.WEIGHTS = film.SHARED / 'weights';"
+        "film.WEIGHTS = film.SHARED / 'weights'; film.TEACHING = film.SHARED / 'teaching';"
         + ("" if walled else "film.walled = lambda inner, *_: inner;")
         + "film.main(sys.argv[1:])"
     )
     python = [sys.executable, "-I", "-S", "-c", code]
-    return [*python, str(walls.HERE), str(shared), MEDIA, *command[1:]]
+    return [*python, str(walls.HERE), str(shared), tools, *command[1:]]
 
 
 @unittest.skipUnless(sys.platform == "linux", "The filter is Linux's own")
@@ -401,14 +402,17 @@ class OwnerTests(unittest.TestCase):
             file.write_text("x")
         (self.job / "link").symlink_to(self.outside / "file")
 
-    def made(self, path: Path) -> set[str]:
+    def made(self, path: Path, what: str) -> set[str]:
         """The changes that one can make from inside."""
-        python = [sys.executable, "-I", "-S", "-c", CHANGES, str(path)]
+        # Teaching's walls hold the Python itself, not a venv's link to it.
+        inner = Path(sys.executable).resolve() if what == "teach" else sys.executable
+        python = [str(inner), "-I", "-S", "-c", CHANGES, str(path)]
         with (
             patch.object(film, "weights", return_value=self.outside / "weights"),
             patch.object(film, "tool", return_value=self.outside / "tool"),
+            patch.object(film, "TEACHING", self.outside),
         ):
-            command = film.walled(python, self.outside / "program", self.job)
+            command = film.walled(python, self.outside / "program", self.job, what)
         done = subprocess.run(
             command,
             env={"JOB": str(self.job)},
@@ -422,18 +426,269 @@ class OwnerTests(unittest.TestCase):
         return set(done.stdout.split())
 
     def test_only_an_ordinary_file_of_the_job_is_given_its_owner_again(self) -> None:
-        self.assertEqual(self.made(self.job / "file"), {"owner", "group", "link"})
-        for path in (
+        refused = (
             self.job,
             self.job / "folder",
             self.job / "link",
             self.outside,
             self.outside / "file",
-        ):
-            with self.subTest(path=path.relative_to(self.top)):
-                self.assertEqual(self.made(path), set())
+        )
+        for what in ("program", "teach"):
+            with self.subTest(walls=what):
+                self.assertEqual(self.made(self.job / "file", what), {"owner", "group", "link"})
+            for path in refused:
+                with self.subTest(walls=what, path=path.relative_to(self.top)):
+                    self.assertEqual(self.made(path, what), set())
         shutil.rmtree(self.job)
         self.assertEqual((self.outside / "file").read_text(), "x")
+
+
+# Says of each thing it is asked to do whether it was done, inside whatever walls it stands in.
+PROBE = """
+import json, os, socket, subprocess, sys
+
+def read(path):
+    with open(path, "rb") as file:
+        file.read(1)
+
+def write(path):
+    with open(path, "ab") as file:
+        file.write(b"x")
+
+def run(path):
+    subprocess.run([path], stdin=subprocess.DEVNULL, capture_output=True, check=True)
+
+def connect(port):
+    with socket.socket() as out:
+        out.settimeout(5)
+        out.connect(("127.0.0.1", port))
+
+def send(port):
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as out:
+        out.sendto(b"x", ("127.0.0.2", port))
+
+def said(do, value):
+    try:
+        do(value)
+    except PermissionError:
+        return "refused"
+    except Exception as error:
+        return type(error).__name__
+    return "done"
+
+does = {one.__name__: one for one in (read, write, os.listdir, run, connect, send)}
+print(json.dumps({name: said(does[do], value) for name, do, value in json.loads(sys.argv[1])}))
+"""
+
+
+@unittest.skipUnless(MAC, "The walls of a machine of our own are macOS's")
+class TeachingWallsTests(unittest.TestCase):
+    """A film's job and teaching's, in the real sandbox: neither reaches the other."""
+
+    def setUp(self) -> None:
+        folder = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, folder)
+        self.folder = folder
+        self.program = folder / "packages/one"
+        shutil.copytree(VIDEO / "teach", self.program / "video/teach")
+        python = Path(sys.executable).resolve()
+        # Stand-ins for the media tools: the walls go by where a program lies.
+        (folder / "tools").mkdir()
+        for name in ("ffmpeg", "ffprobe"):
+            (folder / "tools" / name).write_text(f"#!{python} -IS\nprint('ran')\n")
+            (folder / "tools" / name).chmod(0o755)
+        # Stand-ins for what teaching needs installed: here only the walls are tried.
+        (folder / "teaching").mkdir()
+        for name in [*film.TAUGHT_BY.split(", "), "onnx2torch"]:
+            # numpy's answers anything: form.py names its types as it loads.
+            said = "def __getattr__(name): return None\n" if name == "numpy" else ""
+            (folder / "teaching" / f"{name}.py").write_text(said)
+        # What form.py takes of the program, stood in for likewise.
+        for name in ("processor/weights.py", "vision/chip.py"):
+            module = self.program / "video" / name
+            module.parent.mkdir()
+            (module.parent / "__init__.py").write_text("")
+            module.write_text("check_onnx = None\n")
+        (folder / "weights").mkdir()
+        (folder / "weights/one.onnx").write_bytes(b"weights")
+        (folder / "jobs").mkdir()
+        self.started: list[subprocess.Popen[bytes]] = []
+        self.addCleanup(self.end)
+        for change in (
+            patch.dict(os.environ, {"HONE_YOLOX_PATH": str(folder / "weights/one.onnx")}),
+            patch.object(film, "TOOLS", str(folder / "tools")),
+            patch.object(film, "TEACHING", folder / "teaching"),
+            patch.object(walls, "OUTSIDE", ("127.0.0.2", 9)),
+            patch.object(walls, "_app", return_value=("127.0.0.3", 9)),
+            patch.object(walls, "FILM_USER", pwd.getpwuid(os.getuid()).pw_name),
+            patch.object(walls, "_open", self.open),
+            patch.object(walls, "sweep", self.end),
+        ):
+            change.start()
+            self.addCleanup(change.stop)
+
+    def open(self, command: list[str], **how: object) -> subprocess.Popen[bytes]:
+        command = as_film(self.folder, command, tools=str(self.folder / "tools"))
+        self.started.append(
+            subprocess.Popen(command, start_new_session=True, **how)  # type: ignore[call-overload]
+        )
+        return self.started[-1]
+
+    def end(self) -> bool:
+        while self.started:
+            process = self.started.pop()
+            with suppress(ProcessLookupError, PermissionError):
+                os.killpg(process.pid, signal.SIGKILL)
+            process.wait(timeout=10)
+        return True
+
+    def new_job(self, holds: str) -> Path:
+        job = Path(tempfile.mkdtemp(dir=self.folder / "jobs"))
+        (job / "tmp").mkdir()
+        (job / holds).write_bytes(b"kept")
+        return job
+
+    def probe(self, what: str | None, job: Path, tries: list[tuple]) -> dict[str, str]:
+        """In the walls of that word, with what `film.py` would tell it. None: in no walls."""
+        command = [str(Path(sys.executable).resolve()), "-I", "-S", "-c", PROBE, json.dumps(tries)]
+        told = None
+        if what:
+            command = film.walled(command, self.program, job, what)
+            told = film.environment(job, what)
+        done = subprocess.run(
+            command, env=told, cwd=job, capture_output=True, text=True, timeout=200, check=False
+        )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return json.loads(done.stdout)
+
+    def test_neither_kind_reaches_the_other_or_what_came_before(self) -> None:
+        before = self.new_job("before")
+        jobs = {"program": self.new_job("film.mp4"), "teach": self.new_job("round.safetensors")}
+        files = {"program": "film.mp4", "teach": "round.safetensors"}
+        tools = [str(self.folder / "tools" / name) for name in ("ffmpeg", "ffprobe")]
+        found = shutil.which("ffmpeg", path=f"{os.environ['PATH']}:/opt/homebrew/bin")
+        with listening() as out:
+            port = out.getsockname()[1]
+            for what, other in (("program", "teach"), ("teach", "program")):
+                own, theirs = jobs[what] / files[what], jobs[other] / files[other]
+                tries = [
+                    ("reads its own file", "read", str(own)),
+                    ("writes its own file", "write", str(own)),
+                    ("reads the other job's file", "read", str(theirs)),
+                    ("writes into the other job's file", "write", str(theirs)),
+                    ("adds a file to the other job", "write", str(jobs[other] / "new")),
+                    ("lists the other job", "listdir", str(jobs[other])),
+                    ("reads the job before it", "read", str(before / "before")),
+                    ("lists the job before it", "listdir", str(before)),
+                    ("lists all jobs", "listdir", str(self.folder / "jobs")),
+                    ("connects outward", "connect", port),
+                    ("sends a datagram", "send", port),
+                    ("starts ffmpeg", "run", tools[0]),
+                    ("starts ffprobe", "run", tools[1]),
+                ]
+                if found:
+                    tries.append(("starts the machine's ffmpeg", "run", found))
+                got = self.probe(what, jobs[what], tries)
+                kind = "film" if what == "program" else "teach"
+                for name, said in got.items():
+                    print(f"{kind} walls, {name}: {said}")
+                wanted = {name: "refused" for name, _, _ in tries}
+                wanted["reads its own file"] = wanted["writes its own file"] = "done"
+                if what == "program":  # What shows that a refusal is the walls' and no accident.
+                    wanted["starts ffmpeg"] = wanted["starts ffprobe"] = "done"
+                self.assertEqual(got, wanted)
+        # And in no walls all of it can be done, so none of the refusals is for another reason.
+        with listening() as out:
+            tries = [
+                ("read", "read", str(jobs["program"] / "film.mp4")),
+                ("list", "listdir", str(before)),
+                ("connect", "connect", out.getsockname()[1]),
+                ("send", "send", out.getsockname()[1]),
+                ("run", "run", tools[0]),
+            ]
+            got = self.probe(None, before, tries)
+        print("no walls:", ", ".join(f"{name} {said}" for name, said in got.items()))
+        self.assertEqual(set(got.values()), {"done"})
+
+    def test_both_walls_leave_the_graphics_chip_to_be_found(self) -> None:
+        # chip.py's own question, taken from its file: its other imports need packages.
+        names = {"_Failed", "_objc", "_tell", "_graphics"}
+        source = ast.parse((VIDEO / "vision/chip.py").read_text())
+        parts = [part for part in source.body if getattr(part, "name", "") in names]
+        asks = "\n".join(
+            [
+                "import ctypes, sys\nfrom ctypes import c_long, c_void_p",
+                "from functools import cache\nfrom typing import Any",
+                *(ast.unparse(part) for part in parts),
+                "print(_graphics())",
+            ]
+        )
+        command = [str(Path(sys.executable).resolve()), "-I", "-S", "-c", asks]
+
+        def said(inner: list[str], **how: object) -> str:
+            done = subprocess.run(
+                inner, capture_output=True, text=True, timeout=200, check=False, **how
+            )  # type: ignore[call-overload]
+            self.assertEqual(done.returncode, 0, done.stderr)
+            return done.stdout.strip()
+
+        # A virtual Mac shows a stand-in, which the walls do not know: they let in Apple's own chip alone.
+        chip = subprocess.run(
+            ["/usr/sbin/ioreg", "-rd1", "-c", "AGXAccelerator"], capture_output=True, check=True
+        )
+        if not chip.stdout or said(command) != "True":
+            self.skipTest("This machine has no graphics chip of its own")
+        for what in ("program", "teach"):
+            job = self.new_job("kept")
+            walled = film.walled(command, self.program, job, what)
+            with self.subTest(what):
+                self.assertEqual(said(walled, env=film.environment(job, what), cwd=job), "True")
+
+    def test_the_couriers_own_trial_holds_and_the_teaching_program_answers(self) -> None:
+        key = self.folder / "private/key"
+        key.parent.mkdir(mode=0o700)
+        key.write_text("key")
+        job = Path(tempfile.mkdtemp(dir=self.folder / "jobs"))
+        self.assertEqual(list(walls._wrong(self.program, job, key, kind="teach")), [])
+        print("teach walls, the courier's trial and GET /status of teach.server: held")
+
+    def test_the_walls_trial_of_the_package_says_one_line_a_check(self) -> None:
+        for name in ("__init__.py", "film.py", "teach.sb"):
+            (self.program / "video/places").mkdir(exist_ok=True)
+            shutil.copy(VIDEO / "places" / name, self.program / "video/places" / name)
+        chip = "class ones:\n    def __init__(s, *_, **__): pass\n"
+        chip += "    def sum(s): return s\n    def item(s): return 2\n"
+        (self.folder / "teaching/torch.py").write_text(chip)
+        python = str(Path(sys.executable).resolve())
+        trial = [python, "-B", str(self.program / "video/teach/walls_trial.py")]
+        # The stand-ins first: the machine may have no media tools of its own.
+        told = os.environ | {"PATH": f"{self.folder / 'tools'}:{os.environ['PATH']}"}
+        done = subprocess.run(
+            [*trial, "--packages", str(self.folder / "teaching")],
+            env=told,
+            capture_output=True,
+            text=True,
+            timeout=600,
+            check=False,
+        )
+        print(done.stdout, end="")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        lines = done.stdout.splitlines()
+        self.assertEqual([line for line in lines if not line.startswith("ok ")], [])
+        self.assertIn("ok cannot read another job's file", lines)
+        self.assertIn("ok the teaching program answers", lines)
+        # And a check that does not hold is said, and the exit code with it.
+        (self.folder / "teaching/torch.py").unlink()
+        done = subprocess.run(
+            [*trial, "--packages", str(self.folder / "teaching")],
+            env=told,
+            capture_output=True,
+            text=True,
+            timeout=600,
+            check=False,
+        )
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("FAIL what teaching needs loads", done.stdout)
 
 
 class LeftBehindTests(unittest.TestCase):
@@ -862,7 +1117,12 @@ class TriedTests(unittest.TestCase):
 
     @staticmethod
     def takes(
-        used: float, now: list[float], given: list[float], answer: object, *words: object
+        used: float,
+        now: list[float],
+        given: list[float],
+        answer: object,
+        *words: object,
+        **_: object,
     ) -> object:
         given.append(words[-1])
         now[0] += used * words[-1]

@@ -26,6 +26,9 @@ from zoneinfo import ZoneInfo
 from livebarn import Block, LiveBarnError, Quote, Recording, client, plan_blocks
 from livebarn.catalog import resolve
 from livebarn.planning import milliseconds
+from processor import job as processor
+from processor.contract import JobError, given
+from processor.media import Usage
 
 from . import __main__ as program
 from . import cut as cutting
@@ -1432,13 +1435,17 @@ class OnlyTheOwnerTest(Films):
 
     # Every file that may name this program or its lab: the program, the lab, and the app that saves listed games.
     # A new one is a new way in, and needs the owner's yes.
+    # Learning's four (settings, doors, runner, the lab's test machine) have it: December 29, 2026.
     KNOWN: ClassVar = {
         ".github/workflows/check.yml",
         ".github/workflows/deploy.yml",
         "cloudflare.config.ts",
         "lab/cloudflare.config.ts",
+        "lab/src/doors.ts",
         "lab/src/index.ts",
         "lab/src/lab.ts",
+        "lab/src/runner.ts",
+        "lab/test/machine.ts",
         "lab/test/saving.lab.ts",
         "lab/test/store.lab.ts",
         "scripts/ci/test-needed.mjs",
@@ -1447,6 +1454,7 @@ class OnlyTheOwnerTest(Films):
         "video/lab/films/folder.py",
         "video/lab/films/index.py",
         "video/lab/films/test_films.py",
+        "video/places/settings.py",
     }
     NAMES = re.compile(rb"lab[./]films|(?<!p)hone.?(films|lab)", re.IGNORECASE)
     CODE = ("", ".js", ".json", ".mjs", ".plist", ".py", ".sh", ".toml", ".ts", ".tsx", ".yaml", ".yml")
@@ -1712,6 +1720,51 @@ class KeyTest(Films):
         self.assertEqual(self.start("list")[0], 0)
         self.assert_replaced()
         self.assertEqual({signal.getsignal(stop) for stop in index.STOPS}, {signal.default_int_handler})
+
+
+@unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "ffmpeg is missing")
+class TakenTest(unittest.TestCase):
+    """What `cut` makes of a recording is what the film program takes from this Mac."""
+
+    def test_a_film_of_this_mac_is_taken_with_the_length_of_its_game(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        root = Path(folder.name)
+        recording, piece, film = root / "half.mp4", root / "1-0.mp4", root / "film.mp4"
+        # A whole picture every 5 seconds, so that a game begins well inside its own time.
+        subprocess.run(
+            ["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=640x320:r=30:d=60",
+             "-c:v", "libx264", "-preset", "veryfast", "-g", "150", "-keyint_min", "150",
+             "-sc_threshold", "0", "-bf", "2", "-pix_fmt", "yuv420p", str(recording)],
+            check=True,
+        )  # fmt: skip
+        cut(recording, Block(0, 60000, 16000, 50000), piece)
+        join([piece], film)
+        gate = mock.Mock()
+        gate.whole.return_value = film
+
+        def take(seconds: float, **more: bool) -> None:
+            # The program joins nothing here and leaves the file where it is.
+            whole = {"file": 0, "name": "film", "bytes": film.stat().st_size, "sha256": "0" * 64}
+            whole |= {"offset": 0, "seconds": seconds, **more}
+            processor._given({"whole": [whole]}, root, gate, Usage())
+            # And an order that says so is one the program accepts.
+            self.assertTrue(given(whole))
+
+        # The game was 34 seconds, and the film starts 4 seconds late.
+        take(34, nominal=True)
+        length = 30 - cutting.END_SECONDS
+        take(length + 0.9)
+        # Also the longest a cut may lose, and nothing more.
+        most = cutting.MAX_WAIT_SECONDS + cutting.SHORT_SECONDS
+        take(length + most - 0.5, nominal=True)
+        for seconds, more in (
+            (34, {}),  # A measured length is held to a second.
+            (length + most + 0.5, {"nominal": True}),
+            (length - 1.5, {"nominal": True}),  # Never longer than the game.
+        ):
+            with self.subTest(seconds=seconds, **more), self.assertRaisesRegex(JobError, "whole_broken"):
+                take(seconds, **more)
 
 
 class Drawn(Films):

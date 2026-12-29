@@ -58,9 +58,12 @@ class Package(unittest.TestCase):
         with tarfile.open(self.build("one")) as tar:
             members = tar.getmembers()
         folders = [f"video/{name}" for name in ("livebarn", "vision", "reviewer", "processor")]
+        # Teaching is no part of the image: only a machine of our own runs it, and its walls go
+        # with it so that they can be tried there.
+        walls = [f"video/places/{name}" for name in ("__init__.py", "film.py", "teach.sb")]
         wanted = subprocess.run(
-            ["git", "ls-tree", "-r", "--name-only", "HEAD", "--", *folders,
-             "video/weights.json",
+            ["git", "ls-tree", "-r", "--name-only", "HEAD", "--", *folders, "video/teach",
+             *walls, "video/weights.json",
              "video/record-versions.json", "src/team/coaching/topics.json"],
             cwd=ROOT,
             check=True,

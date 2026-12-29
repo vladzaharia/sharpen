@@ -33,7 +33,7 @@ from tiny_onnx import (
     subgraph,
 )
 from tiny_onnx import model as onnx_model
-from vision import chip
+from vision import chip, formcheck
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "lab" / "weights"))
 import upload
@@ -53,8 +53,21 @@ def model(domain: str = "", external: bool = False, nested: bool = False) -> byt
 GOOD = model()
 
 
+def network(given: list, gives: list) -> bytes:
+    """A network with these inputs and outputs, which does nothing."""
+
+    def side(named: list) -> list:
+        return [info(name, FLOAT, list(dims)) for name, dims in named]
+
+    nodes = [node("Identity", [given[0][0]], [gives[0][0]])]
+    return onnx_model(graph("cuts", nodes, side(given), side(gives)), 8, 17)
+
+
 def digest(data: bytes) -> str:
     return sha256(data).hexdigest()
+
+
+CUTS = network([("input", (8, 3, 112, 128))], [("chance", (8, 101))])
 
 
 class CheckTests(unittest.TestCase):
@@ -130,11 +143,14 @@ class HandoverTests(unittest.TestCase):
         self.addCleanup(weights.forget)
         weights.forget()
 
-    def put(self, data: bytes, want: str, part: str = "finder", file: str = "a.onnx") -> int:
+    def put(
+        self, data: bytes, want: str, part: str = "finder", file: str = "a.onnx", of: str = ""
+    ) -> int:
+        headers = {"Authorization": "Bearer run", "X-Hone-Part": part, "X-Hone-File": file}
         request = Request(
             f"http://127.0.0.1:{self.server.server_port}/weights/{want}",
             data,
-            {"Authorization": "Bearer run", "X-Hone-Part": part, "X-Hone-File": file},
+            headers | ({"X-Hone-Of": of} if of else {}),
             method="PUT",
         )
         try:
@@ -156,6 +172,16 @@ class HandoverTests(unittest.TestCase):
             weights.opened(part, None)
         self.assertEqual(weights.ran(), {"finder": digest(GOOD), "puck-b": digest(GOOD)})
         self.assertEqual((self.server.size, self.server.staging), (0, set()))
+
+    def test_a_cut_body_and_a_full_disk_are_not_the_files_fault(self) -> None:
+        def take(sent: bytes) -> tuple[int, str | None]:
+            return weights.take(
+                self.server.root, io.BytesIO(sent), len(GOOD), digest(GOOD), "finder", "a.onnx"
+            )
+
+        self.assertEqual(take(GOOD[:-1]), (503, "cut"))
+        with patch.object(Path, "write_bytes", side_effect=OSError(28, "full")):
+            self.assertEqual(take(GOOD), (500, "disk"))
 
     def test_a_wrong_file_is_not_kept_and_a_changed_one_is_not_given(self) -> None:
         bad = model("com.example")
@@ -191,12 +217,12 @@ class HandoverTests(unittest.TestCase):
     def test_weights_json_names_the_chips_forms(self) -> None:
         manifest = json.loads(weights._MANIFEST.read_text())
         listed = {
-            sha: (version["chip"]["sha256"], version["chip"]["bytes"])
-            for part in manifest.values()
-            for sha, version in part["versions"].items()
+            name
+            for name, part in manifest.items()
+            for version in part["versions"].values()
             if "chip" in version
         }
-        self.assertEqual(listed, {sha: form[:2] for sha, form in chip._FORMS.items()})
+        self.assertEqual(listed, set(chip._FORMS))
 
     def test_a_form_is_taken_by_its_listed_hash_and_only_where_there_is_a_chip(self) -> None:
         data, folder = b"a compiled form", self.server.root / "weights"
@@ -221,8 +247,73 @@ class HandoverTests(unittest.TestCase):
                 self.assertEqual(self.put(body, sha, part, name), 400)
             self.assertEqual(list(folder.iterdir()), [])
             self.assertEqual(self.put(data, want, "ink", file), 204)
-        self.assertEqual([f.name for f in folder.iterdir()], [file])
+        self.assertEqual(sorted(f.name for f in folder.iterdir()), [file, "ink.onnx.form.json"])
         self.assertEqual((folder / file).read_bytes(), data)
+        self.assertEqual(weights.form_of(folder, "ink", "onnx"), (want, len(data)))
+
+    def test_only_the_shape_the_program_feeds_is_taken_for_a_part_the_store_may_change(
+        self,
+    ) -> None:
+        judge = network(
+            [(n, ("looks", 12)) for n in ("x", "y", "s")] + [("z", ("looks", 12, 13))],
+            [("chance", ("looks", 12))],
+        )
+        for data, name in ((CUTS, "numbers"), (judge, "puck-judge")):
+            self.assertEqual(self.put(data, digest(data), name), 204)
+            self.assertIsNotNone(weights.ready(self.server.root, name))
+        for data, name in (
+            (CUTS, "puck-judge"),
+            (judge, "numbers"),
+            (network([("input", (4, 3, 112, 128))], [("chance", (8, 101))]), "numbers"),
+            (network([("input", ("n", 3, 112, 128))], [("chance", (8, 101))]), "numbers"),
+            (network([("input", (8, 3, 112, 128))], [("chance", (8, 100))]), "numbers"),
+            (GOOD, "numbers"),
+        ):
+            with self.subTest(name=name, data=digest(data)):
+                self.assertEqual(self.put(data, digest(data), name), 400)
+
+    def test_a_new_form_is_of_the_network_named_with_it_and_tried_before_it_is_kept(
+        self,
+    ) -> None:
+        data, folder = b"a compiled form", self.server.root / "weights"
+        file, want, of = f"{digest(data)}.coreml", digest(data), digest(CUTS)
+        check = self.enterContext(patch.object(formcheck, "check"))
+        with patch.object(chip, "HERE", True):
+            # Without its network's hash, or before that network is here.
+            self.assertEqual(self.put(data, want, "numbers", file), 400)
+            self.assertEqual(self.put(data, want, "numbers", file, of), 400)
+            self.assertEqual(self.put(CUTS, of, "numbers"), 204)
+            self.assertEqual(self.put(data, want, "numbers", file, "0" * 64), 400)
+            check.side_effect = formcheck.Unfit("answers differ")
+            self.assertEqual(self.put(data, want, "numbers", file, of), 400)
+            self.assertIsNone(weights.form_of(folder, "numbers", of))
+            # A hang or a chip that opens nothing is no verdict on the form.
+            for error in (TimeoutError(), chip._Failed()):
+                check.side_effect = error
+                self.assertEqual(self.put(data, want, "numbers", file, of), 503)
+                self.assertIsNone(weights.form_of(folder, "numbers", of))
+                self.assertEqual(list(folder.glob("*.part")), [])
+            check.side_effect = None
+            self.assertEqual(self.put(data, want, "numbers", file, of), 204)
+        check.assert_called_with(CUTS, data)
+        self.assertEqual(weights.form_of(folder, "numbers", of), (want, len(data)))
+        self.assertIsNone(weights.form_of(folder, "numbers", digest(GOOD)))
+        with patch.dict(os.environ, {"HONE_MODELS": str(folder)}):
+            self.assertEqual(weights.part(of), "numbers")
+
+    def test_the_head_tells_ran_failed_and_nothing_to_read_apart(self) -> None:
+        self.put(CUTS, digest(CUTS), "numbers")
+        with patch.dict(os.environ, {"HONE_MODELS": str(self.server.root / "weights")}):
+            self.assertEqual(weights.nets(True), {"numbers": "nothing"})
+            weights.failed("numbers")
+            self.assertEqual(weights.nets(True), {"numbers": "failed"})
+            weights.forget()
+            weights.opened("numbers", digest(CUTS))
+            weights.opened("puck-judge", "ab" * 32)
+            ran = {"numbers": digest(CUTS), "puck-judge": "ab" * 32}
+            self.assertEqual(weights.nets(True), ran)
+            # Opened, but the record has no puck: it did not run.
+            self.assertEqual(weights.nets(False), {"numbers": digest(CUTS)})
 
     def test_a_job_points_the_readers_at_the_folder_and_forgets_the_last_run(self) -> None:
         self.put(GOOD, digest(GOOD))

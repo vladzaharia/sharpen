@@ -2,7 +2,8 @@
 
 ONNX Runtime cannot plan the number reader there. So each network has a second form,
 Core ML's own, made in one fixed size and compiled beforehand. It is tied by hash to the
-ONNX file it was made from, and a new ONNX file runs on processors until its form is made.
+ONNX file it was made from (`weights.form_of`), and an ONNX file without one runs on
+processors.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ import tempfile
 import threading
 import zipfile
 from collections import deque
-from collections.abc import Callable, Generator, Iterable
+from collections.abc import Callable, Generator, Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from ctypes import c_long, c_void_p
@@ -66,8 +67,6 @@ class Net(Protocol):
 
 
 class _Form(NamedTuple):
-    sha: str  # Of the file `<sha>.coreml` beside the weights: the compiled folder, zipped.
-    size: int
     units: int
     name: str  # The network's one input.
     shape: tuple[int, ...]  # Always this many at once.
@@ -75,45 +74,14 @@ class _Form(NamedTuple):
     chances: bool  # They are chances. If not, any number.
 
 
-# By the hash of the ONNX file.
+_CUTS = (8, 3, 112, 128)
+# By part of `weights.json`: every network of a part has a form of the same shape.
 _FORMS = {
-    "8952803cf6f344048a2d4b4950da86bcfcac4c07297054a3b639f704b77ce232": _Form(
-        "f25124c81afd151cf6840d80eb6c4b674579d51d91b7b275faad26e796da6d24",
-        563_745,
-        _NEURAL,
-        "input",
-        (8, 3, 112, 128),
-        101,
-        True,
-    ),
-    "1eecce6077ba547a7fbfb4548873f9f2427d7b94ee8dc9e1d1de67f06bb352f9": _Form(
-        "1a937e02f6d59ea46ac0ee19b006fc9f6faf35805ae78600f2982edb24794783",
-        15_807_937,
-        _GRAPHICS,
-        "input",
-        (8, 3, 112, 128),
-        101,
-        True,
-    ),
-    "1f1533eb471dcb902494e23f2fa888dc9e4776ab3030e66e379beff90559962f": _Form(
-        "38c1325a97ed1ac90af959c5b2529f236ebaec28d234bdb8c0e68d150ed0b617",
-        1_463_203,
-        _NEURAL,
-        "cloth",
-        (16, 1, 56, 64),
-        76,
-        False,
-    ),
+    "numbers-first": _Form(_NEURAL, "input", _CUTS, 101, True),
+    "numbers": _Form(_GRAPHICS, "input", _CUTS, 101, True),
+    "ink": _Form(_NEURAL, "cloth", (16, 1, 56, 64), 76, False),
     # Its answer is one row for a cut-out: the points, the ways, the stick's line.
-    "0c436d92373cbf13d14a1c3d003210f430e699a00266942f818a8b3c1a6ba19e": _Form(
-        "8d7859be4754a059ad01bc8c205995a79bee2bb3317faa32c05f5c1e89885390",
-        19_739_095,
-        _GRAPHICS,
-        "cut",
-        (8, 3, 256, 256),
-        24 * 3 + 4 * 36 + 1,
-        False,
-    ),
+    "bodies": _Form(_GRAPHICS, "cut", (8, 3, 256, 256), 24 * 3 + 4 * 36 + 1, False),
 }
 
 
@@ -141,12 +109,23 @@ def left(shas: Iterable[str]) -> None:
             print(f"network_off_chip {weights.part(sha)}", file=sys.stderr)
 
 
+def ran(nets: Mapping[str, str]) -> dict[str, bool]:
+    """For a record's head: whether each network that ran, and has a form here, did so in its
+    form to the end. None on another machine."""
+    return {
+        part: sha not in _off
+        for part, sha in nets.items()
+        if HERE and part in _FORMS and weights.SHA.fullmatch(sha)
+    }
+
+
 def forget() -> None:
     """Before each job."""
     global _spent
     _spent = 0.0
     _off.clear()
     _model.cache_clear()
+    _graphics.cache_clear()
 
 
 def within[Made](seconds: float, work: Callable[[], Made]) -> Made:
@@ -224,16 +203,47 @@ def _numbers(row: int) -> tuple[int, ...]:
     )
 
 
+@cache
+def _graphics() -> bool:
+    """Whether Metal gives this process its graphics chip. Without it Core ML runs a form on
+    processors and says nothing, and no form was tried there: none is opened then.
+
+    All devices are asked for, not the system's default one: that needs no window server,
+    which the film's user does not have."""
+    metal = ctypes.CDLL("/System/Library/Frameworks/Metal.framework/Metal")
+    metal.MTLCopyAllDevices.restype = c_void_p
+    devices = metal.MTLCopyAllDevices()
+    if devices and _tell(devices, "count", gives=c_long):
+        return True
+    print("graphics_refused", file=sys.stderr)
+    return False
+
+
+# A form is unpacked only as it is packed (teach/form.py): stored, so a small file cannot fill the
+# disk. The forms online hold 5 members and at most 20 MB.
+_MEMBERS = 20
+_UNPACKED = 100_000_000
+
+
 class _Model:
     """One opened form. Core ML wants one question at a time."""
 
     def __init__(self, form: _Form, data: bytes) -> None:
+        if not _graphics():
+            raise _Failed
         self._form, self._lock = form, threading.Lock()
         lib = _objc()
         pool = lib.objc_autoreleasePoolPush()
         try:
             with tempfile.TemporaryDirectory(suffix=".mlmodelc") as folder:
                 with zipfile.ZipFile(io.BytesIO(data)) as packed:
+                    members = packed.infolist()
+                    if (
+                        len(members) > _MEMBERS
+                        or sum(member.file_size for member in members) > _UNPACKED
+                        or any(member.compress_type != zipfile.ZIP_STORED for member in members)
+                    ):
+                        raise _Failed
                     packed.extractall(folder)
                 where = _made("NSURL", "fileURLWithPath:", _text(folder))
                 how = _made(_made("MLModelConfiguration", "new"), "autorelease")
@@ -318,10 +328,11 @@ def _copied(cells: int, form: _Form) -> NDArray[np.float32]:
 class _Chip:
     """The form for as long as it answers, then the same network on processors."""
 
-    def __init__(self, sha: str, model: _Model, processors: Callable[[], Net]) -> None:
-        self._sha, self._model, self._processors = sha, model, processors
+    def __init__(self, part: str, sha: str, model: _Model, processors: Callable[[], Net]) -> None:
+        self._form, self._sha = _FORMS[part], sha
+        self._model, self._processors = model, processors
         self._net: Net | None = None
-        self._given = np.zeros(_FORMS[sha].shape, np.float32)
+        self._given = np.zeros(self._form.shape, np.float32)
 
     def setInput(self, blob: NDArray[np.float32], /) -> None:
         self._given = blob
@@ -338,7 +349,7 @@ class _Chip:
         return np.asarray(self._net.forward(), np.float32)
 
     def _read(self) -> NDArray[np.float32]:
-        form = _FORMS[self._sha]
+        form = self._form
         most = form.shape[0]
         out = []
         for i in range(0, len(self._given), most):
@@ -373,15 +384,17 @@ def each[Given, Made](make: Callable[[Given], Made], given: Iterable[Given]) -> 
 
 
 @cache
-def _model(sha: str, folder: str, _number: int = 0) -> _Model:
+def _model(part: str, sha: str, folder: str, _number: int = 0) -> _Model:
     """The form of this ONNX file, each number opened once for everybody in this process."""
-    form = _FORMS.get(sha)
-    if form is None:
+    form = _FORMS.get(part)
+    found = weights.form_of(Path(folder), part, sha)
+    if form is None or found is None:
         raise _Failed
-    with (Path(folder) / f"{form.sha}.coreml").open("rb") as file:
-        data = file.read(form.size + 1)
+    want, size = found
+    with (Path(folder) / f"{want}.coreml").open("rb") as file:
+        data = file.read(size + 1)
     # Opened from the bytes that were checked, never read a second time.
-    if sha256(data).hexdigest() != form.sha:
+    if sha256(data).hexdigest() != want:
         raise _Failed
     global _spent
     if _spent >= _OPEN:
@@ -393,14 +406,14 @@ def _model(sha: str, folder: str, _number: int = 0) -> _Model:
         _spent += monotonic() - began
 
 
-def net(sha: str, processors: Callable[[], Net]) -> Net:
+def net(part: str, sha: str, processors: Callable[[], Net]) -> Net:
     """The network of this ONNX file on the chip, or what `processors` opens."""
     folder = os.environ.get("HONE_MODELS")
     if not HERE or not folder:
         return processors()
     if sha not in _off:
         try:
-            chip = _Chip(sha, _model(sha, folder), processors)
+            chip = _Chip(part, sha, _model(part, sha, folder), processors)
             left(())
             return chip
         except (OSError, _Failed):  # A time-out is an OSError too.
@@ -408,15 +421,15 @@ def net(sha: str, processors: Callable[[], Net]) -> Net:
     return processors()
 
 
-def nets(sha: str, processors: Callable[[], Net], count: int) -> list[Net]:
+def nets(part: str, sha: str, processors: Callable[[], Net], count: int) -> list[Net]:
     """`net`, and on the chip opened up to so many times, for questions beside each other.
 
     One that opens fewer times stays on the chip.
     """
-    found = [net(sha, processors)]
+    found = [net(part, sha, processors)]
     if isinstance(found[0], _Chip):
         with suppress(OSError, _Failed):
             for number in range(1, count):
-                model = _model(sha, os.environ["HONE_MODELS"], number)
-                found.append(_Chip(sha, model, processors))
+                model = _model(part, sha, os.environ["HONE_MODELS"], number)
+                found.append(_Chip(part, sha, model, processors))
     return found

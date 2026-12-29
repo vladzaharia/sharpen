@@ -2633,6 +2633,58 @@ export const FILM_WORK = {
   none: "Nothing",
 } as const;
 
+/** Which networks new film jobs take, on the film page and in the operator's audit. */
+export const NETWORKS_WORD = {
+  itself: "By themselves",
+  released: "Released only",
+} as const;
+
+/** What a network reads, on the film page. */
+export const NETWORK_PART = { numbers: "Numbers", puck: "Puck" } as const;
+
+/** The network a release carries failed twice in a row, after the part's name. */
+export const NETWORK_RELEASED_FAILING = "released network failing";
+
+/** Why a new network did worse than the one before it. */
+export const NETWORK_WORSE = {
+  answered: "fewer sure numbers",
+  sure: "fewer sure numbers",
+  offRoster: "more off the roster",
+  agree: "agrees less",
+  open: "more left open",
+  seen: "puck seen less",
+  tooFast: "puck too fast",
+  twoPlaces: "puck in two places",
+  outside: "puck off the ice",
+  hidden: "puck hidden more",
+  better: "too few games better",
+  fall: "one game much worse",
+  longer: "too slow",
+  complete: "games not read whole",
+  ran: "didn’t run",
+  form: "no graphics form",
+  again: "already tried",
+  stuck: "stuck too long",
+} as const;
+
+/** Why it missed its exam, where that is said another way. */
+export const NETWORK_MISSED = {
+  answered: "too few answered",
+  sure: "not sure enough",
+  offRoster: "off the roster",
+  agree: "agrees too little",
+  open: "too much left open",
+} as const;
+
+/** What more games are needed for. */
+export const NETWORK_GAMES = {
+  teach: "teaching",
+  choose: "choosing",
+  exam: "the exam",
+  trial: "the trial",
+  watch: "the watch",
+} as const;
+
 /** What a scouting report says of a whole team, read from film. */
 export const SCOUT_FIGURES = {
   shift: "Shift length",

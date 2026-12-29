@@ -922,10 +922,7 @@ export function lifecycle(
       !ice &&
       !camera
     )
-      nameScrimmage(sql, j.team_id, j.id, j.game_id, {
-        clips: result.clips,
-        rows: update.numbers?.rows,
-      });
+      nameScrimmage(sql, j.team_id, j.id, j.game_id, update.numbers?.rows);
     coverage = saveEvidence(
       sql,
       {

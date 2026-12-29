@@ -39,6 +39,8 @@ const patience = 6;
 const filesAStep = 24;
 /** How often a job is begun in one try, as often as a review's film is sent. */
 const maxBegins = 3;
+/** So many tries with a container, and a film's skeletons count as tried. */
+const paidTries = 3;
 
 type Piece = Pick<ReplaySpan, "start" | "seconds"> & { n: number };
 type Work = {
@@ -497,6 +499,7 @@ export class BodyWork {
     const seconds = this.seconds(work);
     if (!(await this.tell(work, { action: "done", revision, seconds })))
       return this.end(work, "changed");
+    this.on().ctx.storage.kv.delete("paid");
     await this.forget(work);
   }
 
@@ -523,8 +526,16 @@ export class BodyWork {
     if (work.wrote) await tidyBodies(bucket, madeIn(job));
     // Left without: a later raise of another part does not give a four to one film three more paid tries.
     const again = await this.tell(work, { action: "end", ...end });
-    if (!again && work.view?.join() === "180,45")
-      await spendSkeletons(bucket, madeIn(job));
+    const { storage } = this.on().ctx;
+    // Paid: its container worked. Kept by the try's name, so that an end that is told twice counts once.
+    const paid = new Set(storage.kv.get<string[]>("paid"));
+    if (end.seconds > 0) paid.add(job.run);
+    if (again) storage.kv.put("paid", [...paid]);
+    else {
+      if (paid.size >= paidTries && work.view?.join() === "180,45")
+        await spendSkeletons(bucket, madeIn(job));
+      storage.kv.delete("paid");
+    }
     if (!work.wrote) return this.forget(work);
     work.late = Date.now() + lateWait;
     await this.next(work, lateWait);

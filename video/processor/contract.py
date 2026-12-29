@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import math
 import re
+from itertools import pairwise
 from typing import Any, NamedTuple
 
 from reviewer.contract import Record, Scope, integer, settings, topics
@@ -45,6 +46,9 @@ JOB_FIELDS = REVIEW_FIELDS | {
     "recordOnly",
     "again",
     "sheets",
+    "whole",
+    "keep",
+    "weights",
     "rink",
     "livebarnEmail",
     "livebarnPassword",
@@ -159,6 +163,79 @@ def _again(job: Record, seconds: int) -> None:
         end = piece["offset"] + piece["seconds"]
 
 
+WHOLE_BYTES = 8_000_000_000  # A league film is up to this, its pieces together.
+WHOLE_PIECES = 8
+_SHA = re.compile(r"[0-9a-f]{64}")
+
+
+def given(value: object) -> bool:
+    """Whether this says which file is handed over at `/give`, and how to know it is that one."""
+    return (
+        isinstance(value, dict)
+        # "nominal": nobody measured `seconds`, which is then the game's own length.
+        and value.keys() - {"nominal"} == {"file", "name", "bytes", "sha256", "offset", "seconds"}
+        and value.get("nominal", True) is True
+        and integer(value["file"], 999)
+        and isinstance(value["name"], str)  # Never part of a path here.
+        and len(value["name"]) <= 80
+        and integer(value["bytes"], WHOLE_BYTES)
+        and value["bytes"] > 0
+        and isinstance(value["sha256"], str)
+        and bool(_SHA.fullmatch(value["sha256"]))
+        and numeric(value["offset"], -1800, 14400)
+        and numeric(value["seconds"], 0, 14400)
+    )
+
+
+def _pano(recording: object) -> bool:
+    """A film's recording: the whole rink, and at most which rink it is."""
+    return (
+        isinstance(recording, dict)
+        and {"view"} <= recording.keys() <= {"venue", "surface", "view"}
+        and recording["view"] == "pano"
+        and all(isinstance(v, str) and len(v) <= 256 for v in recording.values())
+    )
+
+
+def _pieces(value: object) -> bool:
+    """A film's pieces in order, each handed over as a file of its own."""
+    return (
+        isinstance(value, list)
+        and 0 < len(value) <= WHOLE_PIECES
+        and all(given(piece) for piece in value)
+        and len({piece["file"] for piece in value}) == len(value)
+        and all(a["offset"] < b["offset"] for a, b in pairwise(value))
+        and sum(piece["bytes"] for piece in value) <= WHOLE_BYTES
+    )
+
+
+def _lessons(job: Record) -> None:
+    """A saved league film, read whole for what teaches. Nobody's numbers come with it."""
+    if "whole" not in job:
+        require("keep" not in job and "weights" not in job)
+        return
+    keep, nets = job.get("keep"), job.get("weights", {})
+    require(
+        _pieces(job["whole"])
+        and job.get("recordOnly") is True
+        and "again" not in job
+        and "sheets" not in job  # What both teams dressed is the exam's yardstick.
+        and job.get("saved") == []
+        and _pano(job.get("recording"))
+        and isinstance(keep, list)
+        and keep in (["record"], ["numbers"], ["puck"], ["numbers", "puck"], ["puck", "numbers"])
+        and isinstance(nets, dict)
+        and nets.keys() <= {"numbers", "puck-judge", "puck"}  # "puck": the judge, before.
+        and all(
+            isinstance(net, dict)
+            and net.keys() <= {"sha256", "bytes", "form", "chip"}  # "chip": the form, before.
+            and isinstance(net.get("sha256"), str)
+            and bool(_SHA.fullmatch(net["sha256"]))
+            for net in nets.values()
+        )
+    )
+
+
 def whole_film(job: Record) -> bool:
     """The whole film is mapped: the team's own replay, or a game read for its record alone."""
     return own_replay(job) or job.get("recordOnly") is True
@@ -167,6 +244,7 @@ def whole_film(job: Record) -> bool:
 def validate(job: Record) -> Scope:
     require(job.keys() <= JOB_FIELDS)
     scope = settings(job)
+    _lessons(job)
     recording = job.get("recording")
     if scope.open_ice:
         require(
@@ -223,7 +301,11 @@ def validate(job: Record) -> Scope:
         # reader, and nothing for OpenAI.
         require(
             job["recordOnly"] is True
-            and (scope.level == "medium" or ("again" in job and own_replay(job)))
+            and (
+                scope.level == "medium"
+                or ("again" in job and own_replay(job))
+                or "whole" in job
+            )
             and not job["upgrade"]
             and "screenWindows" not in job
             and limit == 0
@@ -307,7 +389,7 @@ def validate(job: Record) -> Scope:
             and feed["offset"] + feed["seconds"] <= seconds + 1800,
             "invalid_input",
         )
-    if "saved" in job:
+    if "saved" in job and "whole" not in job:
         require(
             saved
             and not job["downloads"]
@@ -336,7 +418,9 @@ def validate(job: Record) -> Scope:
         )
         return scope
 
-    if recording is not None:
+    if "whole" in job:
+        pass  # Its recording is checked above, and bought by nobody.
+    elif recording is not None:
         require(
             isinstance(recording, dict)
             and set(recording) == {"venue", "surface", "view"}

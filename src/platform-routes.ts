@@ -10,7 +10,7 @@ import { removeMethod } from "./accounts/remove";
 import { appDocument } from "./app-install";
 import { accessUnavailable, loginSession, validJsonWrite } from "./auth";
 import { base64url } from "./bytes";
-import { ACCESS_ERRORS, CANNOT_REMOVE } from "./copy";
+import { ACCESS_ERRORS, CANNOT_REMOVE, NETWORKS_WORD } from "./copy";
 import {
   APP_IDS,
   type AppVersion,
@@ -302,17 +302,27 @@ export async function platformRoute(
       });
     }
     if (url.pathname === "/api/platform/film") {
-      const machine =
-        await env.HONE_COORDINATOR.getByName("installation").machine();
+      const coordinator = env.HONE_COORDINATOR.getByName("installation");
+      const machine = await coordinator.machine();
       return Response.json(
         {
           csrf: session.csrf,
+          networks: await coordinator.networksNow(),
           // Never heard from: there is nothing to show or to stop.
           machine: machine.last || machine.reading ? machine : null,
         },
         { headers: { "Cache-Control": "private, no-store" } },
       );
     }
+    if (url.pathname === "/api/platform/film/learning")
+      return Response.json(
+        {
+          learned:
+            (await env.HONE_COORDINATOR.getByName("installation").learned()) ??
+            null,
+        },
+        { headers: { "Cache-Control": "private, no-store" } },
+      );
     if (url.pathname === "/api/platform/ratings") {
       const cursor = url.searchParams.get("after");
       const after =
@@ -524,6 +534,35 @@ export async function platformRoute(
         event: "platform_action",
         operator: session.id,
         action: "film-word",
+        word,
+      }),
+    );
+    return json({ saved: true });
+  }
+  if (
+    request.method === "POST" &&
+    url.pathname === "/api/platform/film/networks"
+  ) {
+    if (!(await validJsonWrite(request, env, session.csrf)))
+      return Response.json({ error: ACCESS_ERRORS.stale }, { status: 403 });
+    const body = await jsonObject(request, 1024).catch(() => null);
+    const words = Object.keys(NETWORKS_WORD) as (keyof typeof NETWORKS_WORD)[];
+    const word = words.find((one) => one === body?.word);
+    const seen = words.find((one) => one === body?.seen);
+    if (!word || !seen) return refused("Choose which networks it takes.");
+    const result = await env.HONE_COORDINATOR.getByName(
+      "installation",
+    ).setNetworksWord(word, seen, session.id);
+    if (result === "changed")
+      return Response.json(
+        { error: "This changed since you opened it." },
+        { status: 409 },
+      );
+    console.log(
+      JSON.stringify({
+        event: "platform_action",
+        operator: session.id,
+        action: "networks-word",
         word,
       }),
     );

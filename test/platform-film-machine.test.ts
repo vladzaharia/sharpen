@@ -149,4 +149,57 @@ describe("the operator's film page", () => {
       machine: { word: "games", failures: [] },
     });
   });
+
+  const choose = (
+    session: { cookie: string; csrf: string },
+    word: string,
+    seen = "itself",
+  ) =>
+    SELF.fetch(`${PATH}/networks`, {
+      method: "POST",
+      headers: {
+        Cookie: session.cookie,
+        Origin: origin,
+        "X-CSRF-Token": session.csrf,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ word, seen }),
+    });
+
+  it("keeps the word on new networks, audited and refused when out of date", async () => {
+    const session = await person(operator);
+    const other = await person("100000000000000901");
+    expect((await choose(other, "released")).status).not.toBe(200);
+    expect((await choose(session, "some")).status).toBe(400);
+    // It stands on by themselves from the first day, with no machine either.
+    expect(await (await read(session.cookie)).json()).toMatchObject({
+      machine: null,
+      networks: {
+        word: "itself",
+        parts: [
+          { part: "numbers", learned: false },
+          { part: "puck", learned: false },
+        ],
+      },
+    });
+    expect((await choose(session, "released")).status).toBe(200);
+    expect((await choose(session, "released")).status).toBe(200);
+    expect(await (await read(session.cookie)).json()).toMatchObject({
+      networks: { word: "released" },
+    });
+    expect((await choose(session, "itself", "released")).status).toBe(200);
+    expect((await choose(session, "released", "released")).status).toBe(409);
+    await runDurableObjectAlarm(coordinator());
+    const rows = await (env as unknown as Env).WORKSHOPS.getByName(
+      "member-directory",
+    ).platformAudit();
+    expect(
+      rows
+        .filter((row) => row.action === "networks-word")
+        .map((row) => row.film),
+    ).toEqual([
+      { from: "released", to: "itself" },
+      { from: "itself", to: "released" },
+    ]);
+  });
 });

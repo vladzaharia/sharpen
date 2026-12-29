@@ -3,6 +3,7 @@
 // does it: nothing here holds or spends money, and nobody is told.
 
 import { Temporal } from "@js-temporal/polyfill";
+import manifest from "../../../../video/weights.json";
 import type { Core } from "../../../core/module";
 import type { Env } from "../../../env";
 import { DEFAULT_TIMEZONE } from "../../../zones";
@@ -10,6 +11,7 @@ import { lineupSettings } from "../../smartmatch/method";
 import { iceRink } from "../ice-rinks";
 import { storedSheets } from "../job-sheets";
 import { privateSession } from "../jobs";
+import type { LiveNet, TaughtPart } from "../places/networks";
 import {
   manifestBytes,
   replayPartLimit,
@@ -27,13 +29,67 @@ import {
   switchFilm,
 } from "./again-switch";
 import type { NumberRow } from "./carry";
-import { headKey, readHead } from "./form";
+import { type Head, headKey, readHead } from "./form";
 import type { CountedFor } from "./grant";
 import { madeIn, madeOf } from "./making";
 import { storeWait, within } from "./store";
 import { dueParts, versionsNow } from "./versions";
 
 type Sql = Pick<SqlStorage, "exec">;
+
+/** What films are held against, by part: the network of the last settled answer. `held`: nothing is due for this
+ * part, as a new one is on trial or the list leaves it out. `released`: since when only released networks are taken. */
+export type Settled = Partial<
+  Record<TaughtPart, { sha256: string; since: number; held?: true }>
+> & { released?: number };
+/** What a head without `nets` was made with: the released networks of December 2026. */
+const first: Record<TaughtPart, string> = {
+  numbers: "1eecce6077ba547a7fbfb4548873f9f2427d7b94ee8dc9e1d1de67f06bb352f9",
+  "puck-judge":
+    "d34d590ff3ee91a3b3350ba05186cfb23527df4afd7b71acbf2b5fd1178cc089",
+};
+const taught = Object.keys(first) as TaughtPart[];
+type Spent = { until: number; ms: number };
+const netsAtNight = 2 * 60 * 60_000;
+
+const standing = (settled: Settled, part: TaughtPart) =>
+  settled[part] ?? { sha256: manifest[part].live, since: 0 };
+/** A part the list leaves out stays as it was, and no film is due for it, unless the word is "released". */
+function lastSettled(
+  before: Settled = {},
+  nets: LiveNet[],
+  released?: number,
+): Settled {
+  const parts = taught.map((part) => {
+    const row = nets.find((n) => n.part === part);
+    if (row?.settled)
+      return [part, { sha256: row.net.sha256, since: row.since }];
+    if (!row && released !== undefined) return [part, standing({}, part)];
+    return [part, { ...standing(before, part), held: true }];
+  });
+  return {
+    ...Object.fromEntries(parts),
+    ...(released !== undefined && { released }),
+  };
+}
+function otherNets(settled: Settled) {
+  const other = taught.flatMap((part) => {
+    const { sha256, since } = standing(settled, part);
+    return sha256 === first[part] && !since ? [] : [[part, sha256, since]];
+  });
+  return other.length ? other : undefined;
+}
+/** `nothing` is never due, and `failed` not where only the released network is left to try. */
+const netsDue = (made: Head["nets"], settled: Settled) =>
+  taught.some((part) => {
+    const now: { sha256: string; held?: true } = standing(settled, part);
+    const ran = made ? made[part] : first[part];
+    if (now.held || ran === undefined || ran === "nothing") return false;
+    return (
+      ran !== now.sha256 &&
+      !(ran === "failed" && now.sha256 === manifest[part].live)
+    );
+  });
 
 /** Longer films would need more of the Workshop's memory at the switch than it has. */
 export const longest = 90 * 60;
@@ -88,6 +144,12 @@ export type AgainJob = Again & {
   side: unknown;
   colors?: JerseyColors;
   rink: { venue: string; surface: string };
+  /** Its networks, frozen with the order. None: the released ones. */
+  nets?: LiveNet[];
+  /** The ones the earlier tries broke with, left out of this last one. */
+  doubted?: LiveNet[];
+  /** The learned ones any try of this film had, as "part:hash". */
+  had?: string[];
 };
 /** Why a try ended without a new record. `stopped` is no failure of the film; `busy`, a machine that gave a film back
  * after it began reading, is none until the film has come back too often. */
@@ -144,14 +206,34 @@ function nextNight(now: number) {
 }
 
 type Row = { team_id: string; film: string };
-const numbersNow = () => JSON.stringify(versionsNow());
+/** What a row speaks of: the numbers of the film code, each network that is not the first one, and since when only
+ * released ones are taken: a film that rested under the other word is looked at again. */
+const numbersNow = (settled: Settled = {}) => {
+  const nets = otherNets(settled);
+  const { released } = settled;
+  return JSON.stringify({
+    ...versionsNow(),
+    ...(nets && { nets }),
+    ...(released !== undefined && { released }),
+  });
+};
 
+/** All a waiting row keeps of the try before. */
+type Kept = Pick<AgainJob, "had">;
+const hadOf = (run: string | null): Kept | undefined => {
+  const had = run ? (JSON.parse(run) as Kept).had : undefined;
+  return had && { had };
+};
 function put(
   sql: Sql,
   { team_id, film }: Row,
   state: "waiting" | "running" | "rests",
-  { at = 0, tries = 0, run }: { at?: number; tries?: number; run?: AgainJob },
-  versions = numbersNow(),
+  {
+    at = 0,
+    tries = 0,
+    run,
+  }: { at?: number; tries?: number; run?: AgainJob | Kept },
+  versions: string,
 ) {
   sql.exec(
     `INSERT INTO hone_again(team_id,film,state,versions,tries,next_at,run) VALUES(?,?,?,?,?,?,?)
@@ -174,13 +256,20 @@ type Waiting = Row & {
   request: string;
   starts_at: number;
   kind: string;
+  /** While it waits: what is kept of the tries before. */
+  run: string | null;
 };
 /** The films that may be due, the newest first. Of scouting nothing is kept that a person reads. */
-function waiting(sql: Sql, now?: number): Waiting | undefined {
+function waiting(
+  sql: Sql,
+  versions: string,
+  now?: number,
+): Waiting | undefined {
   return sql
     .exec<Waiting>(
       `SELECT * FROM (SELECT f.team_id,f.film,j.request,j.starts_at,j.kind,
-          CASE WHEN a.versions=?1 THEN a.tries ELSE 0 END tries,CASE WHEN a.versions=?1 THEN a.next_at ELSE 0 END next_at
+          CASE WHEN a.versions=?1 THEN a.tries ELSE 0 END tries,CASE WHEN a.versions=?1 THEN a.next_at ELSE 0 END next_at,
+          CASE WHEN a.versions=?1 THEN a.run END run
         FROM hone_path_films f JOIN hone_jobs j ON j.id=f.job AND j.team_id=f.team_id
         LEFT JOIN hone_again a ON a.team_id=f.team_id AND a.film=f.film
         WHERE j.level='own' AND j.state='complete' AND NOT ${recordOnly("j")}
@@ -188,7 +277,7 @@ function waiting(sql: Sql, now?: number): Waiting | undefined {
           AND (a.versions IS NOT ?1 OR a.state='waiting'))
         WHERE ?2 IS NULL OR next_at<=?2
         ORDER BY ${now === undefined ? "next_at," : ""}starts_at DESC,film LIMIT 1`,
-      numbersNow(),
+      versions,
       now ?? null,
     )
     .toArray()[0];
@@ -229,12 +318,22 @@ const hasAgain = (sql: Sql) =>
     )
     .toArray().length > 0;
 
-export function againWake(sql: Sql, now = Date.now()) {
+export function againWake(
+  sql: Sql,
+  now = Date.now(),
+  settled?: Settled,
+  learning = false,
+) {
   if (!hasAgain(sql)) return [];
   const running = underWay(sql);
   if (running) return [running.next_at * 1000];
-  const next = waiting(sql);
-  if (!next) return [];
+  const next = waiting(sql, numbersNow(settled));
+  if (!next)
+    // A network may change under films that rest: each night they are looked for again.
+    return learning &&
+      sql.exec("SELECT 1 FROM hone_again LIMIT 1").toArray().length
+      ? [nextNight(now) * 1000]
+      : [];
   const at = Math.max(nightOf(now).from, next.next_at * 1000);
   if (at > now) return [at];
   return [quiet(sql, now / 1000) ? now : now + later * 1000];
@@ -257,6 +356,7 @@ async function look(
   guild: string,
   { team_id, film }: Row,
   made: string | undefined,
+  settled: Settled,
 ) {
   const prefix = filmFolder({ guildId: guild, teamId: team_id, film });
   const read = async (key: string) => {
@@ -280,19 +380,23 @@ async function look(
   try {
     const film: unknown = JSON.parse(new TextDecoder().decode(index));
     if (!validReplayManifest(film)) return;
+    const { versions, nets } = readHead(head);
     if (
       film.view?.join() === "180,45" &&
-      dueParts(readHead(head).versions, "4:1").includes("skeletons")
+      dueParts(versions, "4:1").includes("skeletons")
     )
-      return "bodies";
-    return film.lens &&
-      !film.view &&
-      film.seconds <= longest &&
-      film.parts.length <= replayPartLimit &&
-      !film.parts.some((part) => part.plain) &&
-      dueParts(readHead(head).versions).length
-      ? film.seconds
-      : undefined;
+      return "bodies" as const;
+    if (
+      !film.lens ||
+      film.view ||
+      film.seconds > longest ||
+      film.parts.length > replayPartLimit ||
+      film.parts.some((part) => part.plain)
+    )
+      return;
+    const code = dueParts(versions).length > 0;
+    if (!code && !netsDue(nets, settled)) return;
+    return { seconds: film.seconds, forNets: !code };
   } catch {
     return;
   }
@@ -332,6 +436,9 @@ export async function deliverAgain(core: Core) {
   const { env, storage } = core;
   const { sql } = storage;
   if (!guild || !env) return;
+  let nets: LiveNet[] | undefined;
+  let settled: Settled = {};
+  let listed = true;
   for (let n = 0; n < looks; n++) {
     const now = Date.now();
     const seconds = Math.floor(now / 1000);
@@ -347,18 +454,35 @@ export async function deliverAgain(core: Core) {
     }
     const night = nightOf(now);
     if (now < night.from || !quiet(sql, seconds)) return;
-    const next = waiting(sql, seconds);
+    // Once a delivery: the list a new order takes, and what the films are held against.
+    if (!nets) {
+      const before = storage.kv.get<Settled>("again-nets");
+      try {
+        const installation = env.HONE_COORDINATOR.getByName("installation");
+        const released = await installation.netsReleased();
+        nets = await installation.netsNow();
+        settled = lastSettled(before, nets, released);
+        storage.kv.put("again-nets", settled);
+      } catch {
+        // No list: the released networks, and what was held against stays.
+        nets = [];
+        listed = false;
+        settled = before ?? {};
+      }
+    }
+    const versions = numbersNow(settled);
+    const next = waiting(sql, versions, seconds);
     if (!next) return;
     const { team_id, film, tries } = next;
     const order = orderOf(next);
     const made = madeOf(sql, team_id, film);
     const ready =
       filmReady(env) && lineupSettings(sql, team_id).honePlusEnabled;
-    let length: Awaited<ReturnType<typeof look>>;
+    let found: Awaited<ReturnType<typeof look>>;
     let read = true;
     if (ready && order)
       try {
-        length = await look(env.HONE_FILM, guild, next, made);
+        found = await look(env.HONE_FILM, guild, next, made, settled);
       } catch {
         read = false;
       }
@@ -368,13 +492,19 @@ export async function deliverAgain(core: Core) {
       if (
         underWay(sql) ||
         !quiet(sql, at) ||
-        waiting(sql, at)?.film !== film ||
+        waiting(sql, versions, at)?.film !== film ||
         madeOf(sql, team_id, film) !== made
       )
         return;
-      if (!ready) put(sql, next, "waiting", { at: nextNight(now), tries });
-      else if (!read) put(sql, next, "waiting", { at: at + later, tries });
-      else if (length === "bodies") {
+      const last = hadOf(next.run);
+      const wait = (when: number) =>
+        put(sql, next, "waiting", { at: when, tries, run: last }, versions);
+      // Films read again for a network alone have two hours of a night.
+      const kept = storage.kv.get<Spent>("again-nets-night");
+      const spent = kept?.until === night.until ? kept.ms : 0;
+      if (!ready) wait(nextNight(now));
+      else if (!read) wait(at + later);
+      else if (found === "bodies") {
         // Given up while the program could not cut such a film.
         sql.exec(
           "UPDATE hone_bodies SET state='waiting',tries=0,next_at=? WHERE team_id=? AND film=? AND state='without'",
@@ -382,21 +512,46 @@ export async function deliverAgain(core: Core) {
           team_id,
           film,
         );
-        put(sql, next, "rests", {});
-      } else if (!order || length === undefined) put(sql, next, "rests", {});
-      else if (!fitsNight(length, Date.now(), night.until))
-        put(sql, next, "waiting", { at: nextNight(now), tries });
+        put(sql, next, "rests", {}, versions);
+      } else if (!order || !found) put(sql, next, "rests", {}, versions);
+      // Without a list, reading a film again for its network is reading for nothing.
+      else if (found.forNets && !listed) wait(at + later);
+      else if (
+        !fitsNight(found.seconds, Date.now(), night.until) ||
+        (found.forNets && spent + found.seconds * pace * 1000 > netsAtNight)
+      )
+        wait(nextNight(now));
       else {
+        if (found.forNets)
+          storage.kv.put<Spent>("again-nets-night", {
+            until: night.until,
+            ms: spent + found.seconds * pace * 1000,
+          });
+        // The last try goes without the learned networks the earlier ones had:
+        // if it finishes, they were why those did not.
+        const had = (tries && last?.had) || [];
+        const name = (n: LiveNet) => `${n.part}:${n.net.sha256}`;
+        const learned = (nets ?? []).filter((n) => n.net.sha256 !== n.floor);
+        const doubted =
+          tries >= maxTries - 1
+            ? learned.filter((n) => had.includes(name(n)))
+            : [];
+        const has = [...new Set([...had, ...learned.map(name)])];
+        if (doubted.length)
+          console.log(JSON.stringify({ event: "film_networks_released" }));
         const run: AgainJob = {
           guildId: guild,
           teamId: team_id,
           film,
           made: crypto.randomUUID().replaceAll("-", "").slice(0, 12),
           until: night.until,
-          seconds: length,
+          seconds: found.seconds,
           ...order,
+          nets: nets?.filter((n) => !doubted.includes(n)),
+          ...(doubted.length && { doubted }),
+          ...(has.length && { had: has }),
         };
-        put(sql, next, "running", { at: at + resend, tries, run });
+        put(sql, next, "running", { at: at + resend, tries, run }, versions);
         return run;
       }
     });
@@ -452,7 +607,11 @@ export async function commitAgain(
           sql,
           { team_id: teamId, film },
           waits ? "waiting" : "rests",
-          { at: waits ? nextNight(Date.now()) : 0, tries },
+          {
+            at: waits ? nextNight(Date.now()) : 0,
+            tries,
+            run: waits ? hadOf(row.run) : undefined,
+          },
           row.versions,
         );
         sql.exec(
