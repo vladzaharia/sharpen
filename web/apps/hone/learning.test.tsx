@@ -11,6 +11,7 @@ import { highlightId } from "../../../src/team/coaching/replay-highlights";
 import type { Finding, Metric } from "../../../src/team/coaching/topics";
 import type { HoneData, HoneGame } from "../../../src/team/coaching/view";
 import type { Search } from "../../router";
+import type { Visit } from "./data";
 import { honeEntry, honeHistory, type ReplayReturn } from "./data";
 import { HoneFooter } from "./entry";
 import { focusView } from "./focus/model";
