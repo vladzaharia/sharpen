@@ -7,6 +7,8 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -15,12 +17,41 @@ from typing import ClassVar
 from unittest import mock
 
 import numpy as np
+from places import film
 
+VIDEO = Path(__file__).resolve().parents[1]
 INSTALLED = all(importlib.util.find_spec(name) for name in ("torch", "coremltools", "onnx", "onnx2torch"))
 
 from teach import form
 
 HELD = {"cuts": 64, "far": 0.01, "sure": 59, "same": 59, "digits": 40}
+
+
+class Needs(unittest.TestCase):
+    """The trial's `teach_needs`, with what requirements.txt lists stood in for and no more."""
+
+    def test_it_loads_what_the_list_holds_and_no_torchvision(self) -> None:
+        listed = (VIDEO / "teach/requirements.txt").read_text()
+        for name in film.TAUGHT_BY.split(", "):
+            pinned = "opencv-python-headless" if name == "cv2" else name
+            self.assertRegex(listed, rf"(?m)^{pinned}==")
+        with tempfile.TemporaryDirectory() as folder:
+            packages = Path(folder)
+            for name in ("coremltools", "onnx", "onnxruntime", "onnxslim", "safetensors", "scipy", "torch"):
+                (packages / f"{name}.py").write_text("")
+            # As the real one does.
+            (packages / "onnx2torch.py").write_text("from torchvision.ops import nms\nimport torchvision\n")
+            (packages / "torchvision.py").write_text("raise ImportError('not in the list')\n")
+            done = subprocess.run(
+                [sys.executable, *film.command("teach_needs", "")[1:]],
+                cwd=VIDEO,
+                env=os.environ | {"PYTHONPATH": folder, "PYTHONDONTWRITEBYTECODE": "1"},
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
+            )
+        self.assertEqual((done.returncode, done.stdout), (0, "held\n"), done.stderr)
 
 
 class Turn(unittest.TestCase):

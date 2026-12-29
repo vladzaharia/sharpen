@@ -499,8 +499,16 @@ class TeachingWallsTests(unittest.TestCase):
             (folder / "tools" / name).chmod(0o755)
         # Stand-ins for what teaching needs installed: here only the walls are tried.
         (folder / "teaching").mkdir()
-        for name in film.TAUGHT_BY.split(", "):
-            (folder / "teaching" / f"{name}.py").write_text("")
+        for name in [*film.TAUGHT_BY.split(", "), "onnx2torch"]:
+            # numpy's answers anything: form.py names its types as it loads.
+            said = "def __getattr__(name): return None\n" if name == "numpy" else ""
+            (folder / "teaching" / f"{name}.py").write_text(said)
+        # What form.py takes of the program, stood in for likewise.
+        for name in ("processor/weights.py", "vision/chip.py"):
+            module = self.program / "video" / name
+            module.parent.mkdir()
+            (module.parent / "__init__.py").write_text("")
+            module.write_text("check_onnx = None\n")
         (folder / "weights").mkdir()
         (folder / "weights/one.onnx").write_bytes(b"weights")
         (folder / "jobs").mkdir()
