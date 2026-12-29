@@ -245,9 +245,10 @@ export function savedGame(value: unknown): SavedGame {
 
 function dressed(value: unknown) {
   const { skaters, goalies } = fields(value, ["skaters", "goalies"]);
-  const numbers = (list: unknown, max: number) =>
-    several(list, max).map((number) => whole(number, 0, 99));
-  return { skaters: numbers(skaters, 30), goalies: numbers(goalies, 4) };
+  // A team's season: any sweater can be on it.
+  const numbers = (list: unknown) =>
+    several(list, 100).map((number) => whole(number, 0, 99));
+  return { skaters: numbers(skaters), goalies: numbers(goalies) };
 }
 export function savedSheet(value: unknown): SavedSheet {
   const found = fields(value, ["home", "away"]);
