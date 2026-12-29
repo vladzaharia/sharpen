@@ -70,7 +70,8 @@ export const stillness = () =>
   matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** The panorama's pixel that shows a place on the ice: the record's camera run
- * backwards. */
+ * backwards. Only for one lens: a camera of two (`halves` in its map) needs both
+ * here before its films get a span. */
 export function onFilm(
   head: SentHead,
   place: XY,

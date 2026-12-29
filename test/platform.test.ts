@@ -112,6 +112,7 @@ describe("the summary has no member field", () => {
           "platform_audit",
           "platform_deletions",
           "platform_credits",
+          "platform_who_comes",
         ].map(
           async (table) =>
             [
@@ -165,6 +166,7 @@ describe("the summary has no member field", () => {
         "tables",
       ],
       platform_credits: ["granted", "guild_id", "left_at", "month", "used"],
+      platform_who_comes: ["at", "body", "guild_id"],
     });
   });
   it("drops anything a caller adds", async () => {
@@ -684,6 +686,7 @@ describe("a paused server", () => {
     platformDeletionAsk: "platform: the directory's answer to a server",
     platformDeleted: "platform: the directory's write",
     platformDeletionStopped: "platform: the directory's write",
+    platformWhoComes: "platform: the directory's write",
     platformHoldDeletion: "platform: the directory's write",
     forgetLabels: "label routing lives in the label object, not a server",
     reportSummary: "platform: the directory's write",

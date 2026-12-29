@@ -73,10 +73,10 @@ for (const [side, a] of [["left", -1], [null, 0], ["right", 1]]) {
     continue;
   }
   const Side = side === "left" ? "Left" : "Right";
-  for (const [part, words, x] of [["goal-line", "goal line", 89], ["end-dot", "end dot", 69], ["blue-line", "blue line", 25.5], ["neutral-dot", "neutral dot", 20]]) {
+  for (const [part, words, x, across = 22] of [["goal-line", "goal line", 89], ["post", "net, foot of the post", 89, 3.1], ["end-dot", "end dot", 69], ["blue-line", "blue line", 25.5], ["neutral-dot", "neutral dot", 20]]) {
     const half = part.endsWith("line") ? " half" : "";
     if (part === "blue-line") MARKS.push([`${side}-${part}-far-end`, `${Side} ${words} at the far boards`, a * x, 42.5]);
-    for (const [end, y] of [["far", 22], ["near", -22]]) MARKS.push([`${side}-${part}-${end}`, `${Side} ${words}, ${end}${half}`, a * x, y]);
+    for (const [end, y] of [["far", across], ["near", -across]]) MARKS.push([`${side}-${part}-${end}`, `${Side} ${words}, ${end}${half}`, a * x, y]);
   }
 }
 const words = new Map(MARKS.map(([name, text]) => [name, text]));

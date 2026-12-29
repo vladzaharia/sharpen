@@ -652,7 +652,7 @@ describe("What is drawn", () => {
     expect(down).toContain("What was off?");
     expect(down).toContain("Not useful");
     expect(down).toContain('aria-label="Close"');
-    expect(down).toContain("Only Sharpen reads this.");
+    expect(down).toContain("Your team never sees this.");
   });
 
   it("holds 300 characters and saves only words", () => {
@@ -704,7 +704,7 @@ describe("What is drawn", () => {
     const page = question("down", { bar: true });
     expect(page).toMatch(/<textarea[^>]*rows="1"/);
     expect(page).toMatch(
-      /<textarea[^>]*placeholder="Only Sharpen reads this\."/,
+      /<textarea[^>]*placeholder="Your team never sees this\."/,
     );
     expect(page).toMatch(/aria-describedby="[^"]+"/);
   });

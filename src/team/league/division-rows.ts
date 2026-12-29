@@ -1,3 +1,5 @@
+import type { DivisionResult, DivisionSeason } from "./division";
+
 /** League references hidden from both division reads and lineup ratings. */
 export const visibleDivisionPlayer = (
   table: "division_skaters" | "division_goalies",
@@ -54,4 +56,47 @@ export function forgetDivisionSeason(
     season.league_ref,
     season.season_ref,
   );
+}
+
+/**
+ * The stored games between two teams of a division, for rating them: a game against another division says nothing
+ * about who is stronger in this one. A team belongs where the division read keeps its skaters.
+ */
+export function divisionGames(
+  sql: Pick<SqlStorage, "exec">,
+  season: DivisionSeason,
+  divisionRef: string,
+): DivisionResult[] {
+  const members = new Set(
+    sql
+      .exec<{ team: string }>(
+        "SELECT DISTINCT league_team_ref AS team FROM division_skaters WHERE provider = ? AND league_ref = ? AND season_ref = ? AND division_ref = ?",
+        season.provider,
+        season.leagueRef,
+        season.seasonRef,
+        divisionRef,
+      )
+      .toArray()
+      .map((row) => row.team),
+  );
+  return divisionResults(sql, season, divisionRef).filter(
+    (game) => members.has(game.homeRef) && members.has(game.awayRef),
+  );
+}
+
+/** The final games stored for a division. */
+export function divisionResults(
+  sql: Pick<SqlStorage, "exec">,
+  season: DivisionSeason,
+  divisionRef: string,
+): DivisionResult[] {
+  return sql
+    .exec<DivisionResult>(
+      "SELECT game_ref AS gameRef, home_ref AS homeRef, away_ref AS awayRef, home_score AS homeScore, away_score AS awayScore, local_start AS localStart FROM division_results WHERE provider = ? AND league_ref = ? AND season_ref = ? AND division_ref = ? ORDER BY game_ref",
+      season.provider,
+      season.leagueRef,
+      season.seasonRef,
+      divisionRef,
+    )
+    .toArray();
 }

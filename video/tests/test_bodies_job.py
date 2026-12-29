@@ -9,6 +9,7 @@ import tempfile
 import time
 import unittest
 from contextlib import redirect_stderr
+from dataclasses import replace
 from http.client import HTTPConnection
 from pathlib import Path
 from threading import Thread
@@ -25,6 +26,7 @@ from vision import chip, detection
 from vision.record.bodies.join import kept
 from vision.record.bodies.make import _MOST, Bodies
 from vision.record.form import MAX_MINUTES, PARTS, check_parts, pack, unpack
+from vision.rinks import maps
 
 HEAD, RECORD = made_up()
 CALLS = json.loads((Path(__file__).parents[2] / "test/fixtures/bodies/calls.json").read_bytes())
@@ -35,8 +37,8 @@ TOKEN = "a-run"
 class Drawn(Bodies):
     """The drawn rink, and at the end what a network without a fault would have read, if it read any."""
 
-    def __init__(self, *args: Any) -> None:
-        super().__init__(*args, known=[RINK], use=USE)
+    def __init__(self, *args: Any, **more: Any) -> None:
+        super().__init__(*args, known=[RINK], use=USE, **more)
 
     def finish(self):
         for ident, (first, kind, spots) in places().items():
@@ -65,6 +67,12 @@ class Spans(unittest.TestCase):
         ):
             with self.subTest(other=other), self.assertRaises(contract.JobError):
                 contract.bodies_order(order(**other))
+
+    def test_a_map_drawn_from_a_film_comes_along(self) -> None:
+        self.assertEqual(contract.bodies_order(order(rink="{}")).rink, "{}")
+        for rink in (1, "x" * (contract.RINK_BYTES + 1)):
+            with self.assertRaises(contract.JobError):
+                contract.bodies_order(order(rink=rink))
 
 
 class Job(unittest.TestCase):
@@ -174,6 +182,21 @@ class Job(unittest.TestCase):
         self.assertIn(word, CALLS["words"])
         self.assertEqual(self.call("GET", "/record/body/0")[0], 404)
         self.assertEqual(list(self.root.glob("bodies*.mp4")), [])
+
+    def test_the_map_of_the_order_is_one_the_bodies_are_built_with(self) -> None:
+        found = replace(maps()[0], sheet_id="found-0123456789ab")
+        given: list = []
+
+        def recorded(*args: Any, drawn: Any = ()) -> Drawn:
+            given.extend(drawn)
+            return Drawn(*args)
+
+        with patch.object(bodies, "Bodies", recorded):
+            self.assertEqual(self.weights(), 204)
+            self.record()
+            self.assertEqual(self.post(order(rink=found.write())), 202)
+            self.when("film")
+        self.assertEqual([rink.sheet_id for rink in given], [found.sheet_id])
 
     def test_the_whole_job(self) -> None:
         self.assertEqual(self.status()["state"], "empty")

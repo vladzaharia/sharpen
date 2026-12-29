@@ -7,7 +7,7 @@ import { keyOf } from "../../../src/team/coaching/report-key";
 import { activity, drills, groupFit } from "../../../src/training/practice";
 import { StageContext } from "../../shell/stage";
 import { drillDestination } from "./bookmark";
-import { honeEntry, honeHistory, type Visit } from "./data";
+import { honeEntry, honeHistory, opened, type Visit } from "./data";
 import { dated, honeSearch, reviewTarget, viewPosition } from "./links";
 import { Practice } from "./practice";
 import { ReviewSurface } from "./review";
@@ -17,6 +17,7 @@ import {
   returnPage,
   reviewScope,
 } from "./review/model";
+import { inReviews } from "./reviews/model";
 import type { Desk } from "./video/api";
 import { Fixtures } from "./video/fixtures";
 
@@ -1135,4 +1136,22 @@ describe("every old Hone address", () => {
       honeEntry(Object.fromEntries(url.searchParams), url.hash),
     ).toStrictEqual(now);
   });
+});
+
+it("keeps the numbers, the follow-up and the dates through a reload", () => {
+  const filters = { subject: "team", topic: "support" };
+  for (const visit of [
+    opened("numbers", { page: "team", detail: "support" }),
+    opened("numbers", { page: "findings", filters }),
+    opened("follow-up", { page: "coaching", filters }),
+    opened("dates", { page: "findings", filters }),
+  ])
+    for (const staff of [false, true]) {
+      const again = honeEntry(honeSearch(visit));
+      expect(again.inside).toBe(visit.inside);
+      expect(inReviews(again, staff).page).toBe(visit.page);
+    }
+  // An address of old has no mark and leads on.
+  const old = honeEntry({ section: "coaching", view: "anything" });
+  expect(inReviews(old, false).page).toBe("reviews");
 });

@@ -546,6 +546,17 @@ export const CORE_MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    // Who will come: each server's sums, in the directory object only. Numbers, no person, team or game.
+    name: "core-0100-who-comes",
+    run: (sql) => {
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS platform_who_comes (
+          guild_id TEXT PRIMARY KEY, at INTEGER NOT NULL, body TEXT NOT NULL
+        );
+      `);
+    },
+  },
 ];
 
 /**

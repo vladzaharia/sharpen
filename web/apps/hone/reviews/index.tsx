@@ -45,6 +45,7 @@ import {
   REVIEWS,
   SCRIMMAGES,
   SKILL_PLAN,
+  STRENGTH,
 } from "../../../../src/copy";
 import { resultWords } from "../../../../src/core/results";
 import { clipSources } from "../../../../src/team/coaching/practice-reads";
@@ -59,13 +60,14 @@ import { plural } from "../../../team/format";
 import { gamesQuery } from "../../player/api";
 import { opponentTeam } from "../../player/shared";
 import { clubDay } from "../club-zone";
-import type { HubData, Visit } from "../data";
+import { type HubData, type Opened, opened, type Visit } from "../data";
 import date from "../date/date.css?url";
 import {
   type DateSubject,
   dateVisit,
   subjectKey,
   subjectOf,
+  watchVisit,
 } from "../date/model";
 import { DrillStill } from "../film";
 import { FilmStyles } from "../film/styles";
@@ -92,6 +94,7 @@ import { clipsOf, type Seen } from "../review/clips";
 import frame from "../review/frame.css?url";
 import { observationTime, type ReviewProps } from "../review/model";
 import { sendable, unsent } from "../review/sendable";
+import { Strength, workOn } from "../strength";
 import { coachingSetup, drillFor } from "../training-choice";
 import { DateStill, DrillFilm, Film, Still } from "./film";
 import {
@@ -142,7 +145,7 @@ export function Reviews(props: Props) {
     () => reviewsModel(data, subject),
     [data, subject],
   );
-  const root = useOrigin(props.origin);
+  const root = useOrigin(props.origin, visit.list && ".hone-reviews__film");
   const finding =
     findings.find((f) => f.key === visit.detail) ?? findings.at(0);
   const habit = finding?.key;
@@ -188,7 +191,7 @@ export function Reviews(props: Props) {
   const topic = habit && topics[habit];
   const goalie = data.practice.position === "goalie";
   const mine = subject.kind === "personal";
-  const inside = (next: Visit) => leave({ ...next, inside: true });
+  const inside = (view: Opened, next: Visit) => leave(opened(view, next));
   const filters = { subject: subjectKey(subject), topic: habit };
   const drill = habit && drillFor(habit);
   const skill = drill && relatedSkill(drill.i, goalie);
@@ -197,6 +200,10 @@ export function Reviews(props: Props) {
   const card = habit && opportunityFor(data, subject, habit);
   const plan = drill && planned(props, drill);
   /** The drills of the other habits, each once. */
+  const ours =
+    staff && subject.kind === "team"
+      ? data.evidence?.strength?.ours
+      : undefined;
   const others = [
     ...new Map(
       findings.flatMap(({ key }) => {
@@ -361,6 +368,12 @@ export function Reviews(props: Props) {
         {staff && todo && others.length > 0 && (
           <Drills {...{ props, leave }} drills={others} />
         )}
+        {ours && (
+          <section>
+            <h2 className="hone-date__h">{STRENGTH.heading}</h2>
+            <Strength block={ours} work={workOn(leave)} />
+          </section>
+        )}
         <section>
           <h2 className="hone-date__h">More from film</h2>
           <Ways
@@ -399,6 +412,7 @@ export function Reviews(props: Props) {
                 sign: ChartColumn,
                 go: () =>
                   inside(
+                    "numbers",
                     mine
                       ? { page: "findings", filters }
                       : { page: "team", detail: habit },
@@ -407,7 +421,7 @@ export function Reviews(props: Props) {
               (habit || reviews.length > 0) && {
                 label: "Follow-up",
                 sign: TrendingUp,
-                go: () => inside({ page: "coaching", filters }),
+                go: () => inside("follow-up", { page: "coaching", filters }),
               },
               !goalie &&
                 session && {
@@ -444,7 +458,7 @@ export function Reviews(props: Props) {
             choose(false);
             const whose = subjectOf(data, staff, next.subject);
             if (next.subject.startsWith("scout-"))
-              leave({ page: "watch", filters: { subject: next.subject } });
+              leave(watchVisit(next.subject, next.game));
             else if (next.game) leave(dateVisit(whose, next.game));
             else if (whose.kind === "player")
               leave({ page: "players", player: keyOf(whose.id) });
@@ -1022,10 +1036,6 @@ function FilmList({
 }) {
   const [picked, choose] = useState(start ?? "all");
   const [whole, show] = useState(false);
-  const top = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    if (start) top.current?.scrollIntoView({ block: "start" });
-  }, [start]);
   const options = LISTS.map((option) => ({
     ...option,
     count: film.filter((d) => option.value === "all" || d.list === option.value)
@@ -1035,7 +1045,7 @@ function FilmList({
   const rows = film.filter((d) => kind === "all" || d.list === kind);
   if (!film.length) return null;
   return (
-    <section ref={top} className="hone-reviews__film">
+    <section className="hone-reviews__film">
       <h2 className="hone-date__h">Film</h2>
       {options.length > 2 && (
         <Chips

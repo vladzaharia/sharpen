@@ -13,6 +13,8 @@ from typing import Any
 
 import numpy as np
 
+from ..board import Boards
+from ..board import rows as board_rows
 from ..media import Record
 from ..rinkmap import Rink
 from ..sweater import Worn, side_colors
@@ -31,6 +33,7 @@ from .form import (
     Period,
     PuckMinute,
     RinkForm,
+    Shift,
     check_part,
     check_parts,
     made,
@@ -45,7 +48,7 @@ from .goalies import keep
 from .judge import open_record
 from .make import LOOK, place_rows, solve
 from .movement import move_rows
-from .paths import paths
+from .paths import paths, ways
 from .press import press
 from .press import read as read_press
 from .puck import People, Places, both_had, find, minutes, only_in_play, worth_showing
@@ -55,6 +58,7 @@ from .sides import settle
 from .sightings import Checked, Sightings, checked
 from .steady import puck_figure
 from .tally import tally
+from .teams import Told, by_names, lopsided, told_paths, with_names
 
 Hints = dict[int, list[int]]  # Path to the counts of the four hints.
 # Path to (film seconds, number read, how sure the reader is, 0 to 1).
@@ -64,6 +68,8 @@ Reads = dict[int, list[tuple[float, int, float]]]
 _SHIFTS = 0.04
 # The same for the attacks and pressure.
 _PRESS = 0.01
+# The same for the scoreboard: 75 minutes took 16 processor seconds.
+_BOARD = 0.01
 
 
 def _rink(rink: Rink) -> RinkForm:
@@ -198,6 +204,8 @@ def build(
     until: float = inf,
     make: str | None = None,
     sheets: Sequence[TeamSheet] = (),
+    league: bool = False,
+    boards: Boards | None = None,
 ) -> tuple[Head, list[NumberRow]]:
     """Writes folder/record; the head comes last, so no head means no record.
 
@@ -210,7 +218,7 @@ def build(
     side's color for drawing is taken. sightings are what the puck finders saw; without
     any there is no puck. until is when check will raise: the puck ends before it, so
     that a slow one costs only itself. sheets are the numbers both teams dressed, in no
-    order: the film tells which is which.
+    order: the film tells which is which. boards hold the pictures of the scoreboard.
 
     check raises when less than so many seconds are left. That ends the record until the
     shifts have begun: without them no number has a row, and the digits of the replay's
@@ -219,6 +227,9 @@ def build(
     begins only with the time it takes a film of this length.
 
     make names every part's files, where a film is read again beside its first record.
+
+    league says that two teams play in uniforms: only then are they told apart by their
+    cloth. Elsewhere people wear what they like, and only the names of colors tell sides.
     """
     of = dict(of)
     read = {"read": of.pop("read")} if "read" in of else {}
@@ -232,7 +243,15 @@ def build(
     if moments.dropped:
         print(f"record_paths_over_limit {moments.dropped}", file=sys.stderr)
     places = place_rows(moments, rink)
-    rows, sides = paths(looks, places, hints, rink.sheet.length, rink.sheet.width)
+    length, width = rink.sheet.length, rink.sheet.width
+    found, cloth, first = ways(places, hints, length, width), worn or {}, looks
+    if league:
+        own = {ident: some for ident, some in reads.items() if ident not in closed}
+        told = told_paths(first, found, cloth, own)
+    else:
+        cloth = with_names(cloth)
+        told = Told(first, cloth, *paths(first, found), False, ())
+    looks, dyed, rows, sides, by_cloth, why = told
     out = folder / "record"
     parts: dict[str, Made] = {}
     late: list[str] = []  # Left out for want of time.
@@ -254,12 +273,21 @@ def build(
     add("places", places, {})
     after = {"places": parts["places"]["make"]}
     add("movement", move_rows(moments), after)
-    length, width = rink.sheet.length, rink.sheet.width
     check(seconds * _SHIFTS)  # Once begun they cannot be stopped.
-    whole, numbers = shifts(looks, places, rows, reads, length, width, closed)
-    whole, rows = settle(
-        whole, rows, sides, looks, places, numbers, hints, worn or {}, length, width
-    )
+
+    def sided() -> tuple[list[Shift], list[PathRow], list[NumberRow]]:
+        whole, numbers = shifts(looks, places, rows, reads, length, width, closed)
+        said = settle(whole, rows, sides, looks, places, numbers, hints, dyed, length, width)
+        return *said, numbers
+
+    whole, rows, numbers = sided()
+    if by_cloth and lopsided(whole):
+        print("record_sides_uneven", file=sys.stderr)
+        looks, dyed, rows, sides, _, why = by_names(first, found, cloth, ("uneven",))
+        check(seconds * _SHIFTS)
+        whole, rows, numbers = sided()
+    if why:
+        print("record_no_sides", *why, file=sys.stderr)
     camera = rink.camera
     head: Head = {
         "v": 1,
@@ -292,7 +320,7 @@ def build(
             # A head names its paths, and these are still to be judged by the ends.
             parts["paths"] = made(of, after, 1)
             record = open_record(head, {"places": spots})
-            told_clock = clock(record, head, rows)
+            told_clock = clock(record, head, rows, league)
             check_part("clock", told_clock, head)
             ends = surely_left(record, head, rows, told_clock["periods"])
             times = told_clock
@@ -305,7 +333,7 @@ def build(
         print(f"record_sheet {said}", *off_sheet(numbers, sides, sheets), file=sys.stderr)
     # Other readings, or somebody forgotten, make other shifts, which judge the paths,
     # and so does other trunk cloth.
-    asked: list[Any] = [sorted(reads.items()), sorted(closed), sorted((worn or {}).items())]
+    asked: list[Any] = [sorted(reads.items()), sorted(closed), sorted(cloth.items())]
     kept = keep(whole, rows, numbers, places, ends, sides, length, width, sheet, closed)
     if kept != (whole, rows, numbers):
         # Only where a goalie was put together: a film without one keeps its names.
@@ -314,7 +342,7 @@ def build(
     told = hashlib.sha256(json.dumps(asked).encode()).hexdigest()[:12]
     add("paths", [rows], after, told=told)
     add("shifts", [whole], after | {"paths": parts["paths"]["make"]}, told=told, **read)
-    kits = side_colors(head["sides"], rows, looks, worn or {})
+    kits = side_colors(head["sides"], rows, looks, dyed)
     if kits:
         head["kits"] = kits
     # Nothing is written that a reader would refuse.
@@ -337,6 +365,15 @@ def build(
             parts.pop("tally", None)
             packed.pop("tally", None)
             print("record_no_tally", file=sys.stderr)
+    if boards is not None and begins("scoreboard", seconds * _BOARD):
+        try:
+            reading, board = boards.read(index["seconds"])
+            add("scoreboard", [board_rows(reading)], {}, **({"board": board.sha} if board else {}))
+            unpack("scoreboard", packed["scoreboard"][0], head)
+        except Exception:  # noqa: BLE001 - the record stands without it, and so does the review
+            parts.pop("scoreboard", None)
+            packed.pop("scoreboard", None)
+            print("record_no_scoreboard", file=sys.stderr)
     finders = checked(sightings, index["seconds"], rink.picture)
     judge = sightings.judge if sightings is not None else None
     # Both lists and the judge, or no puck: one list alone was never tried.

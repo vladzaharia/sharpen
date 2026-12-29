@@ -251,6 +251,7 @@ export async function replayResponse(
     color = query.get("color");
   const highlights = query.get("highlights");
   const puck = query.get("puck");
+  const goals = query.get("goals");
   // Only Workshop can grant a full replay. An own-game clip can resolve
   // to the same archive without a window, but cannot request shirts.
   const full = wholeReplay(loc) && (loc.history || loc.expected?.mapped);
@@ -268,6 +269,7 @@ export async function replayResponse(
       "color",
       "highlights",
       "puck",
+      "goals",
       "make",
     ].some((k) => query.getAll(k).length > 1) ||
     query.has("record") ||
@@ -292,6 +294,12 @@ export async function replayResponse(
         part !== null ||
         sightings !== null ||
         plays !== null)) ||
+    (goals !== null &&
+      (goals !== "1" ||
+        !loc.goals ||
+        [part, map, tracks, plays, sightings, motion, highlights].some(
+          (asked) => asked !== null,
+        ))) ||
     (map !== null && (map !== "1" || part === null)) ||
     (tracks !== null && (tracks !== "1" || map !== "1")) ||
     (part !== null && !/^(?:0|[1-9]\d{0,3})$/.test(part)) ||
@@ -302,7 +310,7 @@ export async function replayResponse(
     return missing();
   if ((map || motion || sightings) && !sameMaking(query.get("make"), loc.made))
     return changed();
-  const first = [part, plays, sightings, highlights, motion].every(
+  const first = [part, plays, sightings, highlights, motion, goals].every(
     (asked) => asked === null,
   );
   const [manifest, there] = await Promise.all([
@@ -334,6 +342,7 @@ export async function replayResponse(
   };
   if (!index.parts.length || !coversRequired(index.parts, loc.required))
     return missing();
+  if (goals) return Response.json(loc.goals, { headers: privateHeaders });
   const told = grant ? toldBy(grant) : { rows: [], marks: [] };
   const read = mapReader(bucket, reading, told, (key, limit) =>
     metadata(bucket, key, limit),

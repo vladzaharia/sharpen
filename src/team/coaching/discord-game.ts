@@ -4,7 +4,7 @@ import { textEmoji } from "../../emojis";
 import type { MessageRows } from "../../protocol";
 import { previewDrill } from "../../training/practice";
 import { activeLinks } from "../league/active";
-import { divisionResults } from "../league/division";
+import { divisionResults } from "../league/division-rows";
 import { opponentDivision } from "../opponent-division";
 import {
   button,
@@ -115,6 +115,18 @@ function standings(c: Training) {
   return lines;
 }
 
+/** The next opponent's strength, for a Captain or Alternate. */
+function strengthLines(c: Training) {
+  const { next, evidence } = c.data;
+  const block =
+    c.staff && evidence?.strength?.teams.find((t) => t.id === next?.opponent);
+  if (!block || (next?.kind !== "game" && next?.kind !== "playoff")) return [];
+  return [
+    ...(block.lead ? [`${block.lead.word}: ${block.lead.detail}`] : []),
+    ...block.rows.map((r) => `${r.name}: ${r.value}, ${r.usual}`),
+  ];
+}
+
 function nextOpponent(c: Training) {
   const { hone, plus, next, evidence } = c.data;
   if (
@@ -143,6 +155,7 @@ export function prep(c: Training) {
     `${textEmoji("game")} ${escapeMarkdown(next.title)}`,
     ...saved.lines,
     ...standings(c),
+    ...strengthLines(c),
   ];
   const rows: MessageRows = [];
   const setups: Setup[] = [...saved.setups];
@@ -416,7 +429,7 @@ export function scouting(c: Training) {
     direct && directGames(direct).some((d) => !game || d.id === game.id);
   const ours = forGame(direct?.findings ?? [], game?.id).slice(0, 3);
   if (ours.length) {
-    lines.push("**Head to head**: Our plays");
+    lines.push("**Lines**: Our plays");
     for (const f of ours) {
       lines.push(observation(f) + (game ? "" : `, ${sampleLabel(f)}`));
       setups.push(teachingSetup(f.key));
@@ -436,9 +449,7 @@ export function scouting(c: Training) {
     ),
     row(
       c.open("Full scouting", { scout: side.id, key: focus.key }, game?.id),
-      ...(headToHead
-        ? [c.open("Head to head", { matchup: side.id }, game?.id)]
-        : []),
+      ...(headToHead ? [c.open("Lines", { matchup: side.id }, game?.id)] : []),
       ...(card
         ? [c.open("Game focus", { focus: card.id, recording: game?.id })]
         : []),

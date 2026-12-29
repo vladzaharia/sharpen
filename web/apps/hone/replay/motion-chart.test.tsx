@@ -333,9 +333,15 @@ describe("Reviewed moments on the game clock", () => {
     expect(seek).not.toHaveBeenCalled();
   });
 
-  it("keeps a goal and a video goal individually tappable at the same clock", () => {
+  it("keeps a goal set by hand and a video goal individually tappable at the same clock", () => {
     const data = gameLog(
-      [{ id: "score", name: "Goals", items: [goal] }],
+      [
+        {
+          id: "score",
+          name: "Goals",
+          items: [{ ...goal, eventId: "by-hand" }],
+        },
+      ],
       [frame],
       [{ kind: "goal", at: 11, before: 10.75, after: 11.5 }],
     );

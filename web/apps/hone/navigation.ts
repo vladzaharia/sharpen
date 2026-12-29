@@ -31,6 +31,19 @@ export function ownEntries(held: Held, who?: string) {
   return held.entries;
 }
 
+/** A choice made in place replaces the entry of the same page. It keeps the
+ * very same return position, so the page is not restored a second time. */
+export function chosenInPlace(
+  from: Entry,
+  visit: Visit,
+  target: Visit,
+  mode: Move,
+): Entry {
+  return mode === "replace" && target.page === visit.page
+    ? { visit: target, origin: from.origin }
+    : { visit: target };
+}
+
 /** A drill started from outside training, until the page that runs it opens.
  * It is held here: an address never starts a clock, and nor does a reload. */
 let starting: number | undefined;
@@ -96,7 +109,8 @@ export function useHoneHistory(guild: string, team: string, who?: string) {
   }
 
   function select(target: Visit, mode: "tab" | "replace" = "tab") {
-    move(target, { visit: target }, { ...entry, visit }, mode);
+    const from = { ...entry, visit };
+    move(target, chosenInPlace(from, visit, target, mode), from, mode);
   }
 
   function navigate(

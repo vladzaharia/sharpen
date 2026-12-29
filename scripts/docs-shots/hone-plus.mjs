@@ -186,10 +186,7 @@ async function answered(page) {
     .getByRole("radio", { name: "No", exact: true })
     .click({ force: true });
   await page.getByText("You said No", { exact: true }).waitFor();
-  await page
-    .getByRole("radiogroup", { name: "The play" })
-    .getByRole("radio", { name: "What to do", exact: true })
-    .click({ force: true });
+  await button(page, "What to do").click();
   await button(page, "Next step").waitFor();
   // The switch between film and drawing stands clear of the bottom bar.
   await page.evaluate(() => window.scrollTo(0, 70));
@@ -334,7 +331,7 @@ export async function run(browser) {
     { starter: true, goalie: true, scenario: "quiet-ice" },
     async (page) => {
       await visitHone(page, "Open ice");
-      await page.getByRole("button", { name: /^Drop-in .*Rink 2/ }).click();
+      await page.getByRole("button", { name: /^Drop-in,? .*Rink 2/ }).click();
       await button(page, "Upload goalie clip").click();
       await heading(page, "Behind the net");
     },
@@ -347,8 +344,10 @@ export async function run(browser) {
       "team-coaching",
       { staff: true },
       async (page) => {
-        await visitHone(page, "Overview");
-        await button(page, "Manage film").waitFor();
+        await visitHone(page, "Reviews");
+        await heading(page, "Reviews");
+        if (kind === "phone") await button(page, "What to do").click();
+        await button(page, "What to do").waitFor();
       },
     );
   // Manage film with video on and the next game chosen.
@@ -370,8 +369,11 @@ export async function run(browser) {
           return new Response(JSON.stringify(body), { status, headers });
         };
       });
-      await visitHone(page, "Overview");
-      await button(page, "Manage film").click();
+      await visitHone(page, "Reviews");
+      await page
+        .getByRole("button", { name: /^(Manage|Add) film$/ })
+        .first()
+        .click();
       await button(page, "Set the sheet").waitFor();
     });
   // Two scouted games of the next opponent.
@@ -382,14 +384,8 @@ export async function run(browser) {
       "scouting",
       { staff: true, scouting: true },
       async (page) => {
-        await visitHone(page, "Overview");
-        await button(page, "Scouting").click();
-        // A phone opens on the report; the list of opponents is behind its name.
-        if (kind === "desktop")
-          await page
-            .getByRole("button", { name: /Northshore/ })
-            .first()
-            .click();
+        await visitHone(page, "Scouting");
+        await page.getByRole("radio", { name: "Habits", exact: true }).click();
         await heading(page, "Inside pressure");
       },
     );

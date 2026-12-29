@@ -549,7 +549,7 @@ def _marks(
     for name, spot in SPOTS.items():
         x, across = spot(sheet)
         layer = blue if "blue-line" in name else red
-        if name == "center-dot":
+        if name == "center-dot" or "-post-" in name:
             continue
         if name.endswith("end"):
             if side is None:

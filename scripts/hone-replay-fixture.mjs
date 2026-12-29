@@ -7,7 +7,7 @@ import { scrimmageFixture } from "../test/scrimmage-fixture.ts";
 /** @typedef {import("../src/team/coaching/replay-format").ReplayIndex} ReplayIndex */
 /** @typedef {import("../src/team/coaching/replay-format").ReplayTick} ReplayTick */
 /** @typedef {import("./hone-browser-fixture.mjs").Hub} Hub */
-/** @typedef {{id:string, kind:"index"|"plays"|"movie"|"map"|"sightings"|"highlights"|"motion"|"record"|"denied", part?:number}} ReplayRead */
+/** @typedef {{id:string, kind:"index"|"plays"|"movie"|"map"|"sightings"|"highlights"|"goals"|"motion"|"record"|"denied", part?:number}} ReplayRead */
 
 export const gameId = "game-10000000-0000-4000-8000-000000000001";
 export const viewer = /** @type {const} */ ({
@@ -214,8 +214,16 @@ function serveRecord(route, params, worn, making) {
   return packed(made[what][minute]);
 }
 
-/** @param {import("playwright").Route} route @param {Hub} data @param {ReplayRead[]} log @param {typeof import("./hone-drawn-fixture.mjs").drawn} [drawn] @param {boolean | number} [record] the film has a record; a number: I wear that one in it @param {string} [reading] the film was read again, and this reading stands */
-export async function serveReplay(route, data, log, drawn, record, reading) {
+/** @param {import("playwright").Route} route @param {Hub} data @param {ReplayRead[]} log @param {typeof import("./hone-drawn-fixture.mjs").drawn} [drawn] @param {boolean | number} [record] the film has a record; a number: I wear that one in it @param {string} [reading] the film was read again, and this reading stands @param {import("../src/team/coaching/replay-goals").ReplayGoal[]} [goals] */
+export async function serveReplay(
+  route,
+  data,
+  log,
+  drawn,
+  record,
+  reading,
+  goals = [],
+) {
   const req = route.request();
   const params = new URL(req.url()).searchParams;
   assert.equal(params.get("guild"), data.guildId);
@@ -292,6 +300,7 @@ export async function serveReplay(route, data, log, drawn, record, reading) {
   if (params.has("plays")) keys.push("plays");
   if (params.has("sightings")) keys.push("sightings", ...making);
   if (params.has("highlights")) keys.push("highlights");
+  if (params.has("goals")) keys.push("goals");
   if (params.has("puck")) {
     assert.equal(params.get("highlights"), "1");
     assert.equal(params.get("puck"), "1");
@@ -299,6 +308,11 @@ export async function serveReplay(route, data, log, drawn, record, reading) {
   }
   if (params.has("motion")) keys.push("motion", "jersey", "color", ...making);
   assert.deepEqual([...params.keys()].sort(), keys.sort());
+  if (params.has("goals")) {
+    assert.ok(id === gameId && !part && params.get("goals") === "1");
+    log.push({ id, kind: "goals" });
+    return route.fulfill({ headers, json: goals });
+  }
   if (params.has("highlights")) {
     assert.ok(
       (id === gameId || session) && !part && params.get("highlights") === "1",

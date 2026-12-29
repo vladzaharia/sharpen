@@ -36,6 +36,7 @@ const PLACES: Record<string, Record<string, string>> = {
     platform_audit: "stays",
     platform_deletions: "the trace",
     platform_credits: "kept for the books",
+    platform_who_comes: "row deleted",
   },
   // Its own store of made-up servers; nothing of a real one.
   ReviewWorkshop: {},
@@ -137,6 +138,7 @@ it("names every folder of the film bucket", () => {
     "src/team/coaching/record/again-work.ts",
     "src/team/coaching/record/again.ts",
     "src/team/coaching/record/body-work.ts",
+    "src/team/coaching/record/goals.ts",
     "src/team/coaching/runner.ts",
     // A scouted game's record, among the replays.
     "src/team/coaching/scout-run.ts",

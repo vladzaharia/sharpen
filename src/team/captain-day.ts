@@ -1,7 +1,7 @@
 /** What is open for a team, to its Captain: Monday's week, Tuesday's news, the noon of a game. */
 
 import type { Temporal } from "@js-temporal/polyfill";
-import { DUTY_NAMES, firstYes, NO_REPLY } from "../copy";
+import { DUTY_NAMES, firstYes, NO_REPLY, willComeWords } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { clock, dayOfDate, gameDateTime, weekdayOf } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
@@ -26,14 +26,14 @@ import { nameOf } from "../people/facts";
 import type { Message } from "../protocol";
 import { sha256Hex } from "../sha256";
 import { currentCa } from "./alerts";
-import { lastGoalieOut } from "./availability";
+import { lastGoalieOut, shownAnswers } from "./availability";
 import { handedView } from "./captain/handover";
 import { standIn } from "./captain/handover-store";
 import type { TeamHandler } from "./discord";
 import { type Duty, gameDuties, nextUp, setDuty } from "./duties";
 import { openEligibility } from "./eligibility-open";
 import { onGameMerged } from "./league/game-merged";
-import { lastNudges, nudgeable, queueNudge } from "./nudges";
+import { lastNudges, nudgeable, nudgeReach, queueNudge } from "./nudges";
 import { personOf, teamPlayerKinds } from "./positions";
 import { quietTimes } from "./posts";
 import { effectiveRank, type RankRoles } from "./ranks";
@@ -52,6 +52,7 @@ import {
   settleSeats,
   waitingFor,
 } from "./waitlist";
+import { willCome } from "./who-comes/store";
 import { teamMemberIds } from "./whos-in";
 
 export const captainDayPrefix = "cap-list:";
@@ -112,6 +113,8 @@ type Item = {
   people?: string[];
   /** An ask: how many yeses it takes. */
   places?: number;
+  /** Its button is the filled one, where no other is. */
+  main?: boolean;
   duty?: Duty;
   game: Game;
 };
@@ -248,6 +251,21 @@ function goalieItem(
   };
 }
 
+/** Skaters who have not answered. */
+function skatersSilent(core: Core, game: Game) {
+  const { sql } = core.storage;
+  const kinds = teamPlayerKinds(sql, game.team_id);
+  // A Maybe is nudged too, but it is an answer.
+  const answered = new Set(shownAnswers(sql, game.id).map((r) => r.person_id));
+  return nudgeable(sql, game.id, game.team_id).filter(
+    (id) => kinds.get(id) !== "goalie" && !answered.has(id),
+  ).length;
+}
+
+/**
+ * A game that needs skaters, by the answers or by how many are expected to come. Only counts are
+ * worded: nothing is said of a single person beyond who is free to ask.
+ */
 function skaterItem(
   core: Core,
   game: Game,
@@ -256,31 +274,57 @@ function skaterItem(
   dropped: string[],
 ): Item | undefined {
   const { sql } = core.storage;
-  const inCount = benchCount(sql, game.id).skaters.in;
-  const missing = gameSettings(sql, game.team_id).min_dressed - inCount;
-  if (missing <= 0) return;
+  const count = benchCount(sql, game.id).skaters;
+  const minimum = gameSettings(sql, game.team_id).min_dressed;
+  const missing = minimum - count.in;
+  const will = willCome(sql, game.id, now)?.will;
+  const under = will !== undefined && will < minimum;
+  const near = game.starts_at - now <= 2 * DAY;
+  if (missing <= 0 && !under) return;
+  // A full bench takes nobody more.
+  if (missing <= 0 && count.max !== null && count.in >= count.max) return;
+  // Further out, the answers still to come are expected to fill it.
+  if (will !== undefined && !under && !near) return;
   if (asking(core, game.id).some((one) => one.kind === "skater")) return;
   const day = dayName(game, now);
+  const short = `${day} is ${missing} short`;
+  let say = short;
+  let lead: string | undefined;
+  let places = missing;
+  if (will !== undefined) {
+    // Within two days never fewer than the answers are short by.
+    places = Math.max(near ? missing : 0, minimum - will, 0);
+    if (missing > 0 && near) lead = willComeWords(will);
+    else say = willComeWords(will, day);
+  } else if (!near) {
+    const silent = skatersSilent(core, game);
+    if (silent && count.in + silent >= minimum) {
+      say = `${count.in} ${count.in === 1 ? "is" : "are"} in for ${day}`;
+      lead = `${silent} ${silent === 1 ? "has" : "have"} not answered`;
+    }
+  }
   const people = free(core, game, "skater", discordId, now)
     .filter((id) => !dropped.includes(id))
-    .slice(0, Math.min(missing, 2));
+    .slice(0, Math.min(places, 2));
   const names = people.map((id) => first(core, id));
-  const say = `${day} is ${missing} short`;
-  const item = { key: `skater|${game.id}`, game, head: say, say };
-  if (!people.length)
-    return {
-      ...item,
-      note: "Nobody on the list is free",
-      action: "open",
-      label: "Find one",
-    };
+  const who = names.length
+    ? `${list(names)} ${names.length === 1 ? "is" : "are"} free`
+    : "Nobody on the list is free";
+  const item = {
+    key: `skater|${game.id}`,
+    game,
+    head: say,
+    say,
+    note: lead ? `${lead}. ${who}` : who,
+  };
+  if (!people.length) return { ...item, action: "open", label: "Find one" };
   return {
     ...item,
-    note: `${list(names)} ${names.length === 1 ? "is" : "are"} free`,
     action: "ask",
     label: names.length === 1 ? `Ask ${names[0]}` : "Ask both",
     people,
-    places: missing,
+    places,
+    main: say !== short || lead !== undefined,
   };
 }
 
@@ -332,6 +376,10 @@ function openThings(
     const day = dayName(game, now);
     const waiting = near ? unanswered(core, game, row.made_at) : [];
     if (waiting.length) {
+      // Everybody without an answer is named; the button is for those a reminder still reaches.
+      const reach = nudgeReach(sql, game.id, now, discordId).filter((id) =>
+        waiting.includes(id),
+      );
       const names = waiting.map((id) => first(core, id));
       // Past three the names do not fit a title, so they read under it.
       const many = names.length > 3;
@@ -348,9 +396,18 @@ function openThings(
             ? `${names.slice(0, 6).join(", ")} and ${more} more`
             : list(names, "and")
           : `No reply for ${day} yet`,
-        action: "remind",
-        label: names.length === 1 ? `Remind ${names[0]}` : "Remind them",
-        people: waiting,
+        ...(reach.length
+          ? {
+              action: "remind" as const,
+              label:
+                reach.length === 1
+                  ? `Remind ${firstOnButton(core, reach[0] as string)}`
+                  : reach.length === names.length
+                    ? "Remind them"
+                    : `Remind ${reach.length}`,
+              people: reach,
+            }
+          : { action: "open" as const, label: "Open" }),
       });
     }
     for (const { duty, personId } of gameDuties(sql, game.id)) {
@@ -759,22 +816,23 @@ function question(
     const sought = items.find((item) => item.key === "skater|short");
     if (sought) sought.places = short.minimum - short.count;
     const silent = unanswered(core, game, row.made_at);
+    const reach = nudgeReach(core.storage.sql, game.id, now, discordId);
     let remind: ReturnType<typeof press> | undefined;
-    if (silent.length) {
+    if (reach.length) {
       const made: Item = {
         key: "remind|short",
         game,
         head: "",
         say: "",
         action: "remind",
-        people: silent,
+        people: reach,
       };
       items.push(made);
       remind = press("remind", to("list-remind", mark(made)), {
         label:
-          silent.length <= 2
-            ? `Remind ${list(silent.map((id) => firstOnButton(core, id)))}`
-            : `Remind ${silent.length}`,
+          reach.length <= 2
+            ? `Remind ${list(reach.map((id) => firstOnButton(core, id)))}`
+            : `Remind ${reach.length}`,
         look: "plain",
       });
     }
@@ -838,11 +896,11 @@ function question(
 function rowsOf(guildId: string, rowId: string) {
   const to = (action: string, item: Item) =>
     dmId(guildId, `${rowId}-${mark(item)}`, action);
-  const button = (item: Item): Button =>
+  const button = (item: Item, alone: boolean): Button =>
     pressed(item)
       ? press("ask", to(`list-${item.action}`, item), {
           label: item.label,
-          look: "plain",
+          look: alone && item.main ? "main" : "plain",
         })
       : press(
           item.label === "Lineup"
@@ -861,7 +919,7 @@ function rowsOf(guildId: string, rowId: string) {
     ...items.map((item) => ({
       say: item.say,
       note: item.note,
-      button: button(item),
+      button: button(item, items.filter(pressed).length === 1),
     })),
     ...waiting.map((one) => ({
       say: one.say,

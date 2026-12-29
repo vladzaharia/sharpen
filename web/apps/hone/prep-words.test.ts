@@ -9,6 +9,7 @@ import { type Metric, topics } from "../../../src/team/coaching/topics";
 import type { HoneData } from "../../../src/team/coaching/view";
 import { play, drawn as staged } from "./prep-play";
 import {
+  filmless,
   gameDay,
   jobs,
   keeperOf,
@@ -260,4 +261,15 @@ describe("what every place does about a habit of theirs", () => {
     expect(who("scout4")).toEqual([["Wu"], ["Upton Ray"], []]);
     expect(who("scout17")).toEqual([["Wu", "Dunlop"], ["Upton Ray"], []]);
   });
+});
+
+it("offers no practice from film of a club's habit that has none", () => {
+  const read = (kind: "scout" | "matchup", hits: number) =>
+    ({
+      finding: { key: "support", hits, seen: 3 },
+      subject: { kind, id: "club" },
+    }) as unknown as Parameters<typeof filmless>[0];
+  expect(filmless(read("scout", 0))).toBe(true);
+  expect(filmless(read("scout", 1))).toBe(false);
+  expect(filmless(read("matchup", 0))).toBe(false);
 });

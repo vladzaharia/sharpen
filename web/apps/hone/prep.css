@@ -393,9 +393,9 @@
     display: -webkit-box;
     overflow: hidden;
     overflow-wrap: break-word;
-    hyphens: auto;
+    hyphens: none;
     -webkit-box-orient: vertical;
-    -webkit-line-clamp: 3;
+    -webkit-line-clamp: 2;
   }
   .hone-prep__how small {
     display: block;

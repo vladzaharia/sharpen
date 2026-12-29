@@ -14,6 +14,7 @@ from vision.media import Image
 from vision.rinkmap import (
     SPOTS,
     Camera,
+    Half,
     Mark,
     Rink,
     Sheet,
@@ -91,7 +92,8 @@ class SurveyTests(unittest.TestCase):
             image = _draw(camera, size)
             for seed in range(3):
                 with self.subTest(size=size, seed=seed):
-                    marks = _clicks(camera, 3, seed)
+                    # From this low a net is a few pixels wide: no paint, and nothing to snap to.
+                    marks = [m for m in _clicks(camera, 3, seed) if "-post-" not in m.name]
                     clicked = survey("sheet", marks, size)
                     snapped = survey("sheet", marks, size, image)
                     self.assertTrue(snapped.go, snapped.refused)
@@ -202,6 +204,91 @@ class RecordTests(unittest.TestCase):
         for broken in ("[]", "{", "1", " " * 70_000):
             with self.assertRaises(ValueError):
                 read(broken)
+
+
+class Halves(unittest.TestCase):
+    """A camera of two lenses side by side, each with its own bend."""
+
+    SIZE = (3840, 1536)
+    PAIR = Camera(
+        -0.144467, -53.8046, 12.6318, -0.0641275, -0.38927, 0, 0.000770751, 897.693, 1919.5,
+        halves=(
+            Half(-0.782288, -0.0274411, -0.0115282, 0.000770751, 897.693, 964, 0.779554, (0.0801008, 0.143531, 0.148903, 0.0102788), (-0.126301, -0.355557)),
+            Half(0.782288, 0.0274411, 0.0398537, 0.000761419, 748.839, 2884, 0.837052, (0.076426, -0.0703693, 0.129918, -0.19899), (0.16786, -0.00166954)),
+        ),
+        seam=1930,
+    )  # fmt: skip
+    X, Y = (a.ravel() for a in np.meshgrid(np.arange(-99.0, 100, 6), np.arange(-49.0, 50, 7)))
+
+    def test_there_and_back(self) -> None:
+        for tall in (1.0, 1.25):
+            camera = replace(self.PAIR, tall=tall)
+            for z in (0.0, 4.0):
+                u, v = camera.picture(self.X, self.Y, z)
+                seen = replace(camera, height=camera.height - z).feet(u, v)
+                np.testing.assert_allclose(seen, (self.X, self.Y), atol=1e-6)
+
+    def test_each_side_of_the_seam_is_its_own_lens(self) -> None:
+        u, _ = self.PAIR.picture(self.X, self.Y)
+        left, right = self.X[u < self.PAIR.seam], self.X[u >= self.PAIR.seam]
+        self.assertLess(left.max(), 12)
+        self.assertGreater(right.min(), -12)
+        first, second = self.PAIR.halves or ()
+        off = replace(self.PAIR, halves=(first, replace(second, yaw=second.yaw + 0.01)))
+        moved = np.abs(off.picture(self.X, self.Y)[0] - u)
+        self.assertEqual(moved[u < self.PAIR.seam - 40].max(), 0)
+        self.assertGreater(moved[u > self.PAIR.seam + 40].min(), 3)
+
+    def test_the_canvas_changes_no_place(self) -> None:
+        own = replace(survey("s", _clicks(_camera(self.SIZE)), self.SIZE), camera=self.PAIR)
+        canvas = own.onto(1920)
+        self.assertEqual(read(canvas.write()), canvas)
+        u, v = own.camera.picture(self.X, self.Y)
+        a, b = canvas.camera.picture(self.X, self.Y)
+        np.testing.assert_allclose((a, b), (u, v * 1920 / 1536), atol=1e-6)
+        np.testing.assert_allclose(canvas.place(a, b), own.place(u, v), atol=1e-6)
+
+    def test_what_a_pixel_covers_is_told_at_each_place(self) -> None:
+        c = self.PAIR
+        for x, y in ((-20.0, 5.0), (-88.0, -10.0), (80.0, -30.0), (60.0, 40.0)):
+            with self.subTest(x=x, y=y):
+                look = np.array([x - c.x, y - c.y, -c.height])
+                far = np.linalg.norm(look)
+                side = np.cross(look, [0, 0, 1])
+                side /= np.linalg.norm(side)
+                up = np.cross(side, look / far)
+                ends = [s * a * far * 0.005 + [x, y, 0] for a in (side, up) for s in (1, -1)]
+                u, v = c.picture(*np.array(ends).T)
+                across, high = np.hypot(u[0] - u[1], v[0] - v[1]), np.hypot(u[2] - u[3], v[2] - v[3])
+                told = np.asarray(c.covers(np.array([x]), np.array([y])))
+                self.assertAlmostEqual(float(told[0] * np.sqrt(across * high)), 0.01, 4)
+        self.assertEqual(replace(c, halves=None).covers(np.zeros(2), np.zeros(2)), c.pixel)
+
+    def test_what_is_behind_or_far_beside_is_outside_the_picture(self) -> None:
+        x, y = np.array([5.0, -400, 400, 0]), np.array([-400.0, -90, -90, -300])
+        u, v = self.PAIR.picture(x, y)
+        inside = (u >= 0) & (u < self.SIZE[0]) & (v >= 0) & (v < self.SIZE[1])
+        self.assertFalse(inside.any())
+
+    def test_a_record_says_it_only_where_it_is_so(self) -> None:
+        one = survey("s", _clicks(_camera(SIZES[0])), SIZES[0])
+        self.assertFalse({"halves", "seam"} & set(json.loads(one.write())["camera"]))
+        pair = replace(one, camera=self.PAIR)
+        self.assertEqual(read(pair.write()), pair)
+        half = json.loads(pair.write())["camera"]["halves"][0]
+        for wrong in (
+            [half], [half] * 3, "ab", 1, [half, {**half, "bend": [0, 0, 0]}], [half, {**half, "row": "1"}],
+            [half, {**half, "upright": 0}], [half, {**half, "more": 1}], [half, None],
+        ):  # fmt: skip
+            raw = json.loads(pair.write())
+            raw["camera"]["halves"] = wrong
+            with self.subTest(wrong=wrong), self.assertRaises(ValueError):
+                read(json.dumps(raw))
+        for wrong in ({"seam": 0}, {"seam": 3840}, {"seam": None}, {"halves": None}):
+            raw = json.loads(pair.write())
+            raw["camera"] |= wrong
+            with self.subTest(wrong=wrong), self.assertRaises(ValueError):
+                read(json.dumps(raw))
 
 
 if __name__ == "__main__":

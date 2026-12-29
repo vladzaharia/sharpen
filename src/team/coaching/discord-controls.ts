@@ -148,6 +148,14 @@ export class Training {
   get otherPosition() {
     return this.reviewPosition !== undefined;
   }
+  /** The list of film on Reviews: the replays where there are any. */
+  allFilm() {
+    return this.open(
+      "All film",
+      this.data.replays?.length ? "replays" : "watch",
+    );
+  }
+
   switchReviews() {
     const current = this.practice.position;
     if (!current || this.staff) return [];

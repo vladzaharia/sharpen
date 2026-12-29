@@ -7,7 +7,7 @@ import { hasRecording, withdrawnFilm } from "./storage";
 
 /** The Hone+ addendum to the privacy policy. Only a team with Hone+ is sent it; a new text takes a new version. */
 export const HONE_PRIVACY = {
-  version: 6,
+  version: 7,
   parts: [
     {
       title: "Game film",
@@ -44,6 +44,7 @@ export const HONE_PRIVACY = {
       title: "Who processes it",
       lines: [
         "OpenAI may process still pictures from game film. We do not send it your team’s roster or the link to your account.",
+        "Cloudflare hosts Sharpen. Its models also sort the comments you leave on answers, to tell us what to improve.",
         "Discord delivers our private messages and keeps its own copy.",
       ],
     },

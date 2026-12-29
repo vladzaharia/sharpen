@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import random
 import unittest
+from functools import partial
 from math import cos, pi, sin
 from typing import Any
 from unittest.mock import patch
@@ -324,6 +325,21 @@ class PeriodTests(unittest.TestCase):
             for look in drawing.looks[: 200 * HZ]:
                 look[90] = (x, MIDDLE)
             self.assertEqual(len(drawing.clock()["periods"]), 1)
+
+    def test_a_period_too_long_to_be_one_is_given_no_direction(self) -> None:
+        # The middle of a whole game is unknown: the ends may have changed there and back.
+        def faceoffs() -> Drawing:
+            return Drawing().play(100).wait(3, 1).play(100).wait(3, 7).play(100).wait(3, 0)
+
+        # A film that is no league's game keeps it: nobody says how long people play there.
+        for league, seconds, left in ((True, 900, "a"), (True, 2000, None), (False, 2000, "a")):
+            drawing = faceoffs()
+            drawing.looks += [
+                {100 + i: at for i, at in look.items()} for look in Drawing().play(seconds).looks
+            ]
+            drawing.looks += faceoffs().looks
+            told: Any = drawing.clock(read=partial(clock, league=league))
+            self.assertEqual([p["left"] for p in told["periods"]], [left])
 
 
 class EndsTests(unittest.TestCase):

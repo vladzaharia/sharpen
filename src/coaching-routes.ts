@@ -173,6 +173,7 @@ export async function coachingRoute(
     const reply = await workshop.honeMedia(actor, surface, team, {
       kind: "replay",
       id,
+      goals: query.get("goals") === "1",
     });
     const loc =
       reply.result && "replay" in reply.result

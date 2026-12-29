@@ -43,6 +43,7 @@ from vision.record.form import (
 )
 from vision.rinkmap import Camera, Rink, read
 from vision.rinks import MAPS
+from vision.shape import CANVAS
 
 _MOST = 24 * 1024 * 1024  # Bytes, packed: all files of a game.
 _FILL = (
@@ -128,11 +129,13 @@ class Bodies:
         processors: int,
         known: Sequence[Rink] | None = None,
         use: Use | None = None,
+        drawn: Iterable[Rink] = (),
     ) -> None:
         self.use = use or use_of(model)
         if known is None:
             known = [read(file.read_bytes()) for file in sorted(MAPS.glob("*.json"))]
-        self.camera = camera_of(head, known)
+        # `drawn`: maps drawn from a film. A record's boxes and places are on the canvas.
+        self.camera = camera_of(head, [m.onto(CANVAS[1]) for m in (*known, *drawn)])
         self.head, self.parts, self.processors = head, parts, processors
         paths: Any = parts["paths"][0]
         self.kinds = {p[0]: p[1] for p in paths if p[1] != "other" and p[0] not in closed}

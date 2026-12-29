@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
 import { emptyUsage } from "../src/team/coaching/budget-pricing";
 import { type Dispatch, runner } from "../src/team/coaching/jobs";
+import { fillNumbers, sightingsOf } from "../src/team/coaching/record/feet";
 import {
   type ReplayManifest,
   type ReplaySpot,
@@ -54,6 +55,32 @@ const legacy: ReplaySpot = [1, 1920, 960, 44, 110, null, null, 2, 0, 1, 0, 0];
 const span = { start: 6.125, seconds: 1 };
 const series = (n = 5) =>
   Array.from({ length: n }, (_, i) => frame(mark(0, 817, 1920 + i * 5)));
+
+describe("A side without a color's name", () => {
+  it("shows a sweater in the color of the map, and no color of its own", () => {
+    const shown = (code: number) =>
+      fillNumbers(
+        [frame(mark(null, 1, 1920, 5))],
+        0,
+        [[1, 12, code, 5, 95, 0, 9]],
+        [],
+      )[0]?.[4]?.map((spot) => [spot[8], spot[14]]);
+    expect(shown(2)).toEqual([[2, 12]]);
+    for (const code of [17, 18]) expect(shown(code)).toEqual([[5, 12]]);
+  });
+
+  it("gives a jump by its number alone, and none where both sides have it at once", () => {
+    const jumps = (...codes: number[]) =>
+      sightingsOf(
+        codes.map((code, i) => [i + 1, 12, code, 5, 95, 10, 90]),
+        [{ start: 0, seconds: 10 }],
+      );
+    expect(jumps(2)).toEqual([[1000, 12, 2]]);
+    expect(jumps(17)).toEqual([[1000, 12]]);
+    expect(jumps(1, 17)).toEqual([[1000, 12, 1]]);
+    expect(jumps(17, 18)).toEqual([[1000, 12]]);
+  });
+});
 
 describe("Measured jersey jumps", () => {
   it("takes the first picture of the longest clear run for each jersey in timestamp and number order", () => {

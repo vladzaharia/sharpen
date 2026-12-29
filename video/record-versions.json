@@ -1,9 +1,11 @@
 {
-  "made": "0a5c719d755a74e7:1,1,1,1",
-  "no": "vision/rinkmap.py finds a known sheet through a camera turned up to three degrees, through worn paint and by goal lines too thin for gray, a job may bring the map kept of its rink, which gives way to a new drawing where it does not fit, and vision/rinks/r5.json holds the map of one more sheet. Films already read keep their answer, and a raise does not reach a film without a record. A film whose goal posts are followed is looked at by several processes with the same record to the last byte, and the search may wait longer for the puck's finders. A machine without room gives a film back.",
+  "made": "bad88e40c3bb9b76:2,1,1,2",
   "places": [
     {
       "gain": "What main made on December 27, 2026"
+    },
+    {
+      "gain": "Both teams told in league games, by cloth and by the numbers each side wears; films from Olympic View gain places, and league films of a known rink gain the scoreboard's part."
     }
   ],
   "puck": [
@@ -19,6 +21,10 @@
   "skeletons": [
     {
       "gain": "What main made on December 27, 2026"
+    },
+    {
+      "gain": "Skeletons for stored 4:1 films: there for 85.3 and 87.3 of 100 of players' time on 398905 and 398908, on the player in 99 and 98 of 100 looks",
+      "shape": "4:1"
     }
   ]
 }

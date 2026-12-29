@@ -53,8 +53,9 @@ import { useMedia } from "../../../shell/standing";
 import { plural } from "../../../team/format";
 import { gamesQuery } from "../../player/api";
 import { opponentTeam } from "../../player/shared";
+import { scrollerOf } from "../../scroller";
 import { clubDay } from "../club-zone";
-import type { HubData, Visit } from "../data";
+import { type HubData, opened, type Visit } from "../data";
 import {
   DrillReel,
   DrillRuler,
@@ -119,8 +120,11 @@ import {
   isScrimmage,
   jerseyOf,
   playersOn,
+  reportKey,
+  shownClip,
   subjectKey,
   subjectOf,
+  watchVisit,
 } from "./model";
 import { Resources, resourceCount } from "./resources";
 import {
@@ -208,16 +212,15 @@ export function DatePage(props: Props) {
   const skater = skaterOf(session, jersey.number);
   const own = skaterOf(session, jersey.own);
   const mine = !!skater && skater.number === session?.myNumber;
-  const [watched, watch] = useState({ game, id: visit.watch });
+  const [watched, watch] = useState({
+    game,
+    id: visit.watch,
+    habit: visit.detail,
+  });
   const clips = model.clips;
-  const clip =
-    (watched.game === game
-      ? clips.find((c) => c.id === watched.id)
-      : undefined) ??
-    clips.find((c) => c.habit === habit) ??
-    undefined;
+  const clip = shownClip(clips, watched.game === game ? watched : {}, habit);
   const pick = (next: DateClip) => {
-    watch({ game, id: next.id });
+    watch({ game, id: next.id, habit: next.habit });
     if (next.habit !== habit) here({ detail: next.habit });
   };
   const missing =
@@ -250,7 +253,7 @@ export function DatePage(props: Props) {
   const [comparing, compare] = useState(false);
   const [reporting, report] = useState<ReturnType<typeof personalGame>>();
   const [reported, setReported] = useState<string>();
-  const done = reported === game;
+  const done = reported === reportKey(subject, game);
 
   const topic = habit && topics[habit];
   const finding = model.findings.find((f) => f.key === habit);
@@ -351,7 +354,8 @@ export function DatePage(props: Props) {
     label: "Follow-up",
     sign: TrendingUp,
     off: !habit,
-    press: () => leave({ page: "coaching", filters: topicFilter }),
+    press: () =>
+      leave(opened("follow-up", { page: "coaching", filters: topicFilter })),
   };
   const plan = {
     label: "Add to plan",
@@ -534,7 +538,13 @@ export function DatePage(props: Props) {
                 {
                   label: "Compare dates",
                   sign: ArrowLeftRight,
-                  go: () => leave({ page: "findings", filters: topicFilter }),
+                  go: () =>
+                    leave(
+                      opened("dates", {
+                        page: "findings",
+                        filters: topicFilter,
+                      }),
+                    ),
                 },
               ]
             : []),
@@ -607,7 +617,11 @@ export function DatePage(props: Props) {
                 dateChoice(dressed(d, results.data)),
               )}
               paint={looks ? "steel" : "plus"}
-              onChange={(id) => id && here({ game: id, detail: visit.detail })}
+              onChange={(id) => {
+                const open = model.dates.find((d) => d.id === id)?.open;
+                if (open) leave(open);
+                else if (id) here({ game: id, detail: visit.detail });
+              }}
             />
           }
           under={who}
@@ -748,6 +762,7 @@ export function DatePage(props: Props) {
               subject={subject}
               player={subject.id}
               name={players.find((p) => p.id === subject.id)?.name ?? ""}
+              chosen={clip?.id}
               focus={
                 finding && {
                   ...finding,
@@ -787,9 +802,7 @@ export function DatePage(props: Props) {
                   here={c.id === clip?.id && c.habit === clip.habit}
                   onOpen={() => {
                     pick(c);
-                    root.current
-                      ?.closest(".shell-place")
-                      ?.scrollTo?.({ top: 0 });
+                    scrollerOf(root.current)?.scrollTo({ top: 0 });
                   }}
                 />
               ))}
@@ -876,11 +889,7 @@ export function DatePage(props: Props) {
               here({
                 ...dateVisit(subjectOf(data, staff, next.subject), next.game),
               });
-            else
-              leave({
-                page: "watch",
-                filters: { subject: next.subject, game: next.game },
-              });
+            else leave(watchVisit(next.subject, next.game));
           }}
         />
       )}
@@ -911,7 +920,7 @@ export function DatePage(props: Props) {
           onClose={() => report(undefined)}
           onSuccess={() => {
             report(undefined);
-            setReported(game);
+            setReported(reportKey(subject, game));
           }}
         />
       )}

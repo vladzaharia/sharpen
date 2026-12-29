@@ -127,10 +127,9 @@ function filmLinks(c: Training) {
     ...(scrimmages?.sessions.length
       ? [c.button("scrimmages", "Scrimmages")]
       : []),
-    ...(clipSources(c.data, c.staff).length
-      ? [c.open("Reviewed clips", "watch")]
+    ...(clipSources(c.data, c.staff).length || replays?.length
+      ? [c.allFilm()]
       : []),
-    ...(replays?.length ? [c.open("Game replays", "replays")] : []),
     ...(scrimmages?.reviewRoster
       ? [button("tm:me:-:link", REVIEW_ROSTER_MATCH)]
       : []),
