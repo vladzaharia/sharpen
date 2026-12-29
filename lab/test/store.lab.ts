@@ -1614,6 +1614,18 @@ describe("the numbers beside a saved game", () => {
     expect(await stored()).toHaveLength(1);
   });
 
+  it("takes the list of a whole season", async () => {
+    await film(1);
+    const season = {
+      skaters: Array.from({ length: 45 }, (_, n) => n),
+      goalies: [0, 1, 30, 31, 38, 54],
+    };
+    await hand(GAME, { home: season, away: season });
+    expect(await forTheMac()).toEqual([
+      { game: "kraken-1", home: season, away: season },
+    ]);
+  });
+
   it.each<[string, SavedGame, boolean?]>([
     ["three hours at most", { ...GAME, start: "2026-12-10T17:00" }],
     ["one name, the minute", { ...GAME, away: "The Hansons" }],

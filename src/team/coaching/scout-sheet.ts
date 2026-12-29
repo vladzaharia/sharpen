@@ -1,5 +1,6 @@
 // Who dressed for both teams of a league game, as numbers alone. The registry says which page holds it and reads it;
 // names are dropped here, as the page arrives. The caller sends the request and keeps nothing of the answer.
+import type { Core } from "../../core/module";
 import type {
   FeedRequest,
   FeedResponse,
@@ -10,6 +11,22 @@ import type {
 import { leagueSource, type SourceLink } from "../league/source";
 import { normalizeName } from "../league/util";
 import { type TeamSheet, WHOLE } from "./scout-side";
+
+/** Where the server keeps who waits for the page of a sheet. */
+export const sheetAskKey = (key: string) => `hone-scout:sheet:${key}`;
+
+/** Whether anybody still waits for a page asked of the league: it is then not taken out of the queue. */
+export const pageAwaited = ({ sql, kv }: Core["storage"], key: string) =>
+  sql
+    .exec(
+      `SELECT 1 FROM league_jobs WHERE request_key=? AND state IN ('due','waiting')
+       UNION ALL SELECT 1 FROM hone_sheet_asks WHERE key=?
+       UNION ALL SELECT 1 FROM hone_saved_sheets WHERE key=? AND numbers IS NULL AND outcome IS NULL`,
+      key,
+      key,
+      key,
+    )
+    .toArray().length > 0 || kv.get(sheetAskKey(key)) !== undefined;
 
 export type ScoutSheet = Record<Side, TeamSheet>;
 /** What goes out with a film: two teams, their order without meaning. */

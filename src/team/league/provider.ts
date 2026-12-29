@@ -236,6 +236,8 @@ export type LeagueDivisionRecord = {
     leagueTeamRef: string;
     playerRef: string;
     name: string;
+    /** The sweater's, when the page gives one. */
+    number?: number;
     games: number;
     goals: number;
     assists: number;
@@ -245,6 +247,7 @@ export type LeagueDivisionRecord = {
     leagueTeamRef: string;
     playerRef: string;
     name: string;
+    number?: number;
     games: number;
     /** Saves over shots against, 0 to 1; null when the page lists none. */
     savePct: number | null;

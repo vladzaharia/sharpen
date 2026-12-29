@@ -828,93 +828,83 @@ describe("background reading", () => {
     expect(asked()).toEqual(["a", "b", "c"]);
   });
 
-  it("does not hold the host for two kinds refused with a page served in between", async () => {
-    expectLogs("league_refused");
-    const guild = await server();
-    await warm(guild);
-    site.page = (url) =>
-      url.includes("team=ok") ? new Response("ok") : challenge();
-    for (const [team, page] of [
-      ["a", "scoresheet"],
-      ["ok", "schedule"],
-      ["b", "summary"],
-    ] as const) {
-      await feed().request(guild, team, schedule(team, { page }));
-      await drain(Date.now() + MINUTE);
-    }
-    expect((await feed().status(guild)).hold).toBeNull();
-  });
-
-  /** What the version before left after a background page was refused `step` times in a row, the last just now. */
-  const heldBefore = async (guild: string, step: number, ago: number) => {
-    await warm(guild);
-    await runInDurableObject(feed(), (_instance, state) => {
-      const at = Date.now();
-      state.storage.kv.put("hold", {
-        until: at + DAY,
-        reason: "refused",
-        step: 0,
-      });
-      state.storage.kv.put("background", {
-        until: at - ago + 2 ** (step - 1) * DAY,
-        step,
-      });
-      for (const [key, page] of [
-        ["bg1", "scoresheet"],
-        ["bg2", "scoresheet"],
-        ["bg3", "summary"],
-      ] as const)
-        state.storage.sql.exec(
-          "INSERT INTO queue(guild_id,key,job_id,request,cls,due_at,enqueued_at) VALUES (?,?,?,?,0,?,0)",
-          guild,
-          key,
-          key,
-          JSON.stringify(schedule(key, { cls: 0, background: true, page })),
-          at,
-        );
-    });
-    await evictDurableObject(feed());
-  };
-
-  it.each([1, 2])(
-    "turns a hold that a background page caused, refused %i times, into a hold of its kind",
-    async (step) => {
-      expectLogs("league_background");
+  it.each([
+    ["does not hold", "a page", 200, undefined],
+    ["holds", "only a 404", 404, "refused"],
+  ])(
+    "%s the host for two kinds refused with %s served in between",
+    async (_, __, status, reason) => {
+      expectLogs("league_refused");
       const guild = await server();
-      await heldBefore(guild, step, 0);
-      await feed().request(guild, "team", schedule(1));
-      await drain(Date.now() + HOUR);
-      expect(asked()).toEqual(["1", "bg3"]);
-      expect((await feed().status(guild)).hold).toBeNull();
-      // And it stays that way at the next start.
-      await evictDurableObject(feed());
-      await drain(Date.now() + HOUR);
-      expect(asked()).toEqual(["1", "bg3"]);
+      await warm(guild);
+      site.page = (url) =>
+        url.includes("team=ok") ? new Response("ok", { status }) : challenge();
+      for (const [team, page] of [
+        ["a", "scoresheet"],
+        ["ok", "schedule"],
+        ["b", "summary"],
+      ] as const) {
+        await feed().request(guild, team, schedule(team, { page }));
+        await drain(Date.now() + MINUTE);
+      }
+      expect((await feed().status(guild)).hold?.reason).toBe(reason);
     },
   );
 
-  it("keeps a hold of the host that no background page caused", async () => {
+  it("stops saying the budget holds a page once its kind is what holds it", async () => {
+    expectLogs("league_refused");
     const guild = await server();
-    await heldBefore(guild, 1, HOUR);
-    await feed().request(guild, "team", schedule(1));
-    await drain(Date.now() + HOUR);
-    expect(pages()).toHaveLength(0);
-    expect((await feed().status(guild)).hold?.reason).toBe("refused");
+    await warm(guild);
+    site.page = challenge;
+    await feed().request(guild, "x", schedule("a", { page: "scoresheet" }));
+    await feed().request(guild, "y", schedule("b", { page: "scoresheet" }));
+    // As the spent budget leaves a row.
+    await runInDurableObject(feed(), (_instance, state) => {
+      state.storage.sql.exec(
+        "UPDATE queue SET held=1, due_at=? WHERE key LIKE '%team=b%'",
+        Date.now() + HOUR,
+      );
+    });
+    await drain(Date.now() + 2 * HOUR);
+    expect(await queued()).toHaveLength(1);
+    expect((await feed().status(guild)).paused).toBe(false);
   });
 
-  it("waits as long as a refusal of one sheet asks", async () => {
+  it("lets a waiting background row go when a new ask for it is refused", async () => {
+    expectLogs("league_refused");
+    const guild = await server();
+    await warm(guild);
+    site.page = challenge;
+    await feed().request(guild, "x", sheet(1));
+    await feed().request(guild, "y", sheet(2));
+    await drain(Date.now() + HOUR);
+    expect(await queued()).toHaveLength(1);
+    await feed().request(guild, "again", sheet(2));
+    await drain(Date.now() + MINUTE);
+    expect(responses().at(-1)).toMatchObject({ refused: "budget" });
+    expect(await queued()).toHaveLength(0);
+  });
+
+  it("holds a refused kind for as long as its Retry-After asks, and not the host", async () => {
     expectLogs("league_refused");
     const guild = await server();
     await warm(guild);
     site.page = () =>
-      new Response("no", { status: 403, headers: { "Retry-After": "600" } });
+      new Response("no", {
+        status: 403,
+        headers: { "Retry-After": String((3 * DAY) / SECOND) },
+      });
     await feed().request(guild, "x", sheet(1));
-    await drain();
+    await drain(Date.now() + HOUR);
     const refused = Date.now();
     site.page = () => new Response("ok");
     await feed().request(guild, "team", schedule(1));
-    await drain(Date.now() + HOUR);
-    expect((at()[1] ?? 0) - refused).toBe(10 * MINUTE);
+    await feed().request(guild, "y", sheet(2, { cls: 5, background: false }));
+    await drain(refused + 2 * DAY);
+    expect(asked()).toEqual(["bg1", "1"]);
+    expect((await feed().status(guild)).hold).toBeNull();
+    await drain(refused + 4 * DAY);
+    expect(asked()).toEqual(["bg1", "1", "bg2"]);
   });
 
   it("stops at a 429, holding the host only as long as it asks", async () => {
@@ -1013,7 +1003,6 @@ describe("background reading", () => {
     await warm(guild);
     await runInDurableObject(feed(), (_instance, state) => {
       for (const [job, cls] of [
-        ["saved-sheet:1", 0],
         ["sheet-backfill:g1", 0],
         ["sheet-backfill:g2", 4],
         ["schedule", 0],
@@ -1034,7 +1023,7 @@ describe("background reading", () => {
         .filter((row) => JSON.parse(row.request as string).background)
         .map((row) => row.job_id)
         .sort(),
-    ).toEqual(["saved-sheet:1", "sheet-backfill:g1"]);
+    ).toEqual(["sheet-backfill:g1"]);
   });
 
   it("holds a team's page kind too, saying how many just went out", async () => {
