@@ -107,6 +107,7 @@ import {
   reviewsVisit,
 } from "./model";
 import css from "./reviews.css?url";
+import { ReviewsWaiting } from "./waiting";
 
 type Props = {
   data: HubData;
@@ -134,9 +135,25 @@ type Results = { games: Parameters<typeof opponentTeam>[0][] };
 /** So many dates and clips stand open; the rest is one press away. */
 const FEW = 4;
 
-/** Every date of one subject at once: a habit, its clips and its drill. */
+/** Drawn once the games are read: a date in the list wears their crests. */
 export function Reviews(props: Props) {
-  const { data, staff, visit, busy, change, go, onBack } = props;
+  const { data, staff, visit, onBack } = props;
+  const results = useQuery(
+    gamesQuery(data.guildId, {
+      team: data.team,
+      segment: "results",
+      ...(staff && { surface: "gameday" as const }),
+    }),
+  );
+  // A read held back without a signal is not waited for.
+  if (results.isLoading)
+    return <ReviewsWaiting visit={visit} staff={staff} onBack={onBack} />;
+  return <EveryDate {...props} results={results.data} />;
+}
+
+/** Every date of one subject at once: a habit, its clips and its drill. */
+function EveryDate(props: Props & { results?: Results }) {
+  const { results, data, staff, visit, busy, change, go, onBack } = props;
   const asked = visit.filters?.subject;
   const subject = useMemo(
     () => subjectOf(data, staff, asked),
@@ -179,13 +196,6 @@ export function Reviews(props: Props) {
     go(next);
   };
 
-  const results = useQuery(
-    gamesQuery(data.guildId, {
-      team: data.team,
-      segment: "results",
-      ...(staff && { surface: "gameday" as const }),
-    }),
-  );
   const own = { name: data.name, logoUrl: props.logo };
   const [choosing, choose] = useState(false);
   const choices = clipSources(data, staff);
@@ -237,7 +247,7 @@ export function Reviews(props: Props) {
               label="Dates"
               value={null}
               all={EVERY_DATE}
-              rows={film.map((d) => dateChoice(dressed(d, results.data, own)))}
+              rows={film.map((d) => dateChoice(dressed(d, results, own)))}
               paint={paint}
               onChange={(id) => {
                 const next = film.find((d) => d.id === id);
@@ -288,7 +298,7 @@ export function Reviews(props: Props) {
                 <Table
                   key={`${subject.kind}.${habit}`}
                   {...{ finding, clip, pick }}
-                  results={results.data}
+                  results={results}
                   own={own}
                   open={(game) =>
                     leave(
@@ -309,7 +319,7 @@ export function Reviews(props: Props) {
       <div className="hone-date__below">
         <FilmList
           film={film}
-          results={results.data}
+          results={results}
           own={own}
           start={visit.list}
           open={leave}
@@ -454,7 +464,7 @@ export function Reviews(props: Props) {
           choices={choices}
           view={subject.kind}
           game={undefined}
-          scored={(id) => endOf(id, results.data) ?? ""}
+          scored={(id) => endOf(id, results) ?? ""}
           onClose={() => choose(false)}
           onChoose={(next) => {
             choose(false);
