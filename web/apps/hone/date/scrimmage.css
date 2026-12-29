@@ -111,8 +111,5 @@
     .hone-scrimmage__example > :only-child {
       grid-column: 1 / -1;
     }
-    .hone-scrimmage__example:is(.hone-date__aside *) {
-      grid-template-columns: minmax(0, 1fr);
-    }
   }
 }

@@ -87,7 +87,7 @@ import { stamps } from "../replay/clock";
 import { AngleContext } from "../replay/context";
 import { endsPicked } from "../replay/ends";
 import type { FilmSide } from "../replay/sides";
-import { type Origin, useOrigin } from "../return";
+import { type Origin, restoreOrigin, saveOrigin } from "../return";
 import { Rink } from "../review/band";
 import { SendClip } from "../review/clip-send";
 import { useRecorded } from "../review/clips";
@@ -176,9 +176,9 @@ export function DatePage(props: Props) {
     () => dateModel(data, subject, game),
     [data, subject, game],
   );
-  const root = useOrigin(props.origin);
+  const root = useRef<HTMLDivElement>(null);
   const wide = useMedia("(min-width: 75em)");
-  const beside = useBeside(root);
+  const beside = useBeside(root, props.origin);
   const habit = habitOf(model, visit.detail);
   const half: Half = visit.half && habit ? "todo" : "happened";
   // The dark half is the film's: a date without clips stands on the page's own.
@@ -390,16 +390,16 @@ export function DatePage(props: Props) {
 
   const reports = !staff && !!me && subject.kind === "personal";
   const version = data.reviewVersions?.[game];
+  // A scrimmage says which jersey it is.
   const pending =
-    personalGame(data, game) ??
-    (session?.myNumber !== undefined && version
+    session?.myNumber !== undefined && version
       ? {
           id: game,
           version,
           at: session.startsAt,
           title: printLabel(printKey(session.myNumber, session.myColor)),
         }
-      : undefined);
+      : personalGame(data, game);
   const mayReport =
     reports &&
     !done &&
@@ -1021,14 +1021,17 @@ function Who({
 }
 
 /** Whether the page has its second column. Its style says so, for the width of
- * the page is not the window's. */
-function useBeside(root: RefObject<HTMLElement | null>) {
-  const [beside, setBeside] = useState(false);
+ * the page is not the window's. The rows that change columns are built anew, so
+ * the control in use, or the one a way back ends on, gets its focus again. */
+function useBeside(root: RefObject<HTMLElement | null>, origin?: Origin) {
+  const [beside, setBeside] = useState<boolean>();
+  const held = useRef<Origin>(undefined);
   useLayoutEffect(() => {
     const page = root.current;
     if (!page) return;
     const side = page.querySelector<HTMLElement>(".hone-date__aside");
     const read = () => {
+      held.current = saveOrigin(page);
       setBeside(getComputedStyle(page).getPropertyValue("--beside") === "1");
       // One taller than the screen stays with its end in view.
       side?.style.setProperty("--tall", `${side.offsetHeight}px`);
@@ -1039,6 +1042,15 @@ function useBeside(root: RefObject<HTMLElement | null>) {
     if (side) watch.observe(side);
     return () => watch.disconnect();
   }, [root]);
+  const placed = beside !== undefined;
+  useLayoutEffect(() => {
+    if (placed) restoreOrigin(root.current, origin);
+  }, [root, placed, origin]);
+  useLayoutEffect(() => {
+    const lost = document.activeElement === document.body;
+    if (beside !== undefined && lost && held.current?.focus)
+      restoreOrigin(root.current, held.current);
+  }, [root, beside]);
   return beside;
 }
 
