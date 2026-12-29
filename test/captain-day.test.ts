@@ -99,8 +99,8 @@ describe("the Captain's list of what is open", () => {
     await monday(made);
     const list = JSON.stringify(lists(made).at(-1)?.message);
     expect(list).toContain(`"label":"Remind ${left}"`);
-    // Who was reminded and still has not answered stays named.
-    for (const person of reminded) expect(list).toContain(person);
+    // Who was reminded and still has not answered stays counted.
+    expect(list).toContain(`${reminded.length + 1} have not answered Thu`);
     const remind = list.match(/tm:dm:[^"]+:list-remind/)?.[0] as string;
     const answer = await made.pressDirect(remind, "Hollander");
     expect(JSON.stringify(answer?.message)).not.toContain(
@@ -138,7 +138,8 @@ describe("the Captain's list of what is open", () => {
     expect(names.length).toBeGreaterThan(0);
     await monday(made);
     const list = JSON.stringify(lists(made).at(-1)?.message);
-    for (const person of names) expect(list).toContain(person);
+    expect(list).toContain(`${names.length} have not answered Thu`);
+    expect(list).toContain(names[0]);
     expect(list).not.toContain("list-remind");
   });
 
