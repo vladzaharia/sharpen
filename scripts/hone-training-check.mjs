@@ -461,14 +461,43 @@ export function checkCoaching(capture) {
     const home = "Hone+";
     const id = staff ? "rally" : "stride";
     await visitHone(page, "Reviews");
+    await heading("Reviews");
+    const param = (name) => new URL(page.url()).searchParams.get(name);
+    /** The page of one game date, as its title names it.
+     * @param {string} name */
+    const dated = async (name) => {
+      await heading(name);
+      assert.equal(param("section"), "reviews");
+    };
+    const ownClips = page.getByRole("list", { name: "Clips", exact: true });
+    // A captain finds a player's numbers on the player's page, under Players;
+    // a player counts the habit on Reviews, with the games behind Numbers.
     const title = "Reviews";
+    const own = page.getByText("On-time entries, 3 of 5").first();
     if (staff) {
-      await heading("Reviews");
-      await controls(t).audience(/Hollander/);
-    }
-    await heading(title);
-    // A player's Reviews counts the habit; its games and rows are behind Numbers.
-    if (!staff) await numbers(page, "3 of 5");
+      await button("Players").click();
+      await page.getByRole("button", { name: /You/ }).first().click();
+      await own.waitFor();
+      assert.equal(param("player"), "p1");
+      await page.getByRole("button", { name: /^Numbers/ }).click();
+      await page
+        .getByRole("dialog", { name: "Numbers", exact: true })
+        .getByRole("button", { name: /Northshore/ })
+        .click();
+      await dated("Wed Dec 9, Northshore");
+      assert.match(param("subject") ?? "", /^player-/);
+      await back(title);
+      await own.waitFor();
+      await button("Follow-up").click();
+      // The player's habit and its drill, not a page saying the film is gone.
+      await page
+        .getByRole("button", { name: /^Start / })
+        .first()
+        .waitFor();
+      await back(title);
+      await own.waitFor();
+      await button("Compare dates").click();
+    } else await numbers(page, "3 of 5");
     const rate = page.locator(".hone-frame__rate");
     const period = page.getByRole("group", { name: "Game", exact: true });
     const chosen = period.getByRole("button", { pressed: true });
@@ -493,28 +522,34 @@ export function checkCoaching(capture) {
       await falcons.waitFor();
       assert.equal(await page.locator(".hone-frame__plot-who").count(), 1);
     };
+    // A game chosen here is the page of its date.
+    const oneDate = async () => {
+      await dated("Sat Oct 31, Falcons");
+      assert.equal(param("game"), "old");
+      await page.getByText("On-time entries, 2 of 3").first().waitFor();
+    };
     await older.click();
-    await oneGame();
+    await oneDate();
     assert.equal(await summary.count(), 0);
     assert.equal(
       await page.getByRole("button", { name: /^Watch (?!replay$)/ }).count(),
       0,
     );
-    await unfold(page, "Follow-up");
-    await button("Examples").click();
-    await heading("Reviews");
+    // A captain's date of one player has no Follow-up: it is on the player.
+    if (!staff) {
+      await button("Follow-up").click();
+      await heading("What to practice");
+      await back("Sat Oct 31, Falcons");
+      await oneDate();
+    }
     await back(title);
-    await oneGame();
-    await period
-      .getByRole("button", { name: "All dates", exact: true })
-      .click();
     await overall();
     const byGame = page
       .getByRole("list", { name: "By game" })
       .getByRole("button");
     assert.equal(await byGame.count(), 2);
     await byGame.last().press("Enter");
-    await oneGame();
+    await oneDate();
     await back(title);
     await overall();
     assert.equal(
@@ -527,6 +562,7 @@ export function checkCoaching(capture) {
       await period
         .getByRole("button", { name: "All dates", exact: true })
         .waitFor();
+      assert.equal(param("subject"), "team");
       await back(title);
       await overall();
     }
@@ -535,21 +571,23 @@ export function checkCoaching(capture) {
     await heading("Staggered entry");
     await back(title);
     await overall();
-    assert.deepEqual(traffic.clips, []);
+    // A film is read again by each page that draws it: what counts is which.
+    const films = () => [...new Set(traffic.clips)];
+    // A captain has watched the player's film on the way here.
+    assert.deepEqual(films(), staff ? ["second"] : []);
     await unfold(page, "Follow-up");
     await button("Watch clip, On-time entries").click();
     await framed(page, "second");
-    assert.deepEqual(traffic.clips, ["second"]);
+    assert.deepEqual(films(), ["second"]);
     await back(title);
     await overall();
-    // Numbers was opened from Reviews, so the way home leads through it.
+    // Numbers was opened from a page before it, so the way home leads there.
     const leave = async () => {
-      if (!staff) await back(title);
-      await back(home);
+      await back(title);
+      if (!staff) await back(home);
     };
-    // A player has no Coaching page in the menu: it is Follow-up of Reviews.
+    // Coaching is no page of the menu: it is Follow-up of Reviews.
     const coaching = async () => {
-      if (staff) return visitHone(page, "Coaching");
       await visitHone(page, "Reviews");
       await button("Follow-up").click();
     };
@@ -566,12 +604,13 @@ export function checkCoaching(capture) {
       .click();
     await heading("What to practice");
     await leave();
-    await openDoor(page, "Reviewed clips");
-    await heading("Reviewed clips");
+    // All film is chosen from Reviews, and each recording is its game date.
+    await visitHone(page, "Reviews");
+    await heading("Reviews");
     assert.equal(await button("Manage film").count(), staff ? 1 : 0);
-    // Whose clips and which recording are one choice behind the game's name.
-    const whose = async (index) => {
-      await page.getByRole("button", { name: /^Choose clips:/ }).click();
+    // Whose clips and which recording are one choice.
+    const whose = async (index, landed = "Wed Dec 9, Northshore") => {
+      await page.getByRole("button", { name: /^Choose clips/ }).click();
       const sheet = page
         .getByRole("dialog", { name: "Choose clips", exact: true })
         .or(page.getByRole("region", { name: "Choose clips", exact: true }));
@@ -586,78 +625,67 @@ export function checkCoaching(capture) {
         .first()
         .click();
       await sheet.waitFor({ state: "detached" });
+      await heading(landed);
     };
-    const night = page.locator(".hone-clips__night");
-    const review = page.getByRole("button", {
-      name: "Reviews",
-      exact: true,
-    });
+    const night = page.locator("dl").filter({ hasText: "Ice time" });
     if (!staff) {
-      assert.match((await night.textContent()) ?? "", /Ice time12:00Shifts15/);
-      await review.first().click();
-      await back("Reviewed clips");
       await whose(1);
-      assert.equal(await review.count(), 1);
-      await whose(0);
-      await night.waitFor();
-    } else {
-      await whose(1);
-      await review.first().waitFor();
-      await whose(2);
       assert.equal(await night.count(), 0);
       await whose(0);
+      assert.match((await night.textContent()) ?? "", /Ice time12:00Shifts15/);
+    } else {
+      await whose(1);
+      assert.match(param("subject") ?? "", /^player-/);
+      // Another club's film has no game date of ours: its own page holds it.
+      await whose(2, "Reviewed clips");
+      assert.match(param("subject") ?? "", /^club-/);
+      assert.equal(await night.count(), 0);
+      await whose(0);
+      assert.equal(param("subject"), "team");
     }
     await capture(t, `${id}-video`);
-    const related = page
-      .getByRole("list", { name: "Drills from this game" })
-      .getByRole("button")
-      .first();
-    const drill = await related.textContent();
-    assert.ok(drill);
+    await button("What to do").click();
+    const drill = staff ? "Leaving the zone" : "Entering the zone";
+    const related = button(drill);
     await related.press("Enter");
     await heading(drill);
-    await back("Reviewed clips");
-    assert.equal(
-      await related.evaluate((e) => e === document.activeElement),
-      true,
+    await back("Wed Dec 9, Northshore");
+    await page.waitForFunction(
+      (name) => document.activeElement?.textContent?.includes(name),
+      drill,
     );
-    assert.deepEqual(traffic.clips, ["second"]);
+    await button("What happened").click();
+    assert.deepEqual(films(), ["second"]);
     assert.deepEqual(
       traffic.replays.filter((read) => read.kind === "movie"),
       [],
       "Browsing clips must not load video",
     );
-    await page
-      .getByRole("button", { name: /^Watch 0:37,/ })
-      .first()
-      .click();
-    await page
-      .getByRole("button", { name: /^(More like this|Watch clip)$/ })
-      .click();
+    await ownClips.getByRole("button").last().click();
     if (staff) {
+      // A clip cut from the replay loads it only when it is played.
+      await button("Play").click();
       const time = await framed(page, gameId);
       assert.equal(await time.getAttribute("min"), "33");
       assert.equal(await time.getAttribute("max"), "41");
-      assert.deepEqual(traffic.clips, ["second"]);
+      assert.deepEqual(films(), ["second"]);
       assert.ok(traffic.replays.length);
       assert.ok(traffic.replays.every((r) => r.id === gameId));
     } else {
       await framed(page, "first");
-      assert.deepEqual(traffic.clips, ["second", "first"]);
+      assert.deepEqual(films(), ["second", "first"]);
       assert.deepEqual(
         traffic.replays.filter((read) => read.kind === "movie"),
         [],
         "A standalone clip never needs an archive",
       );
     }
-    await back("Reviewed clips");
     const before = traffic.replays.length;
-    await page.getByRole("button", { name: /^Watch replay/ }).click();
+    await button("Watch replay").click();
     await replayFrame(page, "blue");
     assert.equal(traffic.replays[before]?.id, gameId);
     assert.ok(traffic.replays.slice(before).every((r) => r.id === gameId));
-    await back("Reviewed clips");
-    await back(home);
+    await back("Wed Dec 9, Northshore");
     await visitHone(page, "OnIce Training");
     await heading("OnIce Training");
     await capture(t, `${id}-ice`);
@@ -684,22 +712,25 @@ export function checkCoaching(capture) {
         .getByRole("button")
         .last()
         .click();
-      await details(page);
-      await button("History").waitFor();
+      await heading("Sat Oct 31, Falcons");
+      await page
+        .getByText("No clips left")
+        .filter({ visible: true })
+        .first()
+        .waitFor();
+      await button("Compare dates").waitFor();
       assert.equal(await button("Watch clip").count(), 0);
-      // Where it stood over the page, it is put away before leaving.
-      await page.keyboard.press("Escape");
-      await page.getByRole("dialog").waitFor({ state: "hidden" });
-      await leave();
       // A game that has gone: the one way on stands in the first screen.
       const gone = new URL(page.url());
       gone.searchParams.set("section", "coaching");
       gone.searchParams.set("game", "gone");
       await page.goto(gone.href);
-      await page.getByText("Film not found").first().waitFor();
-      const on = await button("All dates").last().boundingBox();
+      await page.getByText("Nothing from this game yet").waitFor();
+      const on = await page
+        .getByRole("button", { name: /^Dates:/ })
+        .boundingBox();
       const tall = page.viewportSize()?.height ?? 0;
-      assert.ok(on && on.y + on.height <= tall, `All dates ends below ${tall}`);
+      assert.ok(on && on.y + on.height <= tall, `Dates ends below ${tall}`);
     }
     assert.deepEqual(traffic.writes, []);
     assert.deepEqual(t.errors, []);
