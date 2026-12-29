@@ -138,7 +138,7 @@ export function initFeedback(sql: Sql) {
 const MOST = 200;
 const AT_ONCE = 4;
 /** One request. */
-const LIMIT = 45_000;
+export const LIMIT = 45_000;
 /** No more is begun after this: the alarm has other work. What is left waits for the next night. */
 const RUN = 60_000;
 /** Three answers that cannot be used, or are too slow, and the comment is left alone. */
@@ -149,6 +149,11 @@ const AGAIN = 90 * 86_400;
 /** A run that is tried again within the night reads nothing more. */
 const NIGHT = 20 * 3_600;
 const NEXT = "feedback-next";
+/** When a comment was last read, and the nights since on which none of those asked about could be. */
+const GOOD = "feedback-good";
+const MISSED = "feedback-missed";
+/** So many nights without one reading, and the operator is told. */
+const UNHEARD = 2;
 
 type Row = {
   id: string;
@@ -255,9 +260,27 @@ export async function askModel(
   return typeof content === "string" ? content : null;
 }
 
-/** One comment. False: the model is not to be had, so nothing more is asked tonight. */
-async function ask(sql: Sql, ai: Ai, row: Row) {
-  if (!same(sql, row)) return true;
+/** A comment a request was made for, with the try stored for it before the request. */
+type Asked = {
+  row: Row;
+  tries: number;
+  outcome: "good" | "bad" | "threw";
+  error?: string;
+};
+
+/** Takes back the try of a request that says nothing about its comment. */
+const untry = (sql: Sql, { row, tries }: Pick<Asked, "row" | "tries">) =>
+  sql.exec(
+    `UPDATE hone_ratings_read SET state='failed',tries=?,mood=NULL,theme=NULL,want=NULL,thumb=NULL
+      WHERE rating_id=? AND at=?`,
+    tries - 1,
+    row.id,
+    row.at,
+  );
+
+/** One comment. Nothing: no try of it to judge. */
+async function ask(sql: Sql, ai: Ai, row: Row): Promise<Asked | undefined> {
+  if (!same(sql, row)) return;
   const [was] = sql
     .exec<{ tries: number }>(
       "SELECT tries FROM hone_ratings_read WHERE rating_id=? AND at=? AND version=? AND state='failed'",
@@ -269,13 +292,6 @@ async function ask(sql: Sql, ai: Ai, row: Row) {
   const tries = (was?.tries ?? 0) + 1;
   // Before the request: one that never returns is counted too.
   keep(sql, row, "failed", tries);
-  const untried = () =>
-    sql.exec(
-      "UPDATE hone_ratings_read SET tries=? WHERE rating_id=? AND at=?",
-      tries - 1,
-      row.id,
-      row.at,
-    );
   let text: string | null | undefined;
   try {
     text = await askModel(
@@ -294,16 +310,11 @@ async function ask(sql: Sql, ai: Ai, row: Row) {
     );
   } catch (error) {
     // Never the message: it can quote the request.
-    console.log(
-      JSON.stringify({
-        event: "feedback_not_read",
-        error: error instanceof Error ? error.name : "",
-      }),
-    );
-    // Not the comment's fault: the try does not count.
-    untried();
-    return false;
+    const name = error instanceof Error ? error.name : "";
+    return { row, tries, outcome: "threw", error: name };
   }
+  const codes = reading(text ?? null);
+  const asked: Asked = { row, tries, outcome: codes ? "good" : "bad" };
   // Changed or taken back while it was read: the answer is thrown away.
   if (!same(sql, row)) {
     sql.exec(
@@ -311,34 +322,22 @@ async function ask(sql: Sql, ai: Ai, row: Row) {
       row.id,
       row.at,
     );
-    return true;
+    return asked;
   }
   // Too slow on a comment's first night is not yet counted against it.
   if (text === undefined && !was) {
-    untried();
-    return true;
+    untry(sql, asked);
+    return asked;
   }
-  const codes = reading(text ?? null);
   if (!codes) keep(sql, row, tries < TRIES ? "failed" : "aside", tries);
   else if (codes.private || codes.instruction) keep(sql, row, "aside", 0);
   else keep(sql, row, "read", 0, codes);
-  return true;
+  return asked;
 }
 
-/**
- * Once a night: at most 200 comments, each stored by itself. Only a comment of a rating first made since `SINCE` goes: a
- * changed reason keeps an old comment and renews `at`, never `first`. `now` is in seconds. False: the model is not to be
- * had tonight.
- */
-export async function readFeedback(storage: Storage, ai: Ai, now: number) {
-  const { sql, kv } = storage;
-  sql.exec(`DELETE FROM hone_ratings_read WHERE NOT ${stands}`);
-  sql.exec(
-    "UPDATE hone_ratings_read SET state='aside' WHERE state='failed' AND tries>=?",
-    TRIES,
-  );
-  if ((kv.get<number>(NEXT) ?? 0) > now) return true;
-  const rows = sql
+/** The comments to be read, those not yet tried first. `now` is in seconds. */
+const waiting = (sql: Sql, now: number, most: number) =>
+  sql
     .exec<Row>(
       `SELECT r.id,r.team_id,r.at,r.kind,r.verdict,r.reason,r.comment,r.said
         FROM hone_ratings r LEFT JOIN hone_ratings_read d ON d.rating_id=r.id
@@ -351,18 +350,78 @@ export async function readFeedback(storage: Storage, ai: Ai, now: number) {
       now - SETTLED,
       VERSION,
       now - AGAIN,
-      MOST,
+      most,
     )
     .toArray();
-  if (!rows.length) return true;
+
+/**
+ * Since when nothing has been read, in seconds, where there are comments to read and two nights gave no reading: the
+ * last good one, or else the oldest comment that waits.
+ */
+export function unreadSince({ sql, kv }: Storage, now: number) {
+  if ((kv.get<number>(MISSED) ?? 0) < UNHEARD) return null;
+  const [oldest] = waiting(sql, now, MOST).sort((a, b) => a.at - b.at);
+  return oldest ? (kv.get<number>(GOOD) ?? oldest.at) : null;
+}
+
+/**
+ * Once a night: at most 200 comments, each stored by itself. Only a comment of a rating first made since `SINCE` goes: a
+ * changed reason keeps an old comment and renews `at`, never `first`. `now` is in seconds. `due` says whether something
+ * else of the server has to run within so many milliseconds: what is left then waits for the next night.
+ */
+export async function readFeedback(
+  storage: Storage,
+  ai: Ai,
+  now: number,
+  due: (within: number) => Promise<boolean> = async () => false,
+) {
+  const { sql, kv } = storage;
+  sql.exec(`DELETE FROM hone_ratings_read WHERE NOT ${stands}`);
+  sql.exec(
+    "UPDATE hone_ratings_read SET state='aside' WHERE state='failed' AND tries>=?",
+    TRIES,
+  );
+  if ((kv.get<number>(NEXT) ?? 0) > now) return;
+  const rows = waiting(sql, now, MOST);
+  if (!rows.length) {
+    kv.delete(MISSED);
+    return;
+  }
   kv.put(NEXT, now + NIGHT);
   const until = Date.now() + RUN;
+  const made: Asked[] = [];
+  let good = false;
   for (let from = 0; from < rows.length; from += AT_ONCE) {
-    if (Date.now() >= until) break;
-    const up = await Promise.all(
-      rows.slice(from, from + AT_ONCE).map((row) => ask(sql, ai, row)),
-    );
-    if (up.includes(false)) return false;
+    if (from && (Date.now() >= until || (await due(0)))) break;
+    const group = (
+      await Promise.all(
+        rows.slice(from, from + AT_ONCE).map((row) => ask(sql, ai, row)),
+      )
+    ).filter((one) => one !== undefined);
+    made.push(...group);
+    const threw = group.filter((one) => one.outcome === "threw");
+    const answered = group.some((one) => one.outcome === "good");
+    // A request that throws counts against its comment only where others show that the model is to be had: in its
+    // group, or before it for one that is alone.
+    const theirs = answered || (group.length === 1 && good);
+    good ||= answered;
+    if (threw.length && !theirs) {
+      for (const one of threw) untry(sql, one);
+      if (threw.length === group.length) break;
+    }
   }
-  return true;
+  if (good) {
+    kv.put(GOOD, now);
+    kv.delete(MISSED);
+  } else if (made.length) {
+    // Nothing at all could be read: no comment's fault.
+    for (const one of made) untry(sql, one);
+    kv.put(MISSED, (kv.get<number>(MISSED) ?? 0) + 1);
+    console.log(
+      JSON.stringify({
+        event: "feedback_none_read",
+        error: made.find((one) => one.error !== undefined)?.error ?? "",
+      }),
+    );
+  }
 }

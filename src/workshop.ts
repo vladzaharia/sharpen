@@ -2088,7 +2088,7 @@ export class Workshop extends DurableObject<Env> {
   platformRatings(after: RatingsAfter | null) {
     const { storage } = this.ctx;
     if (teamBroken({ storage })) throw new Error("Unavailable");
-    return ratingsForOperator(storage.sql, after);
+    return ratingsForOperator(storage, after, Math.floor(Date.now() / 1000));
   }
   platformCredits(page: ReportPage) {
     const { storage } = this.ctx;
@@ -13374,6 +13374,10 @@ export class Workshop extends DurableObject<Env> {
         this.ctx.storage,
         this.env.AI as unknown as Parameters<typeof feedbackNight>[1],
         Math.floor(Date.now() / 1000),
+        // Set by `schedule`, in this pass or by a request that came in during the model's.
+        async (within) =>
+          ((await this.ctx.storage.getAlarm()) ?? Infinity) <=
+          Date.now() + within,
       );
   }
   /** What goes to the learning store by itself. */

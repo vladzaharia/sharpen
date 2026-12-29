@@ -1,8 +1,6 @@
 import { type ServerIdea, serverIdeas } from "./feedback-ideas";
-import type { Theme } from "./feedback-read";
+import { type Theme, unreadSince } from "./feedback-read";
 import type { RateKind, Reason, Verdict } from "./rating-types";
-
-type Sql = Pick<SqlStorage, "exec">;
 
 export const COMMENTS_PAGE = 50;
 
@@ -30,6 +28,10 @@ export type ServerRatings = {
   /** When each version of a kind was first rated here. */
   versions: { kind: RateKind; made: string; first: number }[];
   ideas: ServerIdea[];
+  /** All comments here by what they are about; null where no reading stands. */
+  topics: { topic: Theme | null; count: number }[];
+  /** Since when comments have waited unread, in seconds; null while the night's reading works. */
+  unreadSince: number | null;
 };
 
 /**
@@ -37,17 +39,21 @@ export type ServerRatings = {
  * more, and the first rating of each version. Somebody left out of film is not read, as nothing of theirs is sent.
  */
 export function ratingsForOperator(
-  sql: Sql,
+  storage: Pick<DurableObjectStorage, "sql" | "kv">,
   after: RatingsAfter | null,
+  now: number,
 ): ServerRatings {
+  const { sql } = storage;
+  // The comments the list and its topics are both of.
+  const from = `FROM hone_ratings r
+    LEFT JOIN hone_ratings_read q ON q.rating_id=r.id AND q.at=r.at AND q.state='read'
+    WHERE r.comment IS NOT NULL AND r.person_id NOT IN (SELECT person_id FROM lineup_excluded)`;
   return {
     comments: sql
       .exec<ServerComment>(
         `SELECT r.id,r.at,r.kind,r.role,r.made,r.verdict,r.reason,r.comment words,q.theme topic,
             coalesce(q.thumb='contradicts',0) contradicts
-          FROM hone_ratings r
-          LEFT JOIN hone_ratings_read q ON q.rating_id=r.id AND q.at=r.at AND q.state='read'
-          WHERE r.comment IS NOT NULL AND r.person_id NOT IN (SELECT person_id FROM lineup_excluded)
+          ${from}
             AND (?1 IS NULL OR r.at<?1 OR (r.at=?1 AND r.id<?2))
           ORDER BY r.at DESC, r.id DESC LIMIT ?3`,
         after?.at ?? null,
@@ -61,5 +67,11 @@ export function ratingsForOperator(
       )
       .toArray(),
     ideas: serverIdeas(sql),
+    topics: sql
+      .exec<ServerRatings["topics"][number]>(
+        `SELECT q.theme topic,count(*) count ${from} GROUP BY q.theme`,
+      )
+      .toArray(),
+    unreadSince: unreadSince(storage, now),
   };
 }

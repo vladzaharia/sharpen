@@ -23,6 +23,7 @@ import {
   SINCE,
   SYSTEM,
 } from "../src/team/coaching/feedback-read";
+import { ratingsForOperator } from "../src/team/coaching/ratings-operator";
 import { teamModule } from "../src/team/module";
 import { admin, deliveryMessage, workshop } from "./helpers";
 import { outbound } from "./setup";
@@ -315,13 +316,14 @@ describe("comments read at night", () => {
       throw new Error("429 zzmarker");
     });
     const logs = vi.spyOn(console, "log");
-    for (let night = 0; night < 4; night++)
-      expect(await read(now + night * 86_400)).toBe(false);
+    for (let night = 0; night < 4; night++) await read(now + night * 86_400);
     // Four at once, and nothing more that night.
     expect(run).toHaveBeenCalledTimes(16);
     expect((await rows()).map((r) => r.tries)).toEqual(Array(6).fill(0));
-    expect(logs).toHaveBeenCalled();
-    expect(JSON.stringify(logs.mock.calls)).not.toContain("zzmarker");
+    // One line a night, the server's own.
+    expect(logs.mock.calls.map(([line]) => JSON.parse(line as string))).toEqual(
+      Array(4).fill({ event: "feedback_none_read", error: "Error" }),
+    );
     run.mockImplementation(async () => answer());
     await read(now + 4 * 86_400);
     expect((await rows()).map((r) => r.state)).toEqual(Array(6).fill("read"));
@@ -330,16 +332,18 @@ describe("comments read at night", () => {
   it("counts a try before the request and gives up after three answers it cannot use", async () => {
     await seed(["that was not me"]);
     const stored: unknown[] = [];
-    run.mockImplementation(async () => {
-      stored.push((await rows())[0]?.tries);
+    run.mockImplementation(async (_, input) => {
+      if (!JSON.stringify(input).includes("not me")) return answer();
+      stored.push((await rows()).find((r) => r.rating_id === "r0")?.tries);
       return answer({ ...good, mood: "furious" });
     });
-    for (let night = 0; night < 3; night++) {
+    // Each night another comment shows that the model answers.
+    for (let night = 0; night < 4; night++) {
+      await db((sql) => rating(sql, `s${night}`, "fine"));
       await read(now + night * 86_400);
     }
-    await read(now + 3 * 86_400);
     expect(stored).toEqual([1, 2, 3]);
-    expect(await rows()).toEqual([
+    expect((await rows()).slice(0, 1)).toEqual([
       expect.objectContaining({ state: "aside", tries: 3, mood: null }),
     ]);
   });
@@ -360,8 +364,140 @@ describe("comments read at night", () => {
       );
     await read(now + 86_400);
     expect(sent().map((s) => s.comment)).toEqual(["quick", "slow"]);
-    for (let night = 2; night < 5; night++) await read(now + night * 86_400);
+    for (let night = 2; night < 5; night++) {
+      await db((sql) => rating(sql, `s${night}`, "quick"));
+      await read(now + night * 86_400);
+    }
     expect((await rows())[0]).toMatchObject({ state: "aside", tries: 3 });
+  });
+
+  const told = (at: number) =>
+    runInDurableObject(
+      workshop(),
+      (_, { storage }) => ratingsForOperator(storage, null, at).unreadSince,
+    );
+
+  it("counts no try on a night without one reading, and says since when", async () => {
+    await seed(["one", "two"]);
+    await read();
+    await db((sql) => rating(sql, "r2", "three"));
+    run.mockImplementation(async () => reply("no shape"));
+    vi.spyOn(console, "log");
+    for (let night = 1; night < 6; night++) {
+      await read(now + night * 86_400);
+      expect(await told(now + night * 86_400)).toBe(night < 2 ? null : now);
+    }
+    expect((await rows())[2]).toMatchObject({ state: "failed", tries: 0 });
+    run.mockImplementation(async () => answer());
+    await read(now + 6 * 86_400);
+    expect(await told(now + 6 * 86_400)).toBeNull();
+    expect((await rows())[2]).toMatchObject({ state: "read" });
+  });
+
+  it("says the oldest waiting comment's time where nothing was ever read, and nothing with none waiting", async () => {
+    await seed(["one"]);
+    run.mockImplementation(async () => reply("no shape"));
+    vi.spyOn(console, "log");
+    await read();
+    await read(now + 86_400);
+    expect(await told(now + 86_400)).toBe(now - 7200);
+    await db((sql) => sql.exec("DELETE FROM hone_ratings"));
+    expect(await told(now + 86_400)).toBeNull();
+    // The count of nights goes with the last comment.
+    await read(now + 2 * 86_400);
+    await db((sql) => rating(sql, "later", "two"));
+    await read(now + 3 * 86_400);
+    expect(await told(now + 3 * 86_400)).toBeNull();
+  });
+
+  const night = (at: number, due?: (within: number) => Promise<boolean>) =>
+    runInDurableObject(workshop(), (_, { storage }) =>
+      feedbackNight(storage, ai, at, due),
+    );
+  const asked = () =>
+    asks().map((input) => input.response_format.json_schema.name);
+
+  it("counts a comment that always throws, where others are read", async () => {
+    await seed(["zzmarker", "one", "two", "three"]);
+    await db((sql) =>
+      sql.exec("UPDATE hone_ratings SET person_id='t-b' WHERE id='r3'"),
+    );
+    run.mockImplementation(async (_, input) => {
+      if (JSON.stringify(input).includes("zzmarker")) throw new Error("bad");
+      return (input as Input).response_format.json_schema.name === "ideas"
+        ? reply('{"ideas":[]}')
+        : answer();
+    });
+    vi.spyOn(console, "log");
+    await night(now);
+    expect((await rows())[0]).toMatchObject({ state: "failed", tries: 1 });
+    expect(asked()).toContain("ideas");
+    // Alone on the later nights: ideas are still asked for.
+    for (let day = 1; day < 3; day++) {
+      run.mockClear();
+      await night(now + day * 86_400);
+      expect(asked()).toEqual(["reading", "ideas"]);
+    }
+  });
+
+  it("counts a lone thrower after a group that was read", async () => {
+    await seed(["a", "b", "c", "d"]);
+    await db((sql) => rating(sql, "z", "zzmarker", { at: now - 4000 }));
+    run.mockImplementation(async (_, input) => {
+      if (JSON.stringify(input).includes("zzmarker")) throw new Error("bad");
+      return answer();
+    });
+    await read();
+    expect((await rows()).find((r) => r.rating_id === "z")).toMatchObject({
+      tries: 1,
+    });
+  });
+
+  it("begins no reading when something else is due soon", async () => {
+    await seed(["one"]);
+    const due = vi.fn(async (within: number) => within >= 150_000);
+    await night(now, due);
+    expect(run).not.toHaveBeenCalled();
+    // The next night has all of it.
+    await night(now + 86_400);
+    expect(asked()).toContain("reading");
+  });
+
+  it("stops between groups when something has come due", async () => {
+    await seed(Array.from({ length: 10 }, (_, i) => `comment ${i}`));
+    let due = false;
+    run.mockImplementation(async () => {
+      due = true;
+      return answer();
+    });
+    await night(now, async () => due);
+    expect(asked()).toEqual(Array(4).fill("reading"));
+  });
+
+  it("gives the alarm's own due time to the night", async () => {
+    await seed(["that was not me"]);
+    await db((sql) => sql.exec("DELETE FROM _migrations"));
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(now * 1000);
+    outbound.mockImplementation(async () =>
+      Response.json({ id: "1", channel_id: "1" }),
+    );
+    await runInDurableObject(workshop(), async (instance, { storage }) => {
+      const it = instance as unknown as {
+        env: object;
+        alarm(): Promise<void>;
+        schedule(): Promise<void>;
+      };
+      it.env = {
+        ...it.env,
+        HONE_RATINGS: { put: async () => ({ kept: [] }) },
+        AI: ai,
+      };
+      it.schedule = () => storage.setAlarm(Date.now() + 60_000);
+      await it.alarm();
+      await storage.deleteAlarm();
+    });
+    expect(run).not.toHaveBeenCalled();
   });
 
   it("stops asking when the run has had its minute, and asks at most 200", async () => {
@@ -427,6 +563,9 @@ describe("comments read at night", () => {
           },
         },
       };
+      // Nothing else is due soon, or nothing would be read: the night gives way.
+      (instance as unknown as { schedule(): Promise<void> }).schedule =
+        async () => {};
       await (instance as unknown as { alarm(): Promise<void> }).alarm();
     });
     expect(seen).toEqual([{ notices: [], removals: [{ step: "done" }] }]);

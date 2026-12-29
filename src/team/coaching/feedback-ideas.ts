@@ -1,5 +1,5 @@
 import type { Ai } from "../rules/meaning";
-import { askModel, readFeedback } from "./feedback-read";
+import { askModel, LIMIT, readFeedback } from "./feedback-read";
 
 /**
  * Ideas a model draws from one server's comments, for the platform's operator alone. They are never put into another
@@ -27,6 +27,8 @@ const AGE = 90 * 86_400;
 /** A run that is tried again within the night asks nothing more. */
 const NIGHT = 20 * 3_600;
 const NEXT = "feedback-ideas-next";
+/** How long a night can keep the alarm: a minute of reading, its last request and the one for ideas. */
+const BUSY = 150_000;
 
 const SYSTEM = `People in an amateur hockey team rated advice from our app and some wrote a comment. You get the comments, numbered, with what each was about.
 
@@ -63,6 +65,13 @@ const schema = {
   },
 };
 
+/**
+ * What an idea's text may not hold: marks that turn text around or cannot be seen, formatting, and whatever leads
+ * elsewhere, which is a link, a domain name, an address or a phone number.
+ */
+const LEADS_AWAY =
+  /[\p{Cc}\p{Cf}<>@`*[\]{}|]|:\/\/|www\.|[\p{L}\p{N}][.\u3002]\p{L}{2}|(?:\d[\s\p{Pd}()./]*){7}|\d{4}/u;
+
 /** The answer, checked again here: an idea that is not plain text about known comments is dropped. */
 export function ideasFrom(text: string | null, comments: number): Idea[] {
   let value: unknown;
@@ -77,7 +86,7 @@ export function ideasFrom(text: string | null, comments: number): Idea[] {
     typeof words === "string" &&
     words !== "" &&
     words.length <= LONGEST &&
-    !/[\p{Cc}<>@`*[\]{}|]|:\/\/|www\.|\d{4}/u.test(words);
+    !LEADS_AWAY.test(words.normalize("NFKC"));
   return said
     .filter((idea): idea is Idea => {
       const one = idea as Partial<Idea> | null;
@@ -202,13 +211,17 @@ export async function feedbackIdeas(storage: Storage, ai: Ai, now: number) {
   );
 }
 
-/** The night's reading and then the ideas. The alarm runs it last: a slow model holds back nothing else. */
+/**
+ * The night's reading and then the ideas. The alarm runs it last, and gives way to what is `due`: a slow model holds
+ * back nothing else.
+ */
 export async function feedbackNight(
   storage: Storage,
   ai: Ai | undefined,
   now: number,
+  due: (within: number) => Promise<boolean> = async () => false,
 ) {
-  if (!ai) return;
+  if (!ai || (await due(BUSY))) return;
   // Never the message: it can quote an answer. What fails waits a night.
   const failed = (event: string) => (error: unknown) => {
     console.error(
@@ -218,10 +231,11 @@ export async function feedbackNight(
       }),
     );
   };
-  const up = await readFeedback(storage, ai, now).catch(
+  await readFeedback(storage, ai, now, due).catch(
     failed("feedback_read_failed"),
   );
-  if (up !== false)
+  // Asked also after a night without one reading: a comment that always makes the model throw holds back no ideas.
+  if (!(await due(LIMIT)))
     await feedbackIdeas(storage, ai, now).catch(
       failed("feedback_ideas_failed"),
     );

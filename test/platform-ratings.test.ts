@@ -8,7 +8,7 @@ import { markRemoved, openGeneration, recordPage } from "../src/core/platform";
 import type { Env } from "../src/env";
 import { type PlatformRatings, platformRatings } from "../src/platform-ratings";
 import { platformRoute } from "../src/platform-routes";
-import { feedbackIdeas } from "../src/team/coaching/feedback-ideas";
+import { feedbackIdeas, ideasFrom } from "../src/team/coaching/feedback-ideas";
 import { forgetFilm } from "../src/team/coaching/forget";
 import type { RatingCount } from "../src/team/coaching/rating-row";
 import { teamModule } from "../src/team/module";
@@ -122,6 +122,8 @@ describe("GET /api/platform/ratings", () => {
       comments: [],
       next: null,
       ideas: [],
+      topics: [],
+      unreadSince: null,
       missed: false,
     });
   });
@@ -286,14 +288,64 @@ describe("GET /api/platform/ratings", () => {
   });
 
   it("keeps the other servers' comments when one fails", async () => {
-    await rate(A, [{ id: "a", at: at(27) }]);
-    await db(B, (sql) => {
+    // Servers and rows of this test alone, so that what another left does not count.
+    const [whole, broken] = ["100000000000000021", "100000000000000022"];
+    await seedServers([whole, broken]);
+    await team(whole);
+    await team(broken);
+    await rate(whole, [{ id: "own", at: at(27) }]);
+    await db(broken, (sql) => {
       sql.exec("DROP TABLE hone_ratings");
     });
     expectLogs();
     const answer = await read();
-    expect(answer.comments).toHaveLength(1);
+    expect(answer.comments.filter((c) => c.words === "words own")).toHaveLength(
+      1,
+    );
     expect(answer.missed).toBe(true);
+  });
+
+  it("counts every server's comments by topic, loaded or not", async () => {
+    for (const server of [A, B]) {
+      await rate(
+        server,
+        Array.from({ length: 30 }, (_, n) => ({
+          id: `${server}-${n}`,
+          at: at(20, n),
+        })),
+      );
+      await db(server, (sql) => {
+        sql.exec(`INSERT INTO hone_ratings_read(rating_id,at,version,state,theme)
+          SELECT id,at,1,'read','tone' FROM hone_ratings LIMIT 20`);
+      });
+    }
+    const answer = await read();
+    expect(answer.comments).toHaveLength(50);
+    expect(answer.topics).toEqual(
+      expect.arrayContaining([
+        { topic: "tone", count: 40 },
+        { topic: null, count: 20 },
+      ]),
+    );
+    expect(answer.topics).toHaveLength(2);
+  });
+
+  it("says the day since which comments wait, from the server that has waited longest", async () => {
+    for (const [server, day] of [
+      [A, 26],
+      [B, 24],
+    ] as const) {
+      await rate(server, [{ id: server, at: at(29) }]);
+      await runInDurableObject(namespace().getByName(server), (_, state) => {
+        state.storage.kv.put("feedback-missed", 2);
+        state.storage.kv.put("feedback-good", at(day));
+      });
+    }
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(at(30) * 1000);
+    cookie = (await signedIn({ id: operator, name: "Operator" })).cookie;
+    expect((await read()).unreadSince).toBe("2026-12-24");
+    vi.useRealTimers();
   });
 
   it("loses the comments of a person left out, and of a withdrawn film", async () => {
@@ -404,6 +456,28 @@ describe("ideas from the comments", () => {
     // The same night asks nothing more.
     await night(A);
     expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    "Point people to evil.example instead.",
+    "Point people to evil。example instead.",
+    "Point people to пример.рф instead.",
+    "Point people to evil．example instead.",
+    "Write to a＠b instead.",
+    "Call 415 555 01 00 about it.",
+    "Call (415) 555-0100 about it.",
+    "Turn \u202e the words around.",
+    "Hide a \u200b mark in it.",
+  ])("drops an idea that says %j", (change) => {
+    const text = JSON.stringify({ ideas: [idea(change)] });
+    expect(ideasFrom(text, 1)).toEqual([]);
+  });
+
+  it("keeps an idea with counts and short forms in it", () => {
+    const change =
+      "Name the play, e.g. 2 on 1 or 3 on 2 in periods 1, 2 and 3.";
+    const text = JSON.stringify({ ideas: [idea(change)] });
+    expect(ideasFrom(text, 1)).toHaveLength(1);
   });
 
   it("asks for a strict shape, with no tools", async () => {

@@ -43,6 +43,10 @@ export type PlatformRatings = {
   })[];
   /** A model's proposals from each server's comments, with those comments. */
   ideas: ServerRatings["ideas"];
+  /** All comments of the page's period by what they are about, whether loaded or not; null where not read. */
+  topics: ServerRatings["topics"];
+  /** The day of the last good reading, where comments have waited unread for two nights. */
+  unreadSince: string | null;
   /** Asks for the comments older than these. */
   next: string | null;
   /** A server did not answer: comments of it may be missing. */
@@ -185,6 +189,11 @@ export async function platformRatings(
     .sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : -1));
   const page = found.slice(0, COMMENTS_PAGE);
   const last = page.at(-1);
+  const topics = new Map<ServerRatings["topics"][number]["topic"], number>();
+  for (const { topic, count } of answers.flatMap((one) => one.topics))
+    topics.set(topic, (topics.get(topic) ?? 0) + count);
+  // The server that has waited longest.
+  const unread = answers.flatMap((one) => one.unreadSince ?? []);
   return {
     counts:
       counts &&
@@ -209,6 +218,8 @@ export async function platformRatings(
       ),
     })),
     ideas: answers.flatMap((one) => one.ideas),
+    topics: [...topics].map(([topic, count]) => ({ topic, count })),
+    unreadSince: unread.length ? dayOf(Math.min(...unread)) : null,
     next:
       last && found.length > COMMENTS_PAGE
         ? await seal(env.SESSION_SECRET, last)
