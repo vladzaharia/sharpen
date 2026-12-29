@@ -1,4 +1,5 @@
 import {
+  Binoculars,
   ChevronDown,
   Film,
   ListChecks,
@@ -44,9 +45,11 @@ import {
   type Surface,
   scout,
   shownSkating,
+  strengthOf,
 } from "./review/model";
 import { GamePicker } from "./review/personal";
 import { retained, tendencies } from "./review/report-model";
+import { Strength } from "./strength";
 
 /** The way on from a report that is gone. */
 export const Reports = ({ surface }: { surface: Surface }) => (
@@ -102,6 +105,7 @@ export function Opponent({
   const { data, open, select } = surface;
   const [menu, setMenu] = useState(false);
   const side = scout(data, id);
+  const theirs = strengthOf(data, id);
   const alone = !side && clubs(data).find((s) => s.id === id);
   useTop(side || alone ? "snow" : "steel");
   const opponents = menu && (
@@ -114,6 +118,7 @@ export function Opponent({
           <div className="hone-prep__pick">
             <Who name={alone.name} onClick={() => setMenu(true)} />
           </div>
+          {theirs && <Strength block={theirs} />}
           <HowTheyPlay
             surface={surface}
             id={id}
@@ -273,7 +278,7 @@ export function Opponent({
             )}
             {surface.visit && (
               <Action
-                sign={<Film />}
+                sign={<Binoculars />}
                 onClick={() =>
                   surface.visit?.({ page: "video", detail: "scouting" })
                 }
@@ -284,8 +289,9 @@ export function Opponent({
           </>
         }
       >
-        {!game && shownSkating(data, id) && (
+        {!game && (theirs || shownSkating(data, id)) && (
           <section {...paintProps("snow")} className="hone-prep__list">
+            {theirs && <Strength block={theirs} />}
             <HowTheyPlay surface={surface} id={id} arrive={habits} />
           </section>
         )}
@@ -318,10 +324,12 @@ export function Opponent({
 
 /** Names the club, and opens the others. */
 const Who = ({ name, onClick }: { name: string; onClick(): void }) => (
-  <button type="button" className="hone-prep__who" onClick={onClick}>
-    {name} <span>Opponents</span>
-    <ChevronDown aria-hidden />
-  </button>
+  <div className="hone-prep__who">
+    <b>{name}</b>
+    <Button onClick={onClick}>
+      Opponents <ChevronDown aria-hidden />
+    </Button>
+  </div>
 );
 
 /** Two or three games stand side by side; more of them are a list. */

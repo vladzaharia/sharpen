@@ -34,8 +34,13 @@ beforeAll(() => {
 });
 afterAll(() => restore());
 
-const words = (base64: string) =>
-  new Int16Array(Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)).buffer);
+const words = (base64: string) => {
+  // A loop, as in the app: Uint8Array.from with a callback takes most of a second for the books.
+  const text = atob(base64);
+  const bytes = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+  return new Int16Array(bytes.buffer);
+};
 const rule = (key: string, title: string, body: string) => ({
   key,
   topic: "conduct" as const,
@@ -99,42 +104,60 @@ const stockRules = () =>
   });
 
 describe("search by meaning", () => {
-  it("asks the model the examined prompt, to the letter, for all 100 questions", async () => {
-    const { league, usah } = await inSql((sql, storage) => {
-      seedRules(storage);
-      const sets = boundSets(sql);
+  describe("asks the model the examined prompt, to the letter", () => {
+    const readBooks = async () => {
+      const { league, usah } = await inSql((sql, storage) => {
+        seedRules(storage);
+        const sets = boundSets(sql);
+        return {
+          league: listRules(sql, sets, "reference"),
+          usah: listRules(sql, { ...sets, league: null }, "reference"),
+        };
+      });
+      const withVectors = async (entries: typeof league) =>
+        [
+          entries,
+          await Promise.all(
+            entries.map(async (e) =>
+              words(
+                (stock as Record<string, string>)[await ruleHash(e)] as string,
+              ),
+            ),
+          ),
+        ] as const;
       return {
-        league: listRules(sql, sets, "reference"),
-        usah: listRules(sql, { ...sets, league: null }, "reference"),
+        league: await withVectors(league),
+        usah: await withVectors(usah),
       };
-    });
-    const vectorsOf = (entries: typeof league) =>
-      Promise.all(
-        entries.map(async (e) =>
-          words((stock as Record<string, string>)[await ruleHash(e)] as string),
-        ),
-      );
-    const books = {
-      league: [league, await vectorsOf(league)] as const,
-      usah: [usah, await vectorsOf(usah)] as const,
     };
-    const unequal: string[] = [];
-    for (const one of used) {
-      const [entries, vectors] = books[one.usah ? "usah" : "league"];
-      const listed = rankByMeaning(entries, one.q, vectors, [
-        ...words(one.vector),
-      ]).slice(0, 20);
-      const sent = new TextEncoder().encode(
-        JSON.stringify(pickInput(one.q.trim().slice(0, 100), listed)),
-      );
-      const digest = await crypto.subtle.digest("SHA-256", sent);
-      const hex = [...new Uint8Array(digest, 0, 8)]
-        .map((byte) => byte.toString(16).padStart(2, "0"))
-        .join("");
-      if (hex !== one.prompt) unequal.push(one.q);
-    }
-    expect(used).toHaveLength(100);
-    expect(unequal).toEqual([]);
+    let books: Awaited<ReturnType<typeof readBooks>>;
+    beforeAll(async () => {
+      books = await readBooks();
+    });
+
+    it("for 100 questions", () => expect(used).toHaveLength(100));
+
+    // Every question ranks a whole book, so a test holds ten of them.
+    it.each(
+      Array.from({ length: Math.ceil(used.length / 10) }, (_, at) => at * 10),
+    )("from question %i on", async (from) => {
+      const unequal: string[] = [];
+      for (const one of used.slice(from, from + 10)) {
+        const [entries, vectors] = books[one.usah ? "usah" : "league"];
+        const listed = rankByMeaning(entries, one.q, vectors, [
+          ...words(one.vector),
+        ]).slice(0, 20);
+        const sent = new TextEncoder().encode(
+          JSON.stringify(pickInput(one.q.trim().slice(0, 100), listed)),
+        );
+        const digest = await crypto.subtle.digest("SHA-256", sent);
+        const hex = [...new Uint8Array(digest, 0, 8)]
+          .map((byte) => byte.toString(16).padStart(2, "0"))
+          .join("");
+        if (hex !== one.prompt) unequal.push(one.q);
+      }
+      expect(unequal).toEqual([]);
+    });
   });
 
   it("takes only listed keys, at most three", () => {

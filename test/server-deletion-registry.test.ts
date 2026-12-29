@@ -36,6 +36,7 @@ const PLACES: Record<string, Record<string, string>> = {
     platform_audit: "stays",
     platform_deletions: "the trace",
     platform_credits: "kept for the books",
+    platform_who_comes: "row deleted",
   },
   // Its own store of made-up servers; nothing of a real one.
   ReviewWorkshop: {},

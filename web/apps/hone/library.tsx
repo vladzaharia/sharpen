@@ -1,4 +1,4 @@
-import { Layers, Play, Timer } from "lucide-react";
+import { Play, Timer } from "lucide-react";
 import { type CSSProperties, useState } from "react";
 import { Band, Button, Poster, Toggle } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
@@ -42,7 +42,7 @@ import {
   TIMES,
 } from "./library-words";
 import { PlusMark } from "./mark";
-import { HeavyName } from "./on-ice";
+import { HeavyName, trainingSign } from "./on-ice";
 import { lengths, type Selection, type TrainingPage } from "./practice/catalog";
 import {
   allDrills,
@@ -148,7 +148,7 @@ const headOf = (name: string) =>
   ({
     paint: "accent",
     className: "hone-library__top",
-    sign: <Layers />,
+    sign: trainingSign(name),
     name: <HeavyName name={name} />,
     heading: "h1",
   }) as const;

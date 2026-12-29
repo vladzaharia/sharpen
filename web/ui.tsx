@@ -22,15 +22,14 @@ import { media } from "../packages/ui/src/tokens";
 import { unseenFor } from "../packages/ui/src/wait";
 import { CANT_ADD, NO_THREAD, POST_FAILED_LABEL, SCENES } from "../src/copy";
 import { awayZone, dayAndTime } from "../src/core/game-clock";
-import { entryApp } from "../src/core/sweater";
 import { hollowLabel } from "../src/hollows";
-import { hostRole, internalPath } from "../src/hosts";
 import { type Level, trainingName } from "../src/shell/level";
 import { placeBeside, waitHead } from "../src/shell/place-names";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import { ApiError, type Hollow } from "./client";
 import { Onward } from "./onward";
 import { FrameContext } from "./shell/frame";
+import { here } from "./shell/here";
 import { onSignalBack, useOnline } from "./shell/online";
 import { recalledTraining } from "./shell/recalled";
 import { Scene } from "./shell/scene";
@@ -58,12 +57,19 @@ function useFelt(waits: boolean) {
 /** Rally's pages that head themselves without their name: they wait under no banner either. */
 const BARE = /^\/apps\/gameday\/team\/(calendar|players)(\?|$)/;
 
-export function Pending({ page }: { page?: boolean }) {
+export function Pending({
+  page,
+  head: given,
+}: {
+  page?: boolean;
+  /** Where the page knows more than its address tells. */
+  head?: ReturnType<typeof waitHead>;
+}) {
   const frame = useContext(FrameContext);
   const level = frame?.level;
   // Three panes wide it starts at the very top, under the header; below that it starts beneath it.
   const under = useMedia(media.three);
-  const head = page && headHere(level);
+  const head = page && (given ?? headHere(level));
   const felt = useFelt(!!page && !!frame && under);
   useTop(felt && head ? head[1] : null);
   return head && !BARE.test(here()[1]) ? (
@@ -71,13 +77,6 @@ export function Pending({ page }: { page?: boolean }) {
   ) : (
     <UiPending />
   );
-}
-function here() {
-  const url = new URL(location.href);
-  const path = internalPath(url) + url.search;
-  const role = hostRole(url.hostname);
-  const app = entryApp(path) ?? (role === "auth" ? "auth" : "launcher");
-  return [app, path] as const;
 }
 function headHere(level: Level | undefined) {
   // Before the team is known it is what stood here last, and has no name where that is not known.

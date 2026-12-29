@@ -196,7 +196,7 @@
     .kt-none > p {
       margin: 0;
       font-family: var(--heading);
-      font-size: clamp(2.5rem, 14cqi, 5.5rem);
+      font-size: clamp(min(2.5rem, 12cqi), 14cqi, 5.5rem);
       font-stretch: 62%;
       font-weight: 900;
       line-height: 0.9;
@@ -322,6 +322,27 @@
     }
     .kt-band[data-low] > div {
       --sweater: 136px;
+    }
+    /* The page's ground is what stands against the band in every theme. */
+    .kt-undyed path {
+      fill: var(--snow);
+      stroke: var(--ground);
+      stroke-width: 2.4;
+      stroke-linejoin: round;
+      stroke-dasharray: 7 5;
+    }
+    .kt-dye input[type="color"][data-empty] {
+      background: repeating-linear-gradient(
+        to right,
+        var(--ink) 0 2px,
+        transparent 2px 7px
+      );
+    }
+    .kt-dye input[data-empty]::-webkit-color-swatch {
+      opacity: 0;
+    }
+    .kt-dye input[data-empty]::-moz-color-swatch {
+      opacity: 0;
     }
     .kt-dye {
       display: grid;

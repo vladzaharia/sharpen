@@ -15,6 +15,7 @@ import {
   settleBody,
 } from "../budget";
 import { computeMicrosPerSecond } from "../budget-pricing";
+import { iceRink } from "../ice-rinks";
 import { filmReady, keyOf } from "../resources";
 import { madeIn, madeOf } from "./making";
 import { closedIn, filmRevision, hasBodies } from "./numbers";
@@ -116,6 +117,8 @@ export type BodyJob = BodyTicket & {
   revision: string;
   /** Paths that are closed: never looked at, never drawn. */
   closed: number[];
+  /** The sheet the film was recorded on, by the building's names: its map is kept under them. */
+  sheet?: { venue: string; surface: string };
 };
 export type BodyUpdate =
   | { action: "check"; revision: string }
@@ -152,6 +155,19 @@ const folderOf = (sql: Sql, guild: string, { team_id, film }: Row) => {
     ...(made && { made }),
   };
 };
+
+function sheetOf(sql: Sql, { team_id, film }: Row) {
+  const [asked] = sql
+    .exec<{ request: string }>(
+      "SELECT j.request FROM hone_path_films f JOIN hone_jobs j ON j.id=f.job WHERE f.team_id=? AND f.film=?",
+      team_id,
+      film,
+    )
+    .toArray();
+  const recording = asked && JSON.parse(asked.request).recording;
+  const sheet = recording && iceRink(recording);
+  return sheet && { sheet: { venue: sheet.venue, surface: sheet.surface } };
+}
 
 /** While one is under way nothing else begins, so nothing else wakes the server. */
 export function bodiesWake(sql: Sql) {
@@ -191,6 +207,7 @@ function begin(core: Core, env: Env, guild: string, now: number) {
     // A film that went has no revision: the runner finds that out before it does anything.
     revision: revisionOf(sql, row.team_id, row.film) ?? "",
     closed: closedIn(sql, row.team_id, row.film) ?? [],
+    ...sheetOf(sql, row),
   });
   const [running] = sql
     .exec<Row & { next_at: number }>(
@@ -310,6 +327,7 @@ export async function deliverBodies(core: Core) {
 /**
  * What the runner asks while it works, and its last word. "check" and "done" hold only for the try that is under way, on
  * a film that is as it was when the try began; the end is taken from every try, so that its cost is known.
+ * An end is answered with whether another try may come.
  */
 export function commitBodies(
   storage: DurableObjectStorage,
@@ -330,7 +348,8 @@ export function commitBodies(
       .toArray();
     if (update.action === "end") {
       settleBody(sql, run, update.seconds * computeMicrosPerSecond);
-      if (row?.state !== "running") return true;
+      // False: the film is left without them, also when that is told again.
+      if (row?.state !== "running") return row?.state !== "without";
       const { why } = update;
       // Whatever ended it: once its container began, it was paid for.
       // What the program cannot cut stays so, though no container began.
@@ -351,7 +370,7 @@ export function commitBodies(
         teamId,
         film,
       );
-      return true;
+      return !left;
     }
     // Its answer was lost.
     if (update.action === "done" && row?.state === "done") return true;

@@ -1,9 +1,12 @@
 {
-  "made": "a857b3db93437534:1,1,1,1",
-  "no": "An answer of the judge is only checked; a finite one is used as before, so the record written is the same.",
+  "made": "783b4cc78567b2b5:2,1,1,2",
+  "no": "The learning loop: which networks a film was read with, counting a network, joining stored pieces. A film read with today's networks gives the same record.",
   "places": [
     {
       "gain": "What main made on December 27, 2026"
+    },
+    {
+      "gain": "Both teams told in league games, by cloth and by the numbers each side wears; films from Olympic View gain places, and league films of a known rink gain the scoreboard's part."
     }
   ],
   "puck": [
@@ -19,6 +22,10 @@
   "skeletons": [
     {
       "gain": "What main made on December 27, 2026"
+    },
+    {
+      "gain": "Skeletons for stored 4:1 films: there for 85.3 and 87.3 of 100 of players' time on 398905 and 398908, on the player in 99 and 98 of 100 looks",
+      "shape": "4:1"
     }
   ]
 }

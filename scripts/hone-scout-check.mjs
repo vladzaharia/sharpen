@@ -178,6 +178,7 @@ export async function checkTheirSkating(t) {
       ?.getBoundingClientRect().top;
     return top !== undefined && top >= 0 && top < innerHeight / 2;
   });
+  assert.equal(await page.locator(".hone-strength li").count(), 3);
   assert.ok(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,

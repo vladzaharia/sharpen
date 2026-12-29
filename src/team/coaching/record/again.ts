@@ -342,7 +342,11 @@ export const filmFolder = ({
 }: Pick<Again, "guildId" | "teamId" | "film">) =>
   `replays/${keyOf(guildId, teamId)}/${film}/`;
 
-/** What the files say: the length of a film that is due, or that it never is. It throws when they cannot be read. */
+/**
+ * What the files say: the length of a film that is due, or that it never is. It throws when they cannot be read.
+ * A film four times as wide as high loses numbers when its stored pieces are read again, so it never is. A raise of the
+ * skeletons for its shape is for the job of its bodies alone: "bodies".
+ */
 async function look(
   bucket: R2Bucket,
   guild: string,
@@ -371,8 +375,14 @@ async function look(
   if (!index || !head) return;
   try {
     const film: unknown = JSON.parse(new TextDecoder().decode(index));
+    if (!validReplayManifest(film)) return;
+    const { versions, nets } = readHead(head);
     if (
-      !validReplayManifest(film) ||
+      film.view?.join() === "180,45" &&
+      dueParts(versions, "4:1").includes("skeletons")
+    )
+      return "bodies" as const;
+    if (
       !film.lens ||
       film.view ||
       film.seconds > longest ||
@@ -380,7 +390,6 @@ async function look(
       film.parts.some((part) => part.plain)
     )
       return;
-    const { versions, nets } = readHead(head);
     const code = dueParts(versions).length > 0;
     if (!code && !netsDue(nets, settled)) return;
     return { seconds: film.seconds, forNets: !code };
@@ -489,22 +498,30 @@ export async function deliverAgain(core: Core) {
       // Films read again for a network alone have two hours of a night.
       const kept = storage.kv.get<Spent>("again-nets-night");
       const spent = kept?.until === night.until ? kept.ms : 0;
-      const takes = (found?.seconds ?? 0) * pace * 1000;
       if (!ready) wait(nextNight(now));
       else if (!read) wait(at + later);
-      else if (!order || !found) put(sql, next, "rests", {}, versions);
+      else if (found === "bodies") {
+        // Given up while the program could not cut such a film.
+        sql.exec(
+          "UPDATE hone_bodies SET state='waiting',tries=0,next_at=? WHERE team_id=? AND film=? AND state='without'",
+          at,
+          team_id,
+          film,
+        );
+        put(sql, next, "rests", {}, versions);
+      } else if (!order || !found) put(sql, next, "rests", {}, versions);
       // Without a list, reading a film again for its network is reading for nothing.
       else if (found.forNets && !listed) wait(at + later);
       else if (
         !fitsNight(found.seconds, Date.now(), night.until) ||
-        (found.forNets && spent + takes > netsAtNight)
+        (found.forNets && spent + found.seconds * pace * 1000 > netsAtNight)
       )
         wait(nextNight(now));
       else {
         if (found.forNets)
           storage.kv.put<Spent>("again-nets-night", {
             until: night.until,
-            ms: spent + takes,
+            ms: spent + found.seconds * pace * 1000,
           });
         // The last try goes without the learned networks the earlier ones had:
         // if it finishes, they were why those did not.

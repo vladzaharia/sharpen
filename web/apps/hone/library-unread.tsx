@@ -5,9 +5,9 @@ import { Slab } from "../../../packages/ui/src/slab";
 import {
   COACHING,
   DRILLS,
+  GAME_FILM,
   GAME_FOCUS,
   GAME_PREP,
-  GAME_REPLAYS,
   GOALIE_TRAINING,
   GROUP_PLAN,
   HEAD_TO_HEAD,
@@ -33,6 +33,7 @@ import type { Visit } from "./data";
 import { FilmStyles } from "./film/styles";
 import css from "./library.css?url";
 import { PlusMark } from "./mark";
+import { trainingSign } from "./on-ice";
 
 type Head = {
   sign: ReactElement;
@@ -71,7 +72,7 @@ function headOf(
     case "goalies":
       return detail === "findings"
         ? plus(REVIEWS, "reviews")
-        : at(<Layers />, GOALIE_TRAINING, words);
+        : at(trainingSign(GOALIE_TRAINING), GOALIE_TRAINING, words);
     case "sessions":
       return at(
         <Layers />,
@@ -117,7 +118,7 @@ function headOf(
     case "watch":
       return plus(REVIEWED_CLIPS, "clips");
     case "replays":
-      return plus(GAME_REPLAYS, "replays", "black");
+      return plus(GAME_FILM, "replays", "black");
     case "prep":
       return plus(staff ? OPPONENT_BRIEF : GAME_PREP, "game prep");
     case "findings":
@@ -131,12 +132,9 @@ function headOf(
     case "matchups":
       return plus(HEAD_TO_HEAD, "head to head");
     default:
-      return at(
-        <Target />,
-        product,
-        product,
-        product === HONE_PLUS ? "teal" : "accent",
-      );
+      return product === HONE_PLUS
+        ? plus(product, product)
+        : at(<Target />, product, product);
   }
 }
 

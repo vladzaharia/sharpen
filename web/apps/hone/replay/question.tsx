@@ -12,7 +12,7 @@ import { answerWords } from "./answer-words";
 import type { Asked } from "./asked";
 import { stamps } from "./clock";
 import { JerseyFrames } from "./jersey-frames";
-import { stack } from "./lines";
+import { headline, stack } from "./lines";
 import { type Moment, Next, Seen } from "./moments";
 import { Breakdown, Highlight, Name } from "./plays";
 import { questions } from "./stops";
@@ -172,7 +172,8 @@ function Ask({
 }) {
   const { next, stops } = desk;
   const { said, say, side, turn } = asked;
-  const [before, decision, after] = questions[moment.key];
+  const [before, asks, after] = questions[moment.key];
+  const decision = headline(asks);
   const wide = useWide();
   const lines = useMemo(
     () => (wide ? stack(decision, 350, 230) : stack(decision, 358, 118)),

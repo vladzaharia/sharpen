@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import heapq
+import itertools
 import unittest
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from typing import Any
 from unittest import mock
 
@@ -13,7 +14,7 @@ from record_made_up import map_spots
 from vision.record import teams
 from vision.record.form import UNNAMED
 from vision.record.paths import ALIKE, Way, Ways
-from vision.record.teams import Split, five, lopsided, split, told_paths
+from vision.record.teams import Reads, Split, five, lopsided, split, told_paths
 from vision.sweater import Color, Trunk, Worn
 
 BLACK, WHITE, GRAY, NAVY = int(Color.BLACK), int(Color.WHITE), int(Color.GRAY), int(Color.NAVY)
@@ -96,22 +97,38 @@ class Game:
         return [(at / 10, map_spots(rows)) for at, rows in seen.items()]
 
 
-def _shifts(*on: tuple[int, ...]) -> tuple[Ways, Worn]:
-    """So many in each of some shades, twenty units apart, in every shift of 40 seconds."""
+def _shifts(*on: tuple[int, ...], shades: Sequence[int] = (20, 45, 70, 95)) -> tuple[Ways, Worn]:
+    """So many in each of these shades in every shift of 40 seconds."""
     found: Ways = {}
     worn: Worn = {}
     for shift, some in enumerate(on):
         t = np.arange(400 * shift, 400 * shift + 400)
-        for shade in np.repeat(20 + 25 * np.arange(len(some)), some).tolist():
+        for shade in np.repeat(shades[: len(some)], some).tolist():
             ident = len(found) + 1
             found[ident] = Way(int(t[0]), int(t[-1]), [t], kind="skater", sure=70, reach=80.0)
             worn[ident] = [(0, _trunk(shade))] * 40
     return found, worn
 
 
+def _reads(wears: Sequence[Sequence[int]], *on: tuple[int, ...], how: float = 0.95) -> Reads:
+    """Three readings of everybody in these shifts, who wear the numbers of their shade by
+    turns."""
+    out: dict[int, list[tuple[float, int, float]]] = {}
+    turn = [itertools.cycle(some) for some in wears]
+    ident = 0
+    for shift, some in enumerate(on):
+        for shade, n in enumerate(some):
+            for _ in range(n):
+                ident += 1
+                if wears[shade]:
+                    number = next(turn[shade])
+                    out[ident] = [(40 * shift + second, number, how) for second in (5, 6, 30)]
+    return out
+
+
 class Splits(unittest.TestCase):
     def _of(self, game: Game) -> Split:
-        told = split(game.found, game.worn)
+        told = split(game.found, game.worn, {})
         assert isinstance(told, Split), told
         one, two = told.codes
         self.assertLess(one, two)
@@ -158,7 +175,7 @@ class Splits(unittest.TestCase):
             with self.subTest(seed=seed):
                 shades = {A: _shade(22), B: _shade(22)}
                 game = Game(shades, {A: BLACK, B: BLACK}, seed=seed, moments=HOUR)
-                self.assertEqual(split(game.found, game.worn), "mixed")
+                self.assertEqual(split(game.found, game.worn, {}), "mixed")
 
     def test_every_skater_in_another_color_has_no_sides(self) -> None:
         for by_chance in (False, True):
@@ -171,13 +188,17 @@ class Splits(unittest.TestCase):
                         moments=HOUR,
                         by_chance=by_chance,
                     )
-                    self.assertEqual(split(game.found, game.worn), "mixed")
+                    # Everybody shows a number, and none is one shade's alone.
+                    reads = {
+                        i: [(way.first / 10, i % 23, 0.95)] * 3 for i, way in game.found.items()
+                    }
+                    self.assertEqual(split(game.found, game.worn, reads), "mixed")
 
     def test_shades_that_make_five_a_side_by_luck_run_into_each_other(self) -> None:
         for seed in (1054, 1065):
             with self.subTest(seed=seed):
                 game = Game({A: _any_shade, B: _any_shade}, {}, seed=seed, moments=HOUR)
-                self.assertEqual(split(game.found, game.worn), "close")
+                self.assertEqual(split(game.found, game.worn, {}), "close")
 
     def test_halves_of_the_film_that_tell_other_teams_have_no_sides(self) -> None:
         # Four shades, always five in the first two and five in the first and third: both
@@ -189,47 +210,175 @@ class Splits(unittest.TestCase):
                 on[0] -= 1
                 on[1 + shift // 3 % 2] += 1
             shifts.append(tuple(on))
-        self.assertEqual(split(*_shifts(*shifts)), "unsure")
+        self.assertEqual(split(*_shifts(*shifts), {}), "unsure")
 
     def test_the_teams_of_one_half_are_judged_on_the_other(self) -> None:
         # By turns for two minutes the first two shades are five, or the first and third.
         # Each is two teams where it was chosen, and none in the other half.
         one = (4, 1, 4, 1), (4, 1, 1, 4), (1, 4, 4, 1)
         other = tuple((a, c, b, d) for a, b, c, d in one)
-        self.assertEqual(split(*_shifts(*(5 * (*one, *other)))), "mixed")
+        self.assertEqual(split(*_shifts(*(5 * (*one, *other))), {}), "mixed")
+
+    def _shades(
+        self, shades: Sequence[int], on: Sequence[tuple[int, ...]], reads: Reads
+    ) -> list[int | None]:
+        """The side of each shade, the first one's named 0."""
+        found, cloth = _shifts(*on, shades=shades)
+        told = split(found, cloth, reads)
+        assert isinstance(told, Split), told
+        shade = [n for some in on for n, many in enumerate(some) for _ in range(many)]
+        of: dict[int, set[int | None]] = {}
+        for ident, n in enumerate(shade, 1):
+            of.setdefault(n, set()).add(told.side.get(ident))
+        sides = [side for _, [side] in sorted(of.items())]
+        first = next(side for side in sides if side is not None)
+        return [None if side is None else side ^ first for side in sides]
+
+    def test_officials_are_not_taken_for_a_shade_of_a_team(self) -> None:
+        # One side in two shades, six in view with the goalie, and two officials: the
+        # officials and one of the shades are nearer to five.
+        shades, on = (20, 30, 55, 90), [(3, 3, 2, 5)] * 30
+        self.assertIn(self._shades(shades, on, {})[2], (0, 1))
+        dark, light = range(1, 11), range(11, 21)
+        self.assertEqual(
+            self._shades(shades, on, _reads((dark, dark, (), light), *on)), [0, 0, None, 1]
+        )
+
+    def test_a_pile_with_hardly_a_number_is_nobodys_though_it_makes_five(self) -> None:
+        shades, on = (20, 35, 50, 90), [(4, 2, 1, 5)] * 30
+        self.assertEqual(self._shades(shades, on, {}), [0, None, 0, 1])
+        reads = dict(_reads((range(1, 11), range(11, 21), (), range(21, 31)), *on))
+        for numbered, side in ((0, None), (6, None), (8, 0)):  # Of thirty.
+            with self.subTest(numbered=numbered):
+                some = {12 * n + 7: [(40.0 * n, 40 + n, 0.95)] * 3 for n in range(numbered)}
+                self.assertEqual(self._shades(shades, on, {**reads, **some}), [0, None, side, 1])
+
+    def test_a_shade_with_the_numbers_of_one_side_is_that_sides(self) -> None:
+        shades, on = (20, 40, 90), [(4, 2, 5)] * 30
+        dark, light = range(1, 11), range(11, 21)
+        self.assertEqual(self._shades(shades, on, {}), [0, None, 1])
+        self.assertEqual(self._shades(shades, on, _reads((dark, dark, light), *on)), [0, 0, 1])
+        # Numbers that nobody wears elsewhere, or both sides do, say nothing of whose it is.
+        self.assertEqual(
+            self._shades(shades, on, _reads((dark, range(30, 40), light), *on)), [0, None, 1]
+        )
+        both = _reads((dark, dark, range(4, 21)), *on)
+        self.assertEqual(self._shades(shades, on, both), [0, None, 1])
+
+    def test_the_numbers_say_whose_a_shade_is_when_five_cannot(self) -> None:
+        shades, on = (20, 40, 60, 90), [(4, 1, 2, 4)] * 30
+        dark, light = range(1, 11), range(11, 21)
+        for wears, side in ((dark[:3], 0), (light[:3], 1)):
+            with self.subTest(side=side):
+                reads = _reads((dark, wears, (), light), *on)
+                self.assertEqual(self._shades(shades, on, reads), [0, side, None, 1])
+
+    def _small(self, wears: Sequence[int], dark: Sequence[int] = range(1, 11)) -> int | None:
+        """The side of one man in a shade of his own, who by five a side is on the dark one."""
+        shades, on = (20, 40, 47, 90), [(5, 0, 2, 5), (4, 1, 2, 4), (4, 1, 2, 5)] * 10
+        self.assertEqual(self._shades(shades, on, {}), [0, 0, None, 1])
+        reads = _reads((dark, wears, (), range(11, 21)), *on)
+        a, side, official, b = self._shades(shades, on, reads)
+        self.assertEqual((a, official, b), (0, None, 1))
+        return side
+
+    def test_the_number_of_one_person_moves_no_shade(self) -> None:
+        # The light side wears 11 to 20 too, or 11 was read wrong.
+        self.assertEqual(self._small((11,)), 0)
+        self.assertEqual(self._small((*[11] * 9, 1)), 0)
+        self.assertEqual(self._small((11, 12)), 0)
+        self.assertEqual(self._small((*[11, 12] * 9, 13)), 0)  # The third in one shift only.
+        self.assertEqual(self._small((11, 12, 13)), 1)
+
+    def test_a_number_read_wrong_now_and_then_does_not_hide_whose_a_shade_is(self) -> None:
+        self.assertEqual(self._small((*[11, 12, 13] * 3, 1)), 1)
+        dark = (*[*range(1, 11)] * 6, 11, 12, 13)
+        self.assertEqual(self._small((11, 12, 13), dark), 1)
+
+    def test_officials_read_as_numbers_of_one_side_now_and_then_stay_nobodys(self) -> None:
+        shades, on = (20, 90, 55), [(5, 5, 2)] * 30
+        reads = _reads((range(1, 11), range(11, 21), ()), *on)
+        some = {12 * n + 11: [(40.0 * n, 11 + n % 3, 0.95)] * 3 for n in range(10)}
+        self.assertEqual(self._shades(shades, on, {**reads, **some}), [0, 1, None])
+
+    def test_a_shade_first_worn_late_but_read_without_a_number_is_nobodys(self) -> None:
+        shades, on = (20, 35, 50, 90), [(5, 2, 0, 5)] * 5 + [(4, 2, 1, 5)] * 25
+        self.assertEqual(self._shades(shades, on, {}), [0, None, 0, 1])
+        reads = _reads((range(1, 11), range(11, 21), (), range(21, 31)), *on)
+        self.assertEqual(self._shades(shades, on, reads), [0, None, None, 1])
+
+    def test_readings_that_are_unsure_or_do_not_agree_say_nothing(self) -> None:
+        shades, on = (20, 40, 90), [(4, 2, 5)] * 30
+        numbers = range(1, 11), range(1, 11), range(11, 21)
+        self.assertEqual(self._shades(shades, on, _reads(numbers, *on, how=0.89)), [0, None, 1])
+        reads = _reads(numbers, *on)
+        mixed = {i: [*some, (some[0][0], 50, 0.95), (1, 60, 0.95)] for i, some in reads.items()}
+        self.assertEqual(self._shades(shades, on, mixed), [0, None, 1])
+        few = {i: some[:2] for i, some in reads.items()}
+        self.assertEqual(self._shades(shades, on, few), [0, None, 1])
+
+    def test_a_few_minutes_with_a_number_say_nothing(self) -> None:
+        dark, light = (1, 2, 3), (4, 5, 6)
+        for shades, on, wears, side in (
+            ((20, 35, 50, 90), (4, 2, 1, 5), (dark, (7, 8, 9), (), light), [0, None, 0, 1]),
+            ((20, 40, 90), (4, 2, 5), (dark, dark, light), [0, None, 1]),
+        ):
+            with self.subTest(on=on):
+                reads = _reads(wears, *[on] * 30)
+                self.assertNotEqual(self._shades(shades, [on] * 30, reads), side)
+                few = {ident: some for ident, some in reads.items() if ident % 9 == 0}
+                self.assertEqual(self._shades(shades, [on] * 30, few), side)
+
+    def test_a_shade_worn_after_the_last_reading_is_still_a_teams(self) -> None:
+        # The light changes when half of the film is read.
+        shades, before, after = (20, 45, 70, 95), [(5, 2, 0, 5)] * 15, [(0, 2, 5, 5)] * 15
+        reads = _reads((range(1, 11), (), (), range(11, 21)), *before)
+        self.assertEqual(self._shades(shades, before + after, reads), [0, None, 0, 1])
+
+    def test_a_team_that_never_shows_a_number_has_no_side(self) -> None:
+        shades, on = (20, 90), [(5, 5)] * 30
+        self.assertEqual(self._shades(shades, on, {}), [0, 1])
+        self.assertEqual(
+            split(*_shifts(*on, shades=shades), _reads((range(1, 11), ()), *on)), "mixed"
+        )
+        # Nor when only one pile has numbers, however many there are.
+        on = [(5, 2, 1, 1, 1)] * 30
+        found, worn = _shifts(*on, shades=(20, 50, 65, 80, 95))
+        reads = _reads((range(1, 11), (), (), (), ()), *on)
+        self.assertEqual(split(found, worn, reads), "mixed")
 
     def test_two_even_sides_with_too_many_in_a_third_cloth_have_no_sides(self) -> None:
-        self.assertIsInstance(split(*_shifts(*[(4, 2, 4)] * 30)), Split)
-        self.assertEqual(split(*_shifts(*[(4, 4, 4)] * 30)), "open")
+        self.assertIsInstance(split(*_shifts(*[(4, 2, 4)] * 30), {}), Split)
+        self.assertEqual(split(*_shifts(*[(4, 4, 4)] * 30), {}), "open")
 
     def test_the_teams_of_the_whole_film_are_judged_too(self) -> None:
         game = Game({A: _shade(88), B: _shade(24)}, {})
         fine: Any = (0.2, (5.0, 5.0), None)
         with mock.patch.object(teams, "weigh", side_effect=[fine, fine, (0.2, (5, 3), "uneven")]):
-            self.assertEqual(split(game.found, game.worn), "uneven")
+            self.assertEqual(split(game.found, game.worn, {}), "uneven")
 
     def test_a_few_minutes_have_no_half_to_judge_by(self) -> None:
         game = Game({A: _shade(88), B: _shade(24)}, {}, moments=6 * MINUTE)
-        self.assertEqual(split(game.found, game.worn), "short")
+        self.assertEqual(split(game.found, game.worn, {}), "short")
 
     def test_a_warm_up_has_no_sides(self) -> None:
         # All twenty are out there at once.
         a, b = (Game({A: _shade(88), B: _shade(24)}, {}, seed=n) for n in (1, 2))
         found = {**a.found, **{i + 1000: way for i, way in b.found.items()}}
         worn = {**a.worn, **{i + 1000: some for i, some in b.worn.items()}}
-        self.assertEqual(split(found, worn), "short")
+        self.assertEqual(split(found, worn, {}), "short")
 
     def test_no_cloth_and_no_paths_have_no_sides(self) -> None:
         game = Game({A: _shade(88), B: _shade(24)}, {})
-        self.assertEqual(split(game.found, {}), "short")
-        self.assertEqual(split({}, {}), "short")
+        self.assertEqual(split(game.found, {}, {}), "short")
+        self.assertEqual(split({}, {}, {}), "short")
 
     def test_the_same_game_gives_the_same_sides_in_any_order(self) -> None:
         game = Game({A: _shade(60), B: _shade(48), OFFICIAL: _shade(75)}, {A: GRAY, B: GRAY})
         first = self._of(game)
-        self.assertEqual(split(game.found, game.worn), first)
+        self.assertEqual(split(game.found, game.worn, {}), first)
         found = dict(reversed(game.found.items()))
-        self.assertEqual(split(found, dict(reversed(game.worn.items()))), first)
+        self.assertEqual(split(found, dict(reversed(game.worn.items())), {}), first)
 
     def test_a_side_has_a_colors_name_only_if_its_cloth_has_it_and_the_others_has_not(self) -> None:
         # The light team's name and the dark one's.
@@ -276,12 +425,14 @@ class Splits(unittest.TestCase):
         ):
             with self.subTest(kind=kind, shade=shade):
                 way = Way(0, MOMENTS - 1, [np.arange(MOMENTS)], kind=kind, sure=70)
-                told = split({**game.found, 900: way}, {**game.worn, 900: [(0, _trunk(shade))] * 9})
+                worn = {**game.worn, 900: [(0, _trunk(shade))] * 9}
+                told = split({**game.found, 900: way}, worn, {})
                 assert isinstance(told, Split), told
                 self.assertEqual(told.side.pop(900, None), side)
                 # And he changes nothing of the choice or its judgment.
                 self.assertEqual(told, first)
-        unseen = split({**game.found, 900: way}, {**game.worn, 900: [(0, _trunk(84))] * 4})
+        worn = {**game.worn, 900: [(0, _trunk(84))] * 4}
+        unseen = split({**game.found, 900: way}, worn, {})
         self.assertEqual(unseen, first)
 
 
@@ -299,7 +450,7 @@ class Told(unittest.TestCase):
         names = {A: WHITE, OFFICIAL: WHITE}
         game = Game({A: _shade(88), B: _shade(24), OFFICIAL: _shade(58)}, names)
         looks = [*game.looks(names), (MOMENTS / 10, None)]
-        told = told_paths(looks, game.found, game.worn)
+        told = told_paths(looks, game.found, game.worn, {})
         self.assertEqual((told.by_cloth, told.why), (True, ()))
         [other] = {told.sides["a"], told.sides["b"]} - {WHITE}
         code = {A: WHITE, B: other, OFFICIAL: 0}
@@ -320,7 +471,7 @@ class Told(unittest.TestCase):
         names = {A: WHITE, B: NAVY}
         game = Game({A: _shade(88), B: _shade(24)}, names)
         looks = game.looks(names)
-        told = told_paths(looks, game.found, {})
+        told = told_paths(looks, game.found, {}, {})
         self.assertEqual((told.sides, told.by_cloth, told.why), ({"a": 1, "b": NAVY}, False, ()))
         self.assertIs(told.looks, looks)
         self.assertEqual(
@@ -337,7 +488,7 @@ class Told(unittest.TestCase):
             game.worn[ident] = [(name, _trunk(shade))] * 40
             for _, spots in looks:
                 spots.extend(map_spots([[ident, 0, 0, 40, 90, 0, 0, -1, 0, name]]))
-        told = told_paths(looks, game.found, game.worn)
+        told = told_paths(looks, game.found, game.worn, {})
         self.assertTrue(told.by_cloth)
         side = {row[0]: row[3] for row in told.rows}
         cloth = {side[i]: {name for name, _ in told.worn[i]} for i in (901, 902)}
@@ -371,7 +522,7 @@ class Told(unittest.TestCase):
         cases["less than a minute"] = clip
         for what, game in cases.items():
             with self.subTest(what):
-                told = told_paths(game.looks(names), game.found, {})
+                told = told_paths(game.looks(names), game.found, {}, {})
                 self.assertEqual((told.sides, told.why), ({"a": WHITE, "b": NAVY}, ()))
                 side = {i: "ab"[t] for i, t in game.team.items() if t < 2}
                 self.assertEqual({row[0]: row[3] for row in told.rows if row[3]}, side)
@@ -381,7 +532,7 @@ class Told(unittest.TestCase):
         game = Game({A: _shade(88), B: _shade(24)}, names)
         dealt = np.random.default_rng(1).integers(0, 2, len(game.team)).tolist()
         game.team = dict(zip(game.team, dealt, strict=True))
-        told = told_paths(game.looks(names), game.found, {})
+        told = told_paths(game.looks(names), game.found, {}, {})
         self.assertEqual(told.sides, {"a": None, "b": None})
         self.assertEqual({row[3] for row in told.rows}, {None})
         self.assertEqual(told.why, ("short", "mixed"))

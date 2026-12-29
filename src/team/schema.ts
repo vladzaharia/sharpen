@@ -5,6 +5,7 @@ import { handoverSchema } from "./captain/handover-store";
 import { initAdvice } from "./coaching/advice";
 import { initBodyBudget, initBudget } from "./coaching/budget";
 import { initClipDrawings, initClipSends } from "./coaching/clip-sends";
+import { initFeedback } from "./coaching/feedback-read";
 import { initFilmNames } from "./coaching/film-hints";
 import { initForgotten, marksOfGames } from "./coaching/forgotten";
 import { initPractice } from "./coaching/practice";
@@ -2745,5 +2746,26 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     // The stops of a game's film that can be goals, and the score sheet's goals tied to them.
     name: "team-0127-goal-moments",
     run: initGoals,
+  },
+  {
+    // What a model made of a comment, in closed codes alone.
+    name: "team-0128-feedback",
+    run: initFeedback,
+  },
+  {
+    // How many were said to come to a game before it, how many came, and the counts that number is made from.
+    name: "team-0129-who-comes",
+    run(sql) {
+      sql.exec(`CREATE TABLE IF NOT EXISTS who_comes_looks (
+        game_id TEXT NOT NULL, team_id TEXT NOT NULL, look INTEGER NOT NULL, at INTEGER NOT NULL,
+        will INTEGER NOT NULL, ins INTEGER NOT NULL, average INTEGER NOT NULL, came INTEGER,
+        PRIMARY KEY (game_id, look))`);
+      sql.exec(
+        "CREATE INDEX IF NOT EXISTS who_comes_looks_team ON who_comes_looks (team_id, look)",
+      );
+      sql.exec(`CREATE TABLE IF NOT EXISTS who_comes (
+        team_id TEXT PRIMARY KEY, format INTEGER NOT NULL, counted_at INTEGER NOT NULL, counts TEXT NOT NULL,
+        silent INTEGER NOT NULL DEFAULT 0)`);
+    },
   },
 ];

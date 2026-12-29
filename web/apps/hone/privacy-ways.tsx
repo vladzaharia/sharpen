@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
+import { ChevronRight } from "lucide-react";
 import { useState } from "react";
-import { Button } from "../../../packages/ui/src";
+import { Button, ListRow, RowList } from "../../../packages/ui/src";
 import { HONE_PRIVACY, HONE_PRIVACY_CHANGED, PRIVACY } from "../../../src/copy";
 import { playerPaths } from "../../routes";
 import { scopedSearch } from "../../workspace";
@@ -31,9 +32,13 @@ export function PrivacyFoot({
             <Button onClick={open}>Read</Button>
           </div>
         ) : (
-          <Button variant="quiet" onClick={open}>
-            {PRIVACY}
-          </Button>
+          <RowList label={PRIVACY} cells={{ fact: true }}>
+            <ListRow
+              open={<button type="button" onClick={open} />}
+              name={PRIVACY}
+              fact={<ChevronRight aria-hidden />}
+            />
+          </RowList>
         ))}
     </div>
   );

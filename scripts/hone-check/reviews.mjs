@@ -119,6 +119,13 @@ export async function player(t, traffic) {
   await clips(t, traffic);
   await page.getByText("Staggered entry", { exact: true }).first().waitFor();
   await page.getByRole("button", { name: /^Start drill/ }).click();
+  await button(page, "Pause").waitFor();
+  // With the run forgotten, the address opens the drill's page.
+  await page.evaluate(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+  await page.goto(page.url());
   await heading(page, "Staggered entry");
   await button(page, "Add to plan").waitFor();
   if (t.size[0] === "tablet") await capture(t, "drill");
@@ -280,7 +287,7 @@ export async function finalReview(t, traffic) {
   await button(page, "Report a wrong jersey").click();
   await page.getByRole("dialog", { name: "Wrong jersey?" }).waitFor();
   assert.equal(traffic.writes.length, 0);
-  await button(page, "Hide observations").click();
+  await button(page, "Hide plays").click();
   await page.getByText(/Nothing from\s*this game yet/).waitFor();
   assert.equal(
     await page.getByRole("heading", { name: "Video estimates" }).count(),
@@ -351,7 +358,7 @@ export async function skatingReview(t, traffic) {
   await game.click();
   await unfold(page, "Skating");
   await heading(page, "Shifts");
-  const teamNotes = page.getByRole("region", { name: "Team observations" });
+  const teamNotes = page.getByRole("region", { name: "Team positioning" });
   await positioning.getByText("2 examples").waitFor();
   // The team's notes are read behind "Reviews", not on a player's own.
   assert.equal(await teamNotes.count(), 0);
@@ -394,7 +401,7 @@ export async function skatingReview(t, traffic) {
   await button(page, "Reviews").click();
   await heading(page, "Reviews");
   await page.getByText(asSaid("The defender closes on the wall.")).waitFor();
-  await unfold(page, "Team observations");
+  await unfold(page, "Team positioning");
   await teamNotes.getByText("3 examples").waitFor();
   await teamNotes.getByRole("combobox").click();
   await page
@@ -450,7 +457,7 @@ export async function skatingReview(t, traffic) {
   await heading(page, "Reviews");
   await unfold(page, "Skating");
   await button(page, "Report a wrong jersey").click();
-  await button(page, "Hide observations").click();
+  await button(page, "Hide plays").click();
   await page.locator(".hone-skate-line").waitFor({ state: "detached" });
   assert.equal(await positioning.count(), 0);
   assert.equal(traffic.writes[0]?.action, "dispute");

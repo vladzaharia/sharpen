@@ -35,10 +35,29 @@
     z-index: 4;
     pointer-events: none;
   }
+  /* A tablet's page keeps a wider edge at its foot. */
+  @media (min-width: 48em) {
+    .hone-workout--cover .hone-workout__open {
+      --foot-edge: 88px;
+    }
+  }
   /* The movement's slant climbs under them: it starts that much lower. */
-  @media (min-width: 37.5em) and (max-width: 68.74em) {
+  @media (max-width: 68.74em) {
     .hone-workout--cover .ui-band__line {
-      margin-block-end: calc(var(--rise) * 0.6);
+      margin-block-end: calc(var(--rise) * 0.72);
+    }
+    /* What the head took, the screen below it gives back. */
+    .hone-workout--cover .hone-workout__open {
+      min-block-size: calc(
+        100svh -
+        var(--head, 56px) -
+        var(--safe-top, 0px) -
+        var(--foot-edge, 64px) -
+        var(--rise) *
+        0.72 -
+        var(--dock, 64px) -
+        var(--safe-bottom, 0px)
+      );
     }
   }
   .hone-workout__corner {
@@ -443,6 +462,10 @@
     block-size: 28px;
     stroke-width: 2.4;
   }
+  /* It ends where the dial's plus above it ends. */
+  .hone-workout__pause {
+    inline-size: 100%;
+  }
   .hone-workout__pause svg {
     inline-size: 36px;
     block-size: 36px;
@@ -716,13 +739,9 @@
     stroke-width: 2.4;
   }
 
-  /* Done: the light is on. */
   /* The page is light in every theme, and so its black button has light words. */
   .hone-workout--done .hone-library__foot .button.button--primary {
     --button-ink: var(--on-ink);
-  }
-  .hone-workout--done .hone-library__top > .ui-band__field .ui-band__sign {
-    color: var(--hone);
   }
   .hone-workout__did {
     container: hone-did / inline-size;
@@ -917,6 +936,10 @@
         padding-block-end: 0;
         clip-path: none;
       }
+      /* The paint ends with the window, not above the page's own edge. */
+      .hone-workout:has(.hone-workout__open) {
+        margin-block-end: -24px;
+      }
       .hone-workout__deck--empty {
         max-inline-size: 560px;
       }
@@ -929,7 +952,7 @@
         grid-template:
           "stage deck" minmax(420px, 1fr) "strip deck" auto /
           minmax(0, 1fr) var(--wide);
-        margin: calc(6px - var(--fall)) calc(var(--pad-r) * -1) 0
+        margin: calc(22px - var(--fall)) calc(var(--pad-r) * -1) 0
           calc(var(--pad) * -1);
       }
       /* An open side cuts the right edge: the controls end before the cut. */
