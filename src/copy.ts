@@ -2657,6 +2657,9 @@ export const RATING_TOPICS: Record<Theme, string> = {
   helpful: "Helpful",
   other: "Not about the advice",
 };
+/** The chip for comments that no topic was given to yet. */
+export const NOT_READ = "Not read";
+export const notReadSince = (day: string) => `Not read since ${day}`;
 export const IDEA_VERDICTS = {
   help: "Would help",
   not: "Would not help",

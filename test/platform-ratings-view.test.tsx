@@ -127,7 +127,7 @@ describe("the operator's page of ratings", () => {
     ]);
   });
 
-  it("counts the topics of the comments read, and states the idea note once", () => {
+  it("counts the topics of all comments, not only those loaded, and states the idea note once", () => {
     const comment = {
       kind: "play",
       role: "player",
@@ -148,6 +148,11 @@ describe("the operator's page of ratings", () => {
     const said = words(
       read({
         comments: [comment, { ...comment, topic: null }],
+        topics: [
+          { topic: null, count: 4 },
+          { topic: "unclear", count: 3 },
+          { topic: "wrong_person", count: 9 },
+        ],
         ideas: [idea, idea].map((one) => ({
           ...one,
           comments: [...one.comments],
@@ -155,12 +160,35 @@ describe("the operator's page of ratings", () => {
       }),
     );
     const chips = said.map((line) => line.trim()).filter(Boolean);
-    expect(chips.slice(chips.indexOf("All"), chips.indexOf("All") + 4)).toEqual(
-      ["All", "2", "Wrong player", "1"],
+    expect(chips.slice(chips.indexOf("All"), chips.indexOf("All") + 8)).toEqual(
+      ["All", "16", "Wrong player", "9", "Unclear", "3", "Not read", "4"],
     );
     expect(said.filter((line) => line.startsWith("A model"))).toHaveLength(1);
     // An idea's comments stand only once its row is opened.
     expect(said).not.toContain("That was 17");
+  });
+
+  it("says since which day no comment was read, and nothing otherwise", () => {
+    const page = read({
+      comments: [
+        {
+          kind: "play",
+          role: "player",
+          verdict: "down",
+          reason: null,
+          words: "Not me",
+          day: "2026-12-27",
+          topic: null,
+          contradicts: false,
+          since: null,
+        },
+      ],
+      topics: [{ topic: null, count: 1 }],
+    });
+    expect(words({ ...page, unreadSince: "2026-12-24" })).toContain(
+      "Not read since Dec 24",
+    );
+    expect(words(page).join()).not.toContain("Not read since");
   });
 
   it("keeps the comments when the sums did not come, and says what is missing", () => {

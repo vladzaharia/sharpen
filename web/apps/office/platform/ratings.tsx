@@ -1,10 +1,18 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
 import { useState } from "react";
-import { Button, Chips, ListRow, RowList } from "../../../../packages/ui/src";
+import {
+  Badge,
+  Button,
+  Chips,
+  ListRow,
+  RowList,
+} from "../../../../packages/ui/src";
 import {
   IDEA_VERDICTS,
   IDEAS_NOTE,
+  NOT_READ,
+  notReadSince,
   RATING_REASONS,
   RATING_TOPICS,
   RATINGS_HEADING,
@@ -236,19 +244,27 @@ export function Ratings({
   const comments = pages.flatMap((page) => page.comments);
   const missed = pages.some((page) => page.missed);
   const ideas = pages[0]?.ideas ?? [];
+  const unreadSince = pages[0]?.unreadSince;
   const [picked, setPicked] = useState("all");
-  const topics = Object.entries(RATING_TOPICS)
-    .map(([value, label]) => ({
-      value,
-      label,
-      count: comments.filter((one) => one.topic === value).length,
-    }))
-    .filter((one) => one.count)
-    .sort((a, b) => b.count - a.count);
+  // Counted by the server over every comment, loaded here or not.
+  const counted = pages[0]?.topics ?? [];
+  const unread = counted.find((one) => one.topic === null)?.count;
+  const topics = [
+    ...counted
+      .flatMap(({ topic, count }) =>
+        topic
+          ? [{ value: String(topic), label: RATING_TOPICS[topic], count }]
+          : [],
+      )
+      .sort((a, b) => b.count - a.count),
+    ...(unread ? [{ value: "unread", label: NOT_READ, count: unread }] : []),
+  ];
   // A topic that a later read no longer holds narrows nothing.
   const topic = topics.some(({ value }) => value === picked) ? picked : "all";
   const shown =
-    topic === "all" ? comments : comments.filter((one) => one.topic === topic);
+    topic === "all"
+      ? comments
+      : comments.filter((one) => (one.topic ?? "unread") === topic);
   if (!comments.length && !missed && !more) {
     if (!counts) return <FailedRead what="ratings" retry={again} />;
     if (!counts.length)
@@ -268,7 +284,14 @@ export function Ratings({
   );
   const right = (comments.length > 0 || missed || more) && (
     <section className="platform-section">
-      <h2>Comments</h2>
+      <div className="platform-head">
+        <h2>Comments</h2>
+        {unreadSince && (
+          <Badge tone="warning">
+            {notReadSince(onDay(unreadSince, today))}
+          </Badge>
+        )}
+      </div>
       {missed && <FailedRead strip what="comments" retry={again} />}
       {topics.length > 0 && (
         <Chips
@@ -277,12 +300,16 @@ export function Ratings({
           value={[topic]}
           onChange={([value]) => setPicked(value ?? "all")}
           options={[
-            { value: "all", label: "All", count: comments.length },
+            {
+              value: "all",
+              label: "All",
+              count: counted.reduce((sum, one) => sum + one.count, 0),
+            },
             ...topics,
           ]}
         />
       )}
-      {comments.length > 0 && (
+      {shown.length > 0 && (
         <Comments comments={shown} counts={counts} today={today} />
       )}
       {more && (

@@ -382,6 +382,13 @@ try {
           comments: ["Way past what I can skate."],
         },
       ],
+      // Every comment is counted, also the ones that are not loaded.
+      topics: [
+        { topic: "wrong_person", count: 9 },
+        { topic: "disagree", count: 4 },
+        { topic: null, count: 3 },
+      ],
+      unreadSince: null,
       next: null,
       missed: false,
     };
@@ -1938,6 +1945,7 @@ try {
       await page.getByRole("button", { name: /^Disagreed/ }).click();
       assert.equal((await lines()).length, 1);
       await page.getByRole("button", { name: /^All/ }).click();
+      await page.getByRole("button", { name: /^Not read/ }).waitFor();
       const idea = page.getByRole("button", { name: /^Name a sweater/ });
       await idea.click();
       await page
@@ -1946,7 +1954,16 @@ try {
       await noOverflow("ratings, idea open");
       await page.screenshot({ path: `${output}/ratings-open-${name}.png` });
       const filled = ratings;
-      ratings = { counts: [], comments: [], next: null, missed: false };
+      ratings = { ...filled, unreadSince: daysAgo(4) };
+      await shows("not-read-since", `Not read since ${said(4)}`);
+      ratings = {
+        counts: [],
+        comments: [],
+        topics: [],
+        unreadSince: null,
+        next: null,
+        missed: false,
+      };
       await shows("empty", "No ratings yet");
       ratings = null;
       await shows("unread", "Couldn’t load ratings");
