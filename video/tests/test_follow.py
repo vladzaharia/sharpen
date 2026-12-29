@@ -620,6 +620,7 @@ class PinTests(MadeUpLine):
             self.assertEqual(self.said("try")[0], 1)
 
     def test_a_program_that_never_ends_is_no_fault_of_the_updater(self) -> None:
+        follow.fetch()  # What does end has its usual time for it.
         with patch.object(follow, "ASK_LIMIT", 0.3):
             self.program(self.top / "stubs/ssh-keygen", "#!/bin/sh\nexec sleep 100\n")
             self.assertEqual(self.said("try")[0], follow.LATER)
