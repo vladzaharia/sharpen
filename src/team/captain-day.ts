@@ -26,7 +26,7 @@ import { nameOf } from "../people/facts";
 import type { Message } from "../protocol";
 import { sha256Hex } from "../sha256";
 import { currentCa } from "./alerts";
-import { lastGoalieOut } from "./availability";
+import { lastGoalieOut, shownAnswers } from "./availability";
 import { handedView } from "./captain/handover";
 import { standIn } from "./captain/handover-store";
 import type { TeamHandler } from "./discord";
@@ -255,8 +255,10 @@ function goalieItem(
 function skatersSilent(core: Core, game: Game) {
   const { sql } = core.storage;
   const kinds = teamPlayerKinds(sql, game.team_id);
+  // A Maybe is nudged too, but it is an answer.
+  const answered = new Set(shownAnswers(sql, game.id).map((r) => r.person_id));
   return nudgeable(sql, game.id, game.team_id).filter(
-    (id) => kinds.get(id) !== "goalie",
+    (id) => kinds.get(id) !== "goalie" && !answered.has(id),
   ).length;
 }
 

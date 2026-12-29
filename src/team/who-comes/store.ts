@@ -50,7 +50,7 @@ const NIGHT_HOUR = 4;
 /** Teams counted in one tick. */
 const BATCH = 5;
 /** Totals of the other servers older than this are no longer used, and nothing is said. */
-const POOL_DAYS = 14;
+export const POOL_DAYS = 14;
 /** A team is quiet about somebody who neither answered nor was marked in this many of its games. */
 const QUIET_GAMES = 5;
 /** The last games whose turnout is the plain average. */
@@ -144,17 +144,39 @@ function records(sql: Sql, teamId: string) {
   }
   const guests = new Set<string>();
   const subs = new Set<string>();
+  /** Answers that still stand, and those of them that wait for a place. */
+  const held = new Set<string>();
+  const waiting = new Set<string>();
   for (const row of sql
-    .exec<{ game_id: string; person_id: string }>(
-      `SELECT a.game_id, a.person_id FROM availability a JOIN games g ON g.id = a.game_id
-       WHERE g.team_id = ? AND a.guest = 1`,
+    .exec<{
+      game_id: string;
+      person_id: string;
+      guest: number;
+      wait_seq: number | null;
+    }>(
+      `SELECT a.game_id, a.person_id, a.guest, a.wait_seq FROM availability a JOIN games g ON g.id = a.game_id
+       WHERE g.team_id = ?`,
       teamId,
     )
     .toArray()) {
-    guests.add(key(row.game_id, row.person_id));
+    const at = key(row.game_id, row.person_id);
+    held.add(at);
+    if (row.wait_seq !== null) waiting.add(at);
+    if (!row.guest) continue;
+    guests.add(at);
     // Somebody from outside counts only in the games they answered.
     if (!members.has(row.person_id)) subs.add(row.person_id);
   }
+  const suspended = new Set(
+    sql
+      .exec<{ game_id: string; person_id: string }>(
+        `SELECT s.game_id, s.person_id FROM suspension_games s JOIN games g ON g.id = s.game_id
+         WHERE g.team_id = ? AND s.state = 'served'`,
+        teamId,
+      )
+      .toArray()
+      .map((row) => key(row.game_id, row.person_id)),
+  );
   const goalie = (gameId: string, personId: string) =>
     ((guests.has(key(gameId, personId))
       ? acceptedSpot(sql, gameId, personId)?.kind
@@ -167,6 +189,9 @@ function records(sql: Sql, teamId: string) {
     marks,
     guests,
     subs,
+    held,
+    waiting,
+    suspended,
     goalie,
   };
 }
@@ -195,10 +220,13 @@ function crowdThen(data: Records, game: Game, at: number): Seat[] {
   const quiet = quietAt(data, at, game.id);
   const out: Seat[] = [];
   for (const [personId, first] of data.since) {
+    const found = key(game.id, personId);
     if (first > at || data.goalie(game.id, personId)) continue;
-    const answer = data.answers
-      .get(key(game.id, personId))
-      ?.findLast((one) => one.at <= at);
+    if (data.suspended.has(found)) continue;
+    const last = data.answers.get(found)?.findLast((one) => one.at <= at);
+    // Time away that was taken back leaves its line in the log and no answer.
+    const answer =
+      last?.source === "away" && !data.held.has(found) ? undefined : last;
     // After a date change an earlier answer is none until it is given again; time away stands.
     const stale =
       answer !== undefined &&
@@ -209,11 +237,13 @@ function crowdThen(data: Records, game: Game, at: number): Seat[] {
     const kind: Kind =
       !answer || stale
         ? "none"
-        : answer.status === "in" && data.guests.has(key(game.id, personId))
+        : answer.status === "in" && data.guests.has(found)
           ? "sub"
           : (answer.status as Kind);
     if (kind === "none" && (data.subs.has(personId) || quiet(personId)))
       continue;
+    // A waitlisted In does not come.
+    if ((kind === "in" || kind === "sub") && data.waiting.has(found)) continue;
     out.push({ personId, kind });
   }
   return out;
@@ -553,7 +583,19 @@ function estimate(
   }
   const ids = crowd.map((seat) => seat.personId);
   const out = suspendedAmong(sql, game.id, ids);
-  if (game.kind === "playoff")
+  if (game.kind === "playoff") {
+    // Games are counted from the league's sheets, so only a linked player can be short of them.
+    const linked = new Set(
+      sql
+        .exec<{ person_id: string }>(
+          `SELECT p.person_id FROM player_league_links p JOIN team_league_links l
+             ON l.provider = p.provider AND l.league_ref = p.league_ref
+           WHERE l.team_id = ? AND p.conflict IS NULL`,
+          game.team_id,
+        )
+        .toArray()
+        .map((row) => row.person_id),
+    );
     for (const [personId, counter] of playoffCounters(
       sql,
       game.team_id,
@@ -561,7 +603,8 @@ function estimate(
       game.local_date,
       seasonKey(game),
     ) ?? [])
-      if (counter !== "exempt") out.add(personId);
+      if (counter !== "exempt" && linked.has(personId)) out.add(personId);
+  }
   const counted = crowd.filter((seat) => !out.has(seat.personId));
   const row = rowOf(sql, game.team_id);
   const own =
@@ -754,11 +797,12 @@ export function whoComesWake(core: Core, nowMs: number): number[] {
   const sql = core.storage.sql;
   if (!present(sql)) return [];
   const now = Math.floor(nowMs / 1000);
-  const retry = core.storage.kv.get<number>(RETRY_KEY) ?? 0;
+  // Nothing of this runs before a failed tick's wait is over.
+  const retry = (core.storage.kv.get<number>(RETRY_KEY) ?? 0) * 1000;
+  const after = (at: number) => Math.max(at, retry);
   const times: number[] = [];
   const due = awaited(sql, now).map((one) => one.at);
-  if (due.length)
-    times.push(Math.max(nowMs, retry * 1000, Math.min(...due) * 1000));
+  if (due.length) times.push(after(Math.max(nowMs, Math.min(...due) * 1000)));
   if (
     !sql
       .exec(
@@ -773,12 +817,14 @@ export function whoComesWake(core: Core, nowMs: number): number[] {
   ).toZonedDateTimeISO(zoneOf(core));
   const today = local.toPlainDate();
   const open = nightOf(core, today.toString()).after !== null;
-  if (open && local.hour >= NIGHT_HOUR) return [...times, nowMs];
+  if (open && local.hour >= NIGHT_HOUR) return [...times, after(nowMs)];
   times.push(
-    (open ? today : today.add({ days: 1 })).toZonedDateTime({
-      timeZone: zoneOf(core),
-      plainTime: Temporal.PlainTime.from({ hour: NIGHT_HOUR }),
-    }).epochMilliseconds,
+    after(
+      (open ? today : today.add({ days: 1 })).toZonedDateTime({
+        timeZone: zoneOf(core),
+        plainTime: Temporal.PlainTime.from({ hour: NIGHT_HOUR }),
+      }).epochMilliseconds,
+    ),
   );
   return times;
 }

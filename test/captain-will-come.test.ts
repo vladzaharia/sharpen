@@ -34,6 +34,8 @@ type Case = {
   /** What the model says; left out, it is silent. */
   will?: number;
   subs?: boolean;
+  /** So many of the others have said Maybe. */
+  maybe?: number;
   /** Everybody else has said Out. */
   rest?: "out";
   /** When the list goes out; left out, Monday's. */
@@ -81,13 +83,15 @@ async function monday(of: Case) {
       )
       .toArray()
       .map((row) => row.person_id);
-    if (of.rest === "out")
-      for (const person of silent)
-        sql.exec(
-          "INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at) VALUES ('northshore', ?, 'out', 'card', ?, 99, 99)",
-          person,
-          person,
-        );
+    const answered =
+      of.rest === "out" ? silent : silent.slice(0, of.maybe ?? 0);
+    for (const person of answered)
+      sql.exec(
+        "INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at) VALUES ('northshore', ?, ?, 'card', ?, 99, 99)",
+        person,
+        of.rest ?? "maybe",
+        person,
+      );
     if (of.will === undefined) return;
     // Shares that make the sum come out at `will`, and tonight's count already done.
     const many = 1e9;
@@ -231,6 +235,13 @@ describe("who will come, to the Captain", () => {
     );
     expect(said.text).not.toContain("short");
     expect(await places(made, "Ask both")).toBe(4);
+  });
+
+  it("does not count a Maybe among those who have not answered", async () => {
+    const said = list(await monday({ at: SAT, in: 6, minimum: 10, maybe: 3 }));
+    expect(said.text).toContain(
+      "7 have not answered. Braden and Conway are free",
+    );
   });
 
   it("stays as it was where those silent can no longer fill it", async () => {

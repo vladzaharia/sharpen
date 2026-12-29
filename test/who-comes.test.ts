@@ -5,6 +5,7 @@ import type { Core } from "../src/core/module";
 import { deleteGame } from "../src/team/games";
 import { runGameMerged } from "../src/team/league/game-merged";
 import "../src/team/module";
+import { seedRules } from "../src/team/rules/store";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { examOf, proven, teamSilent } from "../src/team/who-comes/exam";
 import {
@@ -14,8 +15,13 @@ import {
   shares,
   willOf,
 } from "../src/team/who-comes/model";
-import { tickWhoComes, willCome } from "../src/team/who-comes/store";
+import {
+  tickWhoComes,
+  whoComesWake,
+  willCome,
+} from "../src/team/who-comes/store";
 import { namespace } from "./helpers";
+import { chooseBook } from "./helpers/team-rulebook";
 
 const DAY = 86_400;
 const HOUR = 3600;
@@ -259,6 +265,70 @@ describe("the records", () => {
       w.tick(starts(0) - 24 * HOUR);
       w.tick(starts(0) - 23 * HOUR);
       expect(looks(w).map((row) => row.look)).toEqual([24]);
+    }));
+
+  it("leaves out who waited for a place or was suspended, and time away taken back", () =>
+    inServer((w) => {
+      w.game("g0", starts(0));
+      for (const [j, person] of PEOPLE.entries()) {
+        w.answer("g0", person, starts(0) - 6 * DAY);
+        w.mark("g0", person, j < 8 ? "here" : "no_show", starts(0) + HOUR);
+      }
+      w.sql.exec(
+        "UPDATE availability SET wait_seq = 1 WHERE person_id IN ('p8', 'p9')",
+      );
+      w.sql.exec(
+        "INSERT INTO suspension_games (person_id, game_id, state, source, marked_by, marked_at) VALUES ('p10', 'g0', 'served', 'system', 'x', 1)",
+      );
+      w.sql.exec(
+        "UPDATE availability_log SET source = 'away', status = 'out' WHERE person_id = 'p11'",
+      );
+      w.sql.exec("DELETE FROM availability WHERE person_id = 'p11'");
+      w.tick(dayAfter(0));
+      expect(teamRow(w).kinds).toEqual({ in: [8, 8], none: [1, 0] });
+    }));
+
+  it("keeps an unlinked player in a playoff, and drops a linked one short of games", () =>
+    inServer((w) => {
+      for (let i = 0; i < 20; i++) w.week(i);
+      seedRules(w.core.storage);
+      chooseBook(w.sql, "t");
+      w.sql.exec(
+        "INSERT INTO league_seasons (provider, league_ref, season_ref, name, state, season_type, started_at, started_by, discovered_at) VALUES ('khl', '9941', '77', 'Fall', 'imported', 'fw', 1, 'm', 1)",
+      );
+      w.sql.exec(
+        "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES ('t', 'khl', '9941', '77', 'L1', 'm', 1)",
+      );
+      w.game("next", starts(20), "scheduled");
+      w.sql.exec(
+        "UPDATE games SET kind = 'playoff', provider = 'khl', league_ref = '9941', season_ref = '77' WHERE id = 'next'",
+      );
+      for (const person of PEOPLE.slice(0, 9))
+        w.answer("next", person, starts(20) - 6 * DAY);
+      const now = starts(20) - 2 * DAY;
+      w.tick(now);
+      expect(willCome(w.sql, "next", now)?.will).toBeGreaterThanOrEqual(5);
+      // Linked and with no game on a sheet: short of the minimum.
+      for (const person of PEOPLE.slice(0, 9))
+        w.sql.exec(
+          "INSERT INTO player_league_links (person_id, provider, league_ref, player_ref, confirmed_by, confirmed_at) VALUES (?, 'khl', '9941', ?, 'm', 1)",
+          person,
+          person,
+        );
+      expect(willCome(w.sql, "next", now)?.will).toBeLessThan(3);
+    }));
+
+  it("wakes once, at the end of a failed tick's wait", () =>
+    inServer((w) => {
+      w.game("next", starts(0), "scheduled");
+      const now = dayAfter(-7);
+      w.core.storage.kv.put("who-comes:retry", now + HOUR);
+      expect(new Set(whoComesWake(w.core, now * 1000))).not.toContain(
+        now * 1000,
+      );
+      expect(
+        Math.min(...whoComesWake(w.core, now * 1000)),
+      ).toBeGreaterThanOrEqual((now + HOUR) * 1000);
     }));
 
   it("uses the sheet total and leaves unlinked, unmarked people out", () =>
