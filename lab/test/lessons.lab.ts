@@ -583,9 +583,8 @@ describe("without a key for a machine of our own", () => {
 
 /** No network of a part was entered in these tests, so none can be taught. */
 const NOT_ENTERED = ["numbers", "puck"].map((part) => ({
-  what: "failed",
+  what: "empty",
   part,
-  bar: null,
 }));
 
 describe("what the app sees", () => {

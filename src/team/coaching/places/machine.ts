@@ -98,6 +98,8 @@ export type Learned = {
     | { what: "failed"; part: Part; bar: Bar | null; trial?: true }
     /** A network that went live was taken back. */
     | { what: "back"; part: Part; bar: Bar | null }
+    /** It has no network or open set to start from. */
+    | { what: "empty"; part: Part }
     /** So many nights its form for the machine's graphics was tried, and none came. */
     | { what: "form"; part: Part; nights: number }
     /** So many nights in a row its teaching, its trial or its watch got no step further. */

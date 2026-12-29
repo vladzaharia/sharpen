@@ -2761,9 +2761,9 @@ export class Rounds {
         !["nothing", "closed", "withdrawn", "back"].includes(state),
     );
     const last = rows.at(-1);
-    // Its network was never entered, or none is left that never saw a game taken out.
-    if (LAB_TEACH.program && !this.base(part))
-      return [{ what: "failed", part, bar: null }];
+    // Its network was never entered, or none is left that never saw a game taken out, or its open set is missing.
+    if (LAB_TEACH.program && (!this.base(part) || !this.open(part)))
+      return [{ what: "empty", part }];
     const due = this.due(part, films);
     const lacks = due && "lacks" in due ? this.named(part, due.lacks) : [];
     // A round that was begun since does not hide it, and one that went live does.

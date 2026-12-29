@@ -25,6 +25,18 @@ describe("what the learning store says is wrong", () => {
     ).toEqual([]);
   });
 
+  it("says which part has nothing to start from", () => {
+    expect(
+      exceptionLines([
+        { what: "empty", part: "numbers" },
+        { what: "empty", part: "puck" },
+      ]),
+    ).toEqual([
+      "Numbers: nothing to start from",
+      "Puck: nothing to start from",
+    ]);
+  });
+
   it("says what each missing game is for", () => {
     expect(
       exceptionLines([

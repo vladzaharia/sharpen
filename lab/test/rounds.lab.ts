@@ -550,7 +550,7 @@ describe("a round of teaching", () => {
     await call("remove", { film, reason: "person_asked" });
     expect(await rows("nets")).toMatchObject([{ marked: NOW }]);
     expect((await learned()).exceptions).toEqual([
-      { what: "failed", part: "numbers", bar: null },
+      { what: "empty", part: "numbers" },
       NO_PUCK,
     ]);
     await idle();
@@ -564,7 +564,16 @@ describe("a round of teaching", () => {
     expect(await rows("rounds")).toEqual([]);
     // Nobody waits in silence for a part that was never entered.
     expect((await learned()).exceptions).toEqual([
-      { what: "failed", part: "numbers", bar: null },
+      { what: "empty", part: "numbers" },
+      NO_PUCK,
+    ]);
+  });
+
+  it("says it has nothing to start from without its open set", async () => {
+    await sql(`DELETE FROM sets`);
+    await idle();
+    expect((await learned()).exceptions).toEqual([
+      { what: "empty", part: "numbers" },
       NO_PUCK,
     ]);
   });
