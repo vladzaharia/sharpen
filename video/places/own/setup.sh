@@ -223,6 +223,7 @@ FOLLOW_SECONDS=900
 # Locked while an update waits for the machine to rest or runs: the courier then takes nothing new.
 UPDATING=$OWN/updating
 ASK_SECONDS=5
+AS_SECONDS=60
 GIT_SECONDS=1800
 FILE_BLOCKS=4000000 # Of 512 bytes: no file that is fetched grows past 2 GB.
 STOPPED=
@@ -357,6 +358,10 @@ stop_ours() {
 # laid down there what never answers. 0 and 1 are answers, all else is none.
 courier_says() { within "$ASK_SECONDS" sudo -n -u "$COURIER_ACCOUNT" -- "$@" 2>/dev/null; }
 
+# All that is done in the courier's folders. Whoever has taken it over can lay down a pipe there that
+# is never read: nothing of root's may wait for that.
+courier_does() { within "$AS_SECONDS" sudo -n -u "$COURIER_ACCOUNT" -- "$@"; }
+
 # The courier holds the lock `game` while it reads one, and also while a stop word is set.
 game_under_way() {
     lock=$ROOT$SHARED/locks/game
@@ -409,7 +414,7 @@ undo() {
         case $uid in '' | *[!0-9]*) ;; *) pkill -9 -U "$uid" >/dev/null 2>&1 || true ;; esac
         ;;
     shared) rm -rf "$ROOT$SHARED" ;;
-    exclusion) as "$COURIER_ACCOUNT" tmutil removeexclusion "$ROOT$SHARED" >/dev/null 2>&1 ;;
+    exclusion) courier_does tmutil removeexclusion "$ROOT$SHARED" >/dev/null 2>&1 ;;
     sleep=*) pmset -c sleep "${1#sleep=}" ;;
     autorestart=*) pmset -c autorestart "${1#autorestart=}" ;;
     sudoers) rm -f "$ROOT$SUDOERS" ;;
@@ -899,8 +904,8 @@ folder() { # path, owner, mode
 # A folder of the courier's, made as the courier: root follows nothing that the courier can change.
 own_folder() { # path, mode
     [ ! -L "$ROOT$1" ] || die "$1 is a link: nothing more is done there."
-    as "$COURIER_ACCOUNT" mkdir -p "$ROOT$1"
-    as "$COURIER_ACCOUNT" chmod "$2" "$ROOT$1"
+    courier_does mkdir -p "$ROOT$1"
+    courier_does chmod "$2" "$ROOT$1"
 }
 
 # The courier's place. Root makes its top once and does nothing inside it.
@@ -915,7 +920,7 @@ shared_folder() {
     '[Excluded]'*) ;;
     *)
         note exclusion
-        if ! as "$COURIER_ACCOUNT" tmutil addexclusion "$ROOT$SHARED" >/dev/null 2>&1; then
+        if ! courier_does tmutil addexclusion "$ROOT$SHARED" >/dev/null 2>&1; then
             forget exclusion
             echo "Leaving the folder out of Time Machine was refused."
         fi
@@ -938,8 +943,8 @@ kept_folder() {
 # What the courier keeps of this commit: the list of its packages.
 supplies() {
     [ ! -L "$ROOT$KEPT" ] || die "$KEPT is a link: nothing more is done there."
-    as "$COURIER_ACCOUNT" sh -c 'mkdir -p "$1" && chmod 700 "$1" && cat >"$1/needs.txt"' sh "$ROOT$KEPT" \
-        <"$LIVE/video/places/own/requirements.txt"
+    courier_does sh -c 'mkdir -p "$1" && chmod 700 "$1" && rm -f "$1/needs.txt" && cat >"$1/needs.txt"' \
+        sh "$ROOT$KEPT" <"$LIVE/video/places/own/requirements.txt"
 }
 
 # The last line has sudo become the program. Left above it as root, sudo is what the courier watches,
@@ -1037,8 +1042,8 @@ at_screen() {
 trial() {
     packages=$ROOT$SHARED/packages
     own_folder "$SHARED/packages" 755
-    as "$COURIER_ACCOUNT" rm -rf "$packages/trial"
-    as "$COURIER_ACCOUNT" cp -R "$LIVE/trial" "$packages/trial"
+    courier_does rm -rf "$packages/trial"
+    courier_does cp -R "$LIVE/trial" "$packages/trial"
     : >"$ROOT$LOGS/trial.log"
     chown "$COURIER_ACCOUNT" "$ROOT$LOGS/trial.log"
     note trialdaemon
@@ -1061,8 +1066,8 @@ trial() {
     last=$(at_screen)
     undo trialdaemon
     forget trialdaemon
-    as "$COURIER_ACCOUNT" rm -rf "$packages/trial"
-    said=$(grep -E '^(walls_|chip_not_used)' "$ROOT$LOGS/trial.log" || true)
+    courier_does rm -rf "$packages/trial"
+    said=$(within "$ASK_SECONDS" grep -E '^(walls_|chip_not_used)' "$ROOT$LOGS/trial.log" || true)
     [ -z "$said" ] || printf '%s\n' "$said"
     case "$first $last" in
     *yes*) echo "somebody signed in during the trial: yes" ;;
@@ -1221,12 +1226,12 @@ key() {
     '')
         made=$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n')
         [ ${#made} = 43 ] || die "No key could be made."
-        printf '%s' "$made" | as "$COURIER_ACCOUNT" sh -c 'umask 077 && cat >"$1.new"' sh "$ROOT$KEPT/$name"
+        printf '%s' "$made" | courier_does sh -c 'umask 077 && rm -f "$1.new" && cat >"$1.new"' sh "$ROOT$KEPT/$name"
         printf '%s' "$made" | shasum -a 256 | awk '{ print $1 }'
         ;;
     use)
         taken "$KEPT/$name.new" || die "There is no new key."
-        as "$COURIER_ACCOUNT" mv -f "$ROOT$KEPT/$name.new" "$ROOT$KEPT/$name"
+        courier_does mv -f "$ROOT$KEPT/$name.new" "$ROOT$KEPT/$name"
         ! has_key || start_courier
         echo "the new key is in use"
         ;;
@@ -1236,7 +1241,7 @@ key() {
 
 # The one line of who may sign, of a file with one public key. Whatever else it says is left out.
 signer() {
-    as "$SUDO_USER" head -c 1000 "$1" | awk '
+    within "$ASK_SECONDS" sudo -n -u "$SUDO_USER" -- head -c 1000 "$1" | awk '
         NF { lines++; key = $1 " " $2 }
         END {
             if (lines != 1 || key !~ /^ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI[A-Za-z0-9+\/]+$/ || length(key) != 80) exit 1

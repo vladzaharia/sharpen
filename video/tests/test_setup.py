@@ -175,6 +175,7 @@ class MadeUpMac(unittest.TestCase):
         self.top = Path(tempfile.mkdtemp()).resolve()
         self.addCleanup(shutil.rmtree, self.top, True)
         self.root = self.top / "root"
+        self.script = SCRIPT
         for folder in (
             "etc",
             "Users/Shared",
@@ -273,7 +274,13 @@ class MadeUpMac(unittest.TestCase):
         if user is not None:
             env["SUDO_USER"] = user
         return subprocess.run(
-            ["/bin/sh", str(SCRIPT), *words], env=env, capture_output=True, text=True, check=False
+            ["/bin/sh", str(self.script), *words],
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=300,
+            check=False,
         )
 
     def done(self, *words: str) -> str:
@@ -614,6 +621,55 @@ class SafetyTests(MadeUpMac):
             if call.startswith("chown ") and "/Users/Shared/" in call:
                 self.assertTrue(call.endswith("/Users/Shared/hone-courier"), call)
                 self.assertIn(" -h ", call)
+
+    def test_a_pipe_nobody_reads_holds_nothing_up(self) -> None:
+        """Whoever has taken the courier over lays it down where root's words are written."""
+        self.installed()
+        kept = self.root / "Users/Shared/hone-courier/home/.hone-courier"
+        needs = kept / "needs.txt"
+
+        def pipe(path: Path) -> None:
+            path.unlink(missing_ok=True)
+            os.mkfifo(path)
+
+        self.newer()
+        pipe(needs)
+        self.done("update", TWO)
+        self.assertEqual(needs.read_text(), (VIDEO / "places/own/requirements.txt").read_text())
+
+        pipe(needs)
+        self.tell(cut="trial.plist", on_main=[ONE, TWO, "3" * 40])
+        # Laid down again while the update is cut: what puts the old code back meets it.
+        self.assertLess(self.run_script("update", "3" * 40).returncode, 0)
+        pipe(needs)
+        self.assertIn("is back", self.done("recover"))
+        self.assertTrue(needs.is_file())
+        self.assertEqual(self.state()["loaded"], ["here.sharpen.hone-courier"])
+
+        pipe(kept / "key.new")
+        self.assertRegex(self.done("key"), "^[0-9a-f]{64}\n$")
+        self.assertEqual((kept / "key.new").stat().st_mode & 0o777, 0o600)
+
+        pipe(self.top / "key.pub")
+        done = self.run_script("follow", "on", str(self.top / "key.pub"))
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("one ssh-ed25519 key", done.stderr)
+
+    def test_what_is_done_as_the_courier_has_an_end(self) -> None:
+        self.installed()
+        _, old = self.newer()
+        kept = self.root / "Users/Shared/hone-courier/home/.hone-courier"
+        (self.top / "stubs/chmod").write_text(
+            f'#!/bin/sh\ncase "$*" in *"{kept}") exec sleep 1000 ;; esac\nexec /bin/chmod "$@"\n'
+        )
+        (self.top / "stubs/chmod").chmod(0o755)
+        text = SCRIPT.read_text()
+        self.assertEqual(text.count("\nAS_SECONDS=60\n"), 1)
+        self.script = self.top / "setup.sh"
+        self.script.write_text(text.replace("AS_SECONDS=60", "AS_SECONDS=1"))
+        self.assertEqual(self.run_script("update", TWO).returncode, 1)
+        self.whole(ONE, old)
+        self.assertEqual(self.state()["loaded"], ["here.sharpen.hone-courier"])
 
     def test_a_folder_of_root_that_others_can_write_is_refused(self) -> None:
         (self.root / "usr/local/bin").mkdir()
