@@ -16,12 +16,12 @@ import shutil
 import tempfile
 import zipfile
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from functools import partial
 from hashlib import sha256
-from itertools import groupby, pairwise
+from itertools import groupby, pairwise, permutations
 from pathlib import Path
 from threading import Thread
 from typing import IO, Any, Literal, NamedTuple
@@ -58,6 +58,15 @@ FIELDS = ("clock", "period", "home", "guest")
 _DIGITS = {"clock": 4, "home": 2, "guest": 2, "period": 1}
 _TALL, _WIDE = 24, 16  # Of a digit's shape.
 _DIM, _LIKE = 0.7, 0.05  # Of the brightest digit's light, and from the nearest digit.
+# The lit segments of 0 to 9, and the pairs that differ by one: more, less, which.
+_ON = ("abcdef", "bc", "abdeg", "abcdg", "bcfg", "acdfg", "acdefg", "abc", "abcdefg", "abcdfg")
+_PAIRS = [
+    (more, less, "abcdefg".index(*set(_ON[more]) - set(_ON[less])))
+    for more, less in permutations(range(10), 2)
+    if set(_ON[more]) > set(_ON[less]) and len(_ON[more]) == len(_ON[less]) + 1
+]
+_UNLIT, _LIT = 0.4, 0.6  # Of a segment's full light. Between them it tells nothing.
+_EVEN = 0.3 * np.eye(8, dtype=np.float32)  # Holds a segment still that no shape tells apart.
 
 
 class Refused(ValueError):
@@ -284,6 +293,49 @@ def _flat(board: Board, picture: Image, turn: NDArray[Any]) -> NDArray[Any]:
     return light[board.light](flat).astype(np.float32)
 
 
+def _shifted(shape: Floats) -> Iterator[Floats]:
+    for dx in (-1, 0, 1):
+        for dy in (-1, 0, 1):
+            yield np.roll(shape, (dy, dx), (-2, -1)).reshape(*shape.shape[:-2], -1)
+
+
+def _alone(board: Board) -> Floats:
+    """What each segment alone, and the light beside them all, adds to a digit's picture:
+    solved from the file's shapes, each moved to where it fits the others best."""
+    known = [i for i, name in enumerate(board.names) if name != "n"]
+    on = np.array([[s in _ON[int(board.names[i])] for s in "abcdefg"] + [True] for i in known])
+    on = on.astype(np.float32)
+    shapes = board.shapes[known].reshape(len(known), -1)
+    for _ in range(4):
+        parts = np.linalg.solve(on.T @ on + _EVEN, on.T @ shapes)
+        for i, drawn in enumerate(on @ parts):
+            here = shapes[i].reshape(_TALL, _WIDE)
+            shapes[i] = min(_shifted(here), key=lambda one: float(((one - drawn) ** 2).sum()))
+    return parts
+
+
+def _by_segment(cells: Floats, far: Floats, board: Board) -> Floats:
+    """Two digits that differ by one segment are told apart by its light alone: over the
+    whole digit, a soft picture of a 6 may be nearer to a soft 8 than to a sharp 6."""
+    parts = _alone(board)
+    solve = np.linalg.solve(parts @ parts.T + _EVEN, parts).T
+    fit = np.full(cells.shape[:2], np.inf, np.float32)
+    light = np.zeros((*cells.shape[:2], len(parts)), np.float32)
+    for one in _shifted(cells):
+        now = one @ solve
+        off = ((one - now @ parts) ** 2).mean(-1)
+        light[off < fit] = now[off < fit]
+        fit = np.minimum(fit, off)
+    least = far[..., :10].min(-1, keepdims=True)
+    asked, out = np.zeros(far.shape, bool), np.zeros(far.shape, bool)
+    for more, less, s in _PAIRS:
+        near = far[..., [more, less]].min(-1) == least[..., 0]
+        asked[near, more] = asked[near, less] = True
+        out[..., more] |= near & (light[..., s] <= _UNLIT)
+        out[..., less] |= near & (light[..., s] >= _LIT)
+    return np.where(out, 9, np.where(asked, least, far)).astype(np.float32)
+
+
 def _distance(cells: Floats, board: Board) -> Floats:
     """Of every place's picture to each digit, and to "no digit there" (10): the nearest of
     its shapes and of small shifts."""
@@ -293,12 +345,10 @@ def _distance(cells: Floats, board: Board) -> Floats:
     own = (flat**2).sum(1)
     for shape, name in zip(board.shapes, board.names, strict=True):
         k = 10 if name == "n" else int(name)
-        for dx in (-1, 0, 1):
-            for dy in (-1, 0, 1):
-                one = np.roll(np.roll(shape, dx, 1), dy, 0).ravel()
-                off = (own - 2 * flat @ one + (one**2).sum()).reshape(n) / one.size
-                best[..., k] = np.minimum(best[..., k], off)
-    return best
+        for one in _shifted(shape):
+            off = (own - 2 * flat @ one + (one**2).sum()).reshape(n) / one.size
+            best[..., k] = np.minimum(best[..., k], off)
+    return _by_segment(cells, best, board)
 
 
 def _look(board: Board, pictures: NDArray[Any], turn: NDArray[Any]) -> Seen:
