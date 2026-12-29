@@ -18,13 +18,7 @@ import { rinkCue, useJerseys } from "../lesson/jersey";
 import { DrillFind, SessionFind, SkillFind, skatedOf, TABS } from "../library";
 import css from "../library.css?url";
 import { LogPage } from "../library-log";
-import {
-  type FilmNote,
-  filmNote,
-  iceLine,
-  type NextIce,
-  nextSession,
-} from "../library-next";
+import { filmNote, iceLine, type NextIce, nextSession } from "../library-next";
 import { AddDrill, Strip } from "../library-strip";
 import {
   drillsOf,
@@ -184,26 +178,26 @@ function Sessions(props: View) {
             <Strip
               drills={drillsOf(lead.session.drills, lead.session.setup)}
               open={actions.open}
-              film={<FilmCut note={note} watch={props.watch} />}
-            />
-            <Poster
-              as="p"
-              lede={
-                <>
-                  <span>{lead.minutes} min</span>
-                  {note ? (
-                    <small className="hone-library__saw">
-                      <PlusMark label="Hone+" />
-                      {note.words}
-                    </small>
-                  ) : (
-                    ice && <small>{ice}</small>
-                  )}
-                </>
+              film={
+                note?.jump && <FilmCut jump={note.jump} watch={props.watch} />
               }
-              lines={posterLines(lead.title)}
-              cap={lead.title.length < 15 ? 0.25 : 0.2}
+              near
             />
+            <Poster as="p" lines={posterLines(lead.title, 12)} cap={0.195} />
+            <p className="hone-library__facts">
+              <span>
+                {lead.minutes} min,{" "}
+                {plural(lead.session.drills.length, "drill")}
+              </span>
+              {note ? (
+                <span className="hone-library__saw">
+                  <PlusMark label="Hone+" />
+                  {note.words}
+                </span>
+              ) : (
+                ice && <span>{ice}</span>
+              )}
+            </p>
             <div className="hone-library__duo">
               <Button
                 variant="primary"
@@ -235,14 +229,12 @@ function Sessions(props: View) {
 
 /** The moment the words speak of, ahead of the session's drills. */
 function FilmCut({
-  note,
+  jump,
   watch,
 }: {
-  note?: FilmNote;
+  jump: LearningJump;
   watch?: (jump: LearningJump) => void;
 }) {
-  const jump = note?.jump;
-  if (!jump) return null;
   const time = filmClock(jump.at);
   return (
     <button
