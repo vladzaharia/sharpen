@@ -1,13 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeftRight,
+  ArrowUpRight,
   BookOpen,
   CalendarDays,
+  ChevronDown,
   ChevronRight,
+  FileText,
+  NotebookPen,
   Plus,
   Scissors,
   Send,
   Shirt,
+  Swords,
   Target,
   TrendingUp,
   Tv,
@@ -45,7 +50,7 @@ import {
   scrimmageKey,
 } from "../../../../src/team/coaching/scrimmage-types";
 import { topics } from "../../../../src/team/coaching/topics";
-import { filmClock } from "../../../../src/team/film-facts";
+import { filmClock, filmFacts } from "../../../../src/team/film-facts";
 import { motion } from "../../../../src/training/motion";
 import { EventRink } from "../../../rinks/event";
 import { PageBack } from "../../../shell/back";
@@ -74,7 +79,9 @@ import { gameFocus, opportunityFor } from "../learning";
 import { References, stopPlayback } from "../lesson";
 import { iceStyle } from "../lesson/ice";
 import { usePlayback } from "../lesson/playback";
+import { reviewLink } from "../links";
 import { Choice } from "../one/choice";
+import { controlOf } from "../one/control";
 import { dateChoice, dateName } from "../one/dates";
 import { type Half, HalfSwitch } from "../one/half";
 import { Head } from "../one/head";
@@ -107,10 +114,12 @@ import { ReviewMatch } from "../scrimmages/match";
 import { scoring } from "../scrimmages/score";
 import { coachingSetup, drillFor } from "../training-choice";
 import css from "./date.css?url";
+import { Figures } from "./figures";
 import { Game } from "./game";
 import { lengthOf } from "./hour-model";
 import { LinkJersey } from "./link";
 import {
+  benchOf,
   type DateClip,
   type DateModel,
   type DateSubject,
@@ -126,6 +135,7 @@ import {
   subjectOf,
   watchVisit,
 } from "./model";
+import { Report } from "./report";
 import { Resources, resourceCount } from "./resources";
 import {
   ByDate,
@@ -138,6 +148,7 @@ import {
   skaterOf,
   TeamFacts,
 } from "./scrimmage";
+import { SharedIce } from "./shared-ice";
 import { playerReads, readOf, Skating, teamReads } from "./skating";
 
 type Props = {
@@ -223,6 +234,7 @@ export function DatePage(props: Props) {
     watch({ game, id: next.id, habit: next.habit });
     if (next.habit !== habit) here({ detail: next.habit });
   };
+  const toTop = () => scrollerOf(root.current)?.scrollTo({ top: 0 });
   const missing =
     !!visit.watch &&
     watched.game === game &&
@@ -463,6 +475,14 @@ export function DatePage(props: Props) {
   // One count on a page: the strip, the line and the numbers all speak of the
   // film's own row of that jersey, and of the review where there is none.
   const spent = own ?? model.review;
+  const whose = subject.kind === "player" ? subject.id : me;
+  // Without a player it would be the whole team's.
+  const puck =
+    subject.kind === "team"
+      ? controlOf(data.evidence?.times, game)
+      : whose && !done
+        ? controlOf(data.evidence?.times, game, whose)
+        : [];
   // A player's reads belong to the jersey of their review, never to another.
   const reads =
     subject.kind === "team"
@@ -516,6 +536,26 @@ export function DatePage(props: Props) {
     ) : (
       rink
     );
+  // The half of what to do, and a date that has no halves.
+  const told = !done && (half === "todo" || !habit) && (
+    <Report
+      {...{ data, staff, habit, busy, leave }}
+      review={model.review}
+      findings={model.findings}
+      pick={(detail) => {
+        stopPlayback();
+        watch({ game, id: undefined, habit: detail });
+        here({ detail });
+        toTop();
+      }}
+    />
+  );
+  // One's own film of a league game. A scrimmage tells it by its jerseys.
+  const film =
+    !session && !done && model.review ? filmFacts(model.review) : undefined;
+  const venue =
+    !session && [data.next, data.last].find((g) => g?.id === game)?.rink;
+  const { met, notes } = benchOf(data, staff, subject, game);
   const rest = (
     <>
       {session && resourceCount(session, data.learning) && (
@@ -571,22 +611,50 @@ export function DatePage(props: Props) {
                 },
               ]
             : []),
+          ...(met
+            ? [
+                {
+                  label: "Lines",
+                  fact: met.name,
+                  sign: Swords,
+                  go: () =>
+                    leave(reviewLink({ name: "match", id: met.id, game })),
+                },
+              ]
+            : []),
           ...(mayReport
             ? [{ label: "Report a wrong jersey", sign: Shirt, go: begin }]
             : []),
+          ...(film?.source
+            ? [{ label: "Open report", sign: FileText, href: film.source }]
+            : []),
         ]}
       />
+      {notes.length > 0 && (
+        <details className="hone-date__guides">
+          <summary>
+            <NotebookPen aria-hidden />
+            Game notes
+            <ChevronDown aria-hidden />
+          </summary>
+          {notes.map(({ note }) => (
+            <p key={note}>{note}</p>
+          ))}
+        </details>
+      )}
       {session && !staff && !mine && data.scrimmages?.reviewRoster && (
         <ReviewMatch guild={data.guildId} />
       )}
       {session?.venue && (
         <EventRink rink={session.venue} surface={session.rink} />
       )}
+      {venue && <EventRink rink={venue} />}
       {drill !== undefined && half === "todo" && (
         <details className="hone-date__guides" onToggle={stopPlayback}>
           <summary>
             <BookOpen aria-hidden />
             Videos and guides
+            <ChevronDown aria-hidden />
           </summary>
           <References i={drill} x={setup?.x} />
         </details>
@@ -779,16 +847,27 @@ export function DatePage(props: Props) {
         </Head>
       </div>
       <div className="hone-date__aside">
-        {subject.kind !== "team" && (spent || official) && (
+        {!beside && told}
+        {subject.kind !== "team" && (spent || official || puck.length > 0) && (
           <section>
             <h2 className="hone-date__h">On the ice</h2>
-            <Numbers film={done ? undefined : spent} line={official} />
+            <Numbers
+              film={done ? undefined : spent}
+              line={official}
+              control={puck}
+            />
           </section>
         )}
         {subject.kind === "team" && session && (
           <section>
             <h2 className="hone-date__h">On the ice</h2>
             <TeamFacts session={session} />
+          </section>
+        )}
+        {subject.kind === "team" && puck.length > 0 && (
+          <section>
+            <h2 className="hone-date__h">Puck control</h2>
+            <Figures items={puck} />
           </section>
         )}
         <section>
@@ -807,7 +886,7 @@ export function DatePage(props: Props) {
                   here={c.id === clip?.id && c.habit === clip.habit}
                   onOpen={() => {
                     pick(c);
-                    scrollerOf(root.current)?.scrollTo({ top: 0 });
+                    toTop();
                   }}
                 />
               ))}
@@ -832,6 +911,7 @@ export function DatePage(props: Props) {
         {beside && rest}
       </div>
       <div className="hone-date__below">
+        {beside && told}
         {session && (
           <Ice
             key={game}
@@ -860,6 +940,7 @@ export function DatePage(props: Props) {
           </Jersey>
         )}
         {league && cloneElement(league, { part: clip ? "all" : "lists" })}
+        {film && <SharedIce overlaps={film.overlaps} />}
         {read && (
           <Skating
             {...{ reads, read, busy }}
@@ -1257,21 +1338,38 @@ function Acts({ acts }: { acts: Act[] }) {
 function Ways({
   ways,
 }: {
-  ways: { label: string; fact?: string; sign: typeof Tv; go: () => void }[];
+  ways: ({ label: string; fact?: string; sign: typeof Tv } & (
+    | { go: () => void; href?: undefined }
+    | { href: string; go?: undefined }
+  ))[];
 }): ReactNode {
   if (!ways.length) return null;
   return (
     <div className="hone-date__ways">
       <RowList label="More" cells={{ lead: true, action: true }}>
-        {ways.map(({ label, fact, sign: Sign, go }) => (
+        {ways.map(({ label, fact, sign: Sign, go, href }) => (
           <ListRow
             key={label}
             item={label}
             name={label}
             meta={fact}
             lead={<Sign aria-hidden />}
-            action={<ChevronRight aria-hidden />}
-            open={<button type="button" aria-label={label} onClick={go} />}
+            action={
+              href ? <ArrowUpRight aria-hidden /> : <ChevronRight aria-hidden />
+            }
+            open={
+              href ? (
+                // biome-ignore lint/a11y/useAnchorContent: the row names the link.
+                <a
+                  href={href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={label}
+                />
+              ) : (
+                <button type="button" aria-label={label} onClick={go} />
+              )
+            }
           />
         ))}
       </RowList>

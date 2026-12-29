@@ -1,3 +1,4 @@
+import { roleOf } from "../../../../src/team/coaching/reads";
 import { keyOf } from "../../../../src/team/coaching/report-key";
 import {
   type Finding,
@@ -30,7 +31,10 @@ export type PlayerRow = {
   habit?: Finding;
   /** Games with numbers and nothing seen yet. */
   games: number;
+  /** Where the film saw them. Empty before it did. */
+  roles: Role[];
 };
+export type Role = "skater" | "goalie";
 
 /** A clip of a player, with whose it is. */
 export type PlayerClip = DateClip & { player: PlayerRow };
@@ -91,6 +95,7 @@ export function playerRows(data: HoneData, game?: string) {
         color: print?.color,
         habit,
         games: here.length,
+        roles: rolesOf(findings, reviews, game),
       },
     ];
   });
@@ -106,6 +111,26 @@ export function playerRows(data: HoneData, game?: string) {
 const rank = (p: PlayerRow) => (p.habit ? 0 : p.games ? 1 : 2);
 
 type Reviews = NonNullable<HoneData["reviews"]>;
+
+/** A roster position alone does not say who was in net. */
+function rolesOf(findings: Finding[], reviews: Reviews, game?: string) {
+  const roles = new Set<Role>([
+    ...habitsOf(forGame(findings, game)).map(roleOf),
+    ...reviews.filter((r) => !game || r.gameId === game).map((r) => r.role),
+  ]);
+  return [...roles];
+}
+
+/** The film whose sweaters can still be linked to this player. */
+export function linkable(data: HoneData, { id, number }: Linked) {
+  const sessions = data.scrimmages?.sessions ?? [];
+  const linked =
+    !!number ||
+    data.reviews?.some((r) => r.personId === id) ||
+    sessions.some((s) => s.links?.some((l) => l.personId === id));
+  return linked ? undefined : sessions[0];
+}
+type Linked = Pick<PlayerRow, "id" | "number">;
 
 /** Every date of one player, the newest first. */
 export function datesOf(findings: Finding[], reviews: Reviews): Dated[] {

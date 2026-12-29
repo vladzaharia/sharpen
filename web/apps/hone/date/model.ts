@@ -1,3 +1,4 @@
+import { directGames } from "../../../../src/team/coaching/reads";
 import { keyOf } from "../../../../src/team/coaching/report-key";
 import {
   type Scrimmage,
@@ -282,3 +283,20 @@ export const watchVisit = (subject: string, game?: string): Visit => ({
 /** A reported jersey is one subject's, on one date. */
 export const reportKey = (subject: DateSubject, game: string) =>
   `${subjectKey(subject)} ${game}`;
+
+/** What those who run the team keep with a date of theirs: the opponent whose
+ * lines they met that day, and their own notes. */
+export function benchOf(
+  data: Pick<HoneData, "evidence" | "notes">,
+  staff: boolean,
+  subject: DateSubject,
+  game: string,
+) {
+  if (!staff || subject.kind !== "team") return { notes: [] };
+  return {
+    met: data.evidence?.matchups.find((m) =>
+      directGames(m).some((g) => g.id === game),
+    ),
+    notes: (data.notes ?? []).filter((n) => n.game === game && n.note),
+  };
+}

@@ -4,10 +4,17 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { PracticeState } from "../../../src/team/coaching/practice-api";
 import { keyOf } from "../../../src/team/coaching/report-key";
+import type { HoneData } from "../../../src/team/coaching/view";
 import { activity, drills, groupFit } from "../../../src/training/practice";
 import { StageContext } from "../../shell/stage";
 import { drillDestination } from "./bookmark";
-import { honeEntry, honeHistory, opened, type Visit } from "./data";
+import {
+  firstSession,
+  honeEntry,
+  honeHistory,
+  opened,
+  type Visit,
+} from "./data";
 import { dated, honeSearch, reviewTarget, viewPosition } from "./links";
 import { Practice } from "./practice";
 import { ReviewSurface } from "./review";
@@ -177,6 +184,38 @@ describe("Hone navigation", () => {
     own({ page: "watch", filters: { subject: "scout-hogs", game: "g1" } });
     own({ page: "scouting", game: "g1" });
     own({ page: "replays", game: "g1" });
+  });
+
+  it("opens the first session with the asked jersey when no date is chosen", () => {
+    const sessions = [
+      { date: "2026-12-12", skaters: [{ number: 9 }] },
+      { date: "2026-12-05", skaters: [{ number: 8 }] },
+    ];
+    const data = { scrimmages: { sessions } } as unknown as HoneData;
+    expect(firstSession(data, "8")).toBe("2026-12-05");
+    expect(firstSession(data, "77")).toBe("2026-12-12");
+    expect(firstSession(data)).toBe("2026-12-12");
+    expect(firstSession({ scrimmages: undefined })).toBeUndefined();
+  });
+
+  it("returns from a lesson to the same second of a scrimmage", () => {
+    const film: Visit = {
+      page: "scrimmages",
+      game: "2026-12-05",
+      detail: "8",
+      at: 0,
+      playerView: true,
+    };
+    const fromReplay = { game: "2026-12-05", at: 41.5, shift: 2 };
+    const [back] = honeHistory([film], {
+      page: "focus",
+      detail: "lane",
+      fromReplay,
+    });
+    if (!back) throw new Error("No way back");
+    expect(back).toEqual({ ...film, at: 41.5, bookmark: fromReplay });
+    // It stays the film, not the page of its date.
+    expect(dated(back)).toBe(back);
   });
 
   it("shares a skate plan without starting a timer for the recipient", () => {

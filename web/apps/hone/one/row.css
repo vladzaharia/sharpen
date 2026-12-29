@@ -42,6 +42,12 @@
     inline-size: auto;
     min-block-size: 0;
   }
+  /* Signs alone take no more than their own room. */
+  .hone-row:not(:has(.hone-still, .hone-drills__still)) .hone-row__still {
+    inline-size: auto;
+    min-inline-size: 44px;
+    min-block-size: 44px;
+  }
   .hone-row__still > :is(.hone-still, .hone-drills__still) {
     --ratio: 1.75;
     inline-size: 100%;
@@ -49,6 +55,10 @@
   .hone-row__still > .crest {
     inline-size: 44px;
     block-size: 44px;
+  }
+  .hone-row[data-small] .hone-row__still > .crest {
+    inline-size: 28px;
+    block-size: 28px;
   }
   .hone-row__still > svg:not(.crest) {
     inline-size: calc(22 * var(--icon));

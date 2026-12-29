@@ -36,6 +36,11 @@
     block-size: calc(4px + 62px * var(--share));
     background: currentColor;
   }
+  .hone-scrimmage__shared + .button {
+    justify-self: start;
+    margin-inline-start: -10px;
+    padding-inline: 10px;
+  }
   .hone-scrimmage__acts,
   .hone-scrimmage__duo {
     display: flex;

@@ -1,4 +1,4 @@
-import { ChevronRight, Target, Users } from "lucide-react";
+import { ChevronRight, Swords, Target, TrafficCone, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button, Crest } from "../../../../packages/ui/src";
 import {
@@ -55,10 +55,16 @@ const Part = ({ name, children }: { name: string; children: ReactNode }) => (
 const session = (kind: string) =>
   kind === "scrimmage" || kind === "practice" ? kind : undefined;
 
-const crest = ({ title, kind, color }: HoneGame) =>
-  !session(kind) && (
+const signOf = ({ title, kind, color }: HoneGame) => {
+  if (kind === "practice") return <TrafficCone aria-hidden />;
+  if (kind === "scrimmage") return <Swords aria-hidden />;
+  return (
     <Crest team={{ name: title, colour: color ?? null }} size={44} decorative />
   );
+};
+
+const nameOf = ({ title, kind }: HoneGame) =>
+  dateName({ title, session: session(kind) });
 
 function New(props: HomeProps) {
   const { data, staff, go, visit } = props;
@@ -66,7 +72,8 @@ function New(props: HomeProps) {
   const play = film?.list[0];
   const own = staff ? { subject: "team" } : { subject: "personal" };
   const { next, last } = data;
-  const meets = next && !session(next.kind) ? next : undefined;
+  // Only another club is scouted. A player prepares for any event.
+  const meets = next && staff && session(next.kind) ? undefined : next;
   const player = staff ? newestPlayer(data) : undefined;
   const habit = player
     ? undefined
@@ -112,8 +119,8 @@ function New(props: HomeProps) {
         {meets && (
           <Row
             item={meets.id}
-            still={crest(meets)}
-            name={meets.title}
+            still={signOf(meets)}
+            name={nameOf(meets)}
             fact={dayAndTime(meets.startsAt, data.now)}
             end={staff ? SCOUTING : GAME_PREP}
             onOpen={() => go(staff ? "scouting" : "prep")}
@@ -122,11 +129,8 @@ function New(props: HomeProps) {
         {last && (
           <Row
             item={last.id}
-            still={crest(last)}
-            name={dateName({
-              title: last.title,
-              session: session(last.kind),
-            })}
+            still={signOf(last)}
+            name={nameOf(last)}
             fact={clubDay(last.startsAt)}
             end={last.score && resultWords(...last.score)}
             note={has === false && "Not reviewed"}

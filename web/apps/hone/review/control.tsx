@@ -1,6 +1,7 @@
 import { type ClipTimes, share } from "../../../../src/team/coaching/control";
 import { sampleTime } from "../../../../src/team/coaching/time";
 import { GameFigures } from "../../../brand/game-figures";
+import { controlOf } from "../one/control";
 
 export function Control({
   times,
@@ -17,28 +18,8 @@ export function Control({
   if (player && !personal) return null;
   const c = personal?.clock ?? stats.clock;
   const side = stats.side ?? "home";
-  const other = side === "home" ? "away" : "home";
   const ratio = stats.practice ? undefined : share(c, side);
-  const team = stats.side ? "Team" : "Home";
-  const figures = personal
-    ? [
-        { label: "Visible", value: sampleTime(c.elapsed) },
-        ...(personal.control
-          ? [{ label: "On puck", value: sampleTime(personal.control) }]
-          : []),
-      ]
-    : [
-        { label: team, value: sampleTime(c[side]) },
-        {
-          label: stats.side ? "Opponent" : "Away",
-          value: sampleTime(c[other]),
-        },
-      ];
-  if (ratio)
-    figures.push({
-      label: `${team} share`,
-      value: `${Math.round(ratio.percent)}%`,
-    });
+  const figures = controlOf(times, game, player);
   if (!figures.length) return null;
   const rest = [
     c.loose && `${sampleTime(c.loose)} loose`,

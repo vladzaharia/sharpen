@@ -7,6 +7,7 @@ import type {
 import type { HoneData } from "../../../../src/team/coaching/view";
 import { honeEntry, honeSearch } from "../links";
 import {
+  benchOf,
   dateModel,
   dateVisit,
   habitOf,
@@ -176,4 +177,30 @@ describe("one date", () => {
     expect(honeEntry(search)).toMatchObject(visit);
     expect(honeEntry({ section: "reviews" }).page).toBe("reviews");
   });
+});
+
+it("keeps the lines and the notes of a date with those who run the team", () => {
+  const met = {
+    id: "lakers",
+    name: "Lakers",
+    findings: [finding("support", [played("g-1", 1)])],
+    units: [],
+    opponent: [],
+  };
+  const note = (game: string) => ({ game, title: "Lakers", at: 1, note: "Go" });
+  const data = {
+    evidence: { matchups: [met] },
+    notes: [note("g-1"), note("g-2")],
+  } as unknown as HoneData;
+  const team = { kind: "team" } as const;
+  expect(benchOf(data, true, team, "g-1")).toEqual({
+    met,
+    notes: [note("g-1")],
+  });
+  expect(benchOf(data, true, team, "g-2").met).toBeUndefined();
+  for (const [staff, subject] of [
+    [false, team],
+    [true, { kind: "personal" }],
+  ] as const)
+    expect(benchOf(data, staff, subject, "g-1")).toEqual({ notes: [] });
 });

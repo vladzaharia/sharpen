@@ -1,10 +1,5 @@
-import { type CSSProperties, type ReactNode, useState } from "react";
-import {
-  Button,
-  Chips,
-  JerseyDisc,
-  Sweater,
-} from "../../../../packages/ui/src";
+import { type ReactNode, useState } from "react";
+import { Chips, JerseyDisc } from "../../../../packages/ui/src";
 import {
   type Scrimmage,
   type ScrimmageHistory,
@@ -24,6 +19,7 @@ import { scoring } from "../scrimmages/score";
 import { Figures } from "./figures";
 import { type Goal, goalsOf, lengthOf, shiftsOf } from "./hour-model";
 import css from "./scrimmage.css?url";
+import { SharedIce } from "./shared-ice";
 import { Lane, Strip } from "./strip";
 
 export const skaterOf = (session?: Scrimmage, number?: number) =>
@@ -264,12 +260,9 @@ export function Jersey({
   own: boolean;
   children?: ReactNode;
 }) {
-  const [all, showAll] = useState(false);
   const { number, estimatedEdges: edges } = skater;
   const { overlaps } = filmFacts(skater, session.myNumber);
   const known = new Set(session.skaters.map((s) => s.number));
-  const most = Math.max(...overlaps.map(({ percent }) => percent));
-  const shown = all ? overlaps : overlaps.slice(0, 6);
   return (
     <>
       <section aria-label={own ? "On the ice" : `#${number}`}>
@@ -291,61 +284,18 @@ export function Jersey({
         )}
         {children}
       </section>
-      {overlaps.length > 0 && (
-        <section>
-          <h2 className="hone-date__h">Shared ice</h2>
-          <ul className="hone-scrimmage__shared">
-            {shown.map(({ number: mate, time, percent }) => (
-              <li key={mate}>
-                <Mate
-                  label={`#${mate}${mate === session.myNumber ? ", you" : ""}, ${time}`}
-                  busy={busy}
-                  go={known.has(mate) ? () => choose(mate) : undefined}
-                >
-                  <Sweater
-                    number={String(mate)}
-                    colors={clothFor(session, number)}
-                  />
-                  <i style={{ "--share": percent / most } as CSSProperties} />
-                  <span>{time}</span>
-                </Mate>
-              </li>
-            ))}
-          </ul>
-          {overlaps.length > shown.length && (
-            <Button variant="quiet" onClick={() => showAll(true)}>
-              {plural(overlaps.length - shown.length, "more jersey")}
-            </Button>
-          )}
-        </section>
-      )}
+      <SharedIce
+        overlaps={overlaps}
+        you={session.myNumber}
+        colors={clothFor(session, number)}
+        busy={busy}
+        choose={(mate) => (known.has(mate) ? () => choose(mate) : undefined)}
+      />
     </>
   );
 }
 
 /** Leads to a jersey. One that nothing else is known of is only told. */
-function Mate({
-  label,
-  busy,
-  go,
-  children,
-}: {
-  label: string;
-  busy: boolean;
-  go?: () => void;
-  children: ReactNode;
-}) {
-  return go ? (
-    <button type="button" disabled={busy} aria-label={label} onClick={go}>
-      {children}
-    </button>
-  ) : (
-    <div role="img" aria-label={label}>
-      {children}
-    </div>
-  );
-}
-
 /** The dates of one jersey. A matching number on another date can belong to a
  * different skater, so one's own goes by the number one wore that day. */
 export function jerseyDates(

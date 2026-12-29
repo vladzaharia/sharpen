@@ -5,7 +5,7 @@ import type {
   Finding,
 } from "../../../../src/team/coaching/topics";
 import type { HubData } from "../data";
-import { newClips, playerRows, sentClips } from "./model";
+import { linkable, newClips, playerRows, sentClips } from "./model";
 
 const day = (n: number) => Date.UTC(2026, 11, n, 20) / 1000;
 const clip = (id: string, more: object = {}) => ({
@@ -120,5 +120,42 @@ describe("Players", () => {
     );
     expect(rows[0]).toMatchObject({ id: "me", number: "0", color: "Blue" });
     expect(rows[1]).toMatchObject({ id: "wu", number: "0", color: "Red" });
+  });
+
+  it("knows who was seen in net, on all dates and on one", () => {
+    const read = data([
+      ...film,
+      {
+        id: "absent",
+        findings: [
+          finding("goalieSet", 1, 2, [played("g1", 3, [])]),
+          finding("support", 1, 2, [played("g2", 9, [])]),
+        ],
+      },
+    ]);
+    const roles = (game?: string) =>
+      Object.fromEntries(
+        playerRows(read, game).rows.map((p) => [p.id, p.roles.toSorted()]),
+      );
+    expect(roles()).toMatchObject({
+      absent: ["goalie", "skater"],
+      counted: ["skater"],
+      wu: ["skater"],
+    });
+    expect(roles("g1").absent).toEqual(["goalie"]);
+    expect(roles("g3").absent).toEqual([]);
+  });
+
+  it("links a player only where nothing says who they are", () => {
+    const guest = { id: "guest" };
+    const session = { date: "2026-12-09", links: [] };
+    const some = data([], { reviews: [], scrimmages: { sessions: [session] } });
+    expect(linkable(some, guest)).toBe(session);
+    expect(linkable(some, { ...guest, number: "9" })).toBeUndefined();
+    expect(linkable(data([]), guest)).toBeUndefined();
+    const linked = { ...session, links: [{ personId: "guest", number: 9 }] };
+    expect(
+      linkable(data([], { scrimmages: { sessions: [linked] } }), guest),
+    ).toBeUndefined();
   });
 });

@@ -3,6 +3,7 @@ import {
   BookOpen,
   ChartColumn,
   Check,
+  ChevronDown,
   ChevronRight,
   Dumbbell,
   LayoutGrid,
@@ -325,6 +326,7 @@ export function Reviews(props: Props) {
             <summary>
               <BookOpen aria-hidden />
               Videos and guides
+              <ChevronDown aria-hidden />
             </summary>
             <References i={topic.drill} x={drill?.x} />
           </details>

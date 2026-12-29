@@ -5,8 +5,18 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useState } from "react";
-import { Button, ListRow, Plate, RowList } from "../../../../packages/ui/src";
-import { GROUP_PLAN } from "../../../../src/copy";
+import {
+  Button,
+  Chips,
+  ListRow,
+  Plate,
+  RowList,
+} from "../../../../packages/ui/src";
+import {
+  GROUP_PLAN,
+  LEADERS_GOALIES,
+  LEADERS_SKATERS,
+} from "../../../../src/copy";
 import { topics } from "../../../../src/team/coaching/topics";
 import { plural } from "../../../team/format";
 import { clubDay } from "../club-zone";
@@ -18,7 +28,14 @@ import { Row, Rows, Verdict } from "../one/row";
 import { answerWords } from "../replay/answer-words";
 import { counter, observationTime } from "../review/model";
 import { drillFor } from "../training-choice";
-import { newClips, type PlayerClip, type PlayerRow, sentClips } from "./model";
+import {
+  linkable,
+  newClips,
+  type PlayerClip,
+  type PlayerRow,
+  type Role,
+  sentClips,
+} from "./model";
 
 /** So many stand in a list before it asks for the rest. */
 const FEW = 4;
@@ -48,33 +65,70 @@ export const clipVisit = (clip: PlayerClip): Visit => ({
  * page it is a side of. */
 export function PlayersList({ data, rows, game, busy, go }: SideProps) {
   const me = data.practice.self?.id;
+  const [role, choose] = useState<Role>();
+  const of = (one: Role) => rows.filter((p) => p.roles.includes(one));
+  const skaters = of("skater");
+  const goalies = of("goalie");
+  const both = skaters.length > 0 && goalies.length > 0;
   return (
-    <ul className="hone-players__list" aria-label="Players">
-      {rows.map((p) => (
-        <li key={p.id}>
-          <button
-            type="button"
-            disabled={busy || (!p.habit && !p.games)}
-            data-none={p.habit || p.games ? undefined : ""}
-            onClick={() => go(playerVisit(p, game))}
-          >
-            <Plate number={p.number ?? null} name={p.name} size={40} />
-            <span className="hone-players__who">
-              <b>{p.id === me ? "You" : p.name}</b>
-              <small>
-                {p.habit
-                  ? topics[p.habit.key].name
-                  : p.games
-                    ? plural(p.games, "game")
-                    : "No clips"}
-                {p.color && `, ${p.color}`}
-              </small>
-            </span>
-            {p.habit && <Marks hits={p.habit.hits} seen={p.habit.seen} />}
-          </button>
-        </li>
-      ))}
-    </ul>
+    <>
+      {both && (
+        <Chips
+          single
+          label="Show"
+          options={[
+            { value: "all", label: "All", count: rows.length },
+            {
+              value: "skater",
+              label: LEADERS_SKATERS,
+              count: skaters.length,
+            },
+            {
+              value: "goalie",
+              label: LEADERS_GOALIES,
+              count: goalies.length,
+            },
+          ]}
+          value={[role ?? "all"]}
+          onChange={([next]) =>
+            choose(next === "skater" || next === "goalie" ? next : undefined)
+          }
+        />
+      )}
+      <ul className="hone-players__list" aria-label="Players">
+        {(both && role ? of(role) : rows).map((p) => {
+          const film = !!p.habit || p.games > 0;
+          const link = !film && !!linkable(data, p);
+          return (
+            <li key={p.id}>
+              <button
+                type="button"
+                disabled={busy || (!film && !link)}
+                data-none={film || link ? undefined : ""}
+                onClick={() => go(playerVisit(p, link ? undefined : game))}
+              >
+                <Plate number={p.number ?? null} name={p.name} size={40} />
+                <span className="hone-players__who">
+                  <b>{p.id === me ? "You" : p.name}</b>
+                  <small>
+                    {p.habit
+                      ? topics[p.habit.key].name
+                      : film
+                        ? plural(p.games, "game")
+                        : link
+                          ? "Link player"
+                          : "No clips"}
+                    {p.color && `, ${p.color}`}
+                  </small>
+                </span>
+                {p.habit && <Marks hits={p.habit.hits} seen={p.habit.seen} />}
+                {link && <ChevronRight aria-hidden />}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </>
   );
 }
 
