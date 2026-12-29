@@ -10,7 +10,6 @@ import {
   inMore,
   libraryRow,
   mainPlace,
-  openDoor,
   reached,
   setDone,
   setGoalie,
@@ -461,20 +460,46 @@ export function checkCoaching(capture) {
     const home = "Hone+";
     const id = staff ? "rally" : "stride";
     await visitHone(page, "Reviews");
+    await heading("Reviews");
+    const param = (name) => new URL(page.url()).searchParams.get(name);
+    /** The page of one game date, as its title names it.
+     * @param {string} name */
+    const dated = async (name) => {
+      await heading(name);
+      assert.equal(param("section"), "reviews");
+    };
+    const ownClips = page.getByRole("list", { name: "Clips", exact: true });
+    // A captain finds a player's numbers on the player's page, under Players;
+    // a player counts the habit on Reviews, with the games behind Numbers.
     const title = "Reviews";
+    const own = page.getByText("On-time entries, 3 of 5").first();
     if (staff) {
-      await heading("Reviews");
-      await controls(t).audience(/Hollander/);
-    }
-    await heading(title);
-    // A player's Reviews counts the habit; its games and rows are behind Numbers.
-    if (!staff) await numbers(page, "3 of 5");
+      await button("Players").click();
+      await page.getByRole("button", { name: /You/ }).first().click();
+      await own.waitFor();
+      assert.equal(param("player"), "p1");
+      await page.getByRole("button", { name: /^Numbers/ }).click();
+      await page
+        .getByRole("dialog", { name: "Numbers", exact: true })
+        .getByRole("button", { name: /Northshore/ })
+        .click();
+      await dated("Wed Dec 9, Northshore");
+      assert.match(param("subject") ?? "", /^player-/);
+      await back(title);
+      await own.waitFor();
+      await button("Follow-up").click();
+      // The player's habit and its drill, not a page saying the film is gone.
+      await page
+        .getByRole("button", { name: /^Start / })
+        .first()
+        .waitFor();
+      await back(title);
+      await own.waitFor();
+      await button("Compare dates").click();
+    } else await numbers(page, "3 of 5");
     const rate = page.locator(".hone-frame__rate");
     const period = page.getByRole("group", { name: "Game", exact: true });
     const chosen = period.getByRole("button", { pressed: true });
-    const falcons = page.locator(".hone-frame__plot-who", {
-      hasText: "Falcons",
-    });
     const summary = page.getByRole("region", { name: "Overall review" });
     const overall = async () => {
       await chosen.filter({ hasText: "All dates" }).waitFor();
@@ -487,34 +512,34 @@ export function checkCoaching(capture) {
     await capture(t, `${id}-findings`);
     // All dates, then the games, newest first: the Falcons game is the older one.
     const older = period.getByRole("button").last();
-    const oneGame = async () => {
-      await rate.getByText("2 of 3", { exact: true }).waitFor();
-      assert.equal(await older.getAttribute("aria-pressed"), "true");
-      await falcons.waitFor();
-      assert.equal(await page.locator(".hone-frame__plot-who").count(), 1);
+    // A game chosen here is the page of its date.
+    const oneDate = async () => {
+      await dated("Sat Oct 31, Falcons");
+      assert.equal(param("game"), "old");
+      await page.getByText("On-time entries, 2 of 3").first().waitFor();
     };
     await older.click();
-    await oneGame();
+    await oneDate();
     assert.equal(await summary.count(), 0);
     assert.equal(
       await page.getByRole("button", { name: /^Watch (?!replay$)/ }).count(),
       0,
     );
-    await unfold(page, "Follow-up");
-    await button("Examples").click();
-    await heading("Reviews");
+    // A captain's date of one player has no Follow-up: it is on the player.
+    if (!staff) {
+      await button("Follow-up").click();
+      await heading("What to practice");
+      await back("Sat Oct 31, Falcons");
+      await oneDate();
+    }
     await back(title);
-    await oneGame();
-    await period
-      .getByRole("button", { name: "All dates", exact: true })
-      .click();
     await overall();
     const byGame = page
       .getByRole("list", { name: "By game" })
       .getByRole("button");
     assert.equal(await byGame.count(), 2);
     await byGame.last().press("Enter");
-    await oneGame();
+    await oneDate();
     await back(title);
     await overall();
     assert.equal(
@@ -527,6 +552,7 @@ export function checkCoaching(capture) {
       await period
         .getByRole("button", { name: "All dates", exact: true })
         .waitFor();
+      assert.equal(param("subject"), "team");
       await back(title);
       await overall();
     }
@@ -535,21 +561,23 @@ export function checkCoaching(capture) {
     await heading("Staggered entry");
     await back(title);
     await overall();
-    assert.deepEqual(traffic.clips, []);
+    // A film is read again by each page that draws it: what counts is which.
+    const films = () => [...new Set(traffic.clips)];
+    // A captain has watched the player's film on the way here.
+    assert.deepEqual(films(), staff ? ["second"] : []);
     await unfold(page, "Follow-up");
     await button("Watch clip, On-time entries").click();
     await framed(page, "second");
-    assert.deepEqual(traffic.clips, ["second"]);
+    assert.deepEqual(films(), ["second"]);
     await back(title);
     await overall();
-    // Numbers was opened from Reviews, so the way home leads through it.
+    // Numbers was opened from a page before it, so the way home leads there.
     const leave = async () => {
-      if (!staff) await back(title);
-      await back(home);
+      await back(title);
+      if (!staff) await back(home);
     };
-    // A player has no Coaching page in the menu: it is Follow-up of Reviews.
+    // Coaching is no page of the menu: it is Follow-up of Reviews.
     const coaching = async () => {
-      if (staff) return visitHone(page, "Coaching");
       await visitHone(page, "Reviews");
       await button("Follow-up").click();
     };
@@ -566,12 +594,13 @@ export function checkCoaching(capture) {
       .click();
     await heading("What to practice");
     await leave();
-    await openDoor(page, "Reviewed clips");
-    await heading("Reviewed clips");
+    // All film is chosen from Reviews, and each recording is its game date.
+    await visitHone(page, "Reviews");
+    await heading("Reviews");
     assert.equal(await button("Manage film").count(), staff ? 1 : 0);
-    // Whose clips and which recording are one choice behind the game's name.
-    const whose = async (index) => {
-      await page.getByRole("button", { name: /^Choose clips:/ }).click();
+    // Whose clips and which recording are one choice.
+    const whose = async (index, landed = "Wed Dec 9, Northshore") => {
+      await page.getByRole("button", { name: /^Choose clips/ }).click();
       const sheet = page
         .getByRole("dialog", { name: "Choose clips", exact: true })
         .or(page.getByRole("region", { name: "Choose clips", exact: true }));
@@ -586,78 +615,67 @@ export function checkCoaching(capture) {
         .first()
         .click();
       await sheet.waitFor({ state: "detached" });
+      await heading(landed);
     };
-    const night = page.locator(".hone-clips__night");
-    const review = page.getByRole("button", {
-      name: "Reviews",
-      exact: true,
-    });
+    const night = page.locator("dl").filter({ hasText: "Ice time" });
     if (!staff) {
-      assert.match((await night.textContent()) ?? "", /Ice time12:00Shifts15/);
-      await review.first().click();
-      await back("Reviewed clips");
       await whose(1);
-      assert.equal(await review.count(), 1);
-      await whose(0);
-      await night.waitFor();
-    } else {
-      await whose(1);
-      await review.first().waitFor();
-      await whose(2);
       assert.equal(await night.count(), 0);
       await whose(0);
+      assert.match((await night.textContent()) ?? "", /Ice time12:00Shifts15/);
+    } else {
+      await whose(1);
+      assert.match(param("subject") ?? "", /^player-/);
+      // Another club's film has no game date of ours: its own page holds it.
+      await whose(2, "Reviewed clips");
+      assert.match(param("subject") ?? "", /^club-/);
+      assert.equal(await night.count(), 0);
+      await whose(0);
+      assert.equal(param("subject"), "team");
     }
     await capture(t, `${id}-video`);
-    const related = page
-      .getByRole("list", { name: "Drills from this game" })
-      .getByRole("button")
-      .first();
-    const drill = await related.textContent();
-    assert.ok(drill);
+    await button("What to do").click();
+    const drill = staff ? "Leaving the zone" : "Entering the zone";
+    const related = button(drill);
     await related.press("Enter");
     await heading(drill);
-    await back("Reviewed clips");
-    assert.equal(
-      await related.evaluate((e) => e === document.activeElement),
-      true,
+    await back("Wed Dec 9, Northshore");
+    await page.waitForFunction(
+      (name) => document.activeElement?.textContent?.includes(name),
+      drill,
     );
-    assert.deepEqual(traffic.clips, ["second"]);
+    await button("What happened").click();
+    assert.deepEqual(films(), ["second"]);
     assert.deepEqual(
       traffic.replays.filter((read) => read.kind === "movie"),
       [],
       "Browsing clips must not load video",
     );
-    await page
-      .getByRole("button", { name: /^Watch 0:37,/ })
-      .first()
-      .click();
-    await page
-      .getByRole("button", { name: /^(More like this|Watch clip)$/ })
-      .click();
+    await ownClips.getByRole("button").last().click();
     if (staff) {
+      // A clip cut from the replay loads it only when it is played.
+      await button("Play").click();
       const time = await framed(page, gameId);
       assert.equal(await time.getAttribute("min"), "33");
       assert.equal(await time.getAttribute("max"), "41");
-      assert.deepEqual(traffic.clips, ["second"]);
+      assert.deepEqual(films(), ["second"]);
       assert.ok(traffic.replays.length);
       assert.ok(traffic.replays.every((r) => r.id === gameId));
     } else {
       await framed(page, "first");
-      assert.deepEqual(traffic.clips, ["second", "first"]);
+      assert.deepEqual(films(), ["second", "first"]);
       assert.deepEqual(
         traffic.replays.filter((read) => read.kind === "movie"),
         [],
         "A standalone clip never needs an archive",
       );
     }
-    await back("Reviewed clips");
     const before = traffic.replays.length;
-    await page.getByRole("button", { name: /^Watch replay/ }).click();
+    await button("Watch replay").click();
     await replayFrame(page, "blue");
     assert.equal(traffic.replays[before]?.id, gameId);
     assert.ok(traffic.replays.slice(before).every((r) => r.id === gameId));
-    await back("Reviewed clips");
-    await back(home);
+    await back("Wed Dec 9, Northshore");
     await visitHone(page, "OnIce Training");
     await heading("OnIce Training");
     await capture(t, `${id}-ice`);
@@ -684,22 +702,25 @@ export function checkCoaching(capture) {
         .getByRole("button")
         .last()
         .click();
-      await details(page);
-      await button("History").waitFor();
+      await heading("Sat Oct 31, Falcons");
+      await page
+        .getByText("No clips left")
+        .filter({ visible: true })
+        .first()
+        .waitFor();
+      await button("Compare dates").waitFor();
       assert.equal(await button("Watch clip").count(), 0);
-      // Where it stood over the page, it is put away before leaving.
-      await page.keyboard.press("Escape");
-      await page.getByRole("dialog").waitFor({ state: "hidden" });
-      await leave();
       // A game that has gone: the one way on stands in the first screen.
       const gone = new URL(page.url());
       gone.searchParams.set("section", "coaching");
       gone.searchParams.set("game", "gone");
       await page.goto(gone.href);
-      await page.getByText("Film not found").first().waitFor();
-      const on = await button("All dates").last().boundingBox();
+      await page.getByText("Nothing from this game yet").waitFor();
+      const on = await page
+        .getByRole("button", { name: /^Dates:/ })
+        .boundingBox();
       const tall = page.viewportSize()?.height ?? 0;
-      assert.ok(on && on.y + on.height <= tall, `All dates ends below ${tall}`);
+      assert.ok(on && on.y + on.height <= tall, `Dates ends below ${tall}`);
     }
     assert.deepEqual(traffic.writes, []);
     assert.deepEqual(t.errors, []);
@@ -721,73 +742,102 @@ export function checkNet(capture) {
     // The goalie side opens the one Reviews page.
     await button("Reviews").click();
     await heading("Reviews");
-    if (!staff) await numbers(page);
-    const period = page.getByRole("group", { name: "Game", exact: true });
-    const chosen = period.getByRole("button", { pressed: true });
-    await chosen.filter({ hasText: "All dates" }).waitFor();
-    const markers = page.locator(".hr-trend strong > :first-child");
-    await unfold(page, "Follow-up");
-    await heading("In net");
-    assert.deepEqual(await markers.allTextContents(), [
-      "Set at release",
-      "Pucks held",
-      "Second efforts",
-    ]);
-    await capture(t, `${id}-goalies`);
-    // The Falcons game is the older one.
-    const older = period.getByRole("button").last();
-    const oneGame = async () => {
-      await page
-        .locator(".hone-frame__plot-who", { hasText: "Falcons" })
+    // A captain reads a goalie's numbers on the goalie's own page.
+    const ownNet = async () => {
+      await numbers(page);
+      const period = page.getByRole("group", { name: "Game", exact: true });
+      const chosen = period.getByRole("button", { pressed: true });
+      await chosen.filter({ hasText: "All dates" }).waitFor();
+      const markers = page.locator(".hr-trend strong > :first-child");
+      await unfold(page, "Follow-up");
+      await heading("In net");
+      assert.deepEqual(await markers.allTextContents(), [
+        "Set at release",
+        "Pucks held",
+        "Second efforts",
+      ]);
+      await capture(t, `${id}-goalies`);
+      // The Falcons game is the older one.
+      const older = period.getByRole("button").last();
+      // One date has its own page, and the way back returns to the numbers.
+      const oneGame = async () => {
+        await heading("Sat Oct 31, Falcons");
+        await page.getByText("Set at release").first().waitFor();
+      };
+      await older.click();
+      await oneGame();
+      assert.equal(await page.locator(".hr-overall").count(), 0);
+      // Its habit and the drill for it, started from there.
+      await button("Follow-up").click();
+      await heading("What to practice");
+      await page.getByText("Across and set").first().waitFor();
+      await button(/^Start drill/)
+        .first()
         .waitFor();
-      assert.equal(await older.getAttribute("aria-pressed"), "true");
-      await page.getByRole("button", { name: /Set at release/ }).waitFor();
+      await button("Back").click();
+      await oneGame();
+      await button("Back").click();
+      await chosen.filter({ hasText: "All dates" }).waitFor();
+      await unfold(page, "Follow-up");
+      await heading("In net");
+      const history = button("History, Second efforts");
+      await history.press("Enter");
+      await heading("Reviews");
+      await button("Back").press("Enter");
+      await heading("In net");
+      assert.equal(
+        await history.evaluate((e) => e === document.activeElement),
+        true,
+      );
+      await button("Goalie coaching").click();
+      await heading("Reviews");
+      await button(/^Habits/).click();
+      await page
+        .getByRole("dialog", { name: "Habits" })
+        .getByRole("button", { name: "Second efforts" })
+        .click();
+      await page.getByText("Reset after the save").first().waitFor();
+      // The drill runs at once, and leads back to where it was started.
+      await button(/^Start drill/)
+        .first()
+        .click();
+      await button("Pause").waitFor();
+      await button("End session").click();
+      await page
+        .getByRole("dialog", { name: "End session?" })
+        .getByRole("button", { name: /^(End session|Leave without logging)$/ })
+        .click();
+      await heading("Reviews");
+      await page.getByText("Reset after the save").first().waitFor();
+      await back("Reviews");
+      await back("Reviews");
     };
-    await older.click();
-    await oneGame();
-    assert.equal(await page.locator(".hr-overall").count(), 0);
-    await unfold(page, "Follow-up");
-    await button("Across and set").click();
-    await heading("Across and set");
-    await back("Reviews");
-    await oneGame();
-    assert.equal(await page.locator(".hr-overall").count(), 0);
-    await period
-      .getByRole("button", { name: "All dates", exact: true })
-      .click();
-    await chosen.filter({ hasText: "All dates" }).waitFor();
-    await unfold(page, "Follow-up");
-    await heading("In net");
-    const history = button("History, Second efforts");
-    await history.press("Enter");
-    await heading("Reviews");
-    await button("Back").press("Enter");
-    await heading("In net");
-    assert.equal(
-      await history.evaluate((e) => e === document.activeElement),
-      true,
-    );
-    await button("Goalie coaching").click();
-    await heading("What to practice");
-    const habit = page
-      .getByRole("radiogroup", { name: "Focus", exact: true })
-      .locator('input[value="reset"]');
-    await habit.check();
-    await page
-      .locator(".hone-coach", { hasText: "Reset after the save" })
-      .waitFor();
-    // The drill runs at once, and leads back to where it was started.
-    await button(/^Start /).click();
-    await button("Pause").waitFor();
-    await button("End session").click();
-    await page
-      .getByRole("dialog", { name: "End session?" })
-      .getByRole("button", { name: /^(End session|Leave without logging)$/ })
-      .click();
-    await heading("What to practice");
-    assert.equal(await habit.isChecked(), true);
-    await back("Reviews");
-    if (!staff) await back("Reviews");
+    const theirNet = async () => {
+      await page.getByRole("button", { name: /You/ }).first().click();
+      await button("Compare dates").waitFor();
+      await capture(t, `${id}-goalies`);
+      await page.getByRole("button", { name: /^Numbers/ }).click();
+      await page
+        .getByRole("dialog", { name: "Numbers", exact: true })
+        .getByRole("button", { name: /Northshore/ })
+        .click();
+      await heading("Wed Dec 9, Northshore");
+      await page.getByText("Set at release").first().waitFor();
+      // The drill runs at once, and leads back to the date.
+      await button(/^Start drill/)
+        .first()
+        .click();
+      await button("Pause").waitFor();
+      await button("End session").click();
+      await page
+        .getByRole("dialog", { name: "End session?" })
+        .getByRole("button", { name: /^(End session|Leave without logging)$/ })
+        .click();
+      await heading("Wed Dec 9, Northshore");
+      await back("Reviews");
+      await back("Reviews");
+    };
+    await (staff ? theirNet : ownNet)();
     await back("OnIce Training");
     await libraryRow(page, "Sessions", "Crease basics").waitFor();
     await capture(t, `${id}-crease`);
@@ -848,7 +898,8 @@ export function checkNet(capture) {
             { op: "position", position: "skater" },
           ],
     );
-    assert.deepEqual(traffic.clips, []);
+    // The pages of the film cut their clips from one recording.
+    assert.deepEqual([...new Set(traffic.clips)], staff ? [] : ["first"]);
     assert.deepEqual(t.errors, []);
   };
 }
@@ -1030,13 +1081,15 @@ export function checkAway(capture) {
     await named(page, "Exercise", "Bodyweight squat");
     await visitHone(page, "Overview");
     await heading(home);
-    assert.ok(
-      await button("Resume workout").evaluate((button) => {
-        const rect = button.getBoundingClientRect();
-        return rect.top >= 0 && rect.bottom <= innerHeight;
-      }),
-    );
-    await button("Resume workout").click();
+    // The workout left half way stands on the Overview.
+    const workout = page.getByRole("list", { name: "Workout", exact: true });
+    await workout.getByText("Resume", { exact: true }).waitFor();
+    const resume = workout.getByRole("button", { name: /Bodyweight squat/ });
+    // First of what is new: above the film.
+    const row = await resume.boundingBox();
+    const film = await page.locator(".hone-overview__play").boundingBox();
+    assert.ok(row && film && row.y < film.y);
+    await resume.click();
     await button("Undo set 1, Bodyweight squat").waitFor();
     await button("Undo set 1, Bodyweight squat").click();
     await setDone(page, 1, "Bodyweight squat");
