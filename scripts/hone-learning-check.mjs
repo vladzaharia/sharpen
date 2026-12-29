@@ -530,7 +530,7 @@ export function checkLearning(capture) {
       await page.locator('[data-player="p1"]').click();
       await heading("Hollander");
       const coaching = page.locator(".hone-footer").getByRole("link", {
-        name: /Player coaching/,
+        name: /Player reviews/,
       });
       await coaching.waitFor();
       const coachingUrl = new URL(await coaching.evaluate((el) => el.href));
@@ -540,12 +540,9 @@ export function checkLearning(capture) {
       assert.equal(coachingUrl.searchParams.get("game"), "g-final");
       await capture(t, "player-coaching-link");
       await coaching.click();
-      await unfold(page, "Numbers");
-      await page
-        .locator(".hr-bio")
-        .getByText("Hollander", { exact: true })
-        .waitFor();
-      await heading("Video estimates");
+      // One date of one player is a page of its own.
+      await page.locator(".hone-date .hone-head").first().waitFor();
+      assert.equal(new URL(page.url()).searchParams.get("player"), "p1");
       await capture(t, "player-coaching");
       assert.deepEqual(
         traffic.writes.map((w) => w.action),

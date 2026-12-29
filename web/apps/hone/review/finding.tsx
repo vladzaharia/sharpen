@@ -81,7 +81,7 @@ import {
   type Subject,
   type Surface,
 } from "./model";
-import { Quiet, type Way, Ways } from "./players";
+import { Quiet, type Way, Ways } from "./quiet";
 import { Slats } from "./slats";
 import { Beside } from "./units";
 

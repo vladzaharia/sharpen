@@ -9,6 +9,7 @@ import {
   MY_PLAN,
   OPEN_ICE,
   OPPONENT_BRIEF,
+  PLAYER_REVIEWS,
   REVIEWED_CLIPS,
   REVIEWS,
   SCOUTING,
@@ -114,7 +115,7 @@ export function wings(data: HubData, staff: boolean, goalie: boolean): Wing[] {
               go: ["prep"],
             },
             staff && {
-              name: "Player coaching",
+              name: PLAYER_REVIEWS,
               sign: "numbers",
               go: ["players"],
             },

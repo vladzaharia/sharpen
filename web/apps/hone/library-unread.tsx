@@ -17,7 +17,6 @@ import {
   MY_PLAN,
   OPEN_ICE,
   OPPONENT_BRIEF,
-  PLAYER_COACHING,
   REVIEWED_CLIPS,
   REVIEWS,
   SCOUTING,
@@ -124,9 +123,8 @@ function headOf(
     case "findings":
     case "review":
     case "team":
-      return plus(REVIEWS, "reviews");
     case "players":
-      return plus(PLAYER_COACHING, "player coaching");
+      return plus(REVIEWS, "reviews");
     case "scouting":
       return plus(SCOUTING, "scouting");
     case "matchups":

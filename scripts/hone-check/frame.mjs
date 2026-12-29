@@ -388,7 +388,7 @@ export async function enter(t, options, traffic) {
       .waitFor();
     for (const label of [
       "Reviews",
-      "Player coaching",
+      "Player reviews",
       "Scouting",
       "Manage film",
       "Head to head",
@@ -470,7 +470,7 @@ export async function enter(t, options, traffic) {
     assert.equal(
       await page
         .getByRole("button", {
-          name: /^(Player coaching|Scouting|Manage film|Game film|Head to head)$/,
+          name: /^(Player reviews|Scouting|Manage film|Game film|Head to head)$/,
         })
         .count(),
       0,

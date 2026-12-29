@@ -55,6 +55,21 @@
     font-stretch: 88%;
   }
 
+  /* Before anything is read, a row has its height. */
+  .hone-players__wait {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 9em);
+    align-items: center;
+    gap: 12px;
+    min-block-size: 64px;
+  }
+  .hone-players__wait > :first-child {
+    block-size: 32px;
+  }
+  .hone-players__wait > :last-child {
+    block-size: 1.1em;
+  }
+
   /* On black a number stands as it does in the list. */
   .hone-players .hone-date__aside .ui-plate {
     --face: var(--ink);

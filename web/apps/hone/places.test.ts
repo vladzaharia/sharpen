@@ -36,9 +36,7 @@ describe("the doors of Hone", () => {
   });
   it("gives a captain the team's film and nobody's workouts", () => {
     const list = names(data(), true);
-    expect(list).toEqual(
-      expect.arrayContaining(["Reviews", "Player coaching"]),
-    );
+    expect(list).toEqual(expect.arrayContaining(["Reviews", "Player reviews"]));
     expect(list).not.toContain("Workouts");
     expect(list).not.toContain("Training log");
   });

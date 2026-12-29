@@ -43,6 +43,7 @@ import { TrainingUnread } from "./library-unread";
 import { filmLink, viewPosition } from "./links";
 import { useHoneHistory } from "./navigation";
 import { HonePages } from "./pages";
+import { PlayersWaiting } from "./players/waiting";
 import { RateProvider } from "./rated";
 import { ReplayAccess } from "./replay/access";
 import { Drawings } from "./replay/drawings";
@@ -246,6 +247,8 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
   const waiting =
     page === "date" ? (
       <DateWaiting visit={visit} onBack={back} />
+    ) : page === "players" ? (
+      <PlayersWaiting visit={visit} onBack={back} />
     ) : findings ? (
       <FindingsWaiting head={findings} onBack={back} />
     ) : (
@@ -717,11 +720,7 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
       page !== "video" &&
       page !== "replays" &&
       page !== "scrimmages" &&
-      (staff ||
-        page === "prep" ||
-        page === "review" ||
-        page === "team" ||
-        (page === "players" && !player))
+      (staff || page === "prep" || page === "review" || page === "team")
     ) {
       const selected =
         visit.film !== undefined

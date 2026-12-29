@@ -185,7 +185,7 @@ describe("the head a section of the training page waits under", () => {
     ["plan", "Group plan"],
     ["focus", "Game focus"],
     ["prep", "Opponent brief"],
-    ["players", "Player coaching"],
+    ["players", "Reviews"],
     ["away", "Training"],
   ])("Rally ?section=%s", (section, name) => {
     expect(

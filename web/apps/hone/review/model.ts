@@ -143,7 +143,7 @@ export type Page =
   | { name: "prep"; phase?: number; key?: Metric | null }
   | { name: "review"; player?: string; game?: string; move?: RouteKind }
   | { name: "team"; game?: string; key?: Metric | null }
-  | { name: "players" | "scouting" | "matchups"; game?: string }
+  | { name: "scouting" | "matchups"; game?: string }
   | {
       name: "opponent";
       id: string;

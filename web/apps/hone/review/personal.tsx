@@ -81,7 +81,7 @@ import {
 } from "./model";
 import { myOpenIce, overallParts } from "./overall";
 import styles from "./personal.css?url";
-import { Quiet, Range, type Way } from "./players";
+import { Quiet, Range, type Way } from "./quiet";
 import { ScrimmageFilm } from "./scrimmage-film";
 import { ReviewShifts, SkatingAdvice, skatingChoice } from "./skating";
 
@@ -419,7 +419,7 @@ export function PlayerReview({
   const back = {
     label: "Players",
     sign: Users,
-    go: () => open({ name: "players" }),
+    go: () => surface.visit?.({ page: "players" }),
   };
   /** A Captain's page of a player without a clear read. */
   const quiet = (rows: Also[], act?: Way) => (

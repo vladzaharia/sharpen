@@ -2,7 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import { ArrowUpRight, Film, Play, Upload } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
-import { MANAGE_FILM, UPLOAD_GOALIE_CLIP } from "../../../src/copy";
+import {
+  MANAGE_FILM,
+  PLAYER_REVIEWS,
+  UPLOAD_GOALIE_CLIP,
+} from "../../../src/copy";
 import type { PlayerGameRow } from "../../../src/player/views";
 import { positionView } from "../../../src/team/coaching/practice-reads";
 import {
@@ -246,7 +250,7 @@ export function HoneFooter({
   const label = {
     prep: staff ? "Opponent brief" : "Game prep",
     team: "Reviews",
-    players: "Player coaching",
+    players: PLAYER_REVIEWS,
     scouting: "Game review",
     review: "Your game",
   }[section];

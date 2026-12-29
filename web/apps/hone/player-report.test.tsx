@@ -331,7 +331,7 @@ describe("Rally player sheet", () => {
 
   it("does not read film on the list, an absent selection, a stale roster or offline", () => {
     const { render, access, players, list } = fixture();
-    expect(render(null)).not.toContain("Player coaching");
+    expect(render(null)).not.toContain("Player reviews");
     expect(access).not.toHaveBeenCalled();
     expect(render(null, true)).toContain("Adding");
     expect(access).not.toHaveBeenCalled();
@@ -394,44 +394,44 @@ describe("Rally player sheet", () => {
     ]) {
       const f = fixture();
       Object.assign(f.data, change);
-      expect(f.render()).not.toContain("Player coaching");
+      expect(f.render()).not.toContain("Player reviews");
     }
     const { film, render } = fixture();
     film.isFetchedAfterMount = false;
-    expect(render()).not.toContain("Player coaching");
+    expect(render()).not.toContain("Player reviews");
     film.isFetchedAfterMount = true;
     film.error = new Error("Team unavailable");
-    expect(render()).not.toContain("Player coaching");
+    expect(render()).not.toContain("Player reviews");
   });
 
   it("never substitutes a namesake, a jersey, a personal read or a team read", () => {
     const { render, data, evidence } = fixture();
-    expect(render("captain")).not.toContain("Player coaching");
+    expect(render("captain")).not.toContain("Player reviews");
     data.reviews = [{ ...recap("skater"), personId: other.id }];
     data.practice.roster = data.practice.roster.filter(
       (p) => p.id !== target.id,
     );
-    expect(render()).not.toContain("Player coaching");
+    expect(render()).not.toContain("Player reviews");
     data.practice.roster.push(target);
     data.practice.self = other;
-    expect(render()).not.toContain("Player coaching");
+    expect(render()).not.toContain("Player reviews");
     data.practice.self = data.practice.roster[0] ?? null;
     evidence.players = evidence.players.filter((p) => p.id !== target.id);
-    expect(render()).not.toContain("Player coaching");
+    expect(render()).not.toContain("Player reviews");
     data.reviews = [];
     data.evidence = undefined;
-    expect(render()).not.toContain("Player coaching");
+    expect(render()).not.toContain("Player reviews");
   });
 
   it("withholds incomplete staff projections and recaps with no usable prompt", () => {
     const { data, render } = fixture();
     const practice = data.practice;
     Object.assign(data, { practice: { self: practice.self } });
-    expect(render()).not.toContain("Player coaching");
+    expect(render()).not.toContain("Player reviews");
     data.practice = practice;
     data.evidence = undefined;
     Object.assign(data, { reviews: [{ ...recap("skater"), plan: undefined }] });
-    expect(render()).not.toContain("Player coaching");
+    expect(render()).not.toContain("Player reviews");
   });
 
   it("pairs a goalie action with its own zero count ahead of the recap or a skater read", () => {
@@ -466,7 +466,7 @@ describe("Rally player sheet", () => {
     expect(html).toContain("2 of 4");
     expect(linked.mock.calls[0]?.[2].game).toBe("older");
     finding.games.shift();
-    expect(render()).not.toContain("Player coaching");
+    expect(render()).not.toContain("Player reviews");
   });
 
   it.each(["goalie", "skater"] as const)(

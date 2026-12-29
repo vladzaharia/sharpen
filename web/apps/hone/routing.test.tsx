@@ -721,7 +721,7 @@ describe("Back from a review drill", () => {
     const page = returnPage({ name: "review", player: other.id, game: old.id });
     const resume: ReviewReturn = {
       scope: reviewScope(staff),
-      history: [{ page: { name: "players" }, top: 50 }],
+      history: [{ page: { name: "team" }, top: 50 }],
       current: { page, top: 90 },
     };
     const html = render({ ...staff, resume });
@@ -752,7 +752,7 @@ describe("Back from a review drill", () => {
       scope: reviewScope(staff),
       history: [
         { page: { name: "team", game: recent.id }, top: 24 },
-        { page: { name: "players" }, top: 50 },
+        { page: { name: "team" }, top: 50 },
         { page: returnPage(player), top: 90, focus: 3 },
       ],
       current: { page, top: 112 },
