@@ -91,12 +91,14 @@ def plain(path, name):
 def unpack(path, to, record=False):
     """Only plain files with plain names go in; links, devices and ways out do not."""
     to.mkdir(parents=True, exist_ok=True)
+    total = 0  # A sparse member says far more than the archive holds: none, and the sum has a limit.
     try:
         with tarfile.open(path, 'r:') as t:
             for m in t:
                 parts = m.name.split('/')
                 if m.isdir() and record: continue
-                if not m.isfile() or len(parts) > 4 or not all(re.fullmatch(r'[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}', q) for q in parts): raise Wrong('wrong_archive')
+                total += m.size
+                if not m.isfile() or m.issparse() or total > WHOLE or len(parts) > 4 or not all(re.fullmatch(r'[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}', q) for q in parts): raise Wrong('wrong_archive')
                 if parts[0] != 'record' if record else Path(m.name).suffix not in PLAIN: raise Wrong('not_plain')
                 f = to / m.name; f.parent.mkdir(parents=True, exist_ok=True)
                 with t.extractfile(m) as a, f.open('xb') as b: shutil.copyfileobj(a, b, 1 << 20)

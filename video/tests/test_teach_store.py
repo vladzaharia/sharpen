@@ -344,5 +344,29 @@ class PlainTests(unittest.TestCase):
 
 
 
+class UnpackTests(unittest.TestCase):
+    def refused(self, data: bytes) -> list[str]:
+        with tempfile.TemporaryDirectory() as folder:
+            path, to = Path(folder) / "given.tar", Path(folder) / "out"
+            path.write_bytes(data)
+            with self.assertRaisesRegex(server.Wrong, "wrong_archive"):
+                server.unpack(path, to)
+            return sorted(p.name for p in to.iterdir())
+
+    def test_a_sparse_member_is_refused(self) -> None:
+        out = io.BytesIO()
+        with tarfile.open(fileobj=out, mode="w") as archive:
+            member = tarfile.TarInfo("a.json")
+            member.size = 2
+            member.pax_headers = {"GNU.sparse.map": "0,2", "GNU.sparse.size": "1000000"}
+            archive.addfile(member, io.BytesIO(b"{}"))
+        self.assertEqual(self.refused(out.getvalue()), [])
+
+    def test_the_members_together_have_a_limit(self) -> None:
+        with mock.patch.object(server, "WHOLE", 5):
+            data = tar({"a.json": b"[1]", "b.json": b"[2]"})
+            self.assertEqual(self.refused(data), ["a.json"])
+
+
 if __name__ == "__main__":
     unittest.main()
