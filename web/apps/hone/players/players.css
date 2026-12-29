@@ -77,7 +77,7 @@
   }
   /* A row's own padding stands outside the column, so its tile does not. */
   .hone-players .hone-date__aside .list-rows {
-    margin-inline: -8px;
+    --list-inset: 0px;
   }
 
   /* The newest play, as large as the column. */
@@ -107,6 +107,10 @@
     display: grid;
     gap: 14px;
     min-inline-size: 0;
+  }
+  /* The button stands on the first screen. */
+  .hone-players__none > .hone-art--bare {
+    block-size: calc(clamp(96px, 14dvh, 200px) + var(--up));
   }
   .hone-players .hone-clip-send__go {
     margin-block: 4px 0;

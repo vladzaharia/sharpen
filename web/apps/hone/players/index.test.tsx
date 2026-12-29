@@ -69,4 +69,10 @@ describe("the page of the players", () => {
     expect(html).toContain("Add film");
     expect(html).not.toMatch(/>New<|>Sent</);
   });
+
+  it("says that a player is not here, with the way to the list", () => {
+    const html = page(true, { player: "nowhere" });
+    expect(html).toMatch(/not found/);
+    expect(html).not.toContain("Add film");
+  });
 });

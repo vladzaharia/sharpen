@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Film, Layers, Play, Upload } from "lucide-react";
+import { Film, Layers, Play, Upload, Users } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Button, Poster } from "../../../../packages/ui/src";
 import { Slab } from "../../../../packages/ui/src/slab";
@@ -156,7 +156,16 @@ function Everybody(props: PlayersProps) {
             />
           }
         >
-          {seen ? (
+          {visit.player ? (
+            <Nobody
+              lines={["Player", "not found"]}
+              act={{
+                label: PLAYERS,
+                sign: Users,
+                go: () => to({ page: "players", game }),
+              }}
+            />
+          ) : seen ? (
             <PlayersList {...side} />
           ) : dates.length ? (
             <Nobody
