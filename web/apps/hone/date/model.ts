@@ -251,3 +251,10 @@ export const dateVisit = (
   },
   ...more,
 });
+
+/** The film of one subject that no date of theirs holds, of the chosen game
+ * where one was chosen. */
+export const watchVisit = (subject: string, game?: string): Visit => ({
+  page: "watch",
+  filters: { subject, game },
+});

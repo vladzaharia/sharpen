@@ -66,6 +66,7 @@ import {
   dateVisit,
   subjectKey,
   subjectOf,
+  watchVisit,
 } from "../date/model";
 import { DrillStill } from "../film";
 import { FilmStyles } from "../film/styles";
@@ -445,7 +446,7 @@ export function Reviews(props: Props) {
             choose(false);
             const whose = subjectOf(data, staff, next.subject);
             if (next.subject.startsWith("scout-"))
-              leave({ page: "watch", filters: { subject: next.subject } });
+              leave(watchVisit(next.subject, next.game));
             else if (next.game) leave(dateVisit(whose, next.game));
             else if (whose.kind === "player")
               leave({ page: "players", player: keyOf(whose.id) });

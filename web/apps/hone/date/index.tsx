@@ -122,6 +122,7 @@ import {
   shownClip,
   subjectKey,
   subjectOf,
+  watchVisit,
 } from "./model";
 import { Resources, resourceCount } from "./resources";
 import {
@@ -883,11 +884,7 @@ export function DatePage(props: Props) {
               here({
                 ...dateVisit(subjectOf(data, staff, next.subject), next.game),
               });
-            else
-              leave({
-                page: "watch",
-                filters: { subject: next.subject, game: next.game },
-              });
+            else leave(watchVisit(next.subject, next.game));
           }}
         />
       )}
