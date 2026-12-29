@@ -391,4 +391,4 @@ def exam(r, games):
     cut = compare(*map(np.concatenate, zip(*(both(r, g, 'candidate', net) for g in games)))); old, new = readings(r, games); a, b = open_exam(r, reader(r, r.weights), 'today'), open_exam(r, net, 'candidate')
     return {'answered': cut['today'], **old, 'open': a}, {'answered': cut['new'], **new, 'open': b, 'cuts': cut}, {
         'cuts answered +10': cut['gain'] >= BARS['answered'], 'sure time +2': new['sure_players'] - old['sure_players'] >= BARS['sure'], 'off the roster not higher': None not in (old['off_roster'], new['off_roster']) and new['off_roster'] <= old['off_roster'] + BARS['offRoster'],
-        'hidden looks agree': new['agree_where_sure'] is not None and new['agree_where_sure'] >= BARS['agree'], 'the open exam': b >= BARS['open']}
+        'hidden looks agree': rules.agrees([g['game'] for g in games], old['agree_where_sure'], new['agree_where_sure']), 'the open exam': b >= BARS['open']}
