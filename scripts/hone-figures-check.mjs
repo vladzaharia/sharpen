@@ -301,12 +301,14 @@ export async function checkFigures(t, _traffic, { staff = false }) {
     assert.equal(await panel.getByText("Shift length").count(), 0);
   } else await panel.getByText("46 s", { exact: true }).first().waitFor();
   await page.locator(".hone-figures:not([aria-busy])").waitFor();
-  assert.equal(await page.locator(".hone-rink__map").count(), 0);
+  // An empty rink keeps the place until the positions come.
+  const drawn = page.locator(".hone-rink__ice:not([data-resting])");
+  assert.equal(await drawn.count(), 0);
   await exactly(page, "All figures").click();
   const open = task(page, "All figures");
   await open.getByRole("listitem").first().waitFor();
   come(undefined);
-  await page.locator(".hone-rink__map").waitFor({ state: "attached" });
+  await drawn.waitFor({ state: "attached" });
   assert.equal(await open.count(), 1);
   await page.keyboard.press("Escape");
   await open.waitFor({ state: "hidden" });
