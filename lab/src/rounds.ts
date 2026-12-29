@@ -49,13 +49,15 @@ const LAST = 10 * minute;
 const BRING = 5_000_000_000;
 /** The choosing games are brought whole with every turn, so there are few. */
 const CHOOSE = 3;
-/** Broken this often the same way, a round stops. */
+/** Broken this often in a row, whatever it was, a round stops. */
 const BREAKS = 3;
 /** So often a round gives way in one night. Every try hands all of its files over again. */
 const GIVES = 5;
-/** After so many nights without a form the page says so, and after so many the round has failed. */
-const FORM_LATE = 3;
-const FORM_NIGHTS = 14;
+/** After so many nights without a form, or without a step of a trial, the page says so, and after so many the round ends. */
+const LATE = 3;
+const NIGHTS = 14;
+/** The fewest games that say yes to a network. */
+const LEAST = Math.min(...Object.keys(rules.beside.early).map(Number));
 
 /** Put in by the build (version.ts): the teaching program, empty while there is none, and the form of its lessons. */
 declare const LAB_TEACH: { program: string; forms: Record<Part, number> };
@@ -158,6 +160,9 @@ type RoundRow = {
   /** The last night in which a form was ordered, and how many there were. */
   form_night: string | null;
   form_nights: number;
+  /** The last night in which its trial began a step, and how many there were in a row that brought none to its end. */
+  still_night: string | null;
+  still: number;
   /** When its trial said yes. */
   yes_at: number | null;
   /** So many cuts the count of its network was ordered for. */
@@ -204,6 +209,8 @@ export type TurnRow = {
   role: Role | null;
   /** The networks of a reading, as they were when it was ordered. */
   nets: string | null;
+  /** The films that were counted before this one, as its comparison is told of them. */
+  earlier: string | null;
   night: string;
   began: number;
   until: number;
@@ -214,7 +221,13 @@ export type HeadNets = Partial<Record<string, string>>;
 export type Looked = { nets: HeadNets; lies: boolean };
 export type Next =
   | { do: "turn" | "form"; round: string; until: number }
-  | { do: "compare"; round: string; film: string; until: number }
+  | {
+      do: "compare";
+      round: string;
+      film: string;
+      earlier: string[];
+      until: number;
+    }
   /** A reading of a trial, by the network of this role. */
   | {
       do: "beside";
@@ -405,6 +418,8 @@ export class Rounds {
         form_at INTEGER,
         form_night TEXT,
         form_nights INTEGER NOT NULL DEFAULT 0,
+        still_night TEXT,
+        still INTEGER NOT NULL DEFAULT 0,
         yes_at INTEGER,
         count_cuts INTEGER,
         live_at INTEGER,
@@ -445,6 +460,7 @@ export class Rounds {
         film_id TEXT CHECK ((film_id IS NULL) = (kind IN ('turn', 'form'))),
         role TEXT CHECK ((role IS NULL) = (kind <> 'beside')),
         nets TEXT CHECK ((nets IS NULL) = (kind NOT IN ('record', 'beside'))),
+        earlier TEXT CHECK ((earlier IS NULL) = (kind <> 'compare')),
         night TEXT NOT NULL,
         began INTEGER NOT NULL,
         until INTEGER NOT NULL
@@ -1021,7 +1037,7 @@ export class Rounds {
     if (this.wasTried(row)) return fails("trial");
     if (row.part === "numbers" && row.form_at === null) {
       if (row.form_night === night.day) return null;
-      return row.form_nights < FORM_NIGHTS ? "form" : fails("form");
+      return row.form_nights < NIGHTS ? "form" : fails("form");
     }
     this.set(row.name, {
       state: "trial",
@@ -1054,6 +1070,10 @@ export class Rounds {
     if (row.state !== "trial" || row.yes_at !== null) return null;
     if (row.night === night.day && (row.cuts >= CUTS || row.gave_way >= GIVES))
       return null;
+    if (row.still >= NIGHTS && row.still_night !== night.day) {
+      this.stop(row, "nights");
+      return null;
+    }
     const { name, part } = row;
     const begun = this.uncounted(name).map(({ film }) => film);
     const gone = begun.filter((one) => !films.some(({ film }) => film === one));
@@ -1076,7 +1096,12 @@ export class Rounds {
           !one.files.some(({ name }) => name === "head.json"),
       );
       if (!missing)
-        return { do: "compare", round: name, film: film.film } as const;
+        return {
+          do: "compare",
+          round: name,
+          film: film.film,
+          earlier: this.counted(name).map(({ film }) => film),
+        } as const;
       const { role } = missing;
       const net = role === "new" ? this.ownOf(row) : floorOf(part);
       // Only the network of this part differs from the reading that is kept.
@@ -1414,13 +1439,14 @@ export class Rounds {
 
   begunTurn(turn: TurnRow) {
     this.sql.exec(
-      `INSERT INTO turns (runner, kind, round, film_id, role, nets, night, began, until) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO turns (runner, kind, round, film_id, role, nets, earlier, night, began, until) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       turn.runner,
       turn.kind,
       turn.round,
       turn.film_id,
       turn.role,
       turn.nets,
+      turn.earlier,
       turn.night,
       turn.began,
       turn.until,
@@ -1429,6 +1455,12 @@ export class Rounds {
     if (turn.kind === "form")
       this.sql.exec(
         `UPDATE rounds SET form_night = ?, form_nights = form_nights + 1 WHERE name = ?`,
+        turn.night,
+        turn.round,
+      );
+    if (turn.kind === "beside" || turn.kind === "compare")
+      this.sql.exec(
+        `UPDATE rounds SET still = still + (still_night IS NOT ?1), still_night = ?1 WHERE name = ?2`,
         turn.night,
         turn.round,
       );
@@ -1451,15 +1483,17 @@ export class Rounds {
       .toArray()[0];
   }
   /** Whether what the try makes is still wanted. */
-  wants({ round, kind, film_id }: TurnRow): boolean {
+  wants({ round, kind, film_id, earlier }: TurnRow): boolean {
     const { state, yes_at } = this.row(round);
     if (kind === "form") return state === "passed";
     if (kind === "turn" || kind === "record") return state === "open";
-    // A game that is taken out takes its readings along.
+    const counted = this.counted(round).map(({ film }) => film);
+    // A game that is taken out takes its readings along, and the comparison that was told of its counts.
     return (
       state === "trial" &&
       yes_at === null &&
-      this.uncounted(round).some(({ film }) => film === film_id)
+      this.uncounted(round).some(({ film }) => film === film_id) &&
+      listOf(earlier).every((film) => counted.includes(film))
     );
   }
   /** The open try, if its round has ended without it. */
@@ -1986,8 +2020,11 @@ export class Rounds {
       ran === "nothing" ||
       taken[own.sha256] === false ||
       !looked.lies;
-    if (ran !== own.sha256 && !isRefused) {
-      // It did not get there, and that says nothing of it. A night has two tries for a poor line.
+    const isThere =
+      ran === own.sha256 &&
+      (turn.role !== "new" || !own.form || taken[own.form.sha256] === true);
+    if (!isThere && !isRefused) {
+      // It or its form did not get there, and that says nothing of it. A night has two tries for a poor line.
       this.drop(row, turn);
       this.sql.exec(
         `UPDATE rounds SET cuts = cuts + 1 WHERE name = ?`,
@@ -2023,12 +2060,22 @@ export class Rounds {
       return this.trouble(row, said?.state ?? "answer");
     const { counts = {}, verdict } = said;
     const all = this.readings(row, film);
-    const [bar] =
-      Object.entries(said.bars ?? {}).find(([, met]) => met === false) ?? [];
+    const bars = Object.entries(said.bars ?? {});
+    const [bar] = bars.find(([, met]) => met === false) ?? [];
+    const games = [...this.counted(name).map(({ counts }) => counts), counts];
+    // One in which a network that was there before did not run is no evidence.
+    const isFair = (game: Record<string, { ran?: unknown } | undefined>) =>
+      all.every(({ role }) => role === "new" || game[role]?.ran === true);
+    // The program's rules, looked at again: nothing goes live on less.
+    const isYes =
+      games.filter(isFair).length >= LEAST &&
+      bars.length > 0 &&
+      bars.every(([, met]) => met === true);
     if (
       !verdict ||
       !all.every(({ role }) => counts[role]) ||
-      (verdict === "failed" && !bar)
+      (verdict === "failed" && !bar) ||
+      (verdict === "passed" && !isYes)
     )
       return this.trouble(row, "answer");
     // They go before the rows that name them are counted.
@@ -2165,10 +2212,10 @@ export class Rounds {
   }
   /** It went on: what broke before counts no more. */
   private on({ name }: RoundRow, wait: RoundRow["wait"]) {
-    this.set(name, { wait, word: null, same: 0 });
+    this.set(name, { wait, word: null, same: 0, still: 0 });
   }
   private trouble(row: RoundRow, word: string) {
-    const times = row.word === word ? row.same + 1 : 1;
+    const times = row.same + 1;
     this.set(row.name, { word, same: times });
     // Whatever broke, a night has two tries for it.
     this.sql.exec(`UPDATE rounds SET cuts = cuts + 1 WHERE name = ?`, row.name);
@@ -2263,9 +2310,13 @@ export class Rounds {
         case "stopped":
           return [{ what: "failed", part, bar: null }, ...lacks];
         case "passed":
-          return last.form_at === null && last.form_nights >= FORM_LATE
+          return last.form_at === null && last.form_nights >= LATE
             ? [{ what: "form", part, nights: last.form_nights }]
             : [];
+        case "trial":
+          return last.still >= LATE
+            ? [{ what: "trial", part, nights: last.still }, ...lacks]
+            : lacks;
         case "back": {
           const bar = [...Object.values(BARS), ...PUCK_BARS].find(
             (one) => one === last.word,

@@ -292,6 +292,8 @@ export type Learned = {
     | { what: "games"; part: Part; side: Side | "trial"; needed: number }
     /** So many nights its form for Apple's chip was tried, and none came. */
     | { what: "form"; part: Part; nights: number }
+    /** So many nights in a row its trial got no step further. */
+    | { what: "trial"; part: Part; nights: number }
     /** So many exam and choosing games count as without a head, since the bucket did not give it for days. */
     | { what: "heads"; missing: number }
   )[];
@@ -2120,6 +2122,7 @@ export class HoneLab extends DurableObject<Env> {
       film_id: "film" in next ? next.film : null,
       role: next.do === "beside" ? next.role : null,
       nets: "nets" in next ? JSON.stringify(next.nets) : null,
+      earlier: "earlier" in next ? JSON.stringify(next.earlier) : null,
       night: night.day,
       began,
       until: "until" in next ? next.until : night.until,

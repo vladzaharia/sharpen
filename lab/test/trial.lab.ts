@@ -188,6 +188,8 @@ const line = (sure: number) => ({
   sure_players: sure,
 });
 const COUNTS = { old: line(60), new: line(64) };
+/** The bars of a yes. */
+const YES = { better: true };
 const counts = (
   verdict: "on" | "passed" | "failed",
   bars: Record<string, boolean> = {},
@@ -354,7 +356,7 @@ describe("the trial of a new network", { timeout: 60_000 }, () => {
       expect(order.beside?.earlier).toEqual(Array(n - 1).fill(COUNTS));
       expect(await live()).toBeUndefined();
     }
-    await pair("passed", { better: true });
+    await pair("passed", YES);
     expect(await round()).toMatchObject({ state: "watch" });
     expect(await live()).toBe(await sha(CANDIDATE));
     expect(await files("record")).toEqual([]);
@@ -386,7 +388,7 @@ describe("the trial of a new network", { timeout: 60_000 }, () => {
   });
 
   it("takes no verdict it cannot read", async () => {
-    await trial(1);
+    await trial(2);
     await reading();
     // No answer, a no without its bar, and one without the counts of the new network.
     await turn({ state: "unfit" });
@@ -396,18 +398,21 @@ describe("the trial of a new network", { timeout: 60_000 }, () => {
     // That was enough for one night.
     await idle();
     night(1);
-    await turn(counts("passed", {}, { old: line(60) }));
+    await compare("on");
+    expect((await rows("beside")).length).toBe(2);
+    await reading();
+    await turn(counts("passed", YES, { old: line(60) }));
     expect(await round()).toMatchObject({ yes_at: null });
     expect(await live()).toBeUndefined();
     await compare("on");
-    expect((await rows("beside")).length).toBe(2);
+    expect((await rows("beside")).length).toBe(4);
   });
 
-  it("stops when its comparison breaks three times the same way", async () => {
+  it("stops when its comparison breaks three times in a row, whatever the word", async () => {
     await trial(1);
     await reading();
     await turn(null);
-    await turn(null);
+    await turn({ state: "unfit" });
     await idle();
     expect(await round()).toMatchObject({ state: "trial", same: 2 });
     night(1);
@@ -415,6 +420,78 @@ describe("the trial of a new network", { timeout: 60_000 }, () => {
     expect(await round()).toMatchObject({ state: "stopped" });
     await idle();
     expect(await networks()).not.toContain(await sha(CANDIDATE));
+  });
+
+  it.each([
+    ["with a bar that does not hold", 2, { better: true, longer: false }],
+    ["without any bar", 2, {}],
+    ["after a single game", 1, YES],
+  ])("takes no yes %s", async (_, games, bars) => {
+    await trial(games);
+    if (games === 2) await pair("on");
+    await pair("passed", bars);
+    expect(await round()).toMatchObject({ state: "trial", yes_at: null });
+    expect(await live()).toBeUndefined();
+    expect((await rows("beside")).filter((one) => !one.counts).length).toBe(1);
+    // It is asked again, and what it says then counts.
+    await compare("on");
+    expect((await rows("beside")).length).toBe(2 * games);
+  });
+
+  it("does not count a game that shows nothing towards a yes", async () => {
+    await trial(2);
+    await pair("on", {}, { old: { ran: false }, new: line(64) });
+    await pair("passed", YES);
+    expect(await round()).toMatchObject({ state: "trial", yes_at: null });
+  });
+
+  it("names nights without a step after three, and stops after fourteen in a row", async () => {
+    await trial(1);
+    // The film program never finds room for the new network.
+    const full = () =>
+      reading(new Films({ [candidate]: "disk" }, { numbers: LIVE }));
+    const candidate = await sha(CANDIDATE);
+    for (let n = 0; n < 14; n++) {
+      night(n);
+      expect(await round()).toMatchObject({ still: n });
+      expect((await learned()).exceptions).toEqual(
+        n < 3
+          ? [NO_PUCK]
+          : [{ what: "trial", part: "numbers", nights: n }, NO_PUCK],
+      );
+      await full();
+      await full();
+      await idle();
+    }
+    night(14);
+    await idle();
+    expect(await round()).toMatchObject({ state: "stopped", word: "nights" });
+    await idle();
+    expect(await networks()).not.toContain(candidate);
+  });
+
+  it("begins to count its nights anew with every step", async () => {
+    await trial(1);
+    const candidate = await sha(CANDIDATE);
+    await reading(new Films({ [candidate]: "disk" }, { numbers: LIVE }));
+    night(1);
+    await reading(new Films({ [candidate]: "disk" }, { numbers: LIVE }));
+    expect(await round()).toMatchObject({ still: 2 });
+    await reading();
+    expect(await round()).toMatchObject({ still: 0 });
+  });
+
+  it("does not count a reading whose form did not arrive", async () => {
+    await trial(1);
+    const form = `${(await round()).form}`;
+    await reading(new Films({ [form]: "disk" }));
+    expect(await rows("beside")).toMatchObject([{ minutes: null }]);
+    expect(await files("record")).toEqual([]);
+    // The form is not at fault, so it stays.
+    expect(await round()).toMatchObject({ state: "trial", form, cuts: 1 });
+    await reading();
+    await compare("on");
+    expect((await rows("beside")).length).toBe(2);
   });
 
   it("takes only games of others that were saved after it began, and no exam", async () => {
@@ -527,7 +604,7 @@ describe("the trial of a new network", { timeout: 60_000 }, () => {
     await courier.begin();
     await courier.until(() => !!program.turn);
     await call("remove", { film: third, reason: "person_asked" });
-    await program.says(counts("passed"));
+    await program.says(counts("passed", YES));
     await courier.until(free);
     expect(await round()).toMatchObject({ state: "trial", yes_at: null });
     expect((await rows("beside")).map(({ film }) => film)).toEqual([
@@ -539,7 +616,7 @@ describe("the trial of a new network", { timeout: 60_000 }, () => {
   it("takes back a yes when a film it was counted on is taken out before the switch", async () => {
     const [first] = await trial(2, false);
     await pair("on");
-    await pair("passed");
+    await pair("passed", YES);
     expect((await round()).yes_at).not.toBeNull();
     await call("remove", { film: first, reason: "person_asked" });
     await say(await counted());
@@ -547,10 +624,37 @@ describe("the trial of a new network", { timeout: 60_000 }, () => {
     expect(await live()).toBeUndefined();
   });
 
+  it("gives no yes on a game that is taken out while the next one is compared", async () => {
+    const [first, second] = await trial(2);
+    await pair("on");
+    await reading();
+    const program = new Teacher();
+    const courier = await taken(program);
+    await courier.begin();
+    await courier.until(() => !!program.turn);
+    expect(program.turn?.beside?.earlier).toEqual([COUNTS]);
+    await call("remove", { film: first, reason: "person_asked" });
+    // A second one keeps the number of games, but not the ones it was told of.
+    await sql(
+      `INSERT INTO beside (round, film, role, net, made, counts) VALUES ('numbers-1', 'x', 'old', 'o', 'm', '{"ran":true}')`,
+    );
+    await program.says(counts("passed", YES));
+    await courier.until(free);
+    expect(await round()).toMatchObject({ state: "trial", yes_at: null });
+    expect(await live()).toBeUndefined();
+    await sql(`DELETE FROM beside WHERE film = 'x'`);
+    // What was read of the other one is still there, and is compared by itself.
+    expect((await compare("on")).beside?.earlier).toEqual([]);
+    expect((await rows("beside")).map(({ film }) => film)).toEqual([
+      second,
+      second,
+    ]);
+  });
+
   it("waits with its yes for what is missing, and then goes live by itself", async () => {
     await trial(2, false);
     await pair("on");
-    await pair("passed");
+    await pair("passed", YES);
     expect(await round()).toMatchObject({ state: "trial" });
     // The app has not asked, then nobody has counted it.
     await idle();
@@ -562,8 +666,9 @@ describe("the trial of a new network", { timeout: 60_000 }, () => {
   });
 
   it("does not go live without its form, and has it made anew", async () => {
-    await trial(1, false);
-    await pair("passed");
+    await trial(2, false);
+    await pair("on");
+    await pair("passed", YES);
     await sql(
       `UPDATE rounds SET form = NULL, form_bytes = NULL, form_at = NULL`,
     );
@@ -612,7 +717,7 @@ describe("the trial of a new network", { timeout: 60_000 }, () => {
     await say({ word: "released" });
     expect(await round()).toMatchObject({ state: "closed" });
     // An answer to an order that was withdrawn.
-    await program.says(counts("passed"));
+    await program.says(counts("passed", YES));
     await courier.until(free);
     await say(await counted());
     expect(await round()).toMatchObject({ state: "closed", yes_at: null });
@@ -717,9 +822,13 @@ describe("the trial of a new network", { timeout: 60_000 }, () => {
     expect((await files("record")).map(({ name }) => name)).toEqual([
       "head.json",
     ]);
-    const order: TeachOrder = await compare("passed");
+    const order: TeachOrder = await compare("on");
     expect(order.beside?.readings.new?.onnx).toMatchObject({ sha256: net });
     expect(await rows("beside")).toMatchObject([{ film }, { film }]);
+    await game(1, "puck");
+    await reading();
+    await reading();
+    await compare("passed", YES);
     // It needs neither a form nor a count.
     expect(await round()).toMatchObject({ part: "puck", state: "watch" });
     expect(await live("puck")).toBe(net);
@@ -775,7 +884,9 @@ describe("the trial of a new network", { timeout: 60_000 }, () => {
       expect(await round()).toMatchObject({ cuts: 0 });
       await read("record.tar");
       const program = new Teacher();
-      await broken(program, "/status", () => program.says(counts(verdict)));
+      await broken(program, "/status", () =>
+        program.says(counts(verdict, YES)),
+      );
     }
     expect((await rows("beside")).length).toBe(4);
     expect(await round()).toMatchObject({ state: "watch", same: 0 });
