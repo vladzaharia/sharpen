@@ -91,7 +91,7 @@
     display: none;
   }
   .hone-prep__rink .hone-reel--drill > .hone-reel__cut {
-    --w: min(88cqw, (var(--reel) - 100cqw * var(--tan) * 1.1) * 1.667);
+    --w: min(88cqw, var(--reel) * 1.45);
     block-size: var(--reel);
     padding: 0;
     clip-path: polygon(

@@ -24,6 +24,7 @@ import {
   dateVisit,
   subjectKey,
 } from "../date/model";
+import { plusPaint } from "../film";
 import { stopPlayback } from "../lesson";
 import { dateName } from "../one/dates";
 import { type Half, HalfSwitch } from "../one/half";
@@ -308,7 +309,12 @@ export function PlayerAside({
       </section>
       <Ways ways={ways} />
       {numbers && (
-        <Task title="Numbers" onClose={() => showNumbers(false)} unshared>
+        <Task
+          title="Numbers"
+          paint={plusPaint}
+          onClose={() => showNumbers(false)}
+          unshared
+        >
           <Rows label="Numbers" plain>
             {reviews.map((r) => (
               <Row

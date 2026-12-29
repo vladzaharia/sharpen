@@ -1,5 +1,4 @@
 import {
-  COACHING,
   GAME_FILM,
   GAME_FOCUS,
   GAME_PREP,
@@ -221,7 +220,7 @@ function headOf(
     away: [TRAINING_TITLES.away, "teal"],
     development: [SKILL_PLAN, plain ? "black" : "teal"],
     path: plain ? [SKILL_PLAN, "black"] : onice,
-    coaching: [COACHING, "teal"],
+    coaching: reviews,
     focus: [staff ? GAME_FOCUS : MY_FOCUS, "teal"],
     ice: [OPEN_ICE, "teal"],
     // With a time in its address the film itself opens.

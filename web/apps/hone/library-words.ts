@@ -56,7 +56,7 @@ export function drillsOf(ids: readonly number[], group: Group): DrillChoice[] {
 /** A long name stands on two lines, broken where they come out most equal. */
 export function posterLines(title: string): string[] {
   const words = title.split(" ");
-  if (title.length < 15 || words.length < 2) return [title];
+  if (title.length < 18 || words.length < 2) return [title];
   let best = [title];
   let least = Number.POSITIVE_INFINITY;
   for (let at = 1; at < words.length; at++) {

@@ -71,13 +71,6 @@ export function StepLead({
                 })
               }
             >
-              <StepMain
-                steps={steps}
-                id={id}
-                busy={busy}
-                finish={finish}
-                second
-              />
               {away && (
                 <Button
                   wide
@@ -88,6 +81,13 @@ export function StepLead({
                   {away.title}
                 </Button>
               )}
+              <StepMain
+                steps={steps}
+                id={id}
+                busy={busy}
+                finish={finish}
+                second
+              />
             </Start>
           )}
         </>

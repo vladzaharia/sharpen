@@ -79,6 +79,7 @@ import { type Half, HalfSwitch } from "../one/half";
 import { Head } from "../one/head";
 import { Numbers } from "../one/numbers";
 import { Row, Rows, Verdict } from "../one/row";
+import { SkillWay } from "../one/skill";
 import { Start } from "../one/start";
 import { askPlan } from "../practice/asked";
 import { Rated } from "../rated";
@@ -366,7 +367,12 @@ export function DatePage(props: Props) {
     label: staff ? GAME_FOCUS : "Set my focus",
     sign: Target,
     off: !card,
-    press: () => card && leave({ page: "focus", detail: card.id }),
+    press: () =>
+      card &&
+      leave({
+        page: "focus",
+        detail: staff && data.learning?.team ? "team" : card.id,
+      }),
   };
   const acts: Act[] = !habit
     ? []
@@ -728,6 +734,13 @@ export function DatePage(props: Props) {
             </>
           )}
           {acts.length > 0 && <Acts acts={acts} />}
+          {half === "todo" && setup && drill !== undefined && (
+            <SkillWay
+              drill={setup.i}
+              goalie={!!setup.detail?.endsWith("g")}
+              leave={leave}
+            />
+          )}
           {staff && subject.kind === "player" && subject.id !== me && (
             <SendClip
               key={`${subject.id}.${habit}`}

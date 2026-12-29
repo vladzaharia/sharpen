@@ -10,9 +10,11 @@ import css from "./reviews.css?url";
 /** The place before anything is read, at its own size. */
 export function ReviewsWaiting({
   visit,
+  staff,
   onBack,
 }: {
   visit: Pick<Visit, "half">;
+  staff: boolean;
   onBack: () => void;
 }) {
   return (
@@ -29,7 +31,11 @@ export function ReviewsWaiting({
           tone={visit.half ? "todo" : "happened"}
           waiting
           end={<b className="hone-reviews__all">{ALL_DATES}</b>}
-          under={<span className="hone-date__wait" data-of="bar" />}
+          {...{
+            [staff ? "bar" : "under"]: (
+              <span className="hone-date__wait" data-of="bar" />
+            ),
+          }}
         >
           <div className="hone-date__poster">
             <span className="hone-date__wait" data-of="poster" />

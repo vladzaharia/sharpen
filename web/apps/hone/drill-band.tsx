@@ -101,8 +101,10 @@ export function DrillPreview({
     <>
       <DrillReel
         scene={film.scene}
+        turned={film.other}
         playback={film.playback}
         path={board}
+        calls={false}
         bleed
         plays
       />
@@ -224,6 +226,8 @@ export function DrillFilm({
       <div className="hone-drill-page__rink">
         <DrillReel
           scene={scene}
+          turned={film.other}
+          calls={!small}
           playback={playback}
           three={
             film.spatial && (preview ? wide : view === "three")

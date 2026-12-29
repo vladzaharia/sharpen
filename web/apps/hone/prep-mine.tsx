@@ -486,7 +486,7 @@ function Replays({ surface: { visit } }: { surface: Surface }) {
           size="big"
           onClick={() => visit({ page: "replays" })}
         >
-          <Tv aria-hidden /> Game replays
+          <Tv aria-hidden /> {REVIEWS}
         </Button>
       </div>
     )

@@ -111,14 +111,17 @@
   /* The clip keeps its room whether it is there or not. */
   .hone-date__head {
     --reel-least: 0px;
-    --reel: clamp(132px, calc(100dvh - 634px), 62.5cqi);
+    --reel: clamp(132px, calc(100dvh - 640px), 62.5cqi);
+  }
+  .hone-date__head:has(.hone-head__under:not(:empty)) {
+    --reel: clamp(132px, calc(100dvh - 666px), 62.5cqi);
   }
   /* It rises under the row of dates, as far as the slant leaves room. */
   .hone-date__reel {
     min-inline-size: 0;
-    margin-block-start: -34px;
+    margin-block-start: -14px;
   }
-  .hone-date__head:has(.hone-head__under) .hone-date__reel {
+  .hone-date__head:has(.hone-head__under:not(:empty)) .hone-date__reel {
     margin-block-start: -4px;
   }
   /* With the time under it, as a clip has. */
@@ -139,7 +142,7 @@
   }
 
   .hone-date .hone-head__under > :first-child {
-    min-inline-size: 13rem;
+    min-inline-size: min(100%, 13rem);
   }
   /* As tall as the drawing's on a phone, where the first look ends at the bar. */
   .hone-date__poster .ui-poster {
@@ -444,11 +447,14 @@
       }
       .hone-date__head {
         --pad-r: 104px;
-        --reel: clamp(240px, calc(100dvh - 590px), 560px);
+        --reel: clamp(180px, calc(100dvh - 660px), 560px);
         position: relative;
       }
+      .hone-date__head:has(.hone-head__under:not(:empty)) {
+        --reel: clamp(180px, calc(100dvh - 700px), 560px);
+      }
       .hone-date__reel {
-        margin-block-start: -48px;
+        margin-block-start: -36px;
       }
       /* The long cut between the two columns. */
       .hone-date__head::after {

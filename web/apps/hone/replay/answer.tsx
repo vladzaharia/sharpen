@@ -1,11 +1,9 @@
 import {
   Check,
-  Film,
   GripVertical,
   Pause,
   Play,
   RotateCcw,
-  Route,
   SkipBack,
   SkipForward,
 } from "lucide-react";
@@ -29,12 +27,12 @@ import { Plate, Poster } from "../../../../packages/ui/src";
 import { feel } from "../../../../packages/ui/src/feel";
 import { unseen, useMotion } from "../../../../packages/ui/src/motion";
 import { runOf } from "../../../../packages/ui/src/poster-shape";
-import { Slab } from "../../../../packages/ui/src/slab";
 import type { ReplayPlay } from "../../../../src/team/coaching/replay-plays";
 import type { Scene } from "../../../../src/training/motion";
 import { LessonView } from "../../../ice/lesson/view";
 import type { Playhead } from "../film";
 import { FilmStyles } from "../film/styles";
+import { HalfSwitch } from "../one/half";
 import href from "./answer.css?url";
 import { PlayClock } from "./answer-clock";
 import { cross, crossing, leaveCrossing, takePresses } from "./answer-cut";
@@ -56,10 +54,8 @@ type Drawn = NonNullable<AnswerWords["play"]>;
 export const answered = (moment: Asked, goalie: boolean) =>
   !!answerWords(moment, goalie).play;
 
-const sides = [
-  { value: "film", label: "What happened", sign: <Film aria-hidden /> },
-  { value: "do", label: "What to do", sign: <Route aria-hidden /> },
-] as const;
+/** The sides in the order of their buttons. */
+const SIDES: AnswerSide[] = ["film", "do"];
 
 type AnswerProps = {
   moment: Asked;
@@ -412,8 +408,13 @@ function Both({
     () =>
       takePresses(document, (event) => {
         if (!crossing()) return false;
-        for (const radio of root.current?.querySelectorAll("input") ?? []) {
-          const box = (radio.closest("label") ?? radio).getBoundingClientRect();
+        const halves = (compare ?? root.current)?.querySelectorAll(
+          ".hone-answer__switch button",
+        );
+        for (const [i, next] of SIDES.entries()) {
+          const half = halves?.[i];
+          if (!half) return false;
+          const box = half.getBoundingClientRect();
           if (
             event.clientX < box.left ||
             event.clientX >= box.right ||
@@ -421,13 +422,13 @@ function Both({
             event.clientY >= box.bottom
           )
             continue;
-          press.current(radio.value as AnswerSide);
-          feel("tick", radio);
+          press.current(next);
+          feel("tick", half);
           return true;
         }
         return false;
       }),
-    [],
+    [compare],
   );
   useEffect(() => leaveCrossing, []);
 
@@ -467,18 +468,16 @@ function Both({
     </div>
   );
   const switcher = (
-    <Slab
-      key="sides"
-      className="hone-answer__switch"
-      label="The play"
-      options={sides}
-      value={side}
-      onChange={go}
-    />
+    <div key="sides" className="hone-answer__switch">
+      <HalfSwitch
+        value={side === "do" ? "todo" : "happened"}
+        onChange={(half) => go(half === "todo" ? "do" : "film")}
+      />
+    </div>
   );
 
   return (
-    <div className="hone-answer" ref={root}>
+    <div className="hone-answer" data-under={under || undefined} ref={root}>
       {compare
         ? [createPortal(switcher, compare, "compare"), says]
         : first

@@ -1,6 +1,7 @@
 import { ChevronRight, Film, ListPlus, Maximize, Tv } from "lucide-react";
 import { Button } from "../../../packages/ui/src";
 import { paintProps } from "../../../packages/ui/src/paint";
+import { ALL_DATES } from "../../../src/copy";
 import {
   benchReads,
   forGame,
@@ -207,7 +208,7 @@ export function After({ surface, game }: { surface: Surface; game?: string }) {
         {visit && (
           <Row
             still={<Tv aria-hidden />}
-            name="Game replays"
+            name={ALL_DATES}
             end={to}
             onOpen={() => visit({ page: "replays" })}
           />

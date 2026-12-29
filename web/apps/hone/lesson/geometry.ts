@@ -132,17 +132,28 @@ export function leadOf({ focus, tracks }: Pick<Scene, "focus" | "tracks">) {
 export const sizeOf = (scene: Scene, id: string) =>
   id === leadOf(scene) ? 1.25 : 0.92;
 
+/** A skater who stays in one spot still has this much ice around them, in feet. */
+const LEAST = 44;
+
 /** Feet on a 200 by 85 rink. The same 5:3 crop stays fixed for the whole
- * sequence, leaving a marker's width of space around every moving point. */
-function bounds(scene: Scene, actors: Actor[]) {
+ * sequence, leaving a marker's width of space around every moving point. With
+ * `near` it is the smallest one that holds these plays, wherever they stand. */
+function bounds(scene: Scene, actors: Actor[], near?: readonly Scene[]) {
   const [x, y, w, h] = scene.view;
   const aspect = 5 / 3;
   const points = [
     ...actors.flatMap(({ frames }) =>
       frames.map(([, a, b]) => [a, b] as const),
     ),
-    ...(scene.cones ?? []),
-    ...(scene.targetRing ? [scene.targetRing] : []),
+    ...[scene, ...(near ?? [])].flatMap(({ cones, targetRing }) => [
+      ...(cones ?? []),
+      ...(targetRing ? [targetRing] : []),
+    ]),
+    ...(near ?? []).flatMap(({ tracks }) =>
+      Object.values(tracks).flatMap((track) =>
+        course(track).map(([, a, b]) => [a, b] as const),
+      ),
+    ),
   ];
   // Room for the largest sweater on either side, in the 500 of the drawing.
   const room = Math.max(34, 33 * (scene.markerScale ?? 1));
@@ -153,18 +164,18 @@ function bounds(scene: Scene, actors: Actor[]) {
   const top = Math.min(...ys);
   const bottom = Math.max(...ys);
   const width = Math.max(
-    w,
-    h * aspect,
+    ...(near ? [LEAST] : [w, h * aspect]),
     (right - left) / (1 - room / 250),
     (aspect * (bottom - top)) / (1 - room / 150),
   );
   const height = width / aspect;
   const margin = (width * room) / 500;
+  const [midX, midY] = near
+    ? [(left + right) / 2, (top + bottom) / 2]
+    : [x + w / 2, y + h / 2];
   return {
-    x: round(clamp(x + (w - width) / 2, right + margin - width, left - margin)),
-    y: round(
-      clamp(y + (h - height) / 2, bottom + margin - height, top - margin),
-    ),
+    x: round(clamp(midX - width / 2, right + margin - width, left - margin)),
+    y: round(clamp(midY - height / 2, bottom + margin - height, top - margin)),
     width: round(width),
     height: round(height),
     unit: round(width) / 500,
@@ -343,12 +354,12 @@ function plates(
   });
 }
 
-export function layout(scene: Scene, numbered = true) {
+export function layout(scene: Scene, numbered = true, near?: readonly Scene[]) {
   const actors = Object.entries(scene.tracks).map(([id, track]) => ({
     id,
     frames: course(track),
   }));
-  const box = bounds(scene, actors);
+  const box = bounds(scene, actors, near);
   const places = numbered
     ? labels(scene, actors, box)
     : new Map<string, Point>();

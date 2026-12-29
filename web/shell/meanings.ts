@@ -12,7 +12,6 @@ export const MEANINGS = {
   calendar: "calendar-days",
   changes: "shuffle",
   channels: "hash",
-  coaching: "clipboard-list",
   complaints: "flag",
   credits: "coins",
   deletions: "user-minus",

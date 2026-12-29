@@ -21,7 +21,7 @@ import { FilmStyles } from "../film/styles";
 import type { HomeProps } from "../hub";
 import { useStep } from "../learn/step";
 import { iceStyle } from "../lesson/ice";
-import { rinkCue, useJerseys } from "../lesson/jersey";
+import { DrillJerseys, rinkCue, useJerseys } from "../lesson/jersey";
 import { Head } from "../one/head";
 import { Rail } from "../one/marks";
 import { Start } from "../one/start";
@@ -46,7 +46,15 @@ export function Overview(props: HomeProps) {
     >
       <FilmStyles href={css} />
       <div className="hone-overview__field">
-        {props.staff ? <Practice {...props} /> : <Step {...props} />}
+        {props.staff ? (
+          <Practice {...props} />
+        ) : (
+          <DrillJerseys.Provider
+            value={{ self: props.data.practice.self?.number, you: true }}
+          >
+            <Step {...props} />
+          </DrillJerseys.Provider>
+        )}
       </div>
       <News {...props} />
     </div>

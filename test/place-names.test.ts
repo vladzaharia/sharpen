@@ -164,7 +164,7 @@ describe("the head a section of the training page waits under", () => {
     ["away", "TrainAway Training", "teal"],
     ["plan", "My plan", "accent"],
     ["shared", "Shared plans", "accent"],
-    ["coaching", "Coaching", "teal"],
+    ["coaching", "Reviews", "teal"],
     ["focus", "My focus", "teal"],
     ["development", "Skill plan", "teal"],
     ["path&detail=edges", "OnIce Training", "accent"],

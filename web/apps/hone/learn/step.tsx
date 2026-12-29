@@ -9,7 +9,6 @@ import {
 import {
   Action,
   Actions,
-  type BlockProps,
   Button,
   ConfirmDialog,
   Foot,
@@ -22,13 +21,11 @@ import {
   EVERY_STEP_DONE,
   FOCUS_STEP,
   marksSteps,
-  NEXT_STEP,
   SKILL_PLAN,
   START_HERE,
   STEP_DONE,
   STEP_NOT_DONE,
 } from "../../../../src/copy";
-import { trainingPosition } from "../../../../src/team/coaching/practice-reads";
 import { stepKey } from "../../../../src/team/coaching/rating-types";
 import {
   type StepCard,
@@ -38,10 +35,9 @@ import { exercise } from "../../../../src/training/away/session";
 import type { Position } from "../../../../src/training/platform";
 import { useSignal } from "../../../offline/signal";
 import { Still } from "../away/moving";
-import { DrillRow, DrillStill, plusPaint } from "../film";
+import { DrillRow, DrillStill } from "../film";
 import { FilmStyles } from "../film/styles";
 import type { HomeProps } from "../hub";
-import { PlusMark } from "../mark";
 import { Rated } from "../rated";
 import { broken } from "../replay/answer";
 import { nextUp, type Steps, stepsOf, useKept } from "../river/moves";
@@ -101,6 +97,7 @@ export function StepWords({
 }) {
   return (
     <div className="hone-step__say" data-rated>
+      <FilmStyles href={css} />
       {line && <p className="hone-step__why">{line}</p>}
       <Poster lines={broken(step.name)} cap={cap} as="p" />
       <p className="hone-step__cue">{step.cue}</p>
@@ -343,10 +340,6 @@ export function useStep(props: Pick<Props, "data" | "send">, role: Position) {
   return { steps, kept, finish, leave, id, card: steps.card(id) };
 }
 
-const StepAlone = ({ role, ...props }: Props & { role: Position }) => (
-  <StepHome {...props} at={useStep(props, role)} cap={0.105} />
-);
-
 /** The step the player is on, with everything to do about it. */
 export function StepHome({
   at: { steps, kept, finish, leave, id, card },
@@ -420,25 +413,4 @@ export function StepHome({
       </Foot>
     </div>
   );
-}
-
-/** The step on the home of training. */
-export function stepBlock(
-  props: HomeProps,
-): Omit<BlockProps, "id"> | undefined {
-  const role = trainingPosition(props.data, false);
-  const { current, find } = stepsOf(props, role);
-  const line = {
-    sign: <PlusMark label="Hone+" tag />,
-    name: NEXT_STEP,
-  };
-  return {
-    paint: plusPaint,
-    shut: {
-      ...line,
-      fact: find(current)?.row.step.name ?? EVERY_STEP_DONE,
-    },
-    opened: line,
-    children: <StepAlone {...props} role={role} />,
-  };
 }

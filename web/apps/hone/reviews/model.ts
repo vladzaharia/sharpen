@@ -37,16 +37,6 @@ export type HabitDate = {
 
 const SCRIMMAGE = "scrimmage-";
 
-/** A date opens its own page. A scrimmage still has one apart. */
-export const openDate = (
-  subject: DateSubject,
-  game: string,
-  more?: Pick<Visit, "detail" | "half" | "role">,
-): Visit =>
-  game.startsWith(SCRIMMAGE)
-    ? { page: "scrimmages", game: game.slice(SCRIMMAGE.length) }
-    : dateVisit(subject, game, more);
-
 export const reviewsVisit = (
   subject: DateSubject,
   more: Pick<Visit, "detail" | "half" | "role" | "list"> = {},
@@ -74,7 +64,7 @@ export function reviewsModel(data: HoneData, subject: DateSubject) {
       ...row,
       session: row.id.startsWith(SCRIMMAGE) ? "scrimmage" : row.session,
       list: row.id.startsWith(SCRIMMAGE) ? "scrimmages" : "games",
-      open: openDate(subject, row.id),
+      open: dateVisit(subject, row.id),
     });
   };
   for (const listing of data.replays ?? []) {
@@ -150,41 +140,52 @@ export function habitDates(
     }));
 }
 
-/** Pages this place took over, for the player's app. A date, a skating read, a
- * clip and a page opened from the place itself keep their own. */
-export function inReviews(visit: Visit): Visit {
-  const { page, game, detail, filters = {}, role } = visit;
-  if (visit.inside || visit.example || visit.film || visit.move) return visit;
+/** Pages this place took over. A date, a skating read, a clip and a page
+ * opened from the place itself keep their own. In Rally one player is a page
+ * under Players, and another club is not a subject of this place. */
+export function inReviews(visit: Visit, staff = false): Visit {
+  const { page, game, detail, player, filters = {}, role, half } = visit;
+  if (visit.inside || visit.example || visit.film !== undefined || visit.move)
+    return visit;
   if (filters.spacing || filters.teamNote || filters.game || game) return visit;
   const position =
     role ?? (detail === "goalie" || detail === "skater" ? detail : undefined);
+  const { subject } = filters;
   const asked = filters.topic ?? detail;
+  const habit = isMetric(asked) && { detail: asked };
+  if (staff && subject?.startsWith("player-") && page in TOOK)
+    return {
+      page: "players",
+      player: subject.slice(7),
+      ...habit,
+      ...((half || page === "coaching") && { half: "do" }),
+    };
+  const other = /^(scout|club)-/.test(subject ?? "");
   const open = (more: Partial<Visit> = {}): Visit => ({
     page: "reviews",
     ...(position && { role: position }),
-    ...(isMetric(asked) && { detail: asked }),
-    ...((filters.subject === "team" || filters.subject === "group") && {
+    ...habit,
+    ...((staff || subject === "team" || subject === "group") && {
       filters: { subject: "team" },
     }),
     ...more,
   });
   switch (page) {
     case "findings":
-      return filters.subject === "recordings"
-        ? open({ list: "scrimmages" })
-        : open();
+      if (staff && other) return visit;
+      return subject === "recordings" ? open({ list: "scrimmages" }) : open();
     case "goalies":
-      return detail === "findings" ? open({ role: "goalie" }) : visit;
+      if (detail !== "findings") return visit;
+      return staff ? { page: "players" } : open({ role: "goalie" });
     case "coaching":
-      return open({ half: "do" });
+      return staff && other ? visit : open({ half: "do" });
     case "watch":
-      return filters.subject?.startsWith("scout-") ||
-        filters.subject?.startsWith("club-")
-        ? visit
-        : open();
+      return other ? visit : open();
     case "review":
     case "players":
-      return open();
+      if (!staff) return open();
+      if (player) return { page: "players", player };
+      return page === "players" ? visit : open();
     case "team":
       return open({ filters: { subject: "team" } });
     case "replays":
@@ -197,3 +198,5 @@ export function inReviews(visit: Visit): Visit {
       return visit;
   }
 }
+
+const TOOK = { reviews: 1, findings: 1, goalies: 1, coaching: 1, watch: 1 };

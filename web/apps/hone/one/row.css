@@ -116,7 +116,18 @@
       min-block-size: 40px;
     }
     .hone-row__tab {
-      display: none;
+      padding: 0 6px 0 4px;
+    }
+  }
+  /* And at the largest its count stands under it. */
+  @container list-rows (max-width: 13rem) {
+    .hone-row__tab {
+      position: static;
+      padding: 0;
+      background: none;
+      color: inherit;
+      clip-path: none;
+      transform: none;
     }
   }
 }
