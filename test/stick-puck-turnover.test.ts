@@ -31,6 +31,8 @@ const THIS_WEEK = ":sp:2026-12-14";
 const NEXT_WEEK = ":sp:2026-12-21";
 const CHANNEL = "100000000000000777";
 const RINKS = SEATTLE.rinks.map((r) => r.id);
+/** Only these have times: two arenas are enough, and take less time to draw. */
+const SERVED = RINKS.slice(0, 2);
 /** Sunday 6:00 PM, when next week's post is due. */
 const DUE = Date.parse("2026-12-21T02:00:00Z");
 const feed = { late: [] as Session[], version: 0 };
@@ -42,12 +44,12 @@ const rinks = fakeRinks({
     sessions:
       from === WEEK
         ? [
-            ...RINKS.flatMap((id) => arenaWeek(id, 0).sessions).filter(
+            ...SERVED.flatMap((id) => arenaWeek(id, 0).sessions).filter(
               ({ startsAt }) => startsAt * 1000 < DUE,
             ),
             ...feed.late,
           ]
-        : RINKS.slice(0, 2).flatMap((id) => arenaWeek(id, 7).sessions),
+        : SERVED.flatMap((id) => arenaWeek(id, 7).sessions),
     rinks: RINKS.map((id) => ({
       id,
       fetchedAt: 1_700_000_000_000,

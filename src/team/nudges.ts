@@ -437,8 +437,12 @@ function alsoAsked(
       : [];
   });
   const byStart = (a: Game, b: Game) => a.starts_at - b.starts_at;
-  // The game that fell due always stays: its row is what stops it falling due again.
-  return [first, ...more.sort(byStart).slice(0, MOST_ASKED - 1)].sort(byStart);
+  const time = quietTimes(core);
+  const due = (game: Game) =>
+    time && (nudgeDueAt(sql, game, time, now) ?? Infinity) <= now ? 0 : 1;
+  // A game that has fallen due stays before one only listed: its row is what stops it falling due again.
+  const rest = more.sort((a, b) => due(a) - due(b) || byStart(a, b));
+  return [first, ...rest.slice(0, MOST_ASKED - 1)].sort(byStart);
 }
 
 /** The games-to-answer message as it stands: a game stays until it is answered, and an answered one is a line. */

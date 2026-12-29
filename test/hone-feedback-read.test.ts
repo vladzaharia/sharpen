@@ -27,7 +27,7 @@ import {
 import { ratingsForOperator } from "../src/team/coaching/ratings-operator";
 import { teamModule } from "../src/team/module";
 import { admin, deliveryMessage, workshop } from "./helpers";
-import { outbound } from "./setup";
+import { expectLogs, outbound } from "./setup";
 import { seedTeam } from "./smartmatch-golden";
 import { useTeamModule } from "./team-stub";
 
@@ -437,7 +437,8 @@ describe("comments read at night", () => {
     for (let day = 1; day < 3; day++) {
       run.mockClear();
       await night(now + day * 86_400);
-      expect(asked()).toEqual(["reading", "ideas"]);
+      // The third is the comment of nobody's: the only one that waits threw.
+      expect(asked()).toEqual(["reading", "ideas", "reading"]);
     }
   });
 
@@ -454,7 +455,7 @@ describe("comments read at night", () => {
     });
   });
 
-  it("counts a lone thrower, and four, once the ideas request answers", async () => {
+  it("counts a lone thrower, and four, once a comment of nobody's is read", async () => {
     await seed(["a", "b", "c"]);
     await db((sql) =>
       sql.exec("UPDATE hone_ratings SET person_id='t-b' WHERE id='r2'"),
@@ -487,6 +488,60 @@ describe("comments read at night", () => {
     expect((await marked()).map((row) => row.state)).toEqual(
       Array(4).fill("aside"),
     );
+  });
+
+  it("counts a lone thrower where no ideas are asked for, but not while the model is away", async () => {
+    await seed(["zzmarker"]);
+    vi.spyOn(console, "log");
+    expectLogs("feedback_probe_failed");
+    run.mockRejectedValue(new Error("away"));
+    await night(now);
+    expect((await rows())[0]).toMatchObject({ tries: 0 });
+    expect(asked()).toEqual(["reading", "reading"]);
+    run.mockImplementation(async (_, input) => {
+      if (JSON.stringify(input).includes("zzmarker")) throw new Error("bad");
+      return answer();
+    });
+    for (let day = 1; day <= 3; day++) await night(now + day * 86_400);
+    await night(now + 4 * 86_400);
+    expect((await rows())[0]).toMatchObject({ state: "aside", tries: 3 });
+  });
+
+  it("counts no try where every reading is refused while other requests work", async () => {
+    await seed(["one", "two", "three"]);
+    await db((sql) =>
+      sql.exec("UPDATE hone_ratings SET person_id='t-b' WHERE id='r2'"),
+    );
+    const works = async (_: string, input: unknown) =>
+      (input as Input).response_format.json_schema.name === "ideas"
+        ? reply('{"ideas":[]}')
+        : answer();
+    run.mockImplementation(works);
+    await night(now);
+    run.mockClear();
+    run.mockImplementation(async (model, input) => {
+      if ((input as Input).response_format.json_schema.name === "reading")
+        throw new Error("refused");
+      return works(model, input);
+    });
+    await db((sql) => rating(sql, "new", "four", { at: now - 4000 }));
+    vi.spyOn(console, "log");
+    expectLogs("feedback_probe_failed");
+    for (let day = 1; day <= 6; day++) await night(now + day * 86_400);
+    expect(asked()).toContain("ideas");
+    expect((await rows()).find((row) => row.rating_id === "new")).toMatchObject(
+      { state: "failed", tries: 0 },
+    );
+    expect(await told(now + 6 * 86_400)).toBe(now);
+  });
+
+  it("asks for the alarm anew only where the night was begun or put off", async () => {
+    await seed(["one"]);
+    vi.spyOn(console, "log");
+    expect(await night(now, async () => true)).toBe(true);
+    expect(await night(now + 60)).toBe(false);
+    expect(await night(now + 3600)).toBe(true);
+    expect(await night(now + 3660)).toBe(false);
   });
 
   it("says since when after two nights that gave way, and gives way then only to what is due", async () => {
