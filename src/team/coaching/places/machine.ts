@@ -79,7 +79,9 @@ type Bar =
   | "ran"
   | "form"
   /** It was tried before. */
-  | "again";
+  | "again"
+  /** For 14 nights it got no step further. */
+  | "stuck";
 export type Learned = {
   /** The night that ended last; null before the first. */
   night: {
@@ -98,6 +100,8 @@ export type Learned = {
     | { what: "form"; part: Part; nights: number }
     /** So many nights in a row its trial or watch got no step further. */
     | { what: "trial" | "watch"; part: Part; nights: number }
+    /** So many nights in a row a fault of the store stopped all of this part. */
+    | { what: "broken"; part: Part; nights: number }
     /** So many films are too long to be read. */
     | { what: "long"; films: number }
     /** Nothing to do until there are this many games more. The older form names no part and means the exam. */

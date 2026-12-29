@@ -131,6 +131,8 @@ function exception(one: Exception) {
     case "trial":
     case "watch":
       return `${PART[one.part]}: ${one.what} stuck for ${nights(one.nights)}`;
+    case "broken":
+      return `${PART[one.part]}: failing for ${nights(one.nights)}`;
     case "uncounted":
       return `${PART.numbers}: not counted yet`;
   }

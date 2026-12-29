@@ -280,7 +280,9 @@ export type Bar =
   | "ran"
   | "form"
   /** It was tried before. */
-  | "again";
+  | "again"
+  /** For 14 nights it got no step further. */
+  | "stuck";
 /** What the app shows its operators: numbers and fixed words. */
 export type Learned = {
   night: {
@@ -305,6 +307,8 @@ export type Learned = {
     | { what: "form"; part: Part; nights: number }
     /** So many nights in a row its trial or watch got no step further. */
     | { what: Beside["stage"]; part: Part; nights: number }
+    /** On so many days in a row an exception stopped what belongs to this part. */
+    | { what: "broken"; part: Part; nights: number }
     /** So many exam and choosing games count as without a head, since the bucket did not give it for days. */
     | { what: "heads"; missing: number }
   )[];
@@ -2087,12 +2091,11 @@ export class HoneLab extends DurableObject<Env> {
       // What is deleted by name must be gone before it can be made again.
       const next = this.rounds.leaving().length
         ? null
-        : this.rounds.next(night, now, own);
+        : this.rounds.next(night, now, own, (turn) =>
+            this.beginTurn(turn, night, now, runner),
+          );
       if (next === "no_time") return next;
-      if (next && next.do !== "anew") {
-        this.beginTurn(next, night, now, runner);
-        return null;
-      }
+      if (next && next.do !== "anew") return null;
       const stale = next?.film ?? this.rounds.stale();
       if (!stale || night.until - now < READING_NEEDS) return film;
       this.rounds.letGo(`film_id = ?`, stale);

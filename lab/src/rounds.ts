@@ -37,6 +37,9 @@ import {
 import { PARTS, type Part, type Side } from "./rules";
 import type { End } from "./runner";
 
+/** A night has the date of its day everywhere. */
+const today = () => new Date().toISOString().slice(0, 10);
+
 // Rounds of teaching: when one is due, what each turn is given, and what its answer means. All of it follows from
 // rules.json and the rows here. The teaching program (video/teach) looks at the same rules again.
 
@@ -324,6 +327,7 @@ const BARS: Record<string, Bar> = {
   failed: "ran",
   open: "open",
   form: "form",
+  nights: "stuck",
   // Another round came to the same network before.
   trial: "again",
 };
@@ -538,6 +542,14 @@ export class Rounds {
         since INTEGER NOT NULL,
         PRIMARY KEY (part, side)
       ) STRICT;
+      -- What threw an exception, and on how many days since it last went well.
+      CREATE TABLE IF NOT EXISTS broken (
+        part TEXT NOT NULL,
+        what TEXT NOT NULL,
+        day TEXT NOT NULL,
+        days INTEGER NOT NULL,
+        PRIMARY KEY (part, what)
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS leaving (
         net INTEGER NOT NULL,
         key TEXT NOT NULL,
@@ -577,6 +589,42 @@ export class Rounds {
     for (const sha of shas)
       if (sha)
         this.leave({ net: true, key: sha }, { net: true, key: netKey(sha) });
+  }
+
+  /**
+   * Runs what belongs to one part, whole or not at all. An exception in it is kept for the page and stops nothing of the
+   * other part. Null when there was one.
+   */
+  private apart<T>(part: Part, what: string, run: () => T): T | null {
+    try {
+      const made = this.atomic(run);
+      this.sql.exec(
+        `DELETE FROM broken WHERE part = ? AND what = ?`,
+        part,
+        what,
+      );
+      return made;
+    } catch (error) {
+      console.error("round_failed", error);
+      this.sql.exec(
+        `INSERT INTO broken (part, what, day, days) VALUES (?, ?, ?, 1)
+         ON CONFLICT (part, what) DO UPDATE SET days = days + (day <> excluded.day), day = excluded.day`,
+        part,
+        what,
+        today(),
+      );
+      return null;
+    }
+  }
+  /** On so many days in a row something of this part threw, and on so many before today. */
+  private brokenFor(part: Part) {
+    return this.sql
+      .exec<{ days: number; before: number }>(
+        `SELECT coalesce(max(days), 0) AS days, coalesce(max(days - (day = ?)), 0) AS before FROM broken WHERE part = ?`,
+        today(),
+        part,
+      )
+      .one();
   }
 
   // What a turn starts from.
@@ -795,24 +843,26 @@ export class Rounds {
   /** What a release has changed: a candidate that is online now, and rounds that stand on what is gone. */
   released() {
     for (const part of PARTS)
-      for (const row of this.rows(part)) {
-        const { state } = row;
-        if (!["open", "passed", "trial", "watch"].includes(state)) continue;
-        const floor = weightsOf(part).live;
-        if (state !== "open" && row.onnx === floor) {
-          this.forget(row.name);
-          this.set(row.name, { state: "live" });
-        } else if (
-          ((state === "trial" || state === "watch") &&
-            row.floor !== null &&
-            row.floor !== floor) ||
-          // In its watch a round's network is the base itself.
-          (state !== "watch" &&
-            (this.base(part)?.onnx !== row.base ||
-              (state === "open" && row.program !== LAB_TEACH.program)))
-        )
-          this.close(row);
-      }
+      this.apart(part, "release", () => {
+        for (const row of this.rows(part)) {
+          const { state } = row;
+          if (!["open", "passed", "trial", "watch"].includes(state)) continue;
+          const floor = weightsOf(part).live;
+          if (state !== "open" && row.onnx === floor) {
+            this.forget(row.name);
+            this.set(row.name, { state: "live" });
+          } else if (
+            ((state === "trial" || state === "watch") &&
+              row.floor !== null &&
+              row.floor !== floor) ||
+            // In its watch a round's network is the base itself.
+            (state !== "watch" &&
+              (this.base(part)?.onnx !== row.base ||
+                (state === "open" && row.program !== LAB_TEACH.program)))
+          )
+            this.close(row);
+        }
+      });
   }
 
   // Going live, and back.
@@ -862,11 +912,12 @@ export class Rounds {
   /** Every network with its yes goes live as soon as nothing is missing for it any more. */
   private switches() {
     const said = this.sql
-      .exec<{ name: string }>(
-        `SELECT name FROM rounds WHERE state = 'trial' AND yes_at IS NOT NULL ORDER BY yes_at, name`,
+      .exec<{ name: string; part: Part }>(
+        `SELECT name, part FROM rounds WHERE state = 'trial' AND yes_at IS NOT NULL ORDER BY yes_at, name`,
       )
       .toArray();
-    for (const { name } of said) this.switchTo(name);
+    for (const { name, part } of said)
+      this.apart(part, "switch", () => this.switchTo(name));
   }
 
   /** The watch of this part is over, and its network stays. False when none is watched. */
@@ -945,14 +996,17 @@ export class Rounds {
       this.live.hear(word, Date.now());
       if (word === "released")
         for (const part of PARTS)
-          for (const row of this.rows(part))
-            if (row.state === "trial" || row.state === "watch") this.close(row);
+          this.apart(part, "word", () => {
+            for (const row of this.rows(part))
+              if (row.state === "trial" || row.state === "watch")
+                this.close(row);
+          });
       for (const { part, sha256, inRow } of failed) {
         const which = partOf(part);
         if (inRow >= 2 && this.live.of(which).net.sha256 === sha256)
-          this.back(which, "failed");
+          this.apart(which, "back", () => this.back(which, "failed"));
       }
-      if (counted) this.share(counted);
+      if (counted) this.apart("numbers", "count", () => this.share(counted));
       this.switches();
       return {
         v: 1,
@@ -989,8 +1043,16 @@ export class Rounds {
     this.finish(row, "failed");
   }
 
-  /** The next step of teaching, "no_time" when the night is too short for it, or null when nothing is to be done. */
-  next(night: Night, now: number, pack: string): Next | "no_time" | null {
+  /**
+   * The next step of teaching, "no_time" when the night is too short for it, or null when nothing is to be done. A step
+   * that is a turn is begun here: what throws as it begins holds up its own part alone.
+   */
+  next(
+    night: Night,
+    now: number,
+    pack: string,
+    begin: (next: Exclude<Next, { do: "anew" }>) => void,
+  ): Next | "no_time" | null {
     this.switches();
     const films = this.shelf();
     const left = night.until - now;
@@ -1003,6 +1065,12 @@ export class Rounds {
          ORDER BY state = 'open', state <> 'watch', began, part`,
       )
       .toArray();
+    const run = (part: Part, what: string, make: () => Next | null) =>
+      this.apart(part, what, () => {
+        const next = make();
+        if (next && next.do !== "anew") begin(next);
+        return next;
+      });
     const goOn = (row: RoundRow): Next | null => {
       const step =
         row.state === "open"
@@ -1019,24 +1087,37 @@ export class Rounds {
       return step.do === "compare" ? { ...step, until } : step;
     };
     // Until then every film takes longer, and a form is made in minutes.
-    const formless = this.formless(films, night);
-    if (formless) {
+    const form = run("numbers", "form", () => {
+      const formless = this.formless(films, night);
+      if (!formless) return null;
       if (left >= TURN_NEEDS)
         return { do: "form", round: formless.name, until };
       late = true;
-    }
+      return null;
+    });
+    if (form) return form;
     for (const row of underway) {
-      const next = goOn(row);
+      const { part } = row;
+      if (this.brokenFor(part).before >= NIGHTS) {
+        this.apart(part, "end", () => {
+          this.giveUp(row, "nights");
+          this.sql.exec(`DELETE FROM broken WHERE part = ?`, part);
+        });
+        continue;
+      }
+      const next = run(part, "step", () => goOn(row));
       if (next) return next;
     }
     for (const part of PARTS) {
-      const due = this.due(part, films);
-      if (!due || "lacks" in due) continue;
-      if (left < TURN_NEEDS) late = true;
-      else {
-        const next = goOn(this.row(this.begun(part, due, now, pack)));
-        if (next) return next;
-      }
+      const next = run(part, "round", () => {
+        const due = this.due(part, films);
+        if (!due || "lacks" in due) return null;
+        if (left >= TURN_NEEDS)
+          return goOn(this.row(this.begun(part, due, now, pack)));
+        late = true;
+        return null;
+      });
+      if (next) return next;
     }
     return late ? "no_time" : null;
   }
@@ -1424,7 +1505,7 @@ export class Rounds {
         form: string | null;
         form_bytes: number | null;
       }>(
-        `SELECT onnx_bytes, form, form_bytes FROM nets LEFT JOIN rounds USING (part, onnx)
+        `SELECT nets.onnx_bytes, form, form_bytes FROM nets LEFT JOIN rounds USING (part, onnx)
          WHERE part = ? AND onnx = ? ORDER BY form IS NULL LIMIT 1`,
         part,
         sha256,
@@ -1583,18 +1664,20 @@ export class Rounds {
 
   /** A film whose lesson the program cannot read any more, and whose cuts are gone. One at a time, when nothing else is to do. */
   stale(): string | null {
-    if (!LAB_TEACH.program || !this.base("numbers")) return null;
-    const film = this.shelf().find(
-      (one) =>
-        one.numbers === "teach" &&
-        one.read &&
-        one.files.some(
-          ({ name }) => name === lessonName("numbers", one.game),
-        ) &&
-        !lessonOf("numbers", one) &&
-        !wholeOf("numbers", one),
-    );
-    return film?.film ?? null;
+    return this.apart("numbers", "stale", () => {
+      if (!LAB_TEACH.program || !this.base("numbers")) return null;
+      const film = this.shelf().find(
+        (one) =>
+          one.numbers === "teach" &&
+          one.read &&
+          one.files.some(
+            ({ name }) => name === lessonName("numbers", one.game),
+          ) &&
+          !lessonOf("numbers", one) &&
+          !wholeOf("numbers", one),
+      );
+      return film?.film ?? null;
+    });
   }
 
   // One turn.
@@ -2140,6 +2223,22 @@ export class Rounds {
       if (!passed || row.form_at === null) this.dropForm(row.name);
       return this.row(row.name);
     }
+    const ended = this.apart(row.part, "over", () => {
+      this.ended(row, turn, end, told, looked);
+      return true;
+    });
+    // Its turn is gone either way: nothing waits for an answer that cannot be taken in.
+    if (!ended)
+      this.apart(row.part, "trouble", () => this.trouble(row, "broken", turn));
+    return this.row(row.name);
+  }
+  private ended(
+    row: RoundRow,
+    turn: TurnRow,
+    end: End,
+    told?: Told,
+    looked?: Looked,
+  ) {
     const { cuts, gave_way } =
       row.night === turn.night ? row : { cuts: 0, gave_way: 0 };
     const gaveWay = end.end === "cut" && ["busy", "night"].includes(end.why);
@@ -2161,7 +2260,6 @@ export class Rounds {
         this.compared(row, turn, end.said ?? null);
       else this.settle(row, turn, end.said ?? null);
     }
-    return this.row(row.name);
   }
   /** Where the head of a reading for a trial or watch lies, and the network it was made for. */
   looksAt(turn: TurnRow): { head: string; net: string } | null {
@@ -2537,7 +2635,7 @@ export class Rounds {
   }
   /** The trials and watches underway, and how many of their games said something. */
   beside(): NonNullable<Learned["beside"]> {
-    return PARTS.flatMap((part) =>
+    const of = (part: Part) =>
       this.rows(part).flatMap((row) => {
         const { state: stage, yes_at } = row;
         if (stage !== "trial" && stage !== "watch") return [];
@@ -2553,74 +2651,90 @@ export class Rounds {
             ...(isPassed && { passed: true as const }),
           },
         ];
-      }),
+      });
+    return PARTS.flatMap(
+      (part) => this.apart(part, "beside", () => of(part)) ?? [],
     );
   }
   exceptions(): Learned["exceptions"] {
     const films = this.shelf();
     return PARTS.flatMap((part): Learned["exceptions"] => {
-      const all = this.rows(part);
-      const rows = all.filter(
-        ({ state }) =>
-          !["nothing", "closed", "withdrawn", "back"].includes(state),
-      );
-      const last = rows.at(-1);
-      // Its network was never entered, or none is left that never saw a game taken out.
-      if (LAB_TEACH.program && !this.base(part))
-        return [{ what: "failed", part, bar: null }];
-      const due = this.due(part, films);
-      const lacks = due && "lacks" in due ? this.named(part, due.lacks) : [];
-      // A round that was begun since does not hide it, and one that went live does.
-      const gone = all.flatMap(({ back_at: at, word }) =>
-        at !== null &&
-        Date.now() - at < SHORT &&
-        !all.some(({ live_at }) => (live_at ?? 0) > at)
-          ? [{ what: "back" as const, part, bar: barOf(part, word ?? "") }]
-          : [],
-      );
-      const failed = (bar: Bar | null) => ({
-        what: "failed" as const,
-        part,
-        bar,
-        ...(last && isPastExam(last) && { trial: true as const }),
-      });
-      const of = (): Learned["exceptions"] => {
-        // What failed before the last one went back is told no more.
-        const at = Math.max(0, ...all.map(({ back_at }) => back_at ?? 0));
-        switch (last?.state) {
-          case "failed":
-          case "stopped":
-            return (last.ended ?? 0) < at
-              ? lacks
-              : [
-                  failed(last.state === "failed" ? missed(last) : null),
-                  ...lacks,
-                ];
-          case "passed":
-            return last.form_at === null && last.form_nights >= LATE
-              ? [{ what: "form", part, nights: last.form_nights }]
-              : [];
-          case "trial":
-          case "watch":
-            return last.still >= LATE
-              ? [{ what: last.state, part, nights: last.still }, ...lacks]
-              : lacks;
-          case "open": {
-            if (last.wait !== "night" || this.nextSet(part, films, last))
-              return [];
-            const needed = this.lacking(part, films, last);
-            return [{ what: "games", part, side: "exam", needed }];
-          }
-        }
-        return lacks;
-      };
-      const live = part === "numbers" ? this.onAir() : undefined;
-      const formless =
-        live && live.form_nights >= LATE
-          ? [{ what: "form" as const, part, nights: live.form_nights }]
-          : [];
-      return [...gone.slice(-1), ...formless, ...of()];
+      const told = this.apart(part, "told", () => this.toldOf(part, films));
+      const { days: nights } = this.brokenFor(part);
+      // Nothing else is known of a part that cannot be told of.
+      const isNamed = nights >= LATE || !told;
+      return [
+        ...(isNamed ? [{ what: "broken" as const, part, nights }] : []),
+        ...(told ?? []),
+      ];
     });
+  }
+  private toldOf(part: Part, films: Film[]): Learned["exceptions"] {
+    const all = this.rows(part);
+    const rows = all.filter(
+      ({ state }) =>
+        !["nothing", "closed", "withdrawn", "back"].includes(state),
+    );
+    const last = rows.at(-1);
+    // Its network was never entered, or none is left that never saw a game taken out.
+    if (LAB_TEACH.program && !this.base(part))
+      return [{ what: "failed", part, bar: null }];
+    const due = this.due(part, films);
+    const lacks = due && "lacks" in due ? this.named(part, due.lacks) : [];
+    // A round that was begun since does not hide it, and one that went live does.
+    const gone = all.flatMap(({ back_at: at, word }) =>
+      at !== null &&
+      Date.now() - at < SHORT &&
+      !all.some(({ live_at }) => (live_at ?? 0) > at)
+        ? [{ what: "back" as const, part, bar: barOf(part, word ?? "") }]
+        : [],
+    );
+    const failed = (bar: Bar | null) => ({
+      what: "failed" as const,
+      part,
+      bar,
+      ...(last && isPastExam(last) && { trial: true as const }),
+    });
+    const of = (): Learned["exceptions"] => {
+      // What failed before the last one went back is told no more.
+      const at = Math.max(0, ...all.map(({ back_at }) => back_at ?? 0));
+      switch (last?.state) {
+        case "failed":
+        case "stopped":
+          return (last.ended ?? 0) < at
+            ? lacks
+            : [
+                failed(
+                  last.state === "failed" || last.word === "nights"
+                    ? missed(last)
+                    : null,
+                ),
+                ...lacks,
+              ];
+        case "passed":
+          return last.form_at === null && last.form_nights >= LATE
+            ? [{ what: "form", part, nights: last.form_nights }]
+            : [];
+        case "trial":
+        case "watch":
+          return last.still >= LATE
+            ? [{ what: last.state, part, nights: last.still }, ...lacks]
+            : lacks;
+        case "open": {
+          if (last.wait !== "night" || this.nextSet(part, films, last))
+            return [];
+          const needed = this.lacking(part, films, last);
+          return [{ what: "games", part, side: "exam", needed }];
+        }
+      }
+      return lacks;
+    };
+    const live = part === "numbers" ? this.onAir() : undefined;
+    const formless =
+      live && live.form_nights >= LATE
+        ? [{ what: "form" as const, part, nights: live.form_nights }]
+        : [];
+    return [...gone.slice(-1), ...formless, ...of()];
   }
   /** What a line in the log says of a round that ended. */
   static outcome(row: RoundRow, kind: TurnRow["kind"]) {

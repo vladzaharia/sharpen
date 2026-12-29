@@ -708,6 +708,32 @@ describe("the two sides of a record", () => {
     expect(await round(1)).toMatchObject({ exam: JSON.stringify(EXAM) });
   });
 
+  it("are read again by an older network once two newer ones saw a game taken out", async () => {
+    await ready();
+    const [first, second, third] = ["6", "a", "b"].map((n) => n.repeat(64));
+    await switched(first as string);
+    await sql(`UPDATE nets SET at = at + 1 WHERE onnx = ?`, first);
+    for (const [at, onnx] of [second, third].entries())
+      await sql(
+        `INSERT INTO nets (part, onnx, onnx_bytes, net, net_bytes, taught, marked, at)
+         VALUES ('numbers', ?, 1, 'n', 1, '[]', ?, ?)`,
+        onnx,
+        NOW,
+        NOW + 2 + at,
+      );
+    await sql(
+      `UPDATE live SET onnx = ?, before = ?`,
+      third,
+      JSON.stringify({ sha256: second, bytes: 1 }),
+    );
+    expect((await anew())?.weights?.numbers).toMatchObject({
+      sha256: first,
+      bytes: 1,
+      chip: { sha256: "7".repeat(64), bytes: 1 },
+    });
+    expect(await round(1)).toMatchObject({ base: first, state: "open" });
+  });
+
   it("are read with the version of today before a use is spent", async () => {
     await ready();
     await older(oldest);
@@ -888,6 +914,80 @@ describe("the two sides of a record", () => {
     const { part, stock } = await turn({ state: "goes on" });
     expect(part).toBe("puck");
     expect(stock.map(({ game }) => game)).toEqual(EXAM);
+  });
+});
+
+describe("an exception in a part", () => {
+  /** An open round of the puck that comes before those of the numbers, with a row that nobody can read. */
+  const torn = async () => {
+    const puck = manifest["puck-judge"].live;
+    await sql(
+      `INSERT INTO nets (part, onnx, onnx_bytes, net, net_bytes, taught, at) VALUES ('puck', ?, 1, 'n', 1, '[]', ?)`,
+      puck,
+      NOW,
+    );
+    await env.HONE_WEIGHTS.put(puck, "x");
+    await sql(`INSERT INTO sets VALUES ('puck', ?, 1)`, OPEN);
+    await env.HONE_WEIGHTS.put(`sets/puck/${OPEN}`, "x");
+    await env.HONE_WEIGHTS.put("nets/n", "x");
+    await sql(
+      `INSERT INTO rounds (name, part, n, state, began, base, base_net, program, judge, package, teach, choose)
+       VALUES ('puck-1', 'puck', 1, 'open', 1, ?, 'n', 'program-1', 'j', 'x', '{', '[]')`,
+      puck,
+    );
+  };
+  beforeEach(async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await ready();
+  });
+
+  it("holds up nothing of the other, is named after three nights and ends its round after fourteen", async () => {
+    await torn();
+    expect((await turn({ state: "nothing" })).part).toBe("numbers");
+    for (let n = 1; n < 14; n++) {
+      expect((await learned()).exceptions).toEqual(
+        n < 3 ? [] : [{ what: "broken", part: "puck", nights: n }],
+      );
+      vi.setSystemTime(NOW + n * DAY);
+      await idle();
+      await idle();
+    }
+    expect(await round()).toMatchObject({ name: "puck-1", state: "open" });
+    vi.setSystemTime(NOW + 14 * DAY);
+    await idle();
+    expect(await round()).toMatchObject({ state: "stopped", word: "nights" });
+    expect((await learned()).exceptions).toEqual([
+      { what: "failed", part: "puck", bar: "stuck" },
+    ]);
+  });
+
+  it("is forgotten once it is gone", async () => {
+    await torn();
+    await turn({ state: "nothing" });
+    await sql(`UPDATE rounds SET teach = '[]' WHERE part = 'puck'`);
+    vi.setSystemTime(NOW + DAY);
+    expect((await turn({ state: "nothing" })).part).toBe("puck");
+    expect(await rows("broken")).toEqual([]);
+  });
+
+  it("leaves no turn behind when an answer cannot be taken in", async () => {
+    const program = new Teacher();
+    const courier = await taken(program);
+    await courier.begin();
+    await courier.until(() => !!program.turn);
+    await sql(`UPDATE rounds SET teach = '{'`);
+    await program.says({ state: "goes on" });
+    await courier.until(free);
+    expect(await round()).toMatchObject({ word: "broken", same: 1, cuts: 1 });
+  });
+
+  it("is named at once where nothing else can be told of its part", async () => {
+    await passed();
+    await sql(`UPDATE rounds SET state = 'failed', counted = '{'`);
+    expect((await learned()).exceptions).toEqual([
+      { what: "broken", part: "numbers", nights: 1 },
+      NO_PUCK,
+    ]);
   });
 });
 

@@ -68,6 +68,7 @@ describe("what the learning store says is wrong", () => {
         { what: "failed", part: "numbers", bar: "complete", trial: true },
         { what: "failed", part: "numbers", bar: "form" },
         { what: "failed", part: "numbers", bar: "again" },
+        { what: "failed", part: "puck", bar: "stuck" },
         { what: "failed", part: "puck", bar: null, trial: true },
         { what: "back", part: "numbers", bar: "ran" },
       ]),
@@ -80,6 +81,7 @@ describe("what the learning store says is wrong", () => {
       "Numbers: trial failed, games not read whole",
       "Numbers: exam failed, no graphics form",
       "Numbers: exam failed, already tried",
+      "Puck: exam failed, stuck too long",
       "Puck: trial failed",
       "Numbers: went back, didn’t run",
     ]);
@@ -91,6 +93,7 @@ describe("what the learning store says is wrong", () => {
         { what: "form", part: "numbers", nights: 3 },
         { what: "trial", part: "puck", nights: 4 },
         { what: "watch", part: "numbers", nights: 1 },
+        { what: "broken", part: "puck", nights: 3 },
         { what: "games", part: "puck", side: "watch", needed: 2 },
         { what: "uncounted" },
       ]),
@@ -98,6 +101,7 @@ describe("what the learning store says is wrong", () => {
       "Numbers: no graphics form for 3 nights",
       "Puck: trial stuck for 4 nights",
       "Numbers: watch stuck for 1 night",
+      "Puck: failing for 3 nights",
       "Puck: 2 more games needed for the watch",
       "Numbers: not counted yet",
     ]);
