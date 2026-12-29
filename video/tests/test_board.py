@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import unittest
 from collections.abc import Callable, Sequence
+from itertools import product
 from pathlib import Path
 from typing import Any, NamedTuple
 from unittest import mock
@@ -519,15 +520,15 @@ class SegmentTests(unittest.TestCase):
 
     PAIRS = ((8, 6, "b"), (8, 0, "g"), (8, 9, "e"), (6, 5, "e"), (9, 5, "b"), (9, 3, "f"))
 
-    def _home(self, shown: int, soft: int, part: str = "") -> Reading:
-        """Read with `part` of the digit half lit."""
+    def _home(self, shown: int, soft: int, part: str = "", light: int = 0) -> Reading:
+        """Read with `part` of the digit lit with this light."""
 
         def blurred(n: int, half: str = "") -> Film:
             picture = _segments(Face(600, n))
             for one in half:
                 a, b = (np.add(BOXES["home"][1][:2], p).tolist() for p in SEGMENTS[one])
-                cv.line(picture, a, b, (115,) * 3, 3)
-            return cv.GaussianBlur(picture, (0, 0), 1.9)
+                cv.line(picture, a, b, (light,) * 3, 3)
+            return cv.GaussianBlur(picture, (0, 0), 1.7)
 
         about, arrays = _parts("segment")
         shapes = np.array([*arrays["shapes"], _shape(blurred(soft))], np.float32)
@@ -547,9 +548,10 @@ class SegmentTests(unittest.TestCase):
                     self.assertEqual({*self._home(shown, soft).values["home"][5:]}, {shown})
 
     def test_a_segment_that_is_half_lit_tells_nothing(self) -> None:
-        for more, less, part in self.PAIRS:
-            with self.subTest(more=more, less=less):
-                reading = self._home(less, more, part)
+        # At 115 half of its light, at 100 a third: worn, not dark.
+        for (more, less, part), light in product(self.PAIRS, (100, 115)):
+            with self.subTest(more=more, less=less, light=light):
+                reading = self._home(less, more, part, light)
                 self.assertEqual({*reading.values["home"]}, {None})
                 self.assertEqual({*reading.why["home"][5:]}, {"unsure"})
 

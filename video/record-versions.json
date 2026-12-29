@@ -1,6 +1,6 @@
 {
-  "made": "44652fd01c98ea41:2,1,1,2",
-  "no": "One more rink's scoreboard is read in new films; no stored film's players, puck or answers change.",
+  "made": "f2135fd5faba8b08:2,1,1,2",
+  "no": "Scoreboard only: digits that differ by one segment are told apart by its light, so scores can change where a 6, 8, 9 or 0 was misread, and Iceplex Rink 3 is read. No player's place, puck, answer or skeleton changes, and stored films are not read again for it.",
   "places": [
     {
       "gain": "What main made on December 27, 2026"

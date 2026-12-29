@@ -65,7 +65,7 @@ _PAIRS = [
     for more, less in permutations(range(10), 2)
     if set(_ON[more]) > set(_ON[less]) and len(_ON[more]) == len(_ON[less]) + 1
 ]
-_UNLIT, _LIT = 0.4, 0.6  # Of a segment's full light. Between them it tells nothing.
+_UNLIT, _LIT = 0.3, 0.6  # Of a segment's full light. Between them it tells nothing.
 _EVEN = 0.3 * np.eye(8, dtype=np.float32)  # Holds a segment still that no shape tells apart.
 
 
