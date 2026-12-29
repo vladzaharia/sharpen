@@ -251,3 +251,45 @@ export const fakeRinks = ({
       rinkEvents: async () => [],
     }),
   }) satisfies RinkPort;
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+/** Every time a post's words list by day, as "2026-12-15 5:00 AM": "**Tue to Thu** 5:00 and 7:00 AM" is six. */
+export function saidTimes(words: string, today: string): string[] {
+  const ahead = Array.from({ length: 14 }, (_, at) => addDays(today, at));
+  const dayOf = (word: string) =>
+    /^tomorrow$/i.test(word)
+      ? 1
+      : /^to(day|night)$/i.test(word)
+        ? 0
+        : ahead.findIndex(
+            (date, at) =>
+              at > 1 &&
+              WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()] === word,
+          );
+  return words
+    .replaceAll("\u00a0", " ")
+    .split("\n")
+    .flatMap((line) => {
+      const [, days, clocks] =
+        /^\*\*((?:To|Mon|Tue|Wed|Thu|Fri|Sat|Sun)[^*\d]*?)(?:\*\*)? (\d.+)$/.exec(
+          line,
+        ) ?? [];
+      if (!days || !clocks) return [];
+      const [first, last] = days.split(" to ").map((word) => dayOf(word));
+      const at =
+        last === undefined
+          ? days.split(/, | and /).map((word) => dayOf(word))
+          : ahead
+              .map((_, i) => i)
+              .filter((i) => i >= (first ?? 0) && i <= last);
+      let half = "";
+      const said = [...clocks.matchAll(/(\d{1,2}:\d{2})(?: ([AP]M))?/g)]
+        .reverse()
+        .map(([, clock, suffix]) => {
+          half = suffix ?? half;
+          return `${clock} ${half}`;
+        })
+        .reverse();
+      return at.flatMap((i) => said.map((clock) => `${ahead[i]} ${clock}`));
+    });
+}
