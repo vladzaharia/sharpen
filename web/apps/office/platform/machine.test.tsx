@@ -91,6 +91,7 @@ describe("what the learning store says is wrong", () => {
     expect(
       exceptionLines([
         { what: "form", part: "numbers", nights: 3 },
+        { what: "teaching", part: "puck", nights: 5 },
         { what: "trial", part: "puck", nights: 4 },
         { what: "watch", part: "numbers", nights: 1 },
         { what: "broken", part: "puck", nights: 3 },
@@ -99,6 +100,7 @@ describe("what the learning store says is wrong", () => {
       ]),
     ).toEqual([
       "Numbers: no graphics form for 3 nights",
+      "Puck: teaching stuck for 5 nights",
       "Puck: trial stuck for 4 nights",
       "Numbers: watch stuck for 1 night",
       "Puck: failing for 3 nights",

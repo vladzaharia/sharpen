@@ -57,9 +57,7 @@ const CHOOSE = 3;
 const BREAKS = 3;
 /** So often a round gives way in one night. Every try hands all of its files over again. */
 const GIVES = 5;
-/**
- * After so many nights without a form, or without a step of a trial or watch, the page says so, and after so many it ends.
- */
+/** After so many nights without a form, or in which a round got no step further, the page says so, and after so many it ends. */
 const LATE = 3;
 const NIGHTS = 14;
 /** The fewest games that say yes to a network. */
@@ -1072,6 +1070,10 @@ export class Rounds {
         return next;
       });
     const goOn = (row: RoundRow): Next | null => {
+      if (row.still >= NIGHTS && row.still_night !== night.day) {
+        this.giveUp(row, "nights");
+        return null;
+      }
       const step =
         row.state === "open"
           ? this.step(row, films, night)
@@ -1288,10 +1290,6 @@ export class Rounds {
     if (!this.compares(row)) return null;
     if (row.night === night.day && (row.cuts >= CUTS || row.gave_way >= GIVES))
       return null;
-    if (row.still >= NIGHTS && row.still_night !== night.day) {
-      this.giveUp(row, "nights");
-      return null;
-    }
     const { name, part } = row;
     const begun = this.uncounted(name).map(({ film }) => film);
     const gone = begun.filter((one) => !films.some(({ film }) => film === one));
@@ -1703,7 +1701,7 @@ export class Rounds {
         turn.night,
         turn.round,
       );
-    if (turn.kind === "beside" || turn.kind === "compare")
+    else
       this.sql.exec(
         `UPDATE rounds SET still = still + (still_night IS NOT ?1), still_night = ?1 WHERE name = ?2`,
         turn.night,
@@ -2250,6 +2248,8 @@ export class Rounds {
       gave_way: gaveWay ? gave_way + 1 : gave_way,
       ...(told && turn.kind === "turn" && { done: told.done, whole: told.of }),
     });
+    if (turn.kind === "turn" && this.hasKept(turn))
+      this.set(row.name, { still: 0 });
     // What there is of a reading that did not come to its end is made again.
     if (turn.kind === "beside" && end.end !== "done") this.drop(row, turn);
     if (end.end === "failed" || silent) this.trouble(row, end.why, turn);
@@ -2260,6 +2260,19 @@ export class Rounds {
         this.compared(row, turn, end.said ?? null);
       else this.settle(row, turn, end.said ?? null);
     }
+  }
+  /** Whether something came of a turn that the next one goes on from. What it told of its steps may have been lost. */
+  private hasKept({ round, began }: TurnRow): boolean {
+    return (
+      this.sql
+        .exec(
+          `SELECT 1 FROM states WHERE round = ?1 AND stored_at >= ?2
+           UNION ALL SELECT 1 FROM files WHERE kind = 'lesson' AND stored_at >= ?2`,
+          round,
+          began,
+        )
+        .toArray().length > 0
+    );
   }
   /** Where the head of a reading for a trial or watch lies, and the network it was made for. */
   looksAt(turn: TurnRow): { head: string; net: string } | null {
@@ -2514,7 +2527,7 @@ export class Rounds {
           JSON.stringify([...new Set([...base, ...taught_on])].sort()),
           Date.now(),
         );
-        this.set(row.name, { ...learned, counted });
+        this.set(row.name, { ...learned, counted, still: 0 });
         return this.finish(row, "passed");
       }
       case "failed":
@@ -2721,6 +2734,8 @@ export class Rounds {
             ? [{ what: last.state, part, nights: last.still }, ...lacks]
             : lacks;
         case "open": {
+          if (last.still >= LATE)
+            return [{ what: "teaching", part, nights: last.still }];
           if (last.wait !== "night" || this.nextSet(part, films, last))
             return [];
           const needed = this.lacking(part, films, last);

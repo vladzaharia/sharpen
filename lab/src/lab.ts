@@ -305,8 +305,8 @@ export type Learned = {
       }
     /** So many nights its form for Apple's chip was tried, and none came. */
     | { what: "form"; part: Part; nights: number }
-    /** So many nights in a row its trial or watch got no step further. */
-    | { what: Beside["stage"]; part: Part; nights: number }
+    /** So many nights in a row its teaching, its trial or its watch got no step further. */
+    | { what: "teaching" | Beside["stage"]; part: Part; nights: number }
     /** On so many days in a row an exception stopped what belongs to this part. */
     | { what: "broken"; part: Part; nights: number }
     /** So many exam and choosing games count as without a head, since the bucket did not give it for days. */

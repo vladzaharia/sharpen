@@ -98,8 +98,8 @@ export type Learned = {
     | { what: "back"; part: Part; bar: Bar | null }
     /** So many nights its form for the machine's graphics was tried, and none came. */
     | { what: "form"; part: Part; nights: number }
-    /** So many nights in a row its trial or watch got no step further. */
-    | { what: "trial" | "watch"; part: Part; nights: number }
+    /** So many nights in a row its teaching, its trial or its watch got no step further. */
+    | { what: "teaching" | "trial" | "watch"; part: Part; nights: number }
     /** So many nights in a row a fault of the store stopped all of this part. */
     | { what: "broken"; part: Part; nights: number }
     /** So many films are too long to be read. */

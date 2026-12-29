@@ -128,6 +128,7 @@ function exception(one: Exception) {
         : because(`${PART[one.part]}: exam failed`, one.bar && MISSED[one.bar]);
     case "form":
       return `${PART[one.part]}: no graphics form for ${nights(one.nights)}`;
+    case "teaching":
     case "trial":
     case "watch":
       return `${PART[one.part]}: ${one.what} stuck for ${nights(one.nights)}`;

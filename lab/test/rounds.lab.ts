@@ -47,6 +47,7 @@ import {
   lab,
   learned,
   NOW,
+  type Program,
   rows,
   saved,
   sha,
@@ -294,6 +295,88 @@ describe("a round of teaching", () => {
       vi.setSystemTime(NOW + n * DAY);
     }
     await idle();
+  });
+
+  /** One night in which the work is cut off before anything came of it. */
+  const cutOff = async (n: number, program: Program = new Teacher()) => {
+    vi.setSystemTime(NOW + n * DAY);
+    const courier = await taken(program);
+    expect((await courier.begin()).status).toBe(200);
+    await courier.end("busy");
+    await courier.until(free);
+  };
+  it("is named after three nights without a finished turn, and ends after fourteen", async () => {
+    for (let n = 0; n < 14; n++) {
+      await cutOff(n);
+      expect(await round()).toMatchObject({ state: "open", still: n + 1 });
+      expect((await learned()).exceptions).toEqual([
+        ...(n < 2
+          ? []
+          : [{ what: "teaching", part: "numbers", nights: n + 1 }]),
+        NO_PUCK,
+      ]);
+    }
+    vi.setSystemTime(NOW + 14 * DAY);
+    await idle();
+    expect(await rows("rounds")).toMatchObject([
+      { state: "stopped", word: "nights", onnx: null },
+    ]);
+    expect((await learned()).exceptions).toEqual([
+      { what: "failed", part: "numbers", bar: "stuck" },
+      NO_PUCK,
+    ]);
+    // The next begins like after any that stopped: with three games that were not in it.
+    for (const n of [0, 1, 2])
+      await read(gameOf("teach", "numbers", n), "2026-12-20");
+    await turn({ state: "goes on" }, { "state-1": "one" });
+    expect(await round(1)).toMatchObject({ name: "numbers-2", state: "open" });
+  }, 60_000);
+
+  it("is named too when its second reading is cut every night", async () => {
+    await turn(await wants("wants reading", [CHOOSE]), {
+      ...lessons,
+      ...laid,
+      "state-1": "one",
+    });
+    expect(await round()).toMatchObject({ wait: "reading", still: 0 });
+    for (const n of [1, 2, 3]) await cutOff(n, new Reader());
+    expect(await round()).toMatchObject({ wait: "reading", still: 3 });
+    expect((await learned()).exceptions).toEqual([
+      { what: "teaching", part: "numbers", nights: 3 },
+      NO_PUCK,
+    ]);
+    // One that comes to its end is no headway yet: the turn after it is.
+    await second();
+    await turn({ state: "goes on" }, { "state-2": "two" });
+    expect(await round()).toMatchObject({ still: 0 });
+  }, 60_000);
+
+  it("stands still in no night that left a lesson or a state", async () => {
+    await cutOff(0);
+    vi.setSystemTime(NOW + DAY);
+    const program = new Teacher();
+    const courier = await taken(program);
+    await courier.begin();
+    await courier.until(() => !!program.turn);
+    const [name, bytes] = [`lesson-${TEACH[0]}.tar`, bytesOf("a lesson")];
+    program.files[name] = bytes;
+    program.status = {
+      state: "running",
+      step: "Teaching, run 1.",
+      done: 1,
+      of: 9,
+      files: [{ name, bytes: bytes.length, sha256: await sha(bytes) }],
+    };
+    await courier.until(async () =>
+      (await rows("files")).some(
+        ({ kind, stored_at }) => kind === "lesson" && stored_at,
+      ),
+    );
+    await courier.end("busy");
+    await courier.until(free);
+    expect(await round()).toMatchObject({ state: "open", still: 0 });
+    await cutOff(2);
+    expect(await round()).toMatchObject({ still: 1 });
   });
 
   it.each([
