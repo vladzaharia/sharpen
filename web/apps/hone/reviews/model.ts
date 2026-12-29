@@ -184,7 +184,9 @@ export function inReviews(visit: Visit, staff = false): Visit {
     case "review":
     case "players":
       if (!staff) return open();
-      if (player) return { page: "players", player };
+      // The Players page holds the chosen clip and half in its visit.
+      if (player)
+        return page === "players" ? visit : { page: "players", player };
       return page === "players" ? visit : open();
     case "team":
       return open({ filters: { subject: "team" } });

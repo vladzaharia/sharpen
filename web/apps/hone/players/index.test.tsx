@@ -17,7 +17,27 @@ vi.mock("../../../offline/signal", async (original) => ({
 
 const seen = vi.hoisted(() => ({
   ways: [] as { label: string; go: () => void }[],
+  aside: undefined as ((clip: object) => void) | undefined,
+  turn: undefined as ((half: "todo" | "happened") => void) | undefined,
+  scroll: vi.fn(),
 }));
+vi.mock("../../scroller", () => ({
+  scrollerOf: () => ({ scrollTo: seen.scroll }),
+}));
+vi.mock("./player", async (original) => {
+  const player = await original<typeof import("./player")>();
+  return {
+    ...player,
+    PlayerAside: (props: Parameters<typeof player.PlayerAside>[0]) => {
+      seen.aside = props.pick as (clip: object) => void;
+      return <player.PlayerAside {...props} />;
+    },
+    PlayerBody: (props: Parameters<typeof player.PlayerBody>[0]) => {
+      seen.turn = props.turn;
+      return <player.PlayerBody {...props} />;
+    },
+  };
+});
 vi.mock("./list", async (original) => {
   const list = await original<typeof import("./list")>();
   return {
@@ -46,6 +66,7 @@ const read = {
   evidence: { personal: [], team: [], players: [], scouts: [], matchups: [] },
 } as unknown as HubData;
 const go = vi.fn();
+const change = vi.fn();
 const page = (staff: boolean, visit: Partial<Visit> = {}, data = read) =>
   renderToStaticMarkup(
     <QueryClientProvider client={new QueryClient()}>
@@ -57,7 +78,7 @@ const page = (staff: boolean, visit: Partial<Visit> = {}, data = read) =>
         offline={false}
         clip={vi.fn()}
         write={vi.fn()}
-        change={vi.fn()}
+        change={change}
         go={go}
         onBack={vi.fn()}
       />
@@ -123,5 +144,24 @@ describe("the page of the players", () => {
       const [visit] = go.mock.calls[0] ?? [];
       expect(inReviews(visit as Visit, true).page).toBe(to);
     }
+  });
+
+  it("holds the clip and the half in the visit, and brings the film up", () => {
+    vi.stubGlobal("document", { querySelector: () => null });
+    const data = {
+      ...read,
+      evidence: { ...read.evidence, players: [{ id: "two", findings: [] }] },
+      reviews: [],
+    } as unknown as HubData;
+    page(true, { player: "two" }, data);
+    seen.aside?.({ id: "third", habit: "support" });
+    const [picked] = change.mock.calls.at(-1) ?? [];
+    expect(picked).toMatchObject({ watch: "third", detail: "support" });
+    expect(seen.scroll).toHaveBeenCalledWith({ top: 0 });
+    seen.turn?.("todo");
+    expect(change.mock.calls.at(-1)?.[0]).toMatchObject({ half: "do" });
+    // And the page keeps them on its next reading.
+    expect(inReviews(picked as Visit, true)).toEqual(picked);
+    vi.unstubAllGlobals();
   });
 });
