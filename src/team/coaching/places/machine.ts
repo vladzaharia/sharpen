@@ -23,7 +23,7 @@ import {
 import { oldestCourier, type Report, type StopWord } from "./report";
 
 const hour = 60 * 60_000;
-export const awayAfter = 12 * hour;
+const awayAfter = 12 * hour;
 const failuresKept = 10;
 /** How long the program's port is taken before the operators hear of it. */
 const portHeld = 15 * 60_000;
@@ -40,9 +40,11 @@ const untaught = 7 * 24 * hour;
 const storeWait = 1000;
 /** A count asked for that has not come by then is told. */
 const uncountedAfter = 72 * hour;
-/** So many tries of one hash may fail in a release, or be stopped under way; then it is not counted again, and that
+/** So many tries of one hash may fail in a night, or be stopped under way; then it waits for the next night, and that
  * is told at once. A release stops the container, so stops have room of their own. */
 const countMost = { try: 3, stop: 6 };
+/** Between a try that failed and the next, so that one bad hour does not take a night's tries. */
+const countApart = 3 * hour;
 
 const messages = {
   walls: "Film walls do not hold. Games go elsewhere.",
@@ -104,12 +106,12 @@ export type Learned = {
     | { what: "broken"; part: Part; nights: number }
     /** So many films are too long to be read. */
     | { what: "long"; films: number }
-    /** Nothing to do until there are this many games more. The older form names no part and means the exam. */
+    /** Nothing to do until there are this many games more. */
     | {
         what: "games";
         needed: number;
-        part?: Part;
-        side?: "teach" | "choose" | "exam" | "trial" | "watch";
+        part: Part;
+        side: "teach" | "choose" | "exam" | "trial" | "watch";
       }
     /** A number reader has waited three days for its count. */
     | { what: "uncounted" }
@@ -165,9 +167,19 @@ const failedTwice = 2;
 const heardKept = 50;
 type Failed = Word["failed"][number];
 type Counted = NonNullable<Word["counted"]>;
-/** The count the store asks for, and since when. */
-type Asked = ModelFile & { since: number };
-type Tries = { try: number; stop: number; token: string };
+/** The count the store asks for, on which open set, and since when. */
+type Asked = ModelFile & { set: string; since: number };
+type Tries = {
+  /** Of the night that began at `night`. */
+  try: number;
+  stop: number;
+  night: number;
+  token: string;
+  /** When a try last failed. */
+  failed?: number;
+  /** A night's tries were all used: it is named until it is counted. */
+  gave?: true;
+};
 
 const only = (v: unknown, keys: string[]): v is Record<string, unknown> =>
   typeof v === "object" &&
@@ -257,6 +269,7 @@ export class MachineNotes {
       if (from === to) return "saved";
       if (from !== seen) return "changed";
       this.#storage.kv.put("networks-word", to);
+      this.#storage.kv.put("networks-word-at", Date.now());
       this.#storage.kv.put("untold", [
         ...this.untold(),
         { id: crypto.randomUUID(), operatorId, at: Date.now(), from, to },
@@ -357,7 +370,10 @@ export class MachineNotes {
     const asked = this.#uncounted();
     const overdue = asked && Date.now() - asked.since >= uncountedAfter;
     const wanted = [asked, this.#releasedUncounted()];
-    if (!overdue && !wanted.some((file) => file && this.#spent(file.sha256)))
+    if (
+      !overdue &&
+      !wanted.some((file) => file && this.#tries(file.sha256)?.gave)
+    )
       return said;
     return {
       night: null,
@@ -388,6 +404,11 @@ export class MachineNotes {
   netsWord(): Word["word"] {
     return this.#storage.kv.get<Word["word"]>("networks-word") ?? "itself";
   }
+  /** Since when only released networks are taken; nothing while the store's own are. */
+  netsReleased(): number | undefined {
+    if (this.netsWord() !== "released") return;
+    return this.#storage.kv.get<number>("networks-word-at") ?? 0;
+  }
   #failed() {
     return this.#storage.kv.get<Failed[]>("networks-failed") ?? [];
   }
@@ -415,7 +436,7 @@ export class MachineNotes {
       console.error(JSON.stringify({ event: "film_networks_failed" }));
     }
   }
-  /** Another network asked for: the last count is no longer said, and its three days begin. */
+  /** Another network or open set asked for: the last count is no longer said, and its three days begin. */
   #askedFor(count: unknown) {
     const { kv } = this.#storage;
     if (!only(count, ["sha256", "bytes"]) || !modelFile(count, maxNetwork)) {
@@ -423,15 +444,20 @@ export class MachineNotes {
       return;
     }
     const { sha256, bytes } = count;
-    if (kv.get<Asked>("count-asked")?.sha256 === sha256) return;
-    kv.put<Asked>("count-asked", { sha256, bytes, since: Date.now() });
-    if (kv.get<Counted>("counted")?.sha256 !== sha256) kv.delete("counted");
+    const before = kv.get<Asked>("count-asked");
+    if (before?.sha256 === sha256 && before.set === openSet.sha256) return;
+    const set = openSet.sha256;
+    kv.put<Asked>("count-asked", { sha256, bytes, set, since: Date.now() });
+    if (!this.#isCounted(sha256)) kv.delete("counted");
+  }
+  /** A count on another open set is none. */
+  #isCounted(sha256: string) {
+    const done = this.#storage.kv.get<Counted>("counted");
+    return done?.sha256 === sha256 && done.set === openSet.sha256;
   }
   #uncounted() {
     const asked = this.#storage.kv.get<Asked>("count-asked");
-    return asked?.sha256 === this.#storage.kv.get<Counted>("counted")?.sha256
-      ? undefined
-      : asked;
+    return asked && !this.#isCounted(asked.sha256) ? asked : undefined;
   }
   /** The released number reader, and the mark of the release it was counted in. */
   #released() {
@@ -451,10 +477,16 @@ export class MachineNotes {
   #tries(sha256: string, release = this.#released().release) {
     return this.#storage.kv.get<Tries>(`count-tries:${release}:${sha256}`);
   }
-  #spent(sha256: string) {
+  /** Whether no try begins now: one failed a short while ago, or this night's are used. */
+  #waits(sha256: string) {
     const tries = this.#tries(sha256);
+    if (!tries) return false;
+    const now = Date.now();
+    if (tries.failed !== undefined && now - tries.failed < countApart)
+      return true;
     return (
-      !!tries && (tries.try >= countMost.try || tries.stop >= countMost.stop)
+      tries.night === nightOf(now).from &&
+      (tries.try >= countMost.try || tries.stop >= countMost.stop)
     );
   }
   /** A try told twice counts once. */
@@ -466,18 +498,28 @@ export class MachineNotes {
   ) {
     const before = this.#tries(sha256, release);
     if (before?.token === token) return;
-    const tries = { try: 0, stop: 0, ...before, token };
-    tries[how]++;
+    const now = Date.now();
+    const night = nightOf(now).from;
+    const used = before?.night === night ? before : { try: 0, stop: 0 };
+    const tries: Tries = {
+      ...before,
+      try: used.try,
+      stop: used.stop,
+      night,
+      token,
+      ...(how === "try" && { failed: now }),
+    };
+    if (++tries[how] >= countMost[how]) tries.gave = true;
     this.#storage.kv.put<Tries>(`count-tries:${release}:${sha256}`, tries);
   }
   /** What is to be counted now: what the store asks for, else the released reader once after a release. */
   toCount(): { file: ModelFile; release: string } | undefined {
     const asked = this.#uncounted();
     const { release } = this.#released();
-    if (asked && !this.#spent(asked.sha256))
+    if (asked && !this.#waits(asked.sha256))
       return { file: { sha256: asked.sha256, bytes: asked.bytes }, release };
     const file = this.#releasedUncounted();
-    return file && !this.#spent(file.sha256) ? { file, release } : undefined;
+    return file && !this.#waits(file.sha256) ? { file, release } : undefined;
   }
   /** A result ordered before a release is dropped: the release is counted anew. */
   counted(
@@ -488,7 +530,8 @@ export class MachineNotes {
     const { file, release } = this.#released();
     if (cuts !== openSet.cuts || ordered !== release) return;
     const { kv } = this.#storage;
-    const found: Counted = { sha256, share, cuts };
+    // The release mark names the open set, so this result is of the set of today.
+    const found: Counted = { sha256, set: openSet.sha256, share, cuts };
     if (sha256 === file.sha256)
       kv.put("counted-released", { release, ...found });
     if (kv.get<Asked>("count-asked")?.sha256 === sha256)
@@ -573,8 +616,8 @@ export class MachineNotes {
     // The oldest of what waits may be taken away, and the wait then looks like another one.
     if (Date.now() - (this.#told().learning ?? 0) < untaught) return;
     // Once for one wait, however long it lasts.
-    if (this.#storage.kv.get<number>("stuck") === since) return;
-    this.#storage.kv.put("stuck", since);
+    if (this.#storage.kv.get<number>("untaught") === since) return;
+    this.#storage.kv.put("untaught", since);
     this.#owe("learning");
   }
   #awayAt() {
@@ -583,12 +626,13 @@ export class MachineNotes {
       ? last.at + awayAfter
       : Number.POSITIVE_INFINITY;
   }
-  /** The alarm stands at whichever comes first. */
+  /** The alarm stands at whichever comes first. A message waits for an origin its link can be made from. */
   async #schedule() {
+    const origin = this.#storage.kv.get<Last>("machine")?.origin;
     const next = Math.min(
       this.#awayAt(),
       this.#lookAt(),
-      ...this.#owed().map(({ next }) => next),
+      ...(origin ? this.#owed().map(({ next }) => next) : []),
     );
     const set = await this.#storage.getAlarm();
     if (Number.isFinite(next) && (set === null || set > next))

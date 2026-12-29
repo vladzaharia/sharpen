@@ -1,7 +1,7 @@
 // One try at counting a number reader on the open set, in a runner of its own: the second witness against the machine
 // that taught it, so it runs in the app's container and nowhere else. The container has no internet and gets both files
 // from the weights bucket by hash. It holds the body job's place and gives it up to every review. A try that fails is
-// forgotten; the next hourly question begins another.
+// forgotten; a later hourly question begins another, when the coordinator says so.
 
 import openSet from "../../../../video/open-set.json";
 import type { Env } from "../../../env";
@@ -39,7 +39,7 @@ type Work = {
   /** Tries of this step, kept before each. */
   fails: number;
   result?: Result;
-  /** Told to the coordinator, which allows only a few of either for one hash in a release. */
+  /** Told to the coordinator, which allows only a few of either for one hash in a night. */
   failed?: "try" | "stop";
 };
 type Status =

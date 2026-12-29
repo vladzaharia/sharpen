@@ -13,6 +13,8 @@ const real = env as unknown as Env;
 const coordinator = () => real.HONE_COORDINATOR.getByName("installation");
 const runner = () => real.HONE_RUNNERS.getByName("count");
 const day = 86_400_000;
+const later = (hours: number) =>
+  vi.setSystemTime(Date.now() + hours * 3_600_000);
 
 const reader = { sha256: "a".repeat(64), bytes: 7 };
 const released = {
@@ -161,6 +163,8 @@ beforeEach(async () => {
     () => new AbortController().signal,
   );
   log = vi.spyOn(console, "log").mockImplementation(() => {});
+  // 7:30 in the morning in Los Angeles: a night's tries are counted from seven to seven.
+  vi.setSystemTime(new Date("2030-01-08T15:30:00Z"));
   Object.assign(host, {
     running: false,
     traffic: [],
@@ -211,6 +215,7 @@ describe("the count of a number reader in the app's container", () => {
     await ask();
     expect(said.at(-1)).toEqual({
       sha256: reader.sha256,
+      set: openSet.sha256,
       share: 17.71,
       cuts: openSet.cuts,
     });
@@ -222,6 +227,24 @@ describe("the count of a number reader in the app's container", () => {
     await ask();
     await ask();
     expect(said.at(-1)).toBeNull();
+  });
+
+  it("counts anew what was counted on another open set", async () => {
+    await releasedIsCounted();
+    const set = "0".repeat(64);
+    await runInDurableObject(coordinator(), (_, { storage }) => {
+      storage.kv.put("count-asked", { ...reader, set, since: Date.now() });
+      storage.kv.put("counted", {
+        ...{ sha256: reader.sha256, set },
+        ...{ share: 99, cuts: openSet.cuts },
+      });
+    });
+    await ask();
+    await go();
+    expect(await kept("counted")).toMatchObject({
+      set: openSet.sha256,
+      share: 17.71,
+    });
   });
 
   it("counts the released reader once after a release", async () => {
@@ -273,25 +296,29 @@ describe("the count of a number reader in the app's container", () => {
   });
 
   it.each([
-    ["a wrong number of cuts", { state: "done", share: 17.71, cuts: 8780 }],
-    ["a failed count", { state: "failed", code: "invalid_set" }],
-    ["a program that began anew", { state: "empty" }],
-  ])(
-    "keeps nothing after %s, and tries again at the next question",
-    async (_, status) => {
-      expectLogs("film_count_failed");
-      await releasedIsCounted();
-      host.status = status;
+    ["a wrong number of cuts", { state: "done", share: 17.71, cuts: 8780 }, 3],
+    ["a failed count", { state: "failed", code: "invalid_set" }, 3],
+    // A program that began anew failed at nothing.
+    ["a program that began anew", { state: "empty" }, 0],
+  ])("keeps nothing after %s, and tries again", async (_, status, wait) => {
+    expectLogs("film_count_failed");
+    await releasedIsCounted();
+    host.status = status;
+    await ask();
+    await go();
+    expect(await kept("counted")).toBeUndefined();
+    expect(host.running).toBe(false);
+    host.status = { state: "done", share: 17.71, cuts: openSet.cuts };
+    if (wait) {
+      later(wait - 0.1);
       await ask();
-      await go();
-      expect(await kept("counted")).toBeUndefined();
-      expect(host.running).toBe(false);
-      host.status = { state: "done", share: 17.71, cuts: openSet.cuts };
-      await ask();
-      await go();
-      expect(await kept("counted")).toMatchObject({ share: 17.71 });
-    },
-  );
+      expect(await work()).toBeUndefined();
+      later(0.2);
+    }
+    await ask();
+    await go();
+    expect(await kept("counted")).toMatchObject({ share: 17.71 });
+  });
 
   it("gives up a container that answers nothing", async () => {
     expectLogs("film_count_failed");
@@ -322,9 +349,16 @@ describe("the count of a number reader in the app's container", () => {
       expect(host.running).toBe(false);
       expect(host.start).toHaveBeenCalledTimes(tried);
       expect(await uncounted()).toEqual(tried < 3 ? [] : ["uncounted"]);
+      later(3);
     }
     await ask();
     expect(await work()).toBeUndefined();
+    // The next night it has its tries again, and stays named until it is counted.
+    later(24);
+    expect(await uncounted()).toEqual(["uncounted"]);
+    await ask();
+    expect((await work())?.file.sha256).toBe(reader.sha256);
+    await go(minute);
     // Another hash has its own tries.
     held.set("b".repeat(64), 7);
     asked = { sha256: "b".repeat(64), bytes: 7 };
@@ -340,6 +374,7 @@ describe("the count of a number reader in the app's container", () => {
     for (let tried = 0; tried < 3; tried++) {
       await ask();
       await go();
+      later(3);
     }
     await ask();
     expect(await work()).toBeUndefined();
@@ -406,6 +441,7 @@ describe("the count of a number reader in the app's container", () => {
     beside = [{ ...trial, passed: true }];
     expect((await coordinator().learned())?.beside).toEqual(beside);
     await go(); // The old try is past its time.
+    later(3);
     await ask();
     await go();
     expect(await uncounted()).toEqual([]);

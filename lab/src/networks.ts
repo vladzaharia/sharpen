@@ -50,12 +50,13 @@ export function wordOf(value: unknown): Word {
   });
   let counted: Word["counted"] = null;
   if (said.counted !== null) {
-    const one = fields(said.counted, ["sha256", "share", "cuts"]);
+    const one = fields(said.counted, ["sha256", "set", "share", "cuts"]);
     const share = one.share;
     if (typeof share !== "number" || !(share >= 0 && share <= 100))
       throw new Refusal("bad_request", 400);
     counted = {
       sha256: hash(one.sha256),
+      set: hash(one.set),
       share,
       cuts: whole(one.cuts, 0, 10_000_000),
     };
@@ -76,12 +77,12 @@ export const partOf = (name: TaughtPart) =>
  */
 export const isEnough = ({
   share,
-  cuts,
+  set,
 }: {
   share: number | null;
-  cuts: number | null;
+  set: string | null;
 }): boolean | null =>
-  share === null || cuts !== openSet.cuts ? null : share >= openSet.least;
+  share === null || set !== openSet.sha256 ? null : share >= openSet.least;
 
 /** Why a round that passed its trial does not go live yet, by the first thing that is missing. */
 export type Missing =
@@ -103,9 +104,9 @@ export function missingOf(
     form: string | null;
     form_bytes: number | null;
     form_at: number | null;
-    /** What the app counted of it on the open test set, and over so many cuts. */
+    /** What the app counted of it, and on which open test set. */
     share: number | null;
-    count_cuts: number | null;
+    count_set: string | null;
     /** When its trial said yes. */
     yes_at: number | null;
   },
@@ -131,8 +132,8 @@ export function missingOf(
     const { form, form_bytes, form_at } = round;
     if (form_at === null || !form || !form_bytes || form_bytes > maxForm)
       return "form";
-    const { share, count_cuts: cuts } = round;
-    if (!isEnough({ share, cuts })) return "count";
+    const { share, count_set: set } = round;
+    if (!isEnough({ share, set })) return "count";
   }
   if (lastSwitch !== null && now - lastSwitch < APART) return "days";
   if (watched) return "watch";

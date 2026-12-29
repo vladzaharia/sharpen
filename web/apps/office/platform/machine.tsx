@@ -44,7 +44,12 @@ import { inside, lately } from "./days";
 import { Screen } from "./parts";
 import { SavedFilm, useSavedFilm } from "./saved-film";
 
-type Read = { csrf: string; machine: MachineNow | null; networks: NetworksNow };
+// No `networks` from the version before: a page and a server of two releases meet during a deploy.
+type Read = {
+  csrf: string;
+  machine: MachineNow | null;
+  networks?: NetworksNow;
+};
 
 /** The courier asks every few seconds: three missed asks and it is not there. */
 const gone = 90_000;
@@ -92,10 +97,8 @@ type Bar = NonNullable<Extract<Exception, { what: "failed" }>["bar"]>;
 const PART: Record<Part, string> = NETWORK_PART;
 const WORSE: Record<Bar, string> = NETWORK_WORSE;
 const MISSED: Record<Bar, string> = { ...WORSE, ...NETWORK_MISSED };
-const SIDE: Record<
-  NonNullable<Extract<Exception, { what: "games" }>["side"]>,
-  string
-> = NETWORK_GAMES;
+const SIDE: Record<Extract<Exception, { what: "games" }>["side"], string> =
+  NETWORK_GAMES;
 
 const games = (needed: number) =>
   `${count(needed)} more ${needed === 1 ? "game" : "games"} needed for`;
@@ -109,12 +112,8 @@ const because = (line: string, why?: string | null) =>
 function exception(one: Exception) {
   switch (one.what) {
     case "games": {
-      // The older form names no part and means the exam.
-      const side = SIDE[one.side ?? "exam"];
-      if (!side) return;
-      return one.part
-        ? `${PART[one.part]}: ${games(one.needed)} ${side}`
-        : `Nothing to do: ${games(one.needed)} ${side}`;
+      const side = SIDE[one.side];
+      return side && `${PART[one.part]}: ${games(one.needed)} ${side}`;
     }
     case "heads":
       return `${count(one.missing)} game ${one.missing === 1 ? "record" : "records"} can’t be read`;
@@ -250,7 +249,7 @@ function Film({
   csrf,
 }: {
   machine: MachineNow | null;
-  networks: NetworksNow;
+  networks?: NetworksNow;
   csrf: string;
 }) {
   const client = useQueryClient();
@@ -304,12 +303,12 @@ function Film({
   // Another operator changed a word: what was chosen over the old one goes.
   if (draft && !write.isPending && draft.from !== machine?.word)
     setDraft(undefined);
-  if (nets && !write.isPending && nets.from !== networks.word)
+  if (nets && !write.isPending && nets.from !== networks?.word)
     setNets(undefined);
   const word = draft?.word ?? machine?.word;
-  const netsWord = nets?.word ?? networks.word;
+  const netsWord = nets?.word ?? networks?.word;
   const workDirty = !!machine && word !== machine.word;
-  const netsDirty = netsWord !== networks.word;
+  const netsDirty = netsWord !== networks?.word;
   const save = () => {
     write.mutate({
       ...(workDirty &&
@@ -338,7 +337,7 @@ function Film({
           },
         ]
       : []),
-    ...(netsDirty
+    ...(networks && netsWord && netsDirty
       ? [
           {
             id: "networks",
@@ -394,35 +393,39 @@ function Film({
                 }}
               />
             )}
-            <Segmented
-              label="New networks"
-              options={NETWORKS}
-              value={netsWord}
-              disabled={write.isPending}
-              onValueChange={(next) => {
-                write.reset();
-                setNets({ word: next as NetworksWord, from: networks.word });
-              }}
-            />
+            {networks && (
+              <Segmented
+                label="New networks"
+                options={NETWORKS}
+                value={netsWord ?? networks.word}
+                disabled={write.isPending}
+                onValueChange={(next) => {
+                  write.reset();
+                  setNets({ word: next as NetworksWord, from: networks.word });
+                }}
+              />
+            )}
           </div>
         </Form>
-        <RowList label="Networks">
-          {networks.parts.map(({ part, learned: taught, since: from }) => (
-            <ListRow
-              key={part}
-              item={part}
-              className="list-row--wrap"
-              name={PART[part]}
-              meta={[
-                taught ? "Learned" : "Released",
-                from && dayLabel(from / 1000, Date.now() / 1000),
-                ...besideLines(learned?.beside, part),
-              ]
-                .filter(Boolean)
-                .join(", ")}
-            />
-          ))}
-        </RowList>
+        {networks && (
+          <RowList label="Networks">
+            {networks.parts.map(({ part, learned: taught, since: from }) => (
+              <ListRow
+                key={part}
+                item={part}
+                className="list-row--wrap"
+                name={PART[part]}
+                meta={[
+                  taught ? "Learned" : "Released",
+                  from && dayLabel(from / 1000, Date.now() / 1000),
+                  ...besideLines(learned?.beside, part),
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
+              />
+            ))}
+          </RowList>
+        )}
         <RowList
           label="Film"
           cells={{ badge: !!state?.failed, action: saved.isError }}

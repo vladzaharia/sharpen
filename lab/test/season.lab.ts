@@ -361,7 +361,12 @@ class Season {
         word: "itself",
         failed: [],
         counted: count
-          ? { sha256: count.sha256, share: 20, cuts: openSet.cuts }
+          ? {
+              sha256: count.sha256,
+              set: openSet.sha256,
+              share: 20,
+              cuts: openSet.cuts,
+            }
           : null,
       }),
     );

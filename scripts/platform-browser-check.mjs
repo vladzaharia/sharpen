@@ -1939,7 +1939,7 @@ try {
         },
         exceptions: [
           { what: "failed", part: "numbers", bar: "offRoster" },
-          { what: "games", needed: 1 },
+          { what: "games", part: "numbers", side: "exam", needed: 1 },
         ],
         stuck: now,
         why: "resting",
@@ -1990,6 +1990,16 @@ try {
       await parts.getByText("Released, trial 2 of 5 games").waitFor();
       learned = null;
       await shows("silent", filled, 3);
+      // The server of the release before says nothing of networks: the page stands without them.
+      const said = networks;
+      networks = undefined;
+      await shows("older-server", filled, 3);
+      assert.equal(
+        await page.getByRole("radio", { name: "Released only" }).count(),
+        0,
+      );
+      networks = said;
+      await page.reload();
       await page.getByRole("radio", { name: "Released only" }).check();
       await page.getByRole("button", { name: "Save", exact: true }).waitFor();
       await noOverflow("new networks chosen");

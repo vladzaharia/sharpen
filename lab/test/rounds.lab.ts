@@ -668,7 +668,7 @@ describe("the two sides of a record", () => {
     );
     await sql(
       `INSERT INTO rounds (name, part, n, state, began, ended, base, base_net, program, judge, package, teach, choose,
-         onnx, onnx_bytes, form, form_bytes, form_at, share, count_cuts, floor, yes_at)
+         onnx, onnx_bytes, form, form_bytes, form_at, share, count_set, floor, yes_at)
        VALUES ('numbers-1', 'numbers', 1, 'trial', ?1, ?1, ?2, ?3, 'program-1', 'j', 'x', '[]', '[]',
          ?4, 1, ?5, 1, ?1, 20, ?6, ?2, ?1)`,
       NOW,
@@ -676,7 +676,7 @@ describe("the two sides of a record", () => {
       NET,
       onnx,
       form,
-      openSet.cuts,
+      openSet.sha256,
     );
     await (exports as unknown as { Learning: Networks }).Learning.networks({
       v: 1,

@@ -20,6 +20,8 @@ export type Weight = {
   form?: Form;
   /** On a form as it is sent: the hash of its network. */
   of?: string;
+  /** A network the job's list brought, that no release lists: its form is nothing without it. */
+  learned?: true;
   /** The released file, sent because the one before it was refused. */
   floor?: true;
 };
@@ -36,7 +38,7 @@ export type Handover = {
   tried: string[];
   /** Names as in `tried`: the film program refused the file, or the bucket lacks it. */
   refused?: string[];
-  /** The networks that came over. Only their forms follow. */
+  /** The networks that came over. The form of a learned one follows only then. */
   arrived?: string[];
 };
 
@@ -51,7 +53,8 @@ export function liveWeights(
     if (!live || !version) return [];
     const { bytes, file, chip } = version;
     const net = nets.find((n) => n.part === part)?.net;
-    if (net && net.sha256 !== live) return [{ part, file, ...net }];
+    if (net && net.sha256 !== live)
+      return [{ part, file, ...net, learned: true as const }];
     return [{ part, sha256: live, bytes, file, ...(chip && { form: chip }) }];
   });
 }
@@ -106,7 +109,7 @@ async function send(
 
 /** The networks' forms for the chip, each under its part. */
 const forms = (list: Weight[]): Weight[] =>
-  list.flatMap(({ part, sha256, form, floor }) =>
+  list.flatMap(({ part, sha256, form, floor, learned }) =>
     form
       ? [
           {
@@ -115,6 +118,7 @@ const forms = (list: Weight[]): Weight[] =>
             file: `${form.sha256}.coreml`,
             of: sha256,
             ...(floor && { floor }),
+            ...(learned && { learned }),
           },
         ]
       : [],
@@ -168,11 +172,14 @@ export async function handWeights(
   // On the way to a place of our own the files may take what the job has to spare.
   const left = (own ? state.spent : state.until) - Date.now();
   const all = files(list, floor, state.refused ?? [], own);
-  // The program knows no form whose network is not there.
+  // The program takes a learned network's form only where that network is there. A released one it knows from the
+  // release, and runs the network of its image where the file did not come.
   const next = all.find(
     (w) =>
       !state.tried.includes(sent(w)) &&
-      (!isForm(w) || state.arrived?.includes(sent(w).replace(".coreml", ""))),
+      (!isForm(w) ||
+        !w.learned ||
+        state.arrived?.includes(sent(w).replace(".coreml", ""))),
   );
   if (!bucket || !next || left <= 0) return false;
   state.tried.push(sent(next));
