@@ -1,0 +1,29 @@
+@layer screens {
+  /* The road this drill is a step of. */
+  .hone-skill {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-block-size: 44px;
+    padding: 0;
+    border: 0;
+    border-block-start: 1.5px solid var(--faint);
+    background: none;
+    color: inherit;
+    font: 650 1rem / 1.2 var(--body);
+    text-align: start;
+    cursor: pointer;
+  }
+  .hone-skill > svg {
+    flex: none;
+    inline-size: calc(20 * var(--icon));
+    block-size: calc(20 * var(--icon));
+  }
+  .hone-skill > :last-child {
+    margin-inline-start: auto;
+  }
+  .hone-skill:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+  }
+}

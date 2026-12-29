@@ -1,11 +1,10 @@
 import { type Ref, useContext, useLayoutEffect, useRef } from "react";
 import { Crest, type CrestTeam } from "../../../../packages/ui/src";
 import { type Metric, topics } from "../../../../src/team/coaching/topics";
-import { motion, type Scene } from "../../../../src/training/motion";
+import { motion } from "../../../../src/training/motion";
 import { clubDay } from "../club-zone";
+import { DrillPreview } from "../drill-band";
 import {
-  DrillReel,
-  DrillRuler,
   FilmMoments,
   FilmStill,
   highlightStill,
@@ -15,7 +14,6 @@ import {
 } from "../film";
 import { Clip } from "../film/clip";
 import { usePlainClips } from "../film/plain";
-import { usePlayback } from "../lesson/playback";
 import { dateName } from "../one/dates";
 import { stamps } from "../replay/clock";
 import { AngleContext } from "../replay/context";
@@ -103,24 +101,13 @@ export function Film({
 }
 
 /** The drill of the habit, drawn, from edge to edge of the field. */
-export function DrillFilm({ habit }: { habit: Metric }) {
-  const scene = motion[topics[habit].scheme]?.show;
-  return scene ? <Drawn scene={scene} /> : null;
-}
-
-function Drawn({ scene }: { scene: Scene }) {
-  const playback = usePlayback(scene, false);
-  return (
+export function DrillFilm({ habit, title }: { habit: Metric; title: string }) {
+  const pair = motion[topics[habit].scheme];
+  return pair ? (
     <div className="hone-reviews__reel">
-      <DrillReel scene={scene} playback={playback} bleed plays />
-      <DrillRuler
-        scene={scene}
-        playback={playback}
-        label="Time of the play"
-        bleed
-      />
+      <DrillPreview drill={{ pair, title }} />
     </div>
-  );
+  ) : null;
 }
 
 export function Still({ clip }: { clip: Seen }) {

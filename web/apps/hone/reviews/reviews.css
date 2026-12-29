@@ -1,7 +1,7 @@
 @layer screens {
   /* What to do ends with its button on the first screen. */
   .hone-reviews .hone-date__head {
-    --reel: clamp(112px, calc(100dvh - 714px), 62.5cqi);
+    --reel: clamp(20cqi + 30px, 100dvh - 718px, 62.5cqi);
   }
   .hone-reviews .hone-head__under {
     margin-block-end: 12px;
@@ -16,7 +16,15 @@
     padding-block-end: 0;
   }
   .hone-reviews .hone-date__poster .ui-poster {
-    --tall: 0.11;
+    --tall: 0.1;
+  }
+  .hone-reviews .hone-head__bar {
+    margin-block-end: 8px;
+  }
+  /* A line of words leans by its whole width. */
+  .hone-reviews .hone-date__poster[data-empty] {
+    min-block-size: 0;
+    margin-block: calc(60cqi * var(--tan)) 8px;
   }
   .hone-reviews__all {
     font-weight: 650;
@@ -214,7 +222,7 @@
   .hone-reviews__do {
     display: grid;
     gap: 10px;
-    padding-block-start: 14px;
+    padding-block-start: 10px;
   }
   .hone-reviews__drill h3 {
     margin: 0;
@@ -268,6 +276,7 @@
     display: grid;
     place-items: center start;
     background: none;
+    color: inherit;
   }
   .hone-reviews__still .hone-reviews__plate > .crest {
     position: static;
@@ -321,6 +330,9 @@
     .hone-reviews .hone-date__poster {
       min-block-size: 130px;
     }
+  }
+  /* By its own column, which an open side makes narrow on a wide window. */
+  @container (min-width: 36em) {
     .hone-reviews__do {
       grid-template-columns: minmax(0, 1fr) auto;
       align-items: center;
@@ -333,7 +345,7 @@
   @media (min-width: 75em) {
     @container shell-main (min-width: 56em) {
       .hone-reviews .hone-date__head {
-        --reel: clamp(132px, calc(100dvh - 688px), 520px);
+        --reel: clamp(20cqi + 34px, 100dvh - 736px, 520px);
       }
       .hone-reviews .hone-date__poster {
         min-block-size: 120px;
@@ -348,6 +360,32 @@
   @media (min-height: 1000px) {
     .hone-reviews .hone-date__poster {
       margin-block-start: 32px;
+    }
+  }
+  /* The picture gives way first. Where that is not enough it stands under the
+     button, which stays on the first screen. */
+  @media (max-height: 820px) {
+    .hone-reviews .hone-date__poster {
+      min-block-size: 52px;
+    }
+    .hone-reviews .hone-date__poster .ui-poster {
+      --tall: 0.08;
+    }
+    .hone-reviews__do {
+      order: -1;
+    }
+    .hone-reviews__reel {
+      margin-block-start: 0;
+    }
+  }
+  @media (max-height: 880px) {
+    @container shell-main (min-width: 48em) and (max-width: 55.99em) {
+      .hone-reviews__do {
+        order: -1;
+      }
+      .hone-reviews__reel {
+        margin-block-start: 0;
+      }
     }
   }
   @media (max-height: 500px) {
