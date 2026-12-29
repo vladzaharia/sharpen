@@ -1,6 +1,10 @@
 // The model over the stored division read. Worked out when asked: nothing is kept.
 import type { DivisionSeason } from "../league/division";
-import { divisionGames, visibleDivisionPlayer } from "../league/division-rows";
+import {
+  divisionGames,
+  divisionResults,
+  visibleDivisionPlayer,
+} from "../league/division-rows";
 import { examine, figures, strengths, totals } from "./model";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -48,7 +52,15 @@ export function divisionFigures(
   division: string,
   exam = examineSeason(sql, season),
 ) {
-  const teams = totals(divisionGames(sql, season, division));
+  const inside = divisionGames(sql, season, division);
+  const teams = totals(inside);
+  // Minutes are of a whole season: beside games of the division only, they would count too many.
+  const counted = new Set(inside.map((game) => game.gameRef));
+  const outside = new Set(
+    divisionResults(sql, season, division)
+      .filter((game) => !counted.has(game.gameRef))
+      .flatMap((game) => [game.homeRef, game.awayRef]),
+  );
   const key = [
     season.provider,
     season.leagueRef,
@@ -87,6 +99,7 @@ export function divisionFigures(
     if (
       team &&
       !leftOut &&
+      !outside.has(row.team) &&
       Math.abs((read.get(row.team) ?? 0) - row.at) < SAME_READ &&
       row.goals >= WHOLE * team.scored.reduce((a, goals) => a + goals, 0)
     )

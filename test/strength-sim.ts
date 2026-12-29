@@ -142,6 +142,8 @@ export type Result = {
   rows: Count;
   /** Of 100 seasons, those telling that the routed game's home team scores a lot, at each point. */
   routed: number[];
+  /** The same for its away team letting in a lot. */
+  conceded: number[];
 };
 
 const average = (xs: number[]) => xs.reduce((a, x) => a + x, 0) / xs.length;
@@ -165,6 +167,7 @@ export function simulate(setting: Setting, seasons: number, seed = 1): Result {
   const pair = { said: 0, untrue: 0, chances: 0 };
   const row = { said: 0, untrue: 0, chances: 0 };
   const routed = POINTS.map(() => 0);
+  const conceded = POINTS.map(() => 0);
   for (let s = 0; s < seasons; s++) {
     const made = Array.from({ length: setting.divisions }, (_, d) =>
       division(setting, d, random),
@@ -198,7 +201,14 @@ export function simulate(setting: Setting, seasons: number, seed = 1): Result {
             .reduce((x, y) => x + y, 0);
         }
         const truth = truths(m.power, m.sits);
-        for (const [team, f] of figures([...counted.values()])) {
+        const told = figures([...counted.values()]);
+        // The rout: its home team told to score a lot, its away team to let in a lot.
+        const game = d === 0 ? games[0] : undefined;
+        if (game && told.get(game.homeRef)?.goalsFor.told === "high")
+          routed[p] = (routed[p] ?? 0) + 1;
+        if (game && told.get(game.awayRef)?.goalsAgainst.told === "high")
+          conceded[p] = (conceded[p] ?? 0) + 1;
+        for (const [team, f] of told) {
           const i = Number(team.split(":")[1]);
           for (const key of [
             "goalsFor",
@@ -214,13 +224,6 @@ export function simulate(setting: Setting, seasons: number, seed = 1): Result {
             const apart = (truth[key][i] ?? 0) - average(truth[key]);
             if (figure.told === "high" ? apart <= 1e-9 : apart >= -1e-9)
               row.untrue++;
-            if (
-              d === 0 &&
-              i === 0 &&
-              key === "goalsFor" &&
-              figure.told === "high"
-            )
-              routed[p] = (routed[p] ?? 0) + 1;
           }
         }
       }
@@ -234,5 +237,6 @@ export function simulate(setting: Setting, seasons: number, seed = 1): Result {
     pairs: pair,
     rows: row,
     routed: routed.map((n) => Math.round((100 * n) / seasons)),
+    conceded: conceded.map((n) => Math.round((100 * n) / seasons)),
   };
 }

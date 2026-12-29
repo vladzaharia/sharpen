@@ -223,6 +223,10 @@ describe("figures", () => {
     const games = season(8, { A: 4, B: 4, C: 4, D: 4 });
     games[0] = { ...(games[0] as StrengthGame), homeScore: 18 };
     expect(told(games)).toEqual([]);
+    // The rout is still shown as played.
+    expect(figures([...totals(games).values()]).get("A")?.goalsFor.value).toBe(
+      (18 + 7 * 4) / 8,
+    );
   });
 
   it("examines the side told at the halfway game", () => {
@@ -274,6 +278,18 @@ describe("the stored division", () => {
       skater("C", "c1", 18, -1_000_000);
       const whole = divisionFigures(sql, SEASON, "d");
       expect(whole.get("B")?.penaltyMinutes?.value).toBe(4);
+      // With a game outside the division, a team's season minutes cover more than the games counted.
+      const outside = (home: string) =>
+        sql.exec(
+          "INSERT INTO division_results (provider, league_ref, season_ref, division_ref, game_ref, home_ref, away_ref, home_score, away_score, local_start, fetched_at) VALUES ('p', 'l', 's', 'd', ?, ?, 'other', 20, 0, '2030-02-01T19:00:00', 1000)",
+          `x-${home}`,
+          home,
+        );
+      outside("B");
+      expect(
+        divisionFigures(sql, SEASON, "d").get("B")?.penaltyMinutes,
+      ).toBeNull();
+      sql.exec("DELETE FROM division_results WHERE game_ref = 'x-B'");
       expect(whole.get("C")?.penaltyMinutes).toBeNull();
       expect(whole.get("D")?.penaltyMinutes).toBeNull();
       sql.exec(
@@ -282,9 +298,7 @@ describe("the stored division", () => {
       for (const team of divisionFigures(sql, SEASON, "d").values())
         expect(team.penaltyMinutes).toBeNull();
       // A game against a team of another division says nothing about this one.
-      sql.exec(
-        "INSERT INTO division_results (provider, league_ref, season_ref, division_ref, game_ref, home_ref, away_ref, home_score, away_score, local_start, fetched_at) VALUES ('p', 'l', 's', 'd', 'x', 'A', 'other', 20, 0, '2030-02-01T19:00:00', 1000)",
-      );
+      outside("A");
       expect(divisionFigures(sql, SEASON, "d").has("other")).toBe(false);
       const rated = teamStrength(sql, SEASON, "d");
       expect(rated.speaking).toBe(false);
@@ -307,7 +321,8 @@ describe("made-up seasons", () => {
   it("rarely speaks of equal teams", () => {
     for (const share of run("equal").speaks)
       expect(share).toBeLessThanOrEqual(10);
-    for (const share of run("rout").routed)
+    const rout = run("rout");
+    for (const share of [...rout.routed, ...rout.conceded])
       expect(share).toBeLessThanOrEqual(5);
   });
 

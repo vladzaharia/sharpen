@@ -203,32 +203,52 @@ function figure(teams: TeamTotals[], key: Key) {
   const known = teams.filter((t) => total(t) !== null && t.games > 0);
   const games = known.reduce((a, t) => a + t.games, 0);
   const usual = sum(known.map((t) => total(t) ?? 0)) / (games || 1);
-  // One game's luck: what the usual would give, or what the games themselves show where that is more.
-  // Minutes are season totals and show no games.
-  const shown =
+  // What is told is decided with no game counted further than five above the usual, so that one rout tells nothing.
+  // What is shown stays as played. Minutes are season totals and show no games.
+  const counted =
+    key === "minutes"
+      ? undefined
+      : known.map((t) => t[PER_GAME[key]].map((g) => Math.min(g, usual + CAP)));
+  const played =
     key === "minutes" ? undefined : between(known.map((t) => t[PER_GAME[key]]));
-  // A usual of nothing has no luck to measure against.
-  const v = Math.max(FIGURES[key].luck * usual, shown ?? 0) || 1;
-  const own = known.map((t) =>
-    Array<Game>(t.games).fill({ x: (total(t) ?? 0) / t.games, v }),
-  );
-  const apart = spread(FIGURES[key].start, own);
+  /** Every team's figure pulled toward the middle of these season sums. */
+  const pulls = (sums: number[]) => {
+    const middle = sum(sums) / (games || 1);
+    // One game's luck: what the usual would give, or what the games themselves, as played, show where that is more.
+    // A usual of nothing has no luck to measure against.
+    const v = Math.max(FIGURES[key].luck * middle, played ?? 0) || 1;
+    const own = known.map((t, i) =>
+      Array<Game>(t.games).fill({ x: (sums[i] ?? 0) / t.games, v }),
+    );
+    const apart = spread(FIGURES[key].start, own);
+    return known.map((t, i) => ({
+      ...pull(own[i] ?? [], middle, apart),
+      middle,
+      share: apart ** 2 / (apart ** 2 + v / t.games),
+    }));
+  };
+  const whole = known.map((t) => total(t) ?? 0);
+  const all = pulls(whole);
+  const decided = counted ? pulls(counted.map(sum)) : all;
   return new Map(
     known.map((t, i): [string, Figure] => {
-      const p = pull(own[i] ?? [], usual, apart);
-      const share = apart ** 2 / (apart ** 2 + v / t.games);
+      const value = (whole[i] ?? 0) / t.games;
+      const p = decided[i];
       const sure =
+        p !== undefined &&
         usual > 0 &&
         t.games >= MIN_GAMES &&
-        share >= REPEATS &&
-        Math.abs(p.value - usual) >= (SURE * (p.high - p.low)) / 2;
+        p.share >= REPEATS &&
+        Math.abs(p.value - p.middle) >= (SURE * (p.high - p.low)) / 2 &&
+        // The word and the shown numbers lean the same way.
+        (p.value - p.middle) * (value - usual) > 0;
       return [
         t.team,
         {
-          value: (total(t) ?? 0) / t.games,
+          value,
           usual,
-          pulled: p.value,
-          told: sure ? (p.value > usual ? "high" : "low") : null,
+          pulled: all[i]?.value ?? usual,
+          told: sure ? (p.value > p.middle ? "high" : "low") : null,
         },
       ];
     }),
