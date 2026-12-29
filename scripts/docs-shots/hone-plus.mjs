@@ -3,18 +3,12 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
-import { fixtureMedia } from "../browser-media.mjs";
 import { open, url } from "../gameday-harness.mjs";
 import { mockHone } from "../hone-browser-fixture.mjs";
 import { mockDesk } from "../hone-desk-fixture.mjs";
 import { visitHone } from "../hone-menu.mjs";
 import { gameId } from "../hone-replay-fixture.mjs";
-import {
-  meFields,
-  mockPlayer,
-  playerUrl,
-  teams,
-} from "../player-checks/fixture.mjs";
+import { playerUrl } from "../player-checks/fixture.mjs";
 import { button, capturePages } from "./admin.mjs";
 import { team } from "./admin-mock.mjs";
 import {
@@ -28,9 +22,6 @@ import {
 
 const northshore = fileURLToPath(
   new URL("../../test/fixtures/media/crest-northshore.png", import.meta.url),
-);
-const crest = fileURLToPath(
-  new URL("../../test/fixtures/media/crest-ice-owls.png", import.meta.url),
 );
 
 const layers = new URL(
@@ -52,10 +43,13 @@ const guideNames = (page) =>
         .replaceAll("Kraken Community Iceplex", "Paper Lake Arena")
         .replaceAll(/\b(?:Wolves|Ice Hogs)\b/g, "Northshore")
         // The checks' opponent has an orange square for a crest.
-        .replaceAll(
-          /data:image\/svg[^"]*d97706[^"]*/g,
-          "/team-logos/north.png",
-        );
+        .replaceAll(/data:image\/svg[^"]*d97706[^"]*/g, "/team-logos/north.png")
+        // Teams and past requests that are not of the guides' own.
+        .replaceAll("Kites", "Northshore")
+        .replaceAll("Cranes", "Bears")
+        .replaceAll("West Coast", "Wolves")
+        .replaceAll("Recent request", "Falcons")
+        .replaceAll("Earlier request", "Fog Hawks");
       return new Response(status === 204 ? null : text, { status, headers });
     };
   });
@@ -334,6 +328,11 @@ export async function run(browser) {
       await page.getByRole("button", { name: /^Drop-in,? .*Rink 2/ }).click();
       await button(page, "Upload goalie clip").click();
       await heading(page, "Behind the net");
+      // The page by its own address: the bar over it is dressed as the page is.
+      await page.reload();
+      await heading(page, "Behind the net");
+      await page.getByRole("button", { name: /^My account,.* 24$/ }).waitFor();
+      await page.waitForTimeout(1500);
     },
   );
   // A Captain with reviews of the team.
@@ -389,7 +388,11 @@ export async function run(browser) {
         await heading(page, "Inside pressure");
       },
     );
-  await credits(browser);
+  // A player's own credits, from the Hone+ menu.
+  await scene(browser, "phone", "credits", {}, async (page) => {
+    await visitHone(page, "Credits");
+    await page.locator(".hone-credits__key").waitFor();
+  });
   await capturePages(["desktop"], [frontOffice]);
   await capturePages(
     ["phone"],
@@ -407,36 +410,6 @@ export async function run(browser) {
       },
     ],
   );
-}
-
-/** A player's own credits with a Hone+ team. */
-async function credits(browser) {
-  const file = "hone-plus-credits-phone";
-  if (!wanted(file)) return;
-  const context = await browser.newContext(contextOptions("phone"));
-  try {
-    const page = await context.newPage();
-    await fixtureMedia(page);
-    await guideNames(page);
-    await mockPlayer(page, origin, {
-      meFields: {
-        teams: meFields(0).teams.map((row) =>
-          row.id === teams[0].id ? { ...row, hone: "plus" } : row,
-        ),
-      },
-    });
-    // Settings shows the server's icon beside the name.
-    await page.route("**/guild-icons/**", (route) =>
-      route.fulfill({ path: crest }),
-    );
-    await page.goto(
-      `${playerUrl(origin, "/settings")}&team=t1&tab=extra-usage`,
-    );
-    await page.locator(".hone-credits__key").waitFor();
-    await capture(page, file);
-  } finally {
-    await context.close();
-  }
 }
 
 /** An administrator on an invited team's page, with both switches on. */
@@ -464,6 +437,23 @@ const frontOffice = {
               livebarn: true,
               upload: true,
               used: { footageMinutes: 94, downloadMinutes: 0, downloads: 0 },
+            },
+            // What the team's purse holds, and this month's reviews.
+            credits: {
+              balance: {
+                plan: "regular",
+                month: "2026-12",
+                included: 300,
+                used: 46,
+                reserved: 0,
+                grantBalance: 0,
+                available: 254,
+              },
+              kinds: [
+                { feature: "game", used: 30, count: 2 },
+                { feature: "scrimmage", used: 4, count: 1 },
+                { feature: "practice", used: 12, count: 2 },
+              ],
             },
             jobs: [],
           },
