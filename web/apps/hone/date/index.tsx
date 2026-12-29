@@ -122,6 +122,7 @@ import {
   subjectKey,
   subjectOf,
 } from "./model";
+import { Report } from "./report";
 import { Resources, resourceCount } from "./resources";
 import {
   ByDate,
@@ -220,6 +221,8 @@ export function DatePage(props: Props) {
     watch({ game, id: next.id });
     if (next.habit !== habit) here({ detail: next.habit });
   };
+  const toTop = () =>
+    root.current?.closest(".shell-place")?.scrollTo?.({ top: 0 });
   const missing =
     !!visit.watch &&
     watched.game === game &&
@@ -507,6 +510,20 @@ export function DatePage(props: Props) {
     ) : (
       rink
     );
+  // The half of what to do, and a date that has no halves.
+  const told = !done && (half === "todo" || !habit) && (
+    <Report
+      {...{ data, staff, habit, busy, leave }}
+      review={model.review}
+      findings={model.findings}
+      pick={(detail) => {
+        stopPlayback();
+        watch({ game, id: undefined });
+        here({ detail });
+        toTop();
+      }}
+    />
+  );
   const rest = (
     <>
       {session && resourceCount(session, data.learning) && (
@@ -759,6 +776,7 @@ export function DatePage(props: Props) {
         </Head>
       </div>
       <div className="hone-date__aside">
+        {!beside && told}
         {subject.kind !== "team" && (spent || official) && (
           <section>
             <h2 className="hone-date__h">On the ice</h2>
@@ -787,9 +805,7 @@ export function DatePage(props: Props) {
                   here={c.id === clip?.id && c.habit === clip.habit}
                   onOpen={() => {
                     pick(c);
-                    root.current
-                      ?.closest(".shell-place")
-                      ?.scrollTo?.({ top: 0 });
+                    toTop();
                   }}
                 />
               ))}
@@ -814,6 +830,7 @@ export function DatePage(props: Props) {
         {beside && rest}
       </div>
       <div className="hone-date__below">
+        {beside && told}
         {session && (
           <Ice
             key={game}

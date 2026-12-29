@@ -87,6 +87,44 @@
   .hone-date__read p > strong {
     display: block;
   }
+  /* What the film says in words, and beside it what to practice. */
+  .hone-date__report {
+    container: report / inline-size;
+  }
+  .hone-date .hone-date__report {
+    gap: 18px;
+  }
+  .hone-date__told {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px 28px;
+  }
+  .hone-date__told > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 10px;
+    max-inline-size: 40rem;
+  }
+  .hone-date__told :is(h3, p) {
+    margin: 0;
+    text-wrap: pretty;
+  }
+  .hone-date__told h3 {
+    font: 850 1.5rem / 1.1 var(--heading);
+    font-stretch: 78%;
+  }
+  .hone-date__told p > strong {
+    display: block;
+  }
+  .hone-date__told > div > button {
+    justify-self: start;
+  }
+  @container report (min-width: 40rem) {
+    .hone-date__told {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
   .hone-date__go {
     display: flex;
     flex-wrap: wrap;
@@ -429,7 +467,7 @@
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 26px 28px;
     }
-    .hone-date__aside > :only-child {
+    .hone-date__aside > :is(:only-child, .hone-date__report) {
       grid-column: 1 / -1;
     }
     .hone-date__poster {
