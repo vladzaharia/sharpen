@@ -595,8 +595,12 @@ export function checkCoaching(capture) {
     await overall();
     // A film is read again by each page that draws it: what counts is which.
     const films = () => [...new Set(traffic.clips)];
-    // A captain has watched the player's film on the way here.
-    assert.deepEqual(films(), staff ? ["second"] : []);
+    // A captain has watched the player's film on the way here. A wide page
+    // draws the clips beside the numbers, so a player's may be read there too.
+    if (staff) assert.deepEqual(films(), ["second"]);
+    else if ((page.viewportSize()?.width ?? 0) < 1200)
+      assert.deepEqual(films(), []);
+    else assert.ok(films().every((film) => film === "second"));
     await unfold(page, "Follow-up");
     await button("Watch clip, On-time entries").click();
     await framed(page, "second");
