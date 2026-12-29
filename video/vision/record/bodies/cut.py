@@ -21,11 +21,11 @@ import numpy as np
 import numpy.typing as npt
 
 from vision.media import _FFMPEG, _LOCAL, VisionError, _run, confined, media_env
+from vision.shape import CANVAS, SPANS
 
 type Image = npt.NDArray[np.uint8]
 type Floats = npt.NDArray[np.float64]
 
-CANVAS = (3840, 1920)  # What a map's boxes are measured on.
 _VIEW = 2.2  # A cut-out shows this many heights of the box,
 _WIDE = 0.8  # or of this much of its width, for somebody who lies,
 _MIDDLE = 0.55  # around this height of the box.
@@ -96,9 +96,11 @@ def _clock(film: Path, index: int) -> tuple[int, int, list[float]]:
     return *size, times
 
 
-def _window(spot: list[Any], scale: float, size: tuple[int, int], side: int) -> _Window:
-    # A spot stands at the middle of its box's foot.
-    x, foot, w, h = (v * scale for v in spot[1:5])
+def _window(
+    spot: list[Any], scale: tuple[float, float], size: tuple[int, int], side: int
+) -> _Window:
+    # A spot stands at the middle of its box's foot. From the canvas to the movie: along, up.
+    x, foot, w, h = (v * s for v, s in zip(spot[1:5], scale * 2, strict=True))
     k = side / (max(h, _WIDE * w) * _VIEW)
     middle = np.array([x, foot - (1 - _MIDDLE) * h])
     matrix = np.column_stack((np.eye(2) * k, side / 2 - k * middle))
@@ -190,9 +192,10 @@ def cuts(
     if not looks:
         return
     wide, high, times = _clock(film, index)
-    scale = wide / CANVAS[0]
-    if abs(high - CANVAS[1] * scale) > 1:
+    if all(abs(high - wide / shape) > 1 for shape in SPANS):
         return  # A flat picture of another camera. The rink's map does not hold for it.
+    # The canvas is 2:1 whatever the film is, so a film twice as wide again is half as high on it.
+    scale = wide / CANVAS[0], high / CANVAS[1]
     shown: dict[int, tuple[float, list[_Window]]] = {}
     for at, spots in looks:
         i = bisect_left(times, at)
@@ -211,5 +214,5 @@ def cuts(
     for n, picture in zip(numbers, pictures, strict=True):
         at, windows = shown[n]
         for window in windows:
-            back = cv.invertAffineTransform(window.matrix) / scale
+            back = cv.invertAffineTransform(window.matrix) / np.array(scale)[:, None]
             yield Cut(window.path, start + at, _cut(picture, (left, top), window, side), back)

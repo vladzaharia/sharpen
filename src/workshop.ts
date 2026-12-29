@@ -630,6 +630,7 @@ import {
   gamesOnFilm,
 } from "./team/coaching/record/figures";
 import { changeNumber, numberFixes } from "./team/coaching/record/fixes";
+import { goalsWake } from "./team/coaching/record/goals";
 import {
   bodyGrant,
   namesGrant,
@@ -1259,6 +1260,7 @@ export class Workshop extends DurableObject<Env> {
         studyAlarm(ctx.storage.sql) !== undefined ||
         removalWake(ctx.storage) !== undefined ||
         againWake(ctx.storage.sql).length ||
+        goalsWake(ctx.storage.sql).length ||
         (!teamBroken({ storage: ctx.storage }) && startsMissing(ctx.storage))
       )
         await this.schedule();

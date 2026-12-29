@@ -1931,6 +1931,46 @@ describe("Replay highlights", () => {
     ]);
   });
 
+  it("answers with the goals that sheet and scoreboard agree on in the film of a whole game, and nothing else of them", async () => {
+    const { replay, as } = await setup();
+    await archive();
+    const goals = "&goals=1";
+    expect(await json(replay(full, goals))).toEqual([]);
+    const goal = { period: 1, left: 900, strength: "PP", at: 180, sure: 95 };
+    await db((sql) => {
+      sql.exec(
+        "INSERT INTO hone_path_films(team_id,film,job,parts) VALUES ('t',?,?,'{}')",
+        ...[full, job],
+      );
+      sql.exec(
+        "INSERT INTO hone_goal_moments(team_id,film,moments,tied,agreed) VALUES ('t',?,'{}',?,?)",
+        full,
+        JSON.stringify([
+          { ...goal, left: 500, side: "theirs", whistle: 2400, drop: 2500 },
+        ]),
+        JSON.stringify([{ side: "ours", at: 184 }]),
+      );
+    });
+    for (const surface of [player, rally]) {
+      as(member, alternate);
+      expect(await json(replay(full, goals, surface))).toEqual([
+        { at: 159, stamp: 184, forTeam: true },
+      ]);
+    }
+    for (const more of [goals, "&part=0", "&highlights=1", "&plays=1"])
+      await missing(replay(full, `${goals}${more}`));
+    await missing(replay(full, "&goals=0"));
+    // A film whose review failed keeps its movie alone.
+    await db((sql) =>
+      sql.exec(
+        "UPDATE hone_jobs SET state='failed',active=0,coverage=json_set(coverage,'$.replayOnly',json('true'))",
+      ),
+    );
+    await missing(replay(full, goals));
+    as();
+    expect((await replay(full, goals)).status).not.toBe(200);
+  });
+
   it("rejects ambiguous or combined selectors without falling back to an index or movie", async () => {
     const { replay } = await setup();
     const { prefix } = await archive();

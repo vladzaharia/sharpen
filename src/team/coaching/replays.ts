@@ -5,6 +5,7 @@ import { iceReviewSql } from "./ice-sql";
 import { assignedNumbers, linkedFixture } from "./identity";
 import { madeOf } from "./record/making";
 import { contextSeconds, type ReplayListing } from "./replay-format";
+import type { ReplayGoal } from "./replay-goals";
 import { publishedReplay } from "./replay-parent";
 import { keyOf } from "./resources";
 import type { ScrimmageReport } from "./scrimmage-types";
@@ -23,6 +24,8 @@ export type ReplayLocation = {
   master?: true;
   window?: { start: number; end: number };
   required?: { start: number; end: number };
+  /** The goals of a league game that are found on its film. */
+  goals?: ReplayGoal[];
 };
 
 /** The full replay and nothing else: no window, no clip, no goalie camera alone. The one rule for who gets its record. */

@@ -74,6 +74,9 @@ const say = (status: number, headers?: HeadersInit, body?: BodyInit) => {
   answer.headers.set("Cache-Control", "no-store");
   return answer;
 };
+/** Told with 410, so that the courier knows a result from a job taken away. */
+const gone = (delivered?: true): Record<string, string> =>
+  delivered ? { "X-Delivered": "1" } : {};
 const json = (value: object) =>
   say(200, { "Content-Type": "application/json" }, JSON.stringify(value));
 
@@ -287,14 +290,14 @@ async function lease(request: Request, env: DoorEnv, url: URL, hash: string) {
     const held = await store(env.HONE_FILM, answer.key, request, piece.size);
     if (!held) return say(400);
     // The lease may have ended meanwhile. When this fails the piece may count, so it stays until its folder goes.
-    const { status, kept } = await runner.lease(n, hash, {
+    const { status, kept, delivered } = await runner.lease(n, hash, {
       do: "landed",
       id: call,
       piece,
       held,
     });
     if (held.key && !kept) await env.HONE_FILM.delete(held.key);
-    return say(status);
+    return say(status, gone(delivered));
   }
   if (answer.json) return json(answer.json);
   if (answer.body)
@@ -306,7 +309,7 @@ async function lease(request: Request, env: DoorEnv, url: URL, hash: string) {
       },
       answer.body.pipeThrough(new FixedLengthStream(answer.length ?? 0)),
     );
-  return say(answer.status);
+  return say(answer.status, gone(answer.delivered));
 }
 
 /** The doors for a place that reads film. No session, no cookie and no page counts here. */

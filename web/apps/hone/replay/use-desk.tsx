@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import type { ReplayIndex } from "../../../../src/team/coaching/replay-format";
+import type { ReplayGoal } from "../../../../src/team/coaching/replay-goals";
 import type { ReplayHighlight } from "../../../../src/team/coaching/replay-highlights";
 import type { ReplayPlay } from "../../../../src/team/coaching/replay-plays";
 import {
@@ -67,6 +68,7 @@ export type DeskProps = ViewProps & {
   plays: ReplayPlay[];
   highlights?: ReplayHighlight[];
   puckPaths?: ReplayPuckPath[];
+  goals?: ReplayGoal[];
   unavailable: () => void;
 };
 // A click requests a fresh framing even for the same step. Subsequent
@@ -133,6 +135,7 @@ export function useDesk({
   plays,
   highlights,
   puckPaths,
+  goals,
   jumps,
   practice,
   lessons,
@@ -252,8 +255,8 @@ export function useDesk({
   const step =
     study?.step !== undefined ? study.play.steps[study.step] : undefined;
   const groups = useMemo(
-    () => events(session, number, plays, list),
-    [session, number, plays, list],
+    () => events(session, number, plays, list, goals),
+    [session, number, plays, list, goals],
   );
   const windows = useMemo(() => ranges(index), [index]);
   const log = useMemo(

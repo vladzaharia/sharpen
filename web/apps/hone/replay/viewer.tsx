@@ -9,6 +9,7 @@ import {
 } from "react";
 import { WATCH_REPLAY } from "../../../../src/copy";
 import type { ReplayIndex } from "../../../../src/team/coaching/replay-format";
+import type { ReplayGoal } from "../../../../src/team/coaching/replay-goals";
 import {
   type ReplayHighlight,
   validHighlights,
@@ -29,6 +30,7 @@ import type { ReplayReturn } from "../data";
 import { TornStrip } from "../empty/art";
 import { ReadContext, type ReadReplay } from "./context";
 import { currentStudy, type ReplayLessons } from "./film-practice";
+import { askGoals } from "./found-goals";
 import { isHighlightId } from "./game-log";
 import { Player } from "./player";
 import { readingOf } from "./readings";
@@ -99,6 +101,7 @@ export function Viewer(props: ViewProps) {
     items: ReplayHighlight[];
     paths?: ReplayPuckPath[];
   }>();
+  const [found, setFound] = useState<{ id: string; goals: ReplayGoal[] }>();
   // "lost" is a failure for want of a signal: it opens again when that is back.
   const [error, fail] = useState<Failure>();
   const [missing, legacy] = useState<string>();
@@ -111,6 +114,7 @@ export function Viewer(props: ViewProps) {
     update(undefined);
     updateExamples(undefined);
     setHighlights(undefined);
+    setFound(undefined);
     setUnmarked(undefined);
     fail(undefined);
   }, []);
@@ -191,6 +195,15 @@ export function Viewer(props: ViewProps) {
         else late();
       }
       if (signal.aborted) return;
+      // The goals of a league game. A scrimmage brings its own.
+      if (
+        !clip &&
+        !history &&
+        initial.headers.get("X-Replay-Highlights") === "1"
+      )
+        askGoals(id, load, index.seconds, signal, (goals) =>
+          setFound({ id, goals }),
+        );
       update({
         id,
         index,
@@ -297,6 +310,7 @@ export function Viewer(props: ViewProps) {
         plays={plays ?? []}
         highlights={items}
         puckPaths={highlights?.id === id ? highlights.paths : undefined}
+        goals={found?.id === id ? found.goals : undefined}
         unavailable={() => fail(failure())}
         unmarked={unmarked}
         recorded={media.recorded}

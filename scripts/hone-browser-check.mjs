@@ -19,6 +19,7 @@ import {
   enter,
   gated,
   heading,
+  leagueGoals,
   openFilm,
   readAgain,
   recordPlayer,
@@ -198,6 +199,8 @@ async function runChecks() {
   if (process.argv.includes("--figures")) return;
   for (const size of sizes)
     await check(size, { tier: "plus", drawn: true, record: true }, checkTaps);
+  for (const size of sizes)
+    await check(size, { tier: "plus", drawn: true, found: true }, leagueGoals);
   await check(sizes[0], { tier: "plus", legacyLogs: true }, savedInRally);
   await check(sizes[0], { tier: "plus", rates: true }, thumbsOnAPlay);
   await parts.run("Hone Stride watch", () => checkWatch(false));

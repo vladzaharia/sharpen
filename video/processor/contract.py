@@ -93,6 +93,7 @@ class Order(NamedTuple):
     head: Head
     pieces: list[tuple[int, float]]  # Which piece, and where in the film it begins.
     closed: frozenset[int]
+    rink: str = ""  # The kept map, where the record's rink was drawn from a film.
 
 
 def _number(value: object, most: float) -> bool:
@@ -100,8 +101,9 @@ def _number(value: object, most: float) -> bool:
 
 
 def bodies_order(data: Record) -> Order:
-    require(data.keys() - {"lens", "view"} == {"head", "pieces", "closed"})
-    pieces, closed = data["pieces"], data["closed"]
+    require(data.keys() - {"lens", "view", "rink"} == {"head", "pieces", "closed"})
+    pieces, closed, rink = data["pieces"], data["closed"], data.get("rink", "")
+    require(isinstance(rink, str) and len(rink) <= RINK_BYTES)
     # The degrees a lensed picture spans where not 180 by 90. Its people are cut by the
     # map's boxes, which are on the canvas: nothing here turns a pixel into an angle.
     if "view" in data:
@@ -123,7 +125,7 @@ def bodies_order(data: Record) -> Order:
         before = n
     require(isinstance(closed, list) and len(closed) <= MAX_PATHS)
     require(all(integer(ident, MAX_ID) for ident in closed))
-    return Order(head, [(p["n"], p["start"]) for p in pieces], frozenset(closed))
+    return Order(head, [(p["n"], p["start"]) for p in pieces], frozenset(closed), rink)
 
 
 def own_replay(job: Record) -> bool:
