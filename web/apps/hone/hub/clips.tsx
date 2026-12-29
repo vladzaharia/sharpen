@@ -3,7 +3,8 @@ import { Climb } from "../../../../packages/ui/src";
 import { goalieCounters } from "../../../../src/team/coaching/reads";
 import type { ReplayListing } from "../../../../src/team/coaching/replay-format";
 import { topics } from "../../../../src/team/coaching/topics";
-import type { HubData } from "../data";
+import type { HubData, Visit } from "../data";
+import { dateModel, subjectKey, subjectOf } from "../date/model";
 import { answered } from "../replay/answer";
 import { type Moment, moments } from "../replay/moments";
 import { drillFor } from "../training-choice";
@@ -22,6 +23,41 @@ export function latestClips(data: HubData, staff: boolean): Clips | undefined {
     if (list.length)
       return { game, list: list.toSorted((a, b) => asks(a) - asks(b)) };
   }
+}
+
+/** Where the large clip leads: the date of the subject that holds it, the
+ * reader's own first, and the replay where no date does. */
+export function playVisit(
+  data: HubData,
+  staff: boolean,
+  game: ReplayListing,
+  play: Pick<Moment, "key" | "clip" | "start">,
+): Visit {
+  const me = data.practice.self?.id;
+  const mine = !staff
+    ? "personal"
+    : me
+      ? subjectKey({ kind: "player", id: me })
+      : "team";
+  const holds = (asked: string) => {
+    const subject = subjectOf(data, staff, asked);
+    return (
+      subjectKey(subject) === asked &&
+      dateModel(data, subject, game.game).clips.some(
+        (c) => c.id === play.clip && c.habit === play.key,
+      )
+    );
+  };
+  const subject = [mine, "team"].find(holds);
+  return subject
+    ? {
+        page: "date",
+        game: game.game,
+        detail: play.key,
+        filters: { subject },
+        watch: play.clip,
+      }
+    : { page: "replays", game: game.id, at: play.start };
 }
 
 const inNet = (key: Moment["key"]) =>

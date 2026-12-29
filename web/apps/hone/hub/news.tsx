@@ -24,7 +24,7 @@ import { Row, Rows } from "../one/row";
 import { answerWords } from "../replay/answer-words";
 import { Still } from "../replay/clips-list";
 import { About } from "./about";
-import { drillOf, latestClips } from "./clips";
+import { drillOf, latestClips, playVisit } from "./clips";
 import {
   newestPlayer,
   ofTeam,
@@ -91,15 +91,7 @@ function New(props: HomeProps) {
         <button
           type="button"
           className="hone-overview__play"
-          onClick={() =>
-            visit?.({
-              page: "date",
-              game: film.game.game,
-              detail: play.key,
-              filters: own,
-              ...(play.clip && { watch: play.clip }),
-            })
-          }
+          onClick={() => visit?.(playVisit(data, staff, film.game, play))}
         >
           <Still
             film={{ id: film.game.id }}
