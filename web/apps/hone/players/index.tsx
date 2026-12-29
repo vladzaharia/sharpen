@@ -12,7 +12,7 @@ import { gamesQuery } from "../../player/api";
 import { opponentTeam } from "../../player/shared";
 import type { Visit } from "../data";
 import dates from "../date/date.css?url";
-import { type DateClip, dateVisit } from "../date/model";
+import { type DateClip, dateVisit, shownClip } from "../date/model";
 import { Bare } from "../empty/art";
 import { FilmStyles } from "../film/styles";
 import { stopPlayback } from "../lesson";
@@ -219,11 +219,7 @@ function One(props: PlayersProps & { id: string }) {
   const [half, turn] = useState<Half>(visit.half ? "todo" : "happened");
   const [picked, pick] = useState(visit.watch);
   const [habit, setHabit] = useState(visit.detail);
-  const clip =
-    of.clips.find((c) => c.id === picked && c.habit === habit) ??
-    of.clips.find((c) => c.id === picked) ??
-    of.clips.find((c) => c.habit === habit) ??
-    of.clips[0];
+  const clip = shownClip(of.clips, { id: picked, habit }) ?? of.clips[0];
   const surface: Surface = {
     data,
     staff: props.staff,

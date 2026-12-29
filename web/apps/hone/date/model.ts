@@ -165,6 +165,20 @@ export function habitOf(
   return clips[0]?.habit ?? findings[0]?.key;
 }
 
+/** The clip on a page. One clip can count for two habits, so the habit it was
+ * chosen under tells the two rows apart. */
+export function shownClip(
+  clips: DateClip[],
+  picked: { id?: string; habit?: string },
+  habit = picked.habit,
+): DateClip | undefined {
+  return (
+    clips.find((c) => c.id === picked.id && c.habit === picked.habit) ??
+    clips.find((c) => c.id === picked.id) ??
+    clips.find((c) => c.habit === habit)
+  );
+}
+
 /** The jersey a scrimmage opens on. An address can name another, or "all". */
 export function jerseyOf(
   {

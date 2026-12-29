@@ -119,6 +119,7 @@ import {
   isScrimmage,
   jerseyOf,
   playersOn,
+  shownClip,
   subjectKey,
   subjectOf,
 } from "./model";
@@ -208,16 +209,15 @@ export function DatePage(props: Props) {
   const skater = skaterOf(session, jersey.number);
   const own = skaterOf(session, jersey.own);
   const mine = !!skater && skater.number === session?.myNumber;
-  const [watched, watch] = useState({ game, id: visit.watch });
+  const [watched, watch] = useState({
+    game,
+    id: visit.watch,
+    habit: visit.detail,
+  });
   const clips = model.clips;
-  const clip =
-    (watched.game === game
-      ? clips.find((c) => c.id === watched.id)
-      : undefined) ??
-    clips.find((c) => c.habit === habit) ??
-    undefined;
+  const clip = shownClip(clips, watched.game === game ? watched : {}, habit);
   const pick = (next: DateClip) => {
-    watch({ game, id: next.id });
+    watch({ game, id: next.id, habit: next.habit });
     if (next.habit !== habit) here({ detail: next.habit });
   };
   const missing =
