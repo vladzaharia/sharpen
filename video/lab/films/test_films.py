@@ -1432,13 +1432,17 @@ class OnlyTheOwnerTest(Films):
 
     # Every file that may name this program or its lab: the program, the lab, and the app that saves listed games.
     # A new one is a new way in, and needs the owner's yes.
+    # Learning's four (settings, doors, runner, the lab's test machine) have it: December 29, 2026.
     KNOWN: ClassVar = {
         ".github/workflows/check.yml",
         ".github/workflows/deploy.yml",
         "cloudflare.config.ts",
         "lab/cloudflare.config.ts",
+        "lab/src/doors.ts",
         "lab/src/index.ts",
         "lab/src/lab.ts",
+        "lab/src/runner.ts",
+        "lab/test/machine.ts",
         "lab/test/saving.lab.ts",
         "lab/test/store.lab.ts",
         "scripts/ci/test-needed.mjs",
@@ -1447,6 +1451,7 @@ class OnlyTheOwnerTest(Films):
         "video/lab/films/folder.py",
         "video/lab/films/index.py",
         "video/lab/films/test_films.py",
+        "video/places/settings.py",
     }
     NAMES = re.compile(rb"lab[./]films|(?<!p)hone.?(films|lab)", re.IGNORECASE)
     CODE = ("", ".js", ".json", ".mjs", ".plist", ".py", ".sh", ".toml", ".ts", ".tsx", ".yaml", ".yml")
