@@ -130,7 +130,7 @@ describe("the list of networks a job takes", () => {
     expect(await coordinator().netsNow()).toEqual([]);
   });
 
-  it("counts what is read off a broken job once a day", async () => {
+  it("counts what is read off a broken job once in 24 hours", async () => {
     await asks(answer(judge));
     const broke = (job: string) =>
       coordinator().netsRan(job, {
@@ -138,12 +138,15 @@ describe("the list of networks a job takes", () => {
         refused: ["puck-judge"],
         inferred: true,
       });
-    await broke("one");
-    await broke("two");
-    expect(await coordinator().netsNow()).toEqual([judge]);
-    const day = 24 * 60 * 60 * 1000;
-    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + day });
+    // 23:55 and 00:05 in Los Angeles.
+    const night = Date.parse("2030-01-16T07:55:00Z");
+    vi.useFakeTimers({ toFake: ["Date"], now: night });
     try {
+      await broke("one");
+      vi.setSystemTime(night + 10 * 60 * 1000);
+      await broke("two");
+      expect(await coordinator().netsNow()).toEqual([judge]);
+      vi.setSystemTime(night + 24 * 60 * 60 * 1000);
       await broke("three");
       expect(await coordinator().netsNow()).toEqual([]);
     } finally {

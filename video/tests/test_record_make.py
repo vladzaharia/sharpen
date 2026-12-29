@@ -453,9 +453,22 @@ class FormTests(unittest.TestCase):
         broken = mock.Mock(**{"return_value.run.side_effect": RuntimeError})
         off_ice = mock.Mock(side_effect=ValueError("puck_one_finder"))
         late = mock.Mock(side_effect=TimeoutError)
+
+        def says(spoil: Callable[[np.ndarray], None]) -> mock.Mock:
+            def run(_: None, fed: dict[str, np.ndarray]) -> list[np.ndarray]:
+                out = fed["s"].copy()
+                spoil(out)
+                return [out]
+
+            return mock.Mock(**{"return_value.run.side_effect": run})
+
+        no_number = says(lambda out: out.fill(np.nan))
+        one_no_number = says(lambda out: out.put(0, np.nan))
         for fault, net, patch, failed in (
             ("unopened", b"x", None, ["puck-judge"]),
             ("cannot answer", judge(), ("onnxruntime.InferenceSession", broken), ["puck-judge"]),
+            ("no numbers", judge(), ("onnxruntime.InferenceSession", no_number), ["puck-judge"]),
+            ("one no number", judge(), ("onnxruntime.InferenceSession", one_no_number), ["puck-judge"]),
             ("off the ice", judge(), ("vision.record.build._puck", off_ice), []),
             ("out of time", judge(), ("vision.record.build._puck", late), []),
         ):

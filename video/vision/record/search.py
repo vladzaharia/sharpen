@@ -197,6 +197,9 @@ def chances(
                 size = min(_JUDGED, end - a)
                 try:
                     out: Any = judge.run(None, fed)[0]
+                    # An answer that is no number would draw a path out of nothing.
+                    if out.shape != fed["s"].shape or not np.isfinite(out).all():
+                        raise ValueError("puck_judge_answer")
                     said[a : a + size] = out[a - u : a - u + size]
                 except Exception as error:
                     raise JudgeError from error

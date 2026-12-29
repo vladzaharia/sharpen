@@ -1,4 +1,3 @@
-import { Temporal } from "@js-temporal/polyfill";
 import manifest from "../../../../video/weights.json";
 import type { FilmWorkLine } from "../../../core/platform";
 import { platformOperators } from "../../../core/platform-operators";
@@ -7,7 +6,6 @@ import { press, sentence } from "../../../discord/parts";
 import type { Env } from "../../../env";
 import { publicUrl } from "../../../hosts";
 import { outgoing } from "../../../pictures/spec";
-import { DEFAULT_TIMEZONE } from "../../../zones";
 import { nightOf } from "../record/again";
 import { within } from "../record/store";
 import {
@@ -363,15 +361,14 @@ export class MachineNotes {
         said?.[part] === "failed" ||
         refused.some((name) => name.split(".")[0] === part);
       if (!no && said?.[part] !== net.sha256) continue;
-      // One incident can break two jobs: what is read off them counts once a day.
+      // One incident can break two jobs: what is read off them counts once in 24 hours.
       if (inferred) {
         const key = `networks-inferred:${part}`;
-        const day = Temporal.Instant.fromEpochMilliseconds(Date.now())
-          .toZonedDateTimeISO(DEFAULT_TIMEZONE)
-          .toPlainDate();
-        const today = `${net.sha256}:${day}`;
-        if (this.#storage.kv.get(key) === today) continue;
-        this.#storage.kv.put(key, today);
+        const last = this.#storage.kv.get<{ sha256: string; at: number }>(key);
+        const at = Date.now();
+        if (last?.sha256 === net.sha256 && at - last.at < 24 * 60 * 60 * 1000)
+          continue;
+        this.#storage.kv.put(key, { sha256: net.sha256, at });
       }
       const before = failed.find(
         (f) => f.part === part && f.sha256 === net.sha256,

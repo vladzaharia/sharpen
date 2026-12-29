@@ -150,6 +150,8 @@ export type AgainJob = Again & {
   nets?: LiveNet[];
   /** The ones the earlier tries broke with, left out of this last one. */
   doubted?: LiveNet[];
+  /** The learned ones any try of this film had, as "part:hash". */
+  had?: string[];
 };
 /** Why a try ended without a new record. `stopped` is no failure of the film; `busy`, a machine that gave a film back
  * after it began reading, is none until the film has come back too often. */
@@ -212,11 +214,21 @@ const numbersNow = (settled: Settled = {}) => {
   return JSON.stringify({ ...versionsNow(), ...(nets && { nets }) });
 };
 
+/** All a waiting row keeps of the try before. */
+type Kept = Pick<AgainJob, "had">;
+const hadOf = (run: string | null): Kept | undefined => {
+  const had = run ? (JSON.parse(run) as Kept).had : undefined;
+  return had && { had };
+};
 function put(
   sql: Sql,
   { team_id, film }: Row,
   state: "waiting" | "running" | "rests",
-  { at = 0, tries = 0, run }: { at?: number; tries?: number; run?: AgainJob },
+  {
+    at = 0,
+    tries = 0,
+    run,
+  }: { at?: number; tries?: number; run?: AgainJob | Kept },
   versions: string,
 ) {
   sql.exec(
@@ -240,6 +252,8 @@ type Waiting = Row & {
   request: string;
   starts_at: number;
   kind: string;
+  /** While it waits: what is kept of the tries before. */
+  run: string | null;
 };
 /** The films that may be due, the newest first. Of scouting nothing is kept that a person reads. */
 function waiting(
@@ -250,7 +264,8 @@ function waiting(
   return sql
     .exec<Waiting>(
       `SELECT * FROM (SELECT f.team_id,f.film,j.request,j.starts_at,j.kind,
-          CASE WHEN a.versions=?1 THEN a.tries ELSE 0 END tries,CASE WHEN a.versions=?1 THEN a.next_at ELSE 0 END next_at
+          CASE WHEN a.versions=?1 THEN a.tries ELSE 0 END tries,CASE WHEN a.versions=?1 THEN a.next_at ELSE 0 END next_at,
+          CASE WHEN a.versions=?1 THEN a.run END run
         FROM hone_path_films f JOIN hone_jobs j ON j.id=f.job AND j.team_id=f.team_id
         LEFT JOIN hone_again a ON a.team_id=f.team_id AND a.film=f.film
         WHERE j.level='own' AND j.state='complete' AND NOT ${recordOnly("j")}
@@ -468,8 +483,9 @@ export async function deliverAgain(core: Core) {
         madeOf(sql, team_id, film) !== made
       )
         return;
+      const last = hadOf(next.run);
       const wait = (when: number) =>
-        put(sql, next, "waiting", { at: when, tries }, versions);
+        put(sql, next, "waiting", { at: when, tries, run: last }, versions);
       // Films read again for a network alone have two hours of a night.
       const kept = storage.kv.get<Spent>("again-nets-night");
       const spent = kept?.until === night.until ? kept.ms : 0;
@@ -492,8 +508,7 @@ export async function deliverAgain(core: Core) {
           });
         // The last try goes without the learned networks the earlier ones had:
         // if it finishes, they were why those did not.
-        const key = `again-had:${team_id}:${film}`;
-        const had = tries ? (storage.kv.get<string[]>(key) ?? []) : [];
+        const had = (tries && last?.had) || [];
         const name = (n: LiveNet) => `${n.part}:${n.net.sha256}`;
         const learned = (nets ?? []).filter((n) => n.net.sha256 !== n.floor);
         const doubted =
@@ -501,8 +516,6 @@ export async function deliverAgain(core: Core) {
             ? learned.filter((n) => had.includes(name(n)))
             : [];
         const has = [...new Set([...had, ...learned.map(name)])];
-        if (tries < maxTries - 1 && has.length) storage.kv.put(key, has);
-        else storage.kv.delete(key);
         if (doubted.length)
           console.log(JSON.stringify({ event: "film_networks_released" }));
         const run: AgainJob = {
@@ -515,6 +528,7 @@ export async function deliverAgain(core: Core) {
           ...order,
           nets: nets?.filter((n) => !doubted.includes(n)),
           ...(doubted.length && { doubted }),
+          ...(has.length && { had: has }),
         };
         put(sql, next, "running", { at: at + resend, tries, run }, versions);
         return run;
@@ -572,7 +586,11 @@ export async function commitAgain(
           sql,
           { team_id: teamId, film },
           waits ? "waiting" : "rests",
-          { at: waits ? nextNight(Date.now()) : 0, tries },
+          {
+            at: waits ? nextNight(Date.now()) : 0,
+            tries,
+            run: waits ? hadOf(row.run) : undefined,
+          },
           row.versions,
         );
         sql.exec(
