@@ -653,7 +653,7 @@ following() {
     # One that nobody signed is left alone.
     first=$RELEASE
     release newer_program --no-gpg-sign
-    follows_to "foreign $RELEASE"
+    follows_to "foreign $(git -C "$WORK" rev-parse "$RELEASE^2")"
     [ "$(installed)" = "$first" ]
     kill "$ANSWERING"
     ANSWERING=
