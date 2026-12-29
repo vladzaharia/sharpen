@@ -56,6 +56,24 @@ SHAPES: dict[str, tuple[dict[str, tuple[int | None, ...]], ...]] = {
         {"chance": _LOOKS},
     ),
 }
+# What the networks of those parts are made of, and a little room. No other operator opens:
+# some take memory or time without limit from a file of a few bytes.
+OPERATORS = {
+    "numbers": frozenset(
+        "Add AveragePool Clip Concat Constant Conv Div Erf Expand Flatten Gather Gemm "
+        "Identity LayerNormalization MatMul MaxPool Mul Pow ReduceMean Relu Reshape Resize "
+        "Sigmoid Slice Softmax Split Sqrt Squeeze Sub Transpose Unsqueeze".split()
+    ),
+    "puck-judge": frozenset(
+        "Abs Add And ArgMax Cast Clip Concat Constant ConstantOfShape Div Equal Exp Expand "
+        "Gather GatherElements Greater Identity Less Log MatMul Max Min Mul Neg NonZero Not "
+        "Pad Pow Range ReduceLogSumExp ReduceMax ReduceMean ReduceSum Relu Reshape Shape "
+        "Sigmoid Slice Softmax Softplus Sqrt Squeeze Sub Tanh Transpose Unsqueeze Where".split()
+    ),
+}
+# No network of any part may run graphs of its own or hold lists and maybes of values.
+_FLOW = re.compile(rb"Loop|Scan|If|.*Sequence.*|Optional.*")
+TENSOR_VALUES = 8_000_000  # The most one tensor in a file may hold.
 _FLOAT = 1
 NETWORK_BYTES = 25_000_000  # The most for a network of one of those parts,
 FORM_BYTES = 100_000_000  # and for a form.
@@ -112,26 +130,43 @@ def _fields(data: memoryview) -> Iterator[tuple[int, int | memoryview]]:
 # For each message, the fields that lead to a node or a tensor.
 _INSIDE: dict[str, dict[int, str]] = {
     "model": {7: "graph", 8: "opset"},
-    "graph": {1: "node", 5: "tensor", 15: "sparse"},
+    "graph": {1: "node", 5: "tensor"},
     "node": {5: "attribute"},
-    "attribute": {
-        5: "tensor",
-        6: "graph",
-        10: "tensor",
-        11: "graph",
-        22: "sparse",
-        23: "sparse",
-    },
-    "sparse": {1: "tensor", 2: "tensor"},
+    "attribute": {5: "tensor", 10: "tensor"},
     "tensor": {},
     "opset": {},
 }
+# A graph inside a node, and a tensor of which only some values are written: none is taken.
+_NEVER = {("graph", 15), ("attribute", 6), ("attribute", 11), ("attribute", 22), ("attribute", 23)}
 
 
-def _walk(kind: str, data: memoryview, depth: int) -> None:
-    if depth > 32:
-        raise Refused("not_onnx")
+def _sizes(value: int | memoryview) -> Iterator[int]:
+    """One dimension of a tensor, or many written as one field."""
+    if isinstance(value, int):
+        yield value
+        return
+    at = 0
+    while at < len(value):
+        size, at = _number(value, at)
+        yield size
+
+
+def _walk(kind: str, data: memoryview, operators: frozenset[str] | None) -> None:
+    values = 1
     for field, value in _fields(data):
+        if (kind, field) in _NEVER:
+            raise Refused("operator")
+        if (kind, field) == ("node", 4):
+            op = bytes(value) if isinstance(value, memoryview) else b""
+            if _FLOW.fullmatch(op) or (
+                operators is not None and op.decode("utf-8", "replace") not in operators
+            ):
+                raise Refused("operator")
+        if (kind, field) == ("tensor", 1):
+            for size in _sizes(value):
+                values *= size
+                if values > TENSOR_VALUES or size > TENSOR_VALUES:
+                    raise Refused("size")
         # Training graphs and local functions are operators of the file's own.
         if kind == "model" and field in (20, 25):
             raise Refused("custom_operator")
@@ -149,18 +184,19 @@ def _walk(kind: str, data: memoryview, depth: int) -> None:
         if inner := _INSIDE[kind].get(field):
             if not isinstance(value, memoryview):
                 raise Refused("not_onnx")
-            _walk(inner, value, depth + 1)
+            _walk(inner, value, operators)
 
 
-def check_onnx(data: bytes) -> None:
-    """One whole ONNX model: standard operators only, every number inside the file."""
+def check_onnx(data: bytes, operators: frozenset[str] | None = None) -> None:
+    """One whole ONNX model: standard operators only, every number inside the file. With
+    `operators`, no other than these."""
     # onnxruntime guesses the form of bytes by this mark, and would run another model.
     if data[4:8] == b"ORTM":
         raise Refused("not_onnx")
     view = memoryview(data)
     if not {7, 8} <= {field for field, _ in _fields(view)}:
         raise Refused("not_onnx")
-    _walk("model", view, 0)
+    _walk("model", view, operators)
 
 
 def _read(data: memoryview, number: int) -> list[memoryview]:
@@ -224,7 +260,7 @@ def check(data: bytes, size: int, digest: str, name: str) -> None:
     if is_board(name):
         check_board(data)
     else:
-        check_onnx(data)
+        check_onnx(data, OPERATORS.get(name))
         if name in SHAPES:
             check_shape(data, name)
 
