@@ -88,20 +88,6 @@ export async function player(t, traffic) {
   await capture(t, "stride");
   await checkGameReplay(t, traffic, {}, capture);
   // The findings and their examples stand on the game's preparation.
-  await openJob(page, "prep");
-  await button(page, "Game prep").click();
-  await heading(page, "Game prep");
-  await button(page, "Examples").click();
-  await heading(page, "Reviews");
-  await heading(page, "Teaching example");
-  await heading(page, "Recent games");
-  assert.deepEqual(traffic.clips, []);
-  await button(page, "Back").click();
-  await heading(page, "Game prep");
-  // Beside the list of pages, the list is the way back.
-  if (t.size[0] === "phone") await button(page, "Back").click();
-  else await page.getByRole("link", { name: "Overview", exact: true }).click();
-  await hubHeading(page, "Hone+");
   await gameOnNext(t);
   const prep = page.getByRole("link", { name: /Game prep/ });
   await prep.waitFor();
@@ -111,6 +97,13 @@ export async function player(t, traffic) {
   await prep.click();
   await heading(page, "Game prep");
   await heading(page, "My unit");
+  await button(page, "Examples").click();
+  await heading(page, "Reviews");
+  await heading(page, "Teaching example");
+  await heading(page, "Recent games");
+  assert.deepEqual(traffic.clips, []);
+  await button(page, "Back").click();
+  await heading(page, "Game prep");
   await button(page, "Examples").click();
   await heading(page, "Reviews");
   await clips(t, traffic);
