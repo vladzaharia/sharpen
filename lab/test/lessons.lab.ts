@@ -32,7 +32,7 @@ import {
   told,
 } from "./machine";
 
-describe("the doors of the machine at home", () => {
+describe("the doors of a machine of our own", () => {
   it("answer nobody without its key, and nothing else with it", async () => {
     await saved(1);
     for (const key of [KEY, "m".repeat(42), "m".repeat(31), PACKAGE])
@@ -73,6 +73,17 @@ describe("the doors of the machine at home", () => {
 });
 
 describe("a reading", () => {
+  it("says nothing of a length that was measured", async () => {
+    await saved(1);
+    await runInDurableObject(lab(), (_, state) => {
+      state.storage.sql.exec(`UPDATE files SET piece_length = 4500`);
+    });
+    const courier = await begun();
+    await courier.until(() => !!courier.program.order);
+    expect(courier.program.order).toHaveProperty("whole.0.seconds", 4500);
+    expect(courier.program.order).not.toHaveProperty("whole.0.nominal");
+  });
+
   it("goes to the machine, and what it made lies beside the film", async () => {
     const film = await saved(1);
     const courier = await begun();
@@ -98,6 +109,8 @@ describe("a reading", () => {
           sha256: await sha(FILM),
           offset: 0,
           seconds: 4500,
+          // Nobody measured a film of the Mac.
+          nominal: true,
         },
       ],
       keep: ["numbers", "puck"],
@@ -522,7 +535,7 @@ describe("the night", () => {
   });
 });
 
-describe("without a key for the machine at home", () => {
+describe("without a key for a machine of our own", () => {
   it("goes out all the same", () => {
     // `cf deploy` refuses a secret that is named and was never set.
     expect(config).not.toMatch(/LAB_MINI_KEY_HASH: bindings/);

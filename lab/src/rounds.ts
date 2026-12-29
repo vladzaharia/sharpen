@@ -605,7 +605,13 @@ export class Rounds {
       );
       return made;
     } catch (error) {
-      console.error("round_failed", error);
+      // The error's name alone: its message may quote a row.
+      console.error(
+        "round_failed",
+        part,
+        what,
+        error instanceof Error ? error.name : "unknown",
+      );
       this.sql.exec(
         `INSERT INTO broken (part, what, day, days) VALUES (?, ?, ?, 1)
          ON CONFLICT (part, what) DO UPDATE SET days = days + (day <> excluded.day), day = excluded.day`,

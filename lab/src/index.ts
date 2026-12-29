@@ -47,7 +47,7 @@ export interface Env {
   HONE_WEIGHTS: R2Bucket;
   /** The film program this store hands work to. Empty: none. */
   HONE_PACKAGE: string;
-  /** The SHA-256 of the key of the machine at home. Without it that machine's doors are shut. */
+  /** The SHA-256 of the key of a machine of our own. Without it that machine's doors are shut. */
   LAB_MINI_KEY_HASH?: string;
 }
 

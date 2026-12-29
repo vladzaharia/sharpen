@@ -1853,7 +1853,7 @@ export class HoneLab extends DurableObject<Env> {
     return {};
   }
 
-  // What the machine at home is given to read (doors.ts), and what comes back (runner.ts). None of it is an entrypoint.
+  // What a machine of our own is given to read (doors.ts), and what comes back (runner.ts). None of it is an entrypoint.
 
   private sidesOf(film: string): Sides | undefined {
     return this.sql
@@ -1920,6 +1920,7 @@ export class HoneLab extends DurableObject<Env> {
             offset: one.piece_offset ?? 0,
             // A film of the Mac is one file, of which no length is written down.
             seconds: one.piece_length ?? length - (one.piece_offset ?? 0),
+            ...(one.piece_length === null && { nominal: true as const }),
           })),
           tries: row.package === this.env.HONE_PACKAGE ? (row.tries ?? 0) : 0,
           cuts: night && row.night === night.day ? (row.cuts ?? 0) : 0,

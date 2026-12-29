@@ -13,7 +13,7 @@ import type { Learned as AppLearned } from "../../src/team/coaching/places/machi
 import type { Env, Learned } from "../src/index";
 import type { LessonsOrder } from "../src/orders";
 
-// The machine at home as the store sees it: a courier, and a film program that makes drawn files.
+// A machine of our own as the store sees it: a courier, and a film program that makes drawn files.
 
 export const env = bound as unknown as Env;
 export const HOUR = 3_600_000;

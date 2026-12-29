@@ -172,7 +172,9 @@ def given(value: object) -> bool:
     """Whether this says which file is handed over at `/give`, and how to know it is that one."""
     return (
         isinstance(value, dict)
-        and value.keys() == {"file", "name", "bytes", "sha256", "offset", "seconds"}
+        # "nominal": nobody measured `seconds`, which is then the game's own length.
+        and value.keys() - {"nominal"} == {"file", "name", "bytes", "sha256", "offset", "seconds"}
+        and value.get("nominal", True) is True
         and integer(value["file"], 999)
         and isinstance(value["name"], str)  # Never part of a path here.
         and len(value["name"]) <= 80

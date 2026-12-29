@@ -10,12 +10,9 @@ from pathlib import Path
 from typing import NamedTuple
 
 from livebarn import Block
+from processor.cut import END_SECONDS, MAX_WAIT_SECONDS, SHORT_SECONDS
 from vision.confine import CODECS, confined
 
-# The picture starts at the first whole picture inside the game, never before it.
-MAX_WAIT_SECONDS = 20
-# Pictures are stored a little out of order, so a copy stops this much before the game's end.
-END_SECONDS = 0.25
 FILM = "film.mp4"
 _LOCAL = ["-protocol_whitelist", "file", "-codec_whitelist", CODECS, "-max_alloc", str(128 * 1024**2)]
 _FILM = [*_LOCAL, "-f", "mov", "-enable_drefs", "0", "-use_absolute_path", "0"]
@@ -115,7 +112,7 @@ def cut(recording: Path, block: Block, piece: Path) -> None:
     if (
         streams != ["video"]
         or [picture.hash for picture in kept] != [picture.hash for picture in wanted]
-        or last < end - 2
+        or last < end - SHORT_SECONDS
         or (ends_here and last >= end)
     ):
         raise CutError("The cut film is not the game.")

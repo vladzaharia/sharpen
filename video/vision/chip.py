@@ -219,6 +219,12 @@ def _graphics() -> bool:
     return False
 
 
+# A form is unpacked only as it is packed (teach/form.py): stored, so a small file cannot fill the
+# disk. The forms online hold 5 members and at most 20 MB.
+_MEMBERS = 20
+_UNPACKED = 100_000_000
+
+
 class _Model:
     """One opened form. Core ML wants one question at a time."""
 
@@ -231,6 +237,13 @@ class _Model:
         try:
             with tempfile.TemporaryDirectory(suffix=".mlmodelc") as folder:
                 with zipfile.ZipFile(io.BytesIO(data)) as packed:
+                    members = packed.infolist()
+                    if (
+                        len(members) > _MEMBERS
+                        or sum(member.file_size for member in members) > _UNPACKED
+                        or any(member.compress_type != zipfile.ZIP_STORED for member in members)
+                    ):
+                        raise _Failed
                     packed.extractall(folder)
                 where = _made("NSURL", "fileURLWithPath:", _text(folder))
                 how = _made(_made("MLModelConfiguration", "new"), "autorelease")
