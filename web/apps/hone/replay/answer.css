@@ -40,8 +40,24 @@
     block-size: 28px;
     stroke-width: 3.2;
   }
-  .hone-answer__switch {
-    --slab-height: 50px;
+  /* Under one picture the switch stands between the headline and its line. */
+  .hone-answer[data-under]:has(> .hone-answer__switch) {
+    gap: 10px;
+    grid-template-rows: auto auto auto;
+    > .hone-answer__says {
+      display: contents;
+    }
+    > .hone-answer__says > * {
+      grid-area: 1 / 1 / span 3;
+      grid-template-rows: subgrid;
+    }
+    > .hone-answer__says .hone-answer__line {
+      grid-row: 3;
+      align-self: start;
+    }
+    > .hone-answer__switch {
+      grid-area: 2 / 1;
+    }
   }
   /* On a phone the switch comes first. Clear the raised end of the title. */
   .hone-answer__switch + .hone-answer__says {
