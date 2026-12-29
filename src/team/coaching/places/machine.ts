@@ -30,7 +30,9 @@ const portHeld = 15 * 60_000;
 /** How long a free machine may have another film program before the operators hear of it: it fetches a release's by
  * itself within minutes. */
 const behindHeld = 3 * hour;
-/** A courier not heard for this long was not seen to have the port taken, or an older program, meanwhile. */
+/** A machine not heard for this long was off meanwhile. A shorter silence may be a download that fails. */
+const behindSilent = hour;
+/** A courier not heard for this long was not seen to have the port taken meanwhile. */
 const courierSilent = 5 * 60_000;
 /** How long the old key opens once the new one is used. */
 const changing = hour;
@@ -364,9 +366,10 @@ export class MachineNotes {
       "behind",
     );
     if (has === this.#env.HONE_PACKAGE) this.#storage.kv.delete("behind");
-    else if (state === "free" && has) {
+    // It names none where a release needs libraries that only its own update brings.
+    else if (state === "free" && this.#env.HONE_PACKAGE) {
       const held = behind ?? { since: at };
-      if (!before || at - before.at >= courierSilent) held.since = at;
+      if (!before || at - before.at >= behindSilent) held.since = at;
       if (!held.told && at - held.since >= behindHeld) {
         held.told = true;
         this.#owe("behind");

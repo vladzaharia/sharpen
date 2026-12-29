@@ -264,16 +264,19 @@ describe("what the courier says and hears", () => {
     expect(await told()).toEqual(["behind", "behind"]);
   });
 
-  it("tells nothing of a program where none is named, or after a silent courier", async () => {
+  it("tells of a machine that names no film program, and of none that was off", async () => {
     const older = "b".repeat(64);
-    for (let i = 0; i < 50; i++) {
-      later(4 * 60_000);
-      await ask(good, keys[0], hashes[0], { package: null });
-    }
     await ask(good, keys[0], hashes[0], { package: older });
     later(4 * 3600_000);
     await ask(good, keys[0], hashes[0], { package: older });
     expect(await told()).toEqual([]);
+    // A download that fails takes its time at every ask.
+    for (let i = 0; i < 9; i++) {
+      later(20 * 60_000);
+      expect(await told()).toEqual([]);
+      await ask(good, keys[0], hashes[0], { package: null });
+    }
+    expect(await told()).toEqual(["behind"]);
   });
 
   it("tells of walls once for each job", async () => {
