@@ -756,6 +756,7 @@ export function DatePage(props: Props) {
               subject={subject}
               player={subject.id}
               name={players.find((p) => p.id === subject.id)?.name ?? ""}
+              chosen={clip?.id}
               focus={
                 finding && {
                   ...finding,

@@ -4,9 +4,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { StageContext } from "../../../shell/stage";
 import type { HubData, Visit } from "../data";
 import { DatePage } from "./index";
+import { watchVisit } from "./model";
 
 const seen = vi.hoisted(() => ({
   rows: [] as Record<string, unknown>[],
+  send: [] as Record<string, unknown>[],
+}));
+vi.mock("../review/clip-send", async (original) => ({
+  ...(await original<object>()),
+  SendClip: (props: Record<string, unknown>) => {
+    seen.send.push(props);
+    return null;
+  },
 }));
 vi.mock("../one/row", async (original) => ({
   ...(await original<object>()),
@@ -93,6 +102,7 @@ const page = (visit: Partial<Visit> = {}, staff = false, data = read) =>
 
 beforeEach(() => {
   seen.rows.length = 0;
+  seen.send.length = 0;
   change.mockClear();
   go.mockClear();
 });
@@ -106,5 +116,48 @@ describe("the page of one date", () => {
       page({ detail: habit, watch: "shared" });
       expect(marked()).toEqual([`${habit}-shared`]);
     }
+  });
+
+  it("sends the clip that stands on the page", () => {
+    const two = {
+      ...read,
+      evidence: {
+        ...read.evidence,
+        players: [
+          {
+            id: "two",
+            findings: [
+              {
+                ...finding("support"),
+                games: [
+                  {
+                    ...finding("support").games[0],
+                    clips: [clip, { ...clip, id: "second", at: 90 }],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      practice: {
+        self,
+        roster: [self, { id: "two", name: "Rozanov", number: "81" }],
+        drills: [],
+      },
+    } as unknown as HubData;
+    page(
+      { filters: { subject: "player-two" }, detail: "support", watch: "second" },
+      true,
+      two,
+    );
+    expect(seen.send.at(-1)?.chosen).toBe("second");
+  });
+
+  it("asks for the film of the chosen game", () => {
+    expect(watchVisit("scout-lakers", "g1")).toEqual({
+      page: "watch",
+      filters: { subject: "scout-lakers", game: "g1" },
+    });
   });
 });
