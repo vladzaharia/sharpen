@@ -422,6 +422,9 @@
   .old-page.old-page--own:has(.hone-room:not([data-clip]), .hone-prep) {
     padding-block: 0;
   }
+  .old-page.old-page--own:has(.hone-root > .shell-place) {
+    padding-block-start: 0;
+  }
   /* A page takes the focus when its tab changes, and shows no ring for it. */
   .hone-away-root:focus {
     outline: none;

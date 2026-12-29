@@ -328,9 +328,6 @@ export async function run(browser) {
       await page.getByRole("button", { name: /^Drop-in,? .*Rink 2/ }).click();
       await button(page, "Upload goalie clip").click();
       await heading(page, "Behind the net");
-      // The page by its own address: the bar over it is dressed as the page is.
-      await page.reload();
-      await heading(page, "Behind the net");
       await page.getByRole("button", { name: /^My account,.* 24$/ }).waitFor();
       await page.waitForTimeout(1500);
     },
