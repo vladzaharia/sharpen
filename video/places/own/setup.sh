@@ -225,6 +225,12 @@ UPDATING=$OWN/updating
 ASK_SECONDS=5
 AS_SECONDS=60
 GIT_SECONDS=1800
+# A first install brings 262 MB in one go: enough for a line of 1.2 Mbit a second.
+PIP_SECONDS=1800
+# Each start of an ffmpeg: one second of drawn film, and the first look macOS takes at a new program.
+EXAM_SECONDS=60
+# The new updater waits up to 35 minutes for the old one's repository, and may fetch for 30.
+TRY_SECONDS=5400
 FILE_BLOCKS=4000000 # Of 512 bytes: no file that is fetched grows past 2 GB.
 STOPPED=
 ALONE=
@@ -262,19 +268,14 @@ forget() {
     sync
 }
 
-as() {
-    who=$1
-    shift
-    sudo -n -u "$who" -- "$@"
-}
-
 # Ends a program that takes longer than so many seconds, with all it started: what lives on would
-# keep the pipe open that its answer is read from. A signal to this set-up ends them too.
+# keep the pipe open that its answer is read from. A signal to this set-up ends them too. The program
+# has the same alarm a second later: killed hard, nobody else is left to end it, and it holds the lock.
 within() {
     perl -e '
         my $seconds = shift;
         my $child = fork // exit 126;
-        if (!$child) { setpgrp; exec @ARGV or exit 126 }
+        if (!$child) { setpgrp; alarm $seconds + 1; exec @ARGV or exit 126 }
         setpgrp $child, $child;
         my $end = sub { kill "KILL", -$child; waitpid $child, 0; exit 124 };
         $SIG{$_} = $end for qw(ALRM TERM INT HUP);
@@ -719,7 +720,7 @@ links_outside() {
 }
 
 # The frames of a film, one hash each.
-frames() { "$@" -f framemd5 - </dev/null | awk -F', *' '!/^#/ { print $NF }'; }
+frames() { within "$EXAM_SECONDS" "$@" -f framemd5 - </dev/null | awk -F', *' '!/^#/ { print $NF }'; }
 
 # Drawn film, cut and read by the new ffmpeg and by the one of today: the same pictures. The
 # other one belongs to whoever installed it, so it never runs as root. Where nobody watches, it is
@@ -729,18 +730,21 @@ exam() {
     old=$ROOT/opt/homebrew/bin/ffmpeg
     [ -z "$FOLLOWED" ] || old=$LIVE/bin/ffmpeg
     set -- -nostdin -v error -f lavfi -i testsrc2=size=320x240:rate=10:duration=1 -c:v libx264 -pix_fmt yuv420p
-    "$new" "$@" -f matroska - >"$NEW/drawn-new" </dev/null || fault "$CHECKS" "The new ffmpeg could not cut a film."
+    within "$EXAM_SECONDS" "$new" "$@" -f matroska - >"$NEW/drawn-new" </dev/null ||
+        fault "$CHECKS" "The new ffmpeg could not cut a film."
     one=$(frames "$new" -nostdin -v error -i "$NEW/drawn-new")
     [ "$(printf '%s\n' "$one" | grep -c .)" = 10 ] || fault "$CHECKS" "The new ffmpeg did not read its film."
-    "$NEW/live/bin/ffprobe" -v error "$NEW/drawn-new" </dev/null || fault "$CHECKS" "The new ffprobe did not read a film."
+    within "$EXAM_SECONDS" "$NEW/live/bin/ffprobe" -v error "$NEW/drawn-new" </dev/null ||
+        fault "$CHECKS" "The new ffprobe did not read a film."
     if [ ! -x "$old" ]; then
         echo "exam: no other ffmpeg here, the new one alone"
         return 0
     fi
-    as "$SUDO_USER" "$old" "$@" -f matroska - >"$NEW/drawn-old" </dev/null || die "Today's ffmpeg failed."
+    within "$EXAM_SECONDS" sudo -n -u "$SUDO_USER" -- "$old" "$@" -f matroska - >"$NEW/drawn-old" </dev/null ||
+        die "Today's ffmpeg failed."
     for film in drawn-new drawn-old; do
         one=$(frames "$new" -nostdin -v error -i "$NEW/$film")
-        two=$(frames as "$SUDO_USER" "$old" -nostdin -v error -i "$NEW/$film")
+        two=$(frames sudo -n -u "$SUDO_USER" -- "$old" -nostdin -v error -i "$NEW/$film")
         [ -n "$one" ] && [ "$one" = "$two" ] || fault "$CHECKS" "The two ffmpeg read different pictures."
     done
     echo "exam: the same pictures"
@@ -758,7 +762,7 @@ follow_programs() { # the folder of a release, where they go
 # the pinned key and refuse another. One that cannot would be the last to come by itself.
 follow_exam() {
     ended=0
-    "$NEW/live/python/bin/python3" -I -B "$NEW/live/video/places/own/follow.py" try \
+    within "$TRY_SECONDS" "$NEW/live/python/bin/python3" -I -B "$NEW/live/video/places/own/follow.py" try \
         ${FOLLOWED:+"$FOLLOWED"} </dev/null || ended=$?
     case $ended in
     0) ;;
@@ -769,9 +773,9 @@ follow_exam() {
 
 # Python packages by their hashes, with nobody's settings.
 packages() {
-    PIP_CONFIG_FILE=/dev/null "$made/python/bin/python3" -I -B -m pip --isolated install --quiet \
-        --require-hashes --only-binary=:all: --no-cache-dir --disable-pip-version-check --retries 8 \
-        "$@" </dev/null
+    within "$PIP_SECONDS" env PIP_CONFIG_FILE=/dev/null "$made/python/bin/python3" -I -B -m pip \
+        --isolated install --quiet --require-hashes --only-binary=:all: --no-cache-dir \
+        --disable-pip-version-check --retries 8 "$@" </dev/null
 }
 
 # All of one commit, made and checked beside the folder in use.

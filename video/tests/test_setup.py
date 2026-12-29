@@ -1086,6 +1086,65 @@ class FollowTests(MadeUpMac):
         )
         ends(1)
 
+    def sleeper(self, program: str, call: str, first: str) -> None:
+        """This program does something else first, when it is called so. An update takes it along."""
+        path = self.root / "opt/hone/live" / program
+        text = path.read_text().removeprefix("#!/bin/sh\n")
+        path.write_text(f'#!/bin/sh\ncase "$0 $*" in {call}) {first} ;; esac\n{text}')
+
+    def short(self, *names: str) -> None:
+        """The set-up with four seconds in place of these limits."""
+        text = SCRIPT.read_text()
+        for name in names:
+            text, found = re.subn(rf"(?m)^{name}=\d+", f"{name}=4", text)
+            self.assertEqual(found, 1, name)
+        self.script = self.top / "setup.sh"
+        self.script.write_text(text)
+
+    def test_nothing_an_update_starts_runs_without_an_end(self) -> None:
+        self.following()
+        _, old = self.newer()
+        needs = self.top / "tree/video/teach/requirements.txt"
+        needs.write_text(needs.read_text() + "# newer\n")
+        new, now, failed = "*/new/live/bin/", "*/hone/live/bin/", follow_ends("failed")
+        for limit, program, call, status in (
+            ("PIP_SECONDS", "python/bin/python3", '*" -m pip "*', 1),
+            ("TRY_SECONDS", "python/bin/python3", '*"follow.py try"*', failed),
+            ("EXAM_SECONDS", "bin/ffmpeg", f'{new}*" matroska -"', failed),
+            ("EXAM_SECONDS", "bin/ffmpeg", f'{new}*" framemd5 -"', failed),
+            ("EXAM_SECONDS", "bin/ffprobe", f"{new}*", failed),
+            ("EXAM_SECONDS", "bin/ffmpeg", f'{now}*" matroska -"', 1),
+            ("EXAM_SECONDS", "bin/ffmpeg", f'{now}*" framemd5 -"', failed),
+        ):
+            with self.subTest(call=call):
+                self.short(limit)
+                path = self.root / "opt/hone/live" / program
+                healthy = path.read_text()
+                self.sleeper(program, call, "sleep 20")  # And does its work after all.
+                done = self.by_itself()
+                self.assertEqual(done.returncode, status, done.stdout + done.stderr)
+                self.whole(ONE, old)
+                path.write_text(healthy)
+
+    def test_what_a_killed_set_up_leaves_running_lets_the_lock_go(self) -> None:
+        """The one that ends it at its limit is killed with it."""
+        self.following()
+        _, old = self.newer()
+        needs = self.top / "tree/video/teach/requirements.txt"
+        needs.write_text(needs.read_text() + "# newer\n")
+        self.short("PIP_SECONDS")
+        kill = "kill -9 $(ps -o ppid= -p $PPID) $PPID"
+        late = self.top / "late"
+        self.sleeper(
+            "python/bin/python3",
+            '*" -m pip "*',
+            f"{kill}; exec perl -e 'sleep 20; open my $late, q(>), q({late})'",
+        )
+        self.assertEqual(self.by_itself().returncode, -9)  # Its answer ends with all it started.
+        self.assertFalse(late.exists())
+        self.recovers()
+        self.whole(ONE, old)
+
     def test_only_what_changed_is_fetched(self) -> None:
         self.installed()
         self.newer()
