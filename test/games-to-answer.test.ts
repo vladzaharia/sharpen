@@ -467,6 +467,27 @@ describe("an older message whose games a newer one takes", () => {
     expect(sent?.body).toContain("ga:a1:");
   });
 
+  it("puts two games due together in one message in a crowded list", async () => {
+    await inServer((_, sql) => {
+      saveGameSettings(sql, "t1", { nudge_minutes: 3 * 1440 });
+      saveGameSettings(sql, "t2", { nudge_minutes: 1440 });
+    });
+    for (const id of ["a1", "a2"]) {
+      await game(id, "t1", now() + 3 * DAY);
+      await answer(id, "other", "out");
+    }
+    for (let n = 0; n < 5; n++)
+      await game(`b${n}`, "t2", now() + 2 * DAY + 3600 + n * 4 * 3600);
+    for (let tick = 0; tick < 6; tick++) {
+      await deliver();
+      later(60);
+    }
+    const [sent, ...more] = sends();
+    expect(more).toEqual([]);
+    expect(sent?.body).toContain("ga:a1:");
+    expect(sent?.body).toContain("ga:a2:");
+  });
+
   it("keeps reminding a person after Discord refuses an edit of the older one", async () => {
     await twoMessages();
     outbound.mockImplementation(async (_, init) =>
