@@ -21,7 +21,7 @@
   }
   .hone-overview__field {
     --reel-least: 0px;
-    --reel: clamp(132px, calc(100dvh - 625px), 62.5cqi);
+    --reel: clamp(132px, calc(100dvh - 640px), 62.5cqi);
   }
   .hone-overview__body {
     display: grid;
@@ -31,10 +31,6 @@
   .hone-overview__reel {
     min-inline-size: 0;
     margin-block-start: -34px;
-  }
-  /* The labels at the upper edge keep clear of the cut. */
-  .hone-overview__reel .hone-reel--drill > .hone-reel__cut {
-    --w: min(118cqw, (var(--tall) - 100cqw * var(--tan) * 1.25) * 1.667);
   }
   .hone-overview__field:has(.hone-head__bar) .hone-overview__reel {
     margin-block-start: -20px;
@@ -230,6 +226,25 @@
     }
   }
 
+  /* On a small phone the picture and the headline give way, and the button waits on the bar. */
+  @media (max-width: 47.99em) and (min-height: 500.01px) and (max-height: 700px) {
+    .hone-overview__field {
+      --reel: 96px;
+    }
+    .hone-overview__body .ui-poster,
+    .hone-overview__field .hone-head__body > .ui-poster {
+      --tall: 0.095;
+    }
+    .hone-overview__field .hone-start {
+      display: contents;
+    }
+    .hone-overview__field .hone-start__go {
+      position: sticky;
+      z-index: 2;
+      inset-block-end: calc(var(--nav, 0px) + var(--safe-bottom, 0px) + 6px);
+    }
+  }
+
   /* A phone on its side scrolls anyway; the drill keeps its size. */
   @media (max-height: 500px) {
     .hone-overview__field {
@@ -255,8 +270,8 @@
       }
       .hone-overview__field {
         --pad-r: 104px;
-        --reel: clamp(200px, calc(100dvh - 459px - 29.3cqi), 560px);
-        --wait-poster: 0.293;
+        --reel: clamp(200px, calc(100dvh - 405px - 29.3cqi), 560px);
+        --wait-poster: 0.267;
         position: relative;
       }
       /* The long cut between the two columns. */
@@ -291,7 +306,7 @@
       }
       .hone-overview__body .ui-poster,
       .hone-overview__field .hone-head__body > .ui-poster {
-        --tall: 0.17;
+        --tall: 0.155;
       }
     }
   }

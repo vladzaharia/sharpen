@@ -8,7 +8,6 @@
     display: flex;
     flex: none;
     justify-content: flex-end;
-    gap: 4px;
     margin-inline-start: auto;
   }
   /* An answer's last lines with the thumbs at their end: on the same line
@@ -17,14 +16,18 @@
     display: flex;
     flex-wrap: wrap;
     align-items: flex-end;
-    gap: 4px 12px;
+    gap: 4px;
   }
   /* One line alone stands at the middle of the thumbs beside it. */
   .hone-rate__beside > :first-child {
-    flex: 1 1 18rem;
+    flex: 1 1 10rem;
     align-content: center;
     min-block-size: 44px;
     min-inline-size: 0;
+  }
+  /* The sign, not the room around it, ends with the lines above. */
+  .hone-rate__beside > .hone-rate {
+    margin-inline-end: -12px;
   }
   .hone-rate:is([data-scheme="light"] *, [data-paint] *) {
     --rate-chosen: var(--ink);
