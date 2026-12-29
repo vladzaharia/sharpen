@@ -71,6 +71,7 @@ RUNS_ROOM = 1024 * 1024
 ASK_LIMIT = 20
 GIT_LIMIT = 300
 FETCH_LIMIT = 1800
+OURS_LIMIT = 600  # For all the commits of a release: 4,500 took two minutes.
 FILE_ROOM = 2 * 10**9  # No file of git's grows past this, whatever the repository was made into.
 # A signed commit this much older than the installed one is one we gave up.
 OLDEST = 30 * 24 * 3600
@@ -250,8 +251,8 @@ def git(*words: str, signers: str = SIGNERS, limit: float = GIT_LIMIT) -> tuple[
     return done.returncode, done.stdout
 
 
-def lines(*words: str) -> list[str]:
-    status, said = git(*words)
+def lines(*words: str, limit: float = GIT_LIMIT) -> list[str]:
+    status, said = git(*words, limit=limit)
     if status:
         raise Later(f"git {words[0]} failed")
     return said.decode(errors="replace").splitlines()
@@ -302,14 +303,14 @@ def packed(commit: str) -> list[str]:
     return lines("ls-tree", commit, "--", *PACKED)
 
 
-def merges_cleanly(tree: str, parents: list[str]) -> bool:
+def merges_cleanly(tree: str, parents: list[str], limit: float) -> bool:
     """Whether git makes exactly this tree of the two. A conflict also prints a tree, and says 1."""
-    status, said = git("merge-tree", "--write-tree", *parents)
+    status, said = git("merge-tree", "--write-tree", *parents, limit=limit)
     return status == 0 and said.split(b"\n")[0].decode() == tree
 
 
-def signed(commit: str, signers: str) -> bool:
-    return git("verify-commit", commit, signers=signers)[0] == 0
+def signed(commit: str, signers: str, limit: float) -> bool:
+    return git("verify-commit", commit, signers=signers, limit=limit)[0] == 0
 
 
 def ours(older: str, newer: str, signers: str = SIGNERS) -> bool:
@@ -318,16 +319,29 @@ def ours(older: str, newer: str, signers: str = SIGNERS) -> bool:
     Says whether there was a signed one: merges alone are nobody's, and prove no key.
     """
     # Anybody can have made a clean merge, with any date on it: it neither counts here, nor may it
-    # hide a newer commit from git, which walks by date.
-    dates = lines("rev-list", "--no-commit-header", "--no-merges", "--format=%ct", older)
-    since = max(map(int, dates)) - OLDEST
+    # hide a newer commit from git, which walks by date. A date ahead is of a clock that went wrong.
+    until, now = time.monotonic() + OURS_LIMIT, time.time()
+
+    def left() -> float:
+        """Anybody can also have made any number of merges: one end for all of them."""
+        seconds = until - time.monotonic()
+        if seconds <= 0:
+            raise Later(f"what came with it took too long: {newer}")
+        return seconds
+
+    form = ("--no-commit-header", "--no-merges", "--format=%ct")
+    dates = [int(when) for when in lines("rev-list", *form, older, limit=left())]
+    dates = [when for when in dates if when <= now]
+    if not dates:
+        raise Later("the clock is behind all there is")
+    since = max(dates) - OLDEST
     proven = False
-    form = "--format=%H %ct %T %P"
-    for line in lines("rev-list", "--no-commit-header", form, newer, f"^{older}"):
+    form = ("--no-commit-header", "--format=%H %ct %T %P")
+    for line in lines("rev-list", *form, newer, f"^{older}", limit=left()):
         commit, when, tree, *parents = line.split()
-        if len(parents) == 2 and merges_cleanly(tree, parents):
+        if len(parents) == 2 and merges_cleanly(tree, parents, left()):
             continue
-        if int(when) < since or not signed(commit, signers):
+        if int(when) < since or not signed(commit, signers, left()):
             raise NotOurs(commit)
         proven = True
     return proven
