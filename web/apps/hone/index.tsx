@@ -33,7 +33,7 @@ import { Failure } from "../../ui";
 import { usePhone } from "../device/context";
 import { scrollerOf } from "../scroller";
 import { setClubZone } from "./club-zone";
-import { type HubData, honeQuery, type Screen } from "./data";
+import { type HubData, honeQuery, type Screen, type Visit } from "./data";
 import { DateWaiting } from "./date/waiting";
 import { type FilmTrouble, troubleOf } from "./film/playhead";
 import { Hub } from "./hub";
@@ -51,6 +51,8 @@ import { readReplayFile } from "./replay/media";
 import { FilmSides } from "./replay/sides";
 import type { FilmExample, ReviewProps } from "./review/model";
 import { ClipGone, FindingsWaiting, findingsAt } from "./review/waiting";
+import { inReviews } from "./reviews/model";
+import { ReviewsWaiting } from "./reviews/waiting";
 import { HoneWaiting } from "./waiting";
 import { WatchTraining } from "./watch";
 
@@ -71,6 +73,9 @@ const Review = lazy(async () => ({
 }));
 const DatePage = lazy(async () => ({
   default: (await import("./date")).DatePage,
+}));
+const Reviews = lazy(async () => ({
+  default: (await import("./reviews")).Reviews,
 }));
 const NoScrimmage = lazy(async () => ({
   default: (await import("./date/none")).NoScrimmage,
@@ -130,8 +135,32 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
   const locked = useRef<Promise<void>>(undefined);
   const [busy, setBusy] = useState(false);
   const signal = useSignal();
-  const { visit, navigate, select, back, pane, origin, nested } =
-    useHoneHistory(guild, team, query.data?.practice.self?.id);
+  const {
+    visit: asked,
+    navigate,
+    select: choose,
+    back,
+    pane,
+    origin,
+    nested,
+  } = useHoneHistory(guild, team, query.data?.practice.self?.id);
+  // Another choice on a page that Reviews opened stays on that page.
+  const inside = asked.inside ? asked.page : undefined;
+  const select = useCallback<typeof choose>(
+    (next, how) =>
+      choose(next.page === inside ? { ...next, inside: true } : next, how),
+    [choose, inside],
+  );
+  // Rally still has its pages apart.
+  const visit = useMemo<Visit>(
+    () =>
+      !staff
+        ? inReviews(asked)
+        : asked.page === "reviews"
+          ? { ...asked, page: "findings" }
+          : asked,
+    [asked, staff],
+  );
   setClubZone(query.data?.timeZone);
   const {
     page,
@@ -244,6 +273,8 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
   const waiting =
     page === "date" ? (
       <DateWaiting visit={visit} onBack={back} />
+    ) : page === "reviews" ? (
+      <ReviewsWaiting visit={visit} onBack={back} />
     ) : findings ? (
       <FindingsWaiting head={findings} onBack={back} />
     ) : page === "hub" && name === trainingName("plus") ? (
@@ -436,6 +467,31 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
     // Old bookmarks and widget links must follow the current app’s role.
     if (staff && (page === "log" || page === "away" || page === "development"))
       return home;
+    const both =
+      !staff &&
+      !!usual &&
+      !!query.data &&
+      hasReview(query.data, "goalie") &&
+      hasReview(query.data, "skater");
+    if (page === "reviews") {
+      if (!plus) return home;
+      return (
+        <Reviews
+          data={data}
+          visit={visit}
+          busy={busy}
+          offline={!signal.on}
+          both={both}
+          logo={logo ?? undefined}
+          origin={origin}
+          clip={clip}
+          send={send}
+          change={(next) => select(next, "replace")}
+          go={navigate}
+          onBack={back}
+        />
+      );
+    }
     if (page === "date") {
       if (!plus || !game) return home;
       return (
@@ -446,13 +502,7 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
             visit={visit}
             busy={busy}
             offline={!signal.on}
-            both={
-              !staff &&
-              !!usual &&
-              !!query.data &&
-              hasReview(query.data, "goalie") &&
-              hasReview(query.data, "skater")
-            }
+            both={both}
             color={color}
             logo={logo}
             origin={origin}
@@ -724,7 +774,11 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
                     go: () => select({ page: "review" }, "replace"),
                   }
                 : data.replays?.length
-                  ? { label: "Game replays", go: () => go("replays") }
+                  ? {
+                      label: staff ? "Game replays" : REVIEWS,
+                      go: () =>
+                        navigate({ page: staff ? "replays" : "reviews" }),
+                    }
                   : {
                       label: REVIEWS,
                       go: () => go(staff ? "team" : "findings"),

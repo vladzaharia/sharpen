@@ -37,6 +37,7 @@ export type Screen =
   | "video"
   | "camera"
   | "date"
+  | "reviews"
   | number;
 
 // Only the position and opaque selection go in navigation history. Resolve
@@ -89,6 +90,10 @@ export type Visit = {
   followMine?: boolean;
   /** The other half of one date: what to do. */
   half?: "do";
+  /** What the list of film starts with. Never in an address. */
+  list?: "all" | "games" | "scrimmages" | "ice";
+  /** A page of old, opened from Reviews. Never in an address. */
+  inside?: true;
   /** The clip a date opens on. Never in an address. */
   watch?: string;
 };

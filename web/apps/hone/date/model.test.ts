@@ -174,6 +174,6 @@ describe("one date", () => {
     expect(search).toMatchObject({ section: "reviews", half: "do" });
     expect(JSON.stringify(search)).not.toContain("Hollander");
     expect(honeEntry(search)).toMatchObject(visit);
-    expect(honeEntry({ section: "reviews" }).page).toBe("findings");
+    expect(honeEntry({ section: "reviews" }).page).toBe("reviews");
   });
 });

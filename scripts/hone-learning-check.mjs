@@ -342,7 +342,7 @@ export function checkLearning(capture) {
         .first()
         .waitFor();
       await screen.getByRole("button", { name: /^Compare 0:37/ }).click();
-      await heading("Reviews");
+      await page.locator(".hone-date").first().waitFor();
       await page
         .locator(
           '.hone-clip [data-film="first"], .hone-clip__cut[data-film="first"]',
@@ -540,12 +540,9 @@ export function checkLearning(capture) {
       assert.equal(coachingUrl.searchParams.get("game"), "g-final");
       await capture(t, "player-coaching-link");
       await coaching.click();
-      await unfold(page, "Numbers");
-      await page
-        .locator(".hr-bio")
-        .getByText("Hollander", { exact: true })
-        .waitFor();
-      await heading("Video estimates");
+      const date = page.locator(".hone-date");
+      await date.getByText("Hollander", { exact: true }).first().waitFor();
+      await date.getByRole("heading", { name: "On the ice" }).waitFor();
       await capture(t, "player-coaching");
       assert.deepEqual(
         traffic.writes.map((w) => w.action),

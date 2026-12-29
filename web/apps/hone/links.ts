@@ -31,6 +31,7 @@ export function viewPosition(
 function reviewPage({ page }: Visit) {
   return (
     page === "date" ||
+    page === "reviews" ||
     page === "findings" ||
     page === "coaching" ||
     page === "review" ||
@@ -69,8 +70,11 @@ function scrimmageDate({ game, detail, ...visit }: Visit): Visit {
  * does the review of a scrimmage: its skating is read only there. */
 export function dated(visit: Visit): Visit {
   const { page, example, film, filters, detail, player, move } = visit;
-  if (move || filters?.spacing || filters?.teamNote) return visit;
+  // An example is asked for by its clip, which is no game's name.
+  if (page === "example" || move || filters?.spacing || filters?.teamNote)
+    return visit;
   const game = example?.game ?? visit.game ?? filters?.game;
+  const watch = example?.watch ?? visit.watch;
   if (!game) return visit;
   if (page === "scrimmages" && visit.at === undefined)
     return scrimmageDate(visit);
@@ -85,7 +89,7 @@ export function dated(visit: Visit): Visit {
           ...(subject && { filters: { subject } }),
           ...(half && { half }),
           ...(visit.role && { role: visit.role }),
-          ...(visit.watch && { watch: visit.watch }),
+          ...(watch && { watch }),
         };
   switch (page) {
     case "findings":
@@ -101,8 +105,6 @@ export function dated(visit: Visit): Visit {
       return open("team", detail);
     case "players":
       return player ? open(playerKey(player)) : visit;
-    case "example":
-      return open(undefined, detail);
     case "review":
       if (example) return open(filmSubject(example.subject), example.key);
       if (film !== undefined) return open(film || undefined, detail);
@@ -304,21 +306,22 @@ const plain =
  * A message, a notice or a phone keeps its address: change the row, never
  * the name. A drill's number is the one address without a row. */
 const addresses: Record<string, Address> = {
-  // One date of one subject. The clip on top stays on the page that chose it.
-  reviews: (search) =>
-    search.game
+  // One date of one subject, or all of them. The clip on top stays on the page that chose it.
+  reviews: (search) => ({
+    ...(search.game
       ? {
           page: "date",
           game: search.game,
-          ...(isMetric(search.detail) && { detail: search.detail }),
-          ...(search.subject && { filters: { subject: search.subject } }),
-          ...(search.half === "do" && { half: "do" }),
           ...(search.player &&
             /^(\d{1,3}|all)$/.test(search.player) && { player: search.player }),
           ...(search.lesson && { lesson: search.lesson }),
-          ...position(search),
         }
-      : { page: "findings", ...position(search) },
+      : { page: "reviews" }),
+    ...(isMetric(search.detail) && { detail: search.detail }),
+    ...(search.subject && { filters: { subject: search.subject } }),
+    ...(search.half === "do" && { half: "do" }),
+    ...position(search),
+  }),
   findings: listed("findings"),
   goalies: listed("goalies"),
   coaching: listed("coaching"),
