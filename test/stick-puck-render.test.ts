@@ -140,6 +140,46 @@ describe("one arena's post", () => {
       }
   });
 
+  it("names who goes to each of five times, a full one too, and loses none in a long post", () => {
+    const skating = known("Kim", "Rae", "Tay", "Lou");
+    const ids = goerIds(4);
+    const busy = (id: string) => {
+      const week = arenaWeek("lynnwood", 0);
+      const full = { left: 0, capacity: 20 };
+      const sessions = week.sessions.map((one, at) =>
+        at === 7 ? { ...one, rinkId: id, spots: full } : { ...one, rinkId: id },
+      );
+      const made = {
+        ...week,
+        rink: { ...week.rink, id, name: `Rink ${id}` },
+        sessions,
+      };
+      for (const at of [0, 1, 3, 5, 7])
+        made.going.set(timesOf(made)[at]?.key ?? "", ids);
+      return made;
+    };
+    const week = busy("a");
+    const listed = timesOf(week).map(({ date, clock }) => `${date} ${clock}`);
+    const words = said(week, skating);
+    expect(words.match(/Going: Kim, Rae, Tay and Lou/g)).toHaveLength(5);
+    expect(words).toContain(", full. Going: Kim, Rae, Tay and Lou");
+    expect(saidTimes(words, week.today).toSorted()).toEqual(listed.toSorted());
+    const cards = texts(
+      iceMessage(
+        Array.from({ length: 10 }, (_, at) =>
+          busy(`${"long ".repeat(12)}${at}`),
+        ),
+        skating,
+      ),
+    ).filter((one) => one.startsWith("**[Rink"));
+    expect(cards.length).toBeGreaterThan(0);
+    for (const one of cards) {
+      expect(saidTimes(one, week.today).toSorted()).toEqual(listed.toSorted());
+      expect(one).toMatch(/, full/);
+      expect(one).not.toMatch(/Going:\s+and/);
+    }
+  });
+
   it("puts days with the same times into one line, and a time on two sheets once", () => {
     const base = arenaWeek("kraken", 0);
     const at = (day: number, time: string, surface = "Rink 1"): Session => {
@@ -794,7 +834,7 @@ describe("drop-in lines", () => {
     const [first] = timesOf(week);
     if (!first) throw new Error("fixture");
     week.going.set(first.key, goerIds(1));
-    expect(said(week, known("Kim"))).toContain(". Full. Going: Kim");
+    expect(said(week, known("Kim"))).toContain(", full. Going: Kim");
     expect(ids(all(week))).toEqual([goingWeekId("stick-puck", WEEK_MONDAY)]);
     expectRich(all(week));
   });

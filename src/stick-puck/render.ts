@@ -188,11 +188,8 @@ const CARDS = 10;
 /** With more rinks open than that, so few have a card that the post stays short on a phone; each other has a line. */
 const SHORT_CARDS = 4;
 const TEXT = 3_800;
-/** A group up to this size is named in full. */
+/** So many of a group are named, and so many times of a rink have a line with who goes. */
 const NAMED = 8;
-
-/** So many times the club goes to have a line each, with who goes. */
-const ROWS = 3;
 
 /** Before noon, before five, and from then on: the evening the clock's words call tonight. */
 const partOf = ({ at, pm }: IceTime): DayPart =>
@@ -228,11 +225,11 @@ function drawn(week: ArenaWeek, ahead: IceTime[]): PictureSpec {
   };
 }
 
-/** What holds for some times only, behind their clocks: ", Novice", ", goalie spots only". */
+/** What holds for some times only, behind their clocks: ", Novice", ", goalie spots only", ", full". */
 const only = (time: IceTime, own: boolean) =>
   [
     own && plain(cut(skateName(time), NAME_MAX)),
-    time.left === 0 && !!time.goalies && tied("goalie spots only"),
+    time.left === 0 && (time.goalies ? tied("goalie spots only") : "full"),
   ]
     .filter(Boolean)
     .map((one) => `, ${one}`)
@@ -294,7 +291,6 @@ function timeRow(
   const names = (ids: string[]) => few(called(ids, skating, named), most);
   const said = [
     `**${tied(`${upper(whenOf(time, week.today))} ${time.clock}`)}**${only(time, own)}`,
-    shut(time) && FULL,
     time.skate.length && `Going: ${names(time.skate)}`,
     time.inGoal.length && `In goal: ${names(time.inGoal)}`,
     noGoalie(time) && GOALIE_NEEDED,
@@ -330,8 +326,8 @@ function rinkWords(
       tied(`${length(minutes)}${live.length > 1 ? " each" : ""}`),
   ].filter(Boolean);
   // Each time stands once: with who goes on a line of its own, all others by their day.
-  const rows = live.filter((time) => club(time).length).slice(0, ROWS);
-  const rest = live.filter((time) => !shut(time) && !rows.includes(time));
+  const rows = live.filter((time) => club(time).length).slice(0, most);
+  const rest = live.filter((time) => !rows.includes(time));
   const lines = [
     ...rows.map((time) => ({
       at: time.session.startsAt,
@@ -359,19 +355,18 @@ const rinkName = (week: ArenaWeek) =>
 
 /** "**Hillcrest Arena**: Sat 10:30 AM. Sun 4:15 and 5:30 PM"; with more rinks than a message holds the days alone, "Sat and Sun". */
 function rinkLine(week: ArenaWeek, live: IceTime[], clocks: boolean) {
-  const open = live.filter((time) => !shut(time));
-  const names = new Set(open.map(skateName));
+  const names = new Set(live.map(skateName));
   const [name] = names.size === 1 && clocks ? names : [];
-  const days = grouped(open, ({ date }) => date);
+  const days = grouped(live, ({ date }) => date);
   const said = clocks
-    ? byDay(week, open, names.size > 1)
+    ? byDay(week, live, names.size > 1)
         .map(({ when, said }) => `${when} ${said}`)
         .join(". ")
     : daysOf(
         week,
         days.map(([, [first]]) => first as IceTime),
       );
-  return `**${plain(week.rink.name)}**${name ? `, ${plain(cut(name, NAME_MAX))}` : ""}: ${said || FULL}`;
+  return `**${plain(week.rink.name)}**${name ? `, ${plain(cut(name, NAME_MAX))}` : ""}: ${said}`;
 }
 
 const OVER = "Over for this week";
