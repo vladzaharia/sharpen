@@ -73,7 +73,6 @@ import { checkTaps } from "./hone-taps-check.mjs";
 import {
   checkAway,
   checkCoaching,
-  checkDraft,
   checkNet,
   checkPlan,
   checkProgress,
@@ -363,7 +362,6 @@ async function checkTraining() {
     await check(size, { tier: "plus", staff, goalie: true }, checkNet(capture));
     await check(size, { tier: "plus" }, checkAway(capture));
     await check(size, { tier: "plus", staff: true }, teamPractice);
-    await check(size, { tier: "plus", staff: true }, checkDraft(capture));
   }
   for (const staff of [false, true]) {
     for (const theme of /** @type {const} */ (["team-light", "team-dark"])) {

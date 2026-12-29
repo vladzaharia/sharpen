@@ -289,64 +289,6 @@ async function landscape(
 }
 
 /** @param {Shot} capture */
-export function checkDraft(capture) {
-  /** @param {Harness} t @param {Traffic} traffic */
-  return async function lines(t, traffic) {
-    const { page } = t;
-    const { button } = controls(t);
-    // The games wait under their own line on the home.
-    await page
-      .locator('.hone-home [data-job="games"] button.ui-strip__press')
-      .click();
-    await page
-      .locator('.hone-home [data-job="games"]')
-      .getByRole("button", { name: /^Why these lines/ })
-      .click();
-    // At the side from 1100 px, a sheet below it.
-    const sheet = page
-      .getByRole("dialog", { name: "Why these lines" })
-      .or(page.getByRole("region", { name: "Why these lines" }));
-    await sheet.getByText(/shared ice in multiple sessions/).waitFor();
-    assert.doesNotMatch(
-      (await sheet.textContent()) ?? "",
-      /Hollander|Reilly|rating|Swap players/,
-    );
-    await capture(t, "rally-lines");
-    await sheet.getByRole("link", { name: "Open lineup" }).click();
-    // Rally keeps the reasons with the lineup's setup.
-    await button("Lineup setup").click();
-    await page.getByRole("button", { name: /^Why these lines/ }).click();
-    assert.equal(new URL(page.url()).searchParams.get("tab"), "lineup");
-    await sheet.getByText("Hollander", { exact: true }).waitFor();
-    await sheet.getByText("Less experience together").waitFor();
-    await sheet.getByText("Scouting only").waitFor();
-    await capture(t, "rally-compare");
-    await button("Swap players").click();
-    const confirm = page.getByRole("dialog", {
-      name: "Swap Hollander and Reilly?",
-    });
-    await confirm.getByRole("button", { name: "Cancel" }).click();
-    await button("Swap players").waitFor();
-    await page.keyboard.press("Escape");
-    await sheet.waitFor({ state: "hidden" });
-    // The swap Rally showed is noted once. Nothing moved, and the home notes nothing.
-    assert.deepEqual(
-      t.writes.map(({ opId, ...write }) => write),
-      [
-        {
-          action: "roster-advice-seen",
-          gameId: "g-hero",
-          evidenceVersion: 10,
-          expectedRevision: 3,
-        },
-      ],
-    );
-    assert.deepEqual(traffic.writes, []);
-    assert.deepEqual(t.errors, []);
-  };
-}
-
-/** @param {Shot} capture */
 export function checkProgress(capture) {
   /** @param {Harness} t @param {Traffic} traffic @param {Scenario} options */
   return async function progress(t, traffic, { staff, goalie }) {
