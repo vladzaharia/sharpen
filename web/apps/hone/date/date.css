@@ -51,6 +51,10 @@
     margin: 0;
     color: var(--muted);
   }
+  /* A fact in place of a list keeps the room a row has under it. */
+  .hone-date__none:last-child {
+    padding-block-end: 10px;
+  }
 
   /* The way across the ice, and beside it what to do about it. */
   .hone-date__skating {

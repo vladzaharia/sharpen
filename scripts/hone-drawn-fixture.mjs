@@ -149,6 +149,10 @@ export const drawn = {
         shiftStarts: [2, 75, 190, 320],
         shiftSeconds: [58, 47, 62, 51],
       });
+      for (const { games } of data.evidence?.personal ?? [])
+        for (const { id, clips } of games)
+          if (id === `scrimmage-${session.date}`)
+            for (const clip of clips) clip.print = { number: 8, color: 2 };
       // The review and the film speak of the same sweater and the same shifts.
       for (const review of data.reviews ?? [])
         if (review.gameId === `scrimmage-${session.date}`)

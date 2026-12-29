@@ -450,7 +450,9 @@ export function DatePage(props: Props) {
           (r) => keyOf(r.card.id) === visit.lesson,
         )?.card.id
       : visit.resource;
-  const spent = model.review ?? own;
+  // One count on a page: the strip, the line and the numbers all speak of the
+  // film's own row of that jersey, and of the review where there is none.
+  const spent = own ?? model.review;
   // A player's reads belong to the jersey of their review, never to another.
   const reads =
     subject.kind === "team"

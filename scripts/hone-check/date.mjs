@@ -288,3 +288,22 @@ export async function bareDate(t) {
   await date.getByRole("button", { name: "Choose clips" }).waitFor();
   await capture(t, "stride-bare-date");
 }
+
+/** A scrimmage with clips: the still on top, each clip once in the list, and
+ * one count of the shifts on the whole page. */
+export async function clippedDate(t) {
+  const { page } = t;
+  await page.goto(dateUrl(false, `scrimmage-${dates[0]}`));
+  await page.locator(".hone-date__poster img").first().waitFor();
+  const clips = page
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: "Clips", exact: true }) })
+    .last();
+  assert.equal(await clips.getByRole("listitem").count(), 3);
+  const words = (await page.locator(".hone-date").textContent()) ?? "";
+  const counts = [...words.matchAll(/(\d+) shifts?\b/g)].map((m) => m[1]);
+  assert.ok(counts.length);
+  assert.equal(new Set(counts).size, 1, `Shifts: ${counts.join(", ")}`);
+  await capture(t, "date-clipped");
+  assert.deepEqual(t.errors, []);
+}
