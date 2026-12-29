@@ -103,9 +103,9 @@ const DAY = 86_400_000;
 // The bucket's own rule (bucket-rules.json) counts the same days. It may take a day longer to act, so this is 24 months less one.
 export const KEEP_DAYS = 729;
 // A saving that broke off can be taken up again for a week. After that it ends, also when the program never starts again.
-export const SAVING_DAYS = 7;
+const SAVING_DAYS = 7;
 // A copy on the Mac ends sooner than its film, because the bucket's rule does not reach it.
-export const MAC_DAYS = 30;
+const MAC_DAYS = 30;
 const SOON = 60_000;
 /** After so many nights in which it only ever silenced the machine, a film rests. */
 const QUIET = 3;
@@ -307,6 +307,8 @@ export type Learned = {
     | { what: "form"; part: Part; nights: number }
     /** So many nights in a row its teaching, its trial or its watch got no step further. */
     | { what: "teaching" | Beside["stage"]; part: Part; nights: number }
+    /** The yes of a number reader has waited three nights for its count. */
+    | { what: "uncounted" }
     /** On so many days in a row an exception stopped what belongs to this part. */
     | { what: "broken"; part: Part; nights: number }
     /** So many exam and choosing games count as without a head, since the bucket did not give it for days. */

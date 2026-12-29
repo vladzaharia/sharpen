@@ -111,7 +111,7 @@ export type Learned = {
         part?: Part;
         side?: "teach" | "choose" | "exam" | "trial" | "watch";
       }
-    /** A number reader has waited three days for its count. The app says this, not the store. */
+    /** A number reader has waited three days for its count. */
     | { what: "uncounted" }
     /** Game records whose summary could not be read for five nights. */
     | { what: "heads"; missing: number }
@@ -363,7 +363,10 @@ export class MachineNotes {
       night: null,
       stuck: null,
       ...said,
-      exceptions: [...(said?.exceptions ?? []), { what: "uncounted" }],
+      exceptions: [
+        ...(said?.exceptions ?? []).filter(({ what }) => what !== "uncounted"),
+        { what: "uncounted" },
+      ],
     };
   }
   /** Nothing where no store is bound, or it does not answer in time. A late answer is still kept. */

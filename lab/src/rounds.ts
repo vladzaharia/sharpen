@@ -44,6 +44,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 // rules.json and the rows here. The teaching program (video/teach) looks at the same rules again.
 
 const minute = 60_000;
+const DAY = 24 * 60 * minute;
 /** A turn is begun only with this much of the night left, and takes at most the other. */
 const TURN_NEEDS = 30 * minute;
 const TURN_MOST = 110 * minute;
@@ -300,7 +301,7 @@ export function nextSet(used: string[][], stock: string[]): string[] | null {
 /** So many games of one side are missing for a round. */
 type Lack = { side: Side | Beside["stage"]; needed: number };
 /** So long must games be missing before the page says so, but for exam games. */
-const SHORT = 14 * 24 * 60 * 60_000;
+const SHORT = 14 * DAY;
 
 /** The bars by the words of the teaching program, and what else ends a trial or a watch. */
 const BARS: Record<string, Bar> = {
@@ -872,8 +873,11 @@ export class Rounds {
       const row = this.row(name);
       const { part, onnx, onnx_bytes, form, form_bytes } = row;
       const rows = PARTS.flatMap((one) => this.rows(one));
+      // A way back is a switch too.
       const switches = rows.flatMap((one) =>
-        one.part === part && one.live_at !== null ? [one.live_at] : [],
+        one.part === part && one.live_at !== null
+          ? [one.live_at, one.back_at ?? 0]
+          : [],
       );
       const now = Date.now();
       const missing = missingOf(row, now, {
@@ -1016,13 +1020,11 @@ export class Rounds {
     });
   }
 
-  /** The number reader that has its yes and is not counted on the open test set of today. */
+  /** The number reader in its trial that is not counted on the open test set of today, from the first day on. */
   private toCount(): Answer["count"] {
     const row = this.rows("numbers").find(
-      ({ state, yes_at, share, count_cuts: cuts }) =>
-        state === "trial" &&
-        yes_at !== null &&
-        isEnough({ share, cuts }) === null,
+      ({ state, share, count_cuts: cuts }) =>
+        state === "trial" && isEnough({ share, cuts }) === null,
     );
     return row?.onnx && row.onnx_bytes
       ? { sha256: row.onnx, bytes: row.onnx_bytes }
@@ -2601,6 +2603,13 @@ export class Rounds {
         row.onnx,
       );
     this.leaveNets(row.onnx, row.net);
+    // Nobody asks again for what a network read that is no candidate any more and never was live.
+    this.letGo(
+      `kind = 'record' AND made_by NOT IN (
+         SELECT onnx FROM nets
+         UNION SELECT onnx FROM rounds WHERE state IN ('open', 'passed', 'trial') AND onnx IS NOT NULL
+         UNION SELECT net FROM beside WHERE counts IS NULL)`,
+    );
   }
 
   /** A game is taken out: in the same transaction as its film, nothing goes on that was made with it. */
@@ -2729,10 +2738,23 @@ export class Rounds {
             ? [{ what: "form", part, nights: last.form_nights }]
             : [];
         case "trial":
-        case "watch":
-          return last.still >= LATE
-            ? [{ what: last.state, part, nights: last.still }, ...lacks]
-            : lacks;
+        case "watch": {
+          const { state, yes_at, share, count_cuts: cuts } = last;
+          // Its yes waits for a count, and one of another set is none.
+          const isUncounted =
+            part === "numbers" &&
+            state === "trial" &&
+            yes_at !== null &&
+            Date.now() - yes_at >= LATE * DAY &&
+            isEnough({ share, cuts }) === null;
+          return [
+            ...(last.still >= LATE
+              ? [{ what: state, part, nights: last.still }]
+              : []),
+            ...(isUncounted ? [{ what: "uncounted" as const }] : []),
+            ...lacks,
+          ];
+        }
         case "open": {
           if (last.still >= LATE)
             return [{ what: "teaching", part, nights: last.still }];

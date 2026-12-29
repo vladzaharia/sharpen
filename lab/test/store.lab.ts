@@ -18,7 +18,7 @@ import { FIXED, NOT_ME } from "../../test/fixtures/thumb-rows";
 import rules from "../bucket-rules.json";
 import list from "../leagues.json";
 import { type Env, Ratings, Sheets } from "../src/index";
-import { KEEP_DAYS, MAC_DAYS, SAVING_DAYS } from "../src/lab";
+import { KEEP_DAYS } from "../src/lab";
 import { allowedUse, casesOf, type Rated } from "../src/ratings";
 import { KINDS, RATE_REASONS } from "../src/shape";
 
@@ -401,10 +401,10 @@ describe("the end date", () => {
       sha256: "0".repeat(64),
     });
     // It may be taken up again for a week.
-    vi.setSystemTime(NOW + SAVING_DAYS * DAY - 1);
+    vi.setSystemTime(NOW + 7 * DAY - 1);
     await runDurableObjectAlarm(lab());
     expect((await rows("films")).length).toBe(1);
-    vi.setSystemTime(NOW + SAVING_DAYS * DAY);
+    vi.setSystemTime(NOW + 7 * DAY);
     await runDurableObjectAlarm(lab());
     expect(await rows("films")).toEqual([]);
     expect(await rows("files")).toEqual([]);
@@ -779,7 +779,7 @@ describe("an upload that broke off", () => {
 
   it("goes on where it stopped, and one that is over is begun again", async () => {
     const { film, expiresAt } = await call("begin", { game: game(1) });
-    expect(expiresAt).toBe(NOW + SAVING_DAYS * DAY);
+    expect(expiresAt).toBe(NOW + 7 * DAY);
     const bytes = bytesOf("one whole game");
     const first = await listed(film, bytes);
     await send(`part/${film}/${first.file}/1`, bytes, "PUT");
@@ -808,9 +808,7 @@ describe("files on the Mac", () => {
 
   it("ends a copy after 30 days, or with its film", async () => {
     const { film } = await saved(1);
-    expect((await outside(film, "mac", "film")).expiresAt).toBe(
-      NOW + MAC_DAYS * DAY,
-    );
+    expect((await outside(film, "mac", "film")).expiresAt).toBe(NOW + 30 * DAY);
     vi.setSystemTime(NOW + (KEEP_DAYS - 3) * DAY);
     expect((await outside(film, "mac", "film")).expiresAt).toBe(
       NOW + KEEP_DAYS * DAY,

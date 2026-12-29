@@ -701,12 +701,15 @@ describe("the trial of a new network", { timeout: 60_000 }, () => {
     expect(await live()).toBe(await sha(CANDIDATE));
   });
 
-  it("asks for its count with its yes and not before, until it has it", async () => {
+  it("asks for its count from its first day on, until it has it", async () => {
     await trial(2, false);
     const own = { sha256: await sha(CANDIDATE), bytes: CANDIDATE.length };
+    // It only passed as yet.
     expect((await say()).count).toBeNull();
-    await pair("on");
-    expect((await say()).count).toBeNull();
+    await reading();
+    expect((await say()).count).toEqual(own);
+    await compare("on");
+    expect((await say()).count).toEqual(own);
     await pair("passed", YES);
     expect((await say()).count).toEqual(own);
     // Nobody answers for a month, and the store starts again: it still waits, and still asks.
@@ -765,6 +768,51 @@ describe("the trial of a new network", { timeout: 60_000 }, () => {
     expect(await live()).toBeUndefined();
     await idle();
     expect(await networks()).not.toContain(await sha(CANDIDATE));
+  });
+
+  it.each(["reading", "comparison"])(
+    "ends at once with a count that is too low, in the middle of a %s",
+    async (what) => {
+      await trial(1, false);
+      if (what === "comparison") await reading();
+      const program = what === "comparison" ? new Teacher() : new Reader();
+      const courier = await taken(program);
+      await courier.begin();
+      await courier.until(() => !!program.order);
+      await say(await counted(16.7));
+      expect(await round()).toMatchObject({
+        state: "failed",
+        word: "open",
+        yes_at: null,
+      });
+      if (program instanceof Teacher) await program.says(counts("passed", YES));
+      else await program.finish();
+      await courier.until(free);
+      expect(await round()).toMatchObject({ state: "failed", yes_at: null });
+      expect(await rows("beside")).toEqual([]);
+      expect(await files("record")).toEqual([]);
+      await idle();
+      expect(await networks()).not.toContain(await sha(CANDIDATE));
+    },
+  );
+
+  it("is named when its yes has waited three nights for a count, also with one of another set", async () => {
+    await trial(2, false);
+    await pair("on");
+    await pair("passed", YES);
+    const { counted: right } = await counted();
+    const named = { what: "uncounted" };
+    const { yes_at } = await round();
+    vi.setSystemTime(Number(yes_at) + 3 * DAY - 1);
+    expect((await learned()).exceptions).not.toContainEqual(named);
+    vi.setSystemTime(Number(yes_at) + 3 * DAY);
+    expect((await learned()).exceptions).toContainEqual(named);
+    // Counted by the release before.
+    await sql(`UPDATE rounds SET share = 20, count_cuts = ?`, CUTS - 1);
+    expect((await learned()).exceptions).toContainEqual(named);
+    await say({ counted: right });
+    expect(await round()).toMatchObject({ state: "watch" });
+    expect((await learned()).exceptions).not.toContainEqual(named);
   });
 
   it("is counted enough at the lowest share itself", async () => {

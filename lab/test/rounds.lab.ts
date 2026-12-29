@@ -345,9 +345,7 @@ describe("a round of teaching", () => {
       { what: "teaching", part: "numbers", nights: 3 },
       NO_PUCK,
     ]);
-    // One that comes to its end is no headway yet: the turn after it is.
     await second();
-    await turn({ state: "goes on" }, { "state-2": "two" });
     expect(await round()).toMatchObject({ still: 0 });
   }, 60_000);
 
@@ -495,6 +493,29 @@ describe("a round of teaching", () => {
     // Its games have taught, so no other is due.
     await idle();
   });
+
+  it.each(["nothing", "failed"])(
+    "leaves no second reading behind when it ends with %s",
+    async (state) => {
+      await turn(await wants("wants reading", [CHOOSE]), {
+        ...lessons,
+        ...laid,
+        "state-1": "one",
+      });
+      await second();
+      const again = async () =>
+        (await rows("files")).filter(({ kind }) => kind === "record");
+      expect(await again()).toHaveLength(2);
+      await turn({ state: "goes on" }, { "state-2": "two" });
+      expect(await again()).toHaveLength(2);
+      const bars = { ...BARS, "the open exam": false };
+      await turn(
+        state === "failed" ? { state, bars, taught_on: [] } : { state },
+      );
+      expect(await round()).toMatchObject({ state });
+      expect(await again()).toEqual([]);
+    },
+  );
 
   it("ends in the same moment as a game of it is taken out", async () => {
     await turn({ state: "goes on" }, { ...laid, "state-1": "state one" });

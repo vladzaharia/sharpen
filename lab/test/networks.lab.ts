@@ -304,6 +304,24 @@ describe("which network is live", () => {
     vi.setSystemTime(NOW + 14 * DAY);
     expect(of(await say())?.net.sha256).toBe(B);
   });
+
+  it("counts a way back like a switch for the next of its part, and holds up no way back", async () => {
+    await watched();
+    vi.setSystemTime(NOW + 5 * DAY);
+    await move((rounds) => rounds.back("numbers", "trial"));
+    expect(await round("numbers-1")).toMatchObject({ state: "back" });
+    vi.setSystemTime(NOW + 18 * DAY);
+    await say();
+    await trial("numbers-2", B);
+    expect(await switchTo("numbers-2")).toBe("days");
+    // That of the other part waits for nothing.
+    await floorEntered("puck");
+    await trial("puck-1", C, PUCK_FLOOR);
+    expect(await switchTo("puck-1")).toBeNull();
+    await move((rounds) => rounds.held("puck"));
+    vi.setSystemTime(NOW + 19 * DAY);
+    expect(of(await say())?.net.sha256).toBe(B);
+  });
 });
 
 describe("what a switch waits for", () => {
