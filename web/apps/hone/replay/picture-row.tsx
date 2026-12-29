@@ -1,7 +1,6 @@
 import { ChevronDown } from "lucide-react";
 import type { ReactNode } from "react";
 import { FullScreenButton } from "../full-screen";
-import { replayClock } from "./clock";
 import { OnWhom } from "./ice-row";
 import type { Opened } from "./keys";
 import type { Desk } from "./use-desk";
@@ -42,14 +41,6 @@ export function PictureRow({
   return (
     <div className="hone-room__pictures">
       {children}
-      {covered && (
-        <time
-          className="hone-room__pictures-clock"
-          dateTime={`PT${desk.state.seconds.toFixed(3)}S`}
-        >
-          {replayClock(desk.state.seconds)}
-        </time>
-      )}
       {camera ? (
         <span className="hone-room__camera" ref={camera} />
       ) : (

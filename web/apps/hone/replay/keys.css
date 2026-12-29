@@ -203,7 +203,6 @@
     --icon-stroke: 3;
   }
   .hone-keys__clock {
-    display: var(--clock-display, block);
     margin-left: 9px;
     font: 850 1.375rem / 1 var(--heading);
     font-stretch: 78%;
@@ -575,11 +574,6 @@
       padding: 0 4px;
     }
   }
-  @media (max-width: 349px) {
-    .hone-keys__clock {
-      display: none;
-    }
-  }
   @media (min-width: 48em) {
     .hone-keys__clock {
       font-size: min(1.5rem, 28px);
@@ -623,33 +617,52 @@
     }
   }
   @container (max-width: 435px) {
-    .hone-keys:has([data-passing]) .hone-keys__clock {
-      font-size: 1.0625rem;
-      margin-left: 3px;
+    /* The same place and size over every picture. */
+    .hone-keys .hone-keys__clock {
+      font-size: 1.125rem;
+      margin-left: 4px;
     }
     .hone-keys:has([data-passing]) .hone-keys__pace {
       display: none;
     }
     .hone-keys:has([data-passing]) .hone-keys__again {
-      padding: 0 4px;
+      padding: 0 1px;
       margin-right: 0;
     }
-    .hone-keys:has([data-passing]) .hone-keys__play {
+    .hone-keys .hone-keys__play {
       width: 48px;
     }
   }
-  @container (max-width: 395px) {
-    .hone-keys__console:has(.hone-room__pictures-clock) {
-      --clock-display: none;
+  @container (max-width: 372px) {
+    .hone-keys .hone-keys__play {
+      width: 44px;
+    }
+    .hone-keys .hone-keys__clock {
+      font-size: 1.0625rem;
+      margin-left: 2px;
+    }
+    .hone-keys:has([data-passing]) .hone-keys__trails {
+      width: 44px;
+    }
+  }
+  @container (max-width: 356px) {
+    .hone-keys .hone-keys__clock {
+      font-size: 1rem;
+      margin-left: 0;
+    }
+    .hone-keys:has([data-passing]) .hone-keys__again {
+      font-size: min(1rem, 16px);
     }
   }
   @media (max-width: 349px) {
-    .hone-keys:has([data-passing]) .hone-keys__play {
+    .hone-keys .hone-keys__again {
+      padding: 0 1px;
+    }
+    .hone-keys .hone-keys__trails {
       width: 44px;
     }
-    .hone-keys:has([data-passing]) .hone-keys__again {
-      padding-inline: 1px;
-      font-size: min(1rem, 16px);
+    .hone-keys:has([data-passing]) .hone-keys__clock {
+      display: none;
     }
   }
   /* On its side the whole screen is the film. The keys lie over it in the

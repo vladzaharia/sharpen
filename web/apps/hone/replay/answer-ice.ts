@@ -197,16 +197,24 @@ export function boardOf(play: Play, frame: Frame) {
   const x = left + (width - left - right) / 2 - ((x0 + x1) / 2) * feet;
   const middle = rise + (height - rise) / 2 - tan * x - ((y0 + y1) / 2) * feet;
   const slack = (height - rise - roomOf(size) - (y1 - y0) * feet) / 2;
-  // A board that would only show as a sliver under the cut goes out of sight.
+  // The rink begins under the cut: its board goes up out of sight as far as
+  // everybody still fits, and the ice reaches there over what is left. Under a
+  // small one there is no head, so its board stays.
   const over = middle + 5;
   const under = height - (middle + ice[1] * feet) + 5;
   const y =
     middle +
-    (over > 0 && over < rise + 5 && over <= slack
-      ? -over
+    (over > 0 && (!small || (over < rise + 5 && over <= slack))
+      ? -Math.max(0, Math.min(over, slack, small ? over : 5 - under))
       : under > 0 && under < rise + 5 && under <= slack
         ? under
         : 0);
+  const more = small ? 0 : Math.max(0, y + 5);
+  // A rink smaller than the picture has no board below either.
+  const less =
+    small || ice[1] * feet >= height
+      ? 0
+      : Math.max(0, height + 5 - y - ice[1] * feet);
   const place = ([a, b]: Point): Point => [x + a * feet, y + b * feet];
   const radius = (role: Role) => (size * role.scale) / 2;
 
@@ -304,6 +312,9 @@ export function boardOf(play: Play, frame: Frame) {
     size,
     feet,
     ice,
+    /** How far the ice is drawn on above and below its own boards. */
+    more,
+    less,
     place,
     at,
     /** The way of the puck as it is drawn, so its trail ends in it. */

@@ -15,7 +15,7 @@ import {
   type PracticeActions,
   usePractice,
 } from "./film-practice";
-import { stack } from "./lines";
+import { headline, stack } from "./lines";
 import { replayClock } from "./timeline";
 import type { Desk } from "./use-desk";
 import { usePlayhead } from "./use-playhead";
@@ -48,9 +48,10 @@ export function Name({
 /** What to watch for, as large as it fits. */
 function Cue({ children }: { children: string }) {
   const wide = useWide();
+  const words = headline(children);
   const lines = useMemo(
-    () => (wide ? stack(children, 350, 230) : stack(children, 358, 118)),
-    [wide, children],
+    () => (wide ? stack(words, 350, 230) : stack(words, 358, 118)),
+    [wide, words],
   );
   return <Poster as="h2" lines={lines} cap={wide ? 0.2 : 0.12} />;
 }

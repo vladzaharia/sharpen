@@ -1,4 +1,5 @@
 import {
+  Binoculars,
   ChevronDown,
   Film,
   ListChecks,
@@ -277,7 +278,7 @@ export function Opponent({
             )}
             {surface.visit && (
               <Action
-                sign={<Film />}
+                sign={<Binoculars />}
                 onClick={() =>
                   surface.visit?.({ page: "video", detail: "scouting" })
                 }
@@ -323,10 +324,12 @@ export function Opponent({
 
 /** Names the club, and opens the others. */
 const Who = ({ name, onClick }: { name: string; onClick(): void }) => (
-  <button type="button" className="hone-prep__who" onClick={onClick}>
-    {name} <span>Opponents</span>
-    <ChevronDown aria-hidden />
-  </button>
+  <div className="hone-prep__who">
+    <b>{name}</b>
+    <Button onClick={onClick}>
+      Opponents <ChevronDown aria-hidden />
+    </Button>
+  </div>
 );
 
 /** Two or three games stand side by side; more of them are a list. */

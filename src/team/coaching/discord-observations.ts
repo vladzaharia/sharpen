@@ -24,7 +24,7 @@ type Note = {
   text: string;
   key: string;
 };
-const unavailable = "Observation unavailable.";
+const unavailable = "Play unavailable.";
 const clock = (at: number) => filmClock(Math.floor(at + 1e-7));
 
 // In their private training menu a player can review their own spacing.
@@ -75,7 +75,13 @@ export function observationButtons(
     (n) => !team || n.number === undefined,
   );
   return choice
-    ? [c.button("scrim-note", "Observations", `${session.date}.${choice.key}`)]
+    ? [
+        c.button(
+          "scrim-note",
+          choice.number === undefined ? "Team positioning" : "Your positioning",
+          `${session.date}.${choice.key}`,
+        ),
+      ]
     : [];
 }
 
@@ -115,7 +121,7 @@ export function observationAction(c: Training, action: string) {
     rows.push(
       c.select(
         "scrim-note",
-        "Pick an observation",
+        "Pick a play",
         notes.slice(from, from + 25).map((n) => ({
           label: `${spacingCues[n.kind].title}, ${clock(n.at)}`,
           description:
@@ -137,7 +143,7 @@ export function observationAction(c: Training, action: string) {
           ? [
               c.button(
                 "scrim-note",
-                "Previous observations",
+                "Previous plays",
                 `${session.date}.${before.key}`,
               ),
             ]
@@ -146,7 +152,7 @@ export function observationAction(c: Training, action: string) {
           ? [
               c.button(
                 "scrim-note",
-                "More observations",
+                "More plays",
                 `${session.date}.${after.key}`,
               ),
             ]
@@ -170,7 +176,7 @@ export function observationAction(c: Training, action: string) {
     ),
   );
   const label =
-    item.number === undefined ? "Team observation" : "Your positioning";
+    item.number === undefined ? "Team positioning" : "Your positioning";
   const response = c.page(
     `${label}, ${dayLabel(session.startsAt, Date.now() / 1000)}`,
     [

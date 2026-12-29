@@ -1,4 +1,4 @@
-import { PersonStanding, Plus } from "lucide-react";
+import { ExternalLink, PersonStanding, Plus } from "lucide-react";
 import { useState } from "react";
 import {
   Button,
@@ -11,6 +11,7 @@ import {
   Switch,
   TextField,
 } from "../../../../packages/ui/src";
+import { midLine } from "../../../../src/copy";
 import type { ExerciseId } from "../../../../src/training/away/catalog";
 import {
   exerciseLabel,
@@ -143,7 +144,7 @@ export function PickExercise({
                     ? []
                     : [exerciseLabel(x)]),
                   whole(workload(x)),
-                  whole(equipmentLabel(x.equipment)),
+                  whole(midLine(equipmentLabel(x.equipment))),
                 ].join(", ")}
                 action={
                   <Button
@@ -337,9 +338,14 @@ export function ViewExercise({
         <Group name="On the ice">
           <p>{x.why}</p>
         </Group>
-        <a href={x.source} target="_blank" rel="noreferrer">
-          Exercise guide
-        </a>
+        <RowList label="Source" cells={{ fact: true }}>
+          <ListRow
+            open={<a href={x.source} target="_blank" rel="noreferrer" />}
+            name="Exercise guide"
+            meta={new URL(x.source).host.replace(/^(www|cdn)\./, "")}
+            fact={<ExternalLink aria-hidden />}
+          />
+        </RowList>
       </div>
     </Task>
   );

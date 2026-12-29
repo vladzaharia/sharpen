@@ -143,6 +143,8 @@
     --muted: var(--film-dim);
     flex: 1;
     display: grid;
+    /* The large words keep their height where the page scrolls inside. */
+    grid-auto-rows: max-content;
     align-content: start;
     gap: var(--space-sm);
     margin-bottom: calc(-24px - var(--nav, 0px) - var(--safe-bottom));
@@ -173,8 +175,8 @@
     background: var(--film);
     clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
   }
-  /* A still drawing has no script that fits the words to the field. */
-  .hone-room__broke .er__page {
+  /* "Couldn’t load the replay" is set a little larger than its count of letters. */
+  .hone-room__broke .er[data-m="24"] .er__page {
     --n: 11.4;
     --m: 20;
   }
@@ -218,6 +220,8 @@
     .hone-room__games button:hover {
       --over: color-mix(in srgb, currentcolor 9%, transparent);
       background: var(--over);
+      /* The field reaches past the words, as the mark of the current row does. */
+      box-shadow: 12px 0 0 var(--over);
     }
   }
   .hone-room__name-press {
@@ -706,6 +710,10 @@
       overflow-y: auto;
       padding-inline: 28px;
     }
+    /* The words and the way on are whole on the first screen: the strip takes the rest. */
+    .hone-room__none > .hone-art--bare {
+      block-size: calc(clamp(40px, 100dvh - 770px, 300px) + var(--up));
+    }
     .hone-room__modes:is(.hone-room *) {
       margin-inline: -10px;
       padding-inline: 0;
@@ -957,21 +965,8 @@
     height: 48px;
     padding: 0 var(--edge) 0 calc(var(--pad) - 10px);
   }
-  .hone-room__pictures-clock {
-    display: none;
-    margin-left: auto;
-    font: 850 1.0625rem / 1 var(--heading);
-    font-stretch: 78%;
-    font-variant-numeric: tabular-nums;
-    padding-inline: 5px;
-  }
   @container (max-width: 395px) {
-    .hone-room__pictures-clock {
-      display: block;
-    }
-    .hone-room__pictures
-      .hone-room__pictures-clock
-      + button.hone-room__pictures-angle {
+    .hone-room__pictures button.hone-room__pictures-angle:disabled {
       display: none;
     }
   }

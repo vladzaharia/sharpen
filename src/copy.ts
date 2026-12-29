@@ -1537,6 +1537,7 @@ export const OPEN_ICE = "Open ice";
 export const SCRIMMAGES = "Scrimmages";
 export const REVIEWED_CLIPS = "Reviewed clips";
 export const GAME_REPLAYS = "Game replays";
+export const GAME_FILM = "Game film";
 export const GAME_PREP = "Game prep";
 export const OPPONENT_BRIEF = "Opponent brief";
 export const PLAYER_COACHING = "Player coaching";

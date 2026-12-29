@@ -24,7 +24,7 @@ import { useSide } from "../../../shell/area";
 import { PageBack } from "../../../shell/back";
 import { usePane } from "../../../shell/frame";
 import { Place } from "../../../shell/place";
-import { Touches } from "../../../shell/side";
+import { Task, Touches } from "../../../shell/side";
 import { Styles } from "../../../shell/styles";
 import { Failure } from "../../../ui";
 import { useCurrentPage } from "../../../use-current-page";
@@ -34,6 +34,7 @@ import costStyles from "../cost-sheet.css?url";
 import type { Payer } from "../credit-view";
 import { plusPaint } from "../film";
 import { FilmStyles } from "../film/styles";
+import { PlusMark } from "../mark";
 import { failure } from "../video/api";
 import { iceAction, iceQuery, listed, type Scope } from "./api";
 import styles from "./ice.css?url";
@@ -201,7 +202,10 @@ function Workspace(props: Props) {
       });
   }, [events, refresh, currentPage]);
 
+  const [choosing, choose] = useState(false);
+
   function pick(id: string) {
+    choose(false);
     if (locked.current || (review && !already) || !currentPage()) return;
     if (session === id) {
       details.current?.focus();
@@ -390,6 +394,9 @@ function Workspace(props: Props) {
               payers={payers}
               news={news}
               already={already ? () => show(undefined) : undefined}
+              onName={
+                !pane && events.length > 1 ? () => choose(true) : undefined
+              }
               analyze={() => void act("preview")}
               camera={() => props.camera(event.id)}
               play={(print, start) => void act("watch", print, start)}
@@ -463,6 +470,16 @@ function Workspace(props: Props) {
         <Touches of="hone.ice" title={OPEN_ICE} paint={plusPaint} beside>
           {list || <Pending />}
         </Touches>
+      )}
+      {!pane && choosing && (
+        <Task
+          title="Sessions"
+          paint={plusPaint}
+          sign={<PlusMark />}
+          onClose={() => choose(false)}
+        >
+          {list}
+        </Task>
       )}
     </>
   );

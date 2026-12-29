@@ -168,7 +168,7 @@ export function ExercisePage({ x: move, ...room }: Room & { x: Exercise }) {
           </ul>
         </Group>
         <Past x={x} {...room} />
-        <RowList label="Source">
+        <RowList label="Source" cells={{ fact: true }}>
           <ListRow
             open={<a href={x.source} target="_blank" rel="noreferrer" />}
             name="Exercise guide"
