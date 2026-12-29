@@ -1649,6 +1649,13 @@ export async function operatorReads(page) {
           failures: [],
           reading: now - 3600 * 1000,
         },
+        networks: {
+          word: "itself",
+          parts: [
+            { part: "numbers", learned: false },
+            { part: "puck", learned: false },
+          ],
+        },
       },
     ],
     [
