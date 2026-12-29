@@ -132,11 +132,11 @@
     gap: 10px;
     max-inline-size: 40rem;
   }
-  .hone-date__told :is(h3, p) {
+  .hone-date__told :is(h2, h3, p) {
     margin: 0;
     text-wrap: pretty;
   }
-  .hone-date__told h3 {
+  .hone-date__told :is(h2, h3) {
     font: 850 1.5rem / 1.1 var(--heading);
     font-stretch: 78%;
   }

@@ -128,28 +128,27 @@ function Night({
         <Rows label="Goals" plain small>
           {steps.map((step) => {
             const from = plays.get(step.key);
+            const name = !step.ours
+              ? them
+              : isNamed(step.ours.scorer)
+                ? step.ours.scorer
+                : "Goal";
+            const score = step.score?.join("–");
             return (
               <Row
                 key={step.key}
                 item={step.key}
-                name={
-                  step.ours
-                    ? isNamed(step.ours.scorer)
-                      ? step.ours.scorer
-                      : "Goal"
-                    : them
-                }
+                name={name}
+                says={["Watch", name, score].filter(Boolean).join(" ")}
                 fact={timeOf(step)}
                 end={
                   <span className="hone-date__goal">
                     {film && (
                       <i data-on={from === undefined ? undefined : ""}>
-                        {from !== undefined && (
-                          <Play role="img" aria-label="Watch" />
-                        )}
+                        {from !== undefined && <Play aria-hidden />}
                       </i>
                     )}
-                    {step.score?.join("–")}
+                    {score}
                   </span>
                 }
                 onOpen={from === undefined ? undefined : () => onWatch(from)}

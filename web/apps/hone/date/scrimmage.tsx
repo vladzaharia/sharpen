@@ -295,7 +295,6 @@ export function Jersey({
   );
 }
 
-/** Leads to a jersey. One that nothing else is known of is only told. */
 /** The dates of one jersey. A matching number on another date can belong to a
  * different skater, so one's own goes by the number one wore that day. */
 export function jerseyDates(

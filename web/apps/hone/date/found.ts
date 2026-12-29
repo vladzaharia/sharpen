@@ -4,7 +4,7 @@ import {
   type ReplayGoal,
   validGoals,
 } from "../../../../src/team/coaching/replay-goals";
-import { endpoint, request } from "../../../client";
+import { ApiError, endpoint, request } from "../../../client";
 import type { RecapStep } from "../../gameday/recap-words";
 
 /** Where the goals of the score sheet play on the film, by the key of the goal.
@@ -42,20 +42,27 @@ export function useFoundGoals(
   const { data } = useQuery({
     queryKey: ["hone-goals", guild, team, staff, replay?.id],
     queryFn: async ({ signal }) => {
-      const answer = await request(
-        endpoint(`/api/${staff ? "gameday" : "player"}/hone/replay`, guild, {
-          team,
-          id: replay?.id,
-          goals: 1,
-        }),
-        { signal },
-        guild,
-      );
-      const goals: unknown = await answer.json();
-      return validGoals(goals, replay?.seconds ?? 0) ? goals : [];
+      try {
+        const answer = await request(
+          endpoint(`/api/${staff ? "gameday" : "player"}/hone/replay`, guild, {
+            team,
+            id: replay?.id,
+            goals: 1,
+          }),
+          { signal },
+          guild,
+        );
+        const goals: unknown = await answer.json();
+        return validGoals(goals, replay?.seconds ?? 0) ? goals : [];
+      } catch (error) {
+        // A film of a part of the game has no goals to tell.
+        if (error instanceof ApiError && error.status === 404) return [];
+        throw error;
+      }
     },
     enabled: replay?.kind === "game" || replay?.kind === "playoff",
     retry: false,
+    staleTime: 3_600_000,
   });
   return data;
 }

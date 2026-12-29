@@ -23,6 +23,7 @@ export function Report({
   review,
   findings,
   habit,
+  team,
   busy,
   pick,
   leave,
@@ -33,12 +34,14 @@ export function Report({
   /** Every habit of this date. The one on top is told there. */
   findings: Finding[];
   habit?: Metric;
+  /** Of everyone: the goalies' habits stand beside the skaters'. */
+  team?: boolean;
   busy: boolean;
   pick: (habit: Metric) => void;
   leave: (visit: Visit) => void;
 }) {
   const open = findings.find((f) => f.key === habit);
-  const role = review?.role ?? (open && roleOf(open));
+  const role = team ? undefined : (review?.role ?? (open && roleOf(open)));
   const others = findings.filter(
     (f) => f !== open && (!role || roleOf(f) === role),
   );
@@ -49,6 +52,7 @@ export function Report({
   if (!review && !lists.length) return null;
   const { plan, drill = -1 } = review ?? {};
   const setup = coachingSetup(drill);
+  const Heading = plan ? "h3" : "h2";
   const x = previewDrill(drill);
   // The drill on top is not offered a second time.
   const same =
@@ -105,7 +109,7 @@ export function Report({
         <div className="hone-date__told">
           {lists.map(({ name, items }) => (
             <div key={name}>
-              <h3>{name}</h3>
+              <Heading>{name}</Heading>
               <Rows label={name} plain small>
                 {items.map((f) => (
                   <Row

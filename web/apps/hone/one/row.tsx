@@ -41,6 +41,8 @@ export type RowProps = {
   /** On the lower edge of the still: "0:48", "3 of 5". */
   tab?: ReactNode;
   name: string;
+  /** Says what a press does, where the name alone does not. It holds the name. */
+  says?: string;
   fact?: ReactNode;
   /** At the end of the line, and small beneath it. */
   end?: ReactNode;
@@ -60,6 +62,7 @@ export function Row({
   still,
   tab,
   name,
+  says,
   fact,
   end,
   note,
@@ -95,6 +98,7 @@ export function Row({
           <button
             type="button"
             data-return={back}
+            aria-label={says}
             aria-current={here ? "true" : undefined}
             onClick={onOpen}
           />

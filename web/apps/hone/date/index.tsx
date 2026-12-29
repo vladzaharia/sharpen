@@ -540,6 +540,7 @@ export function DatePage(props: Props) {
   const told = !done && (half === "todo" || !habit) && (
     <Report
       {...{ data, staff, habit, busy, leave }}
+      team={subject.kind === "team"}
       review={model.review}
       findings={model.findings}
       pick={(detail) => {
@@ -554,7 +555,8 @@ export function DatePage(props: Props) {
   const film =
     !session && !done && model.review ? filmFacts(model.review) : undefined;
   const venue =
-    !session && [data.next, data.last].find((g) => g?.id === game)?.rink;
+    !session &&
+    (row ?? [data.next, data.last].find((g) => g?.id === game))?.rink;
   const { met, notes } = benchOf(data, staff, subject, game);
   const rest = (
     <>
@@ -631,7 +633,7 @@ export function DatePage(props: Props) {
         ]}
       />
       {notes.length > 0 && (
-        <details className="hone-date__guides">
+        <details key={game} className="hone-date__guides">
           <summary>
             <NotebookPen aria-hidden />
             Game notes
@@ -650,7 +652,11 @@ export function DatePage(props: Props) {
       )}
       {venue && <EventRink rink={venue} />}
       {drill !== undefined && half === "todo" && (
-        <details className="hone-date__guides" onToggle={stopPlayback}>
+        <details
+          key={`${game}.${drill}`}
+          className="hone-date__guides"
+          onToggle={stopPlayback}
+        >
           <summary>
             <BookOpen aria-hidden />
             Videos and guides
@@ -940,7 +946,9 @@ export function DatePage(props: Props) {
           </Jersey>
         )}
         {league && cloneElement(league, { part: clip ? "all" : "lists" })}
-        {film && <SharedIce overlaps={film.overlaps} />}
+        {film && (
+          <SharedIce key={reportKey(subject, game)} overlaps={film.overlaps} />
+        )}
         {read && (
           <Skating
             {...{ reads, read, busy }}

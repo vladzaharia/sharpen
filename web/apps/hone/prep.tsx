@@ -197,7 +197,12 @@ function Sheet({
 /** Where the played games are looked at: the last one first, with what held. */
 export function After({ surface, game }: { surface: Surface; game?: string }) {
   const { data, open, visit } = surface;
-  const last = data.last?.id === game ? undefined : data.last;
+  const played = data.last?.id !== game && data.last;
+  // Only another club's game has a page of its own after it.
+  const last =
+    played && played.kind !== "practice" && played.kind !== "scrimmage"
+      ? played
+      : undefined;
   const to = <ChevronRight aria-hidden />;
   return (
     <Part name="After the game">

@@ -86,3 +86,11 @@ it("offers the practice of a report only to the player it is about", () => {
     "Practice this report",
   );
 });
+
+it("keeps the habits of goalies and skaters on the date of a team", () => {
+  const findings = [finding("postSeal", 1), finding("retrieval", 4)];
+  const one = draw({ habit: "postSeal", findings });
+  const all = draw({ habit: "postSeal", findings, team: true });
+  expect(one).toBe("");
+  expect(all).toContain("<h2>Keep doing</h2>");
+});
