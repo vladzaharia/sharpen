@@ -43,6 +43,7 @@ import { BareIce, HabitMap, HabitSign } from "./prep-rink";
 import { Ticks } from "./prep-ticks";
 import {
   chosen,
+  filmless,
   type Job,
   keeperOf,
   place,
@@ -282,7 +283,7 @@ function Habit({
   const drill = drillFor(finding.key);
   const todo = whatToDo(shown, Boolean(drill));
   const filmed = (side === "film" || side === "do") && shown;
-  const none = read.subject.kind === "scout" && !finding.hits;
+  const none = filmless(read);
   // The rows say how often; without them the line does.
   const line = !counted && (filmed || !rows) && (
     <p className="hone-prep__sample">

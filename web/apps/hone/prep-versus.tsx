@@ -17,6 +17,7 @@ import { BareIce } from "./prep-rink";
 import { Dates, Reports, scoutGames } from "./prep-scout";
 import {
   chosen,
+  filmless,
   firstOpponent,
   out,
   type Read,
@@ -310,7 +311,7 @@ export function Match({
           </span>
         </p>
       )}
-      {drill && (
+      {drill && shown && !filmless(shown) && (
         <Start
           drill={drill.x}
           label="Practice from film"
