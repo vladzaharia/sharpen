@@ -126,6 +126,34 @@ describe("the list of networks a job takes", () => {
     ]);
   });
 
+  it("never leaves the released network out, names it, and lets a good run clear it", async () => {
+    const released = {
+      ...numbers,
+      net: { ...numbers.net, sha256: manifest.numbers.live },
+    };
+    await asks(answer(released));
+    said.length = 0;
+    const ran = (job: string, word: string) =>
+      coordinator().netsRan(job, {
+        nets: [released],
+        said: { numbers: word },
+      });
+    const named = async () => (await coordinator().learned())?.exceptions;
+    await ran("1", "failed");
+    await ran("2", "failed");
+    expect(await coordinator().netsNow()).toEqual([released]);
+    expect(said.at(-1)?.failed).toEqual([
+      { part: "numbers", sha256: released.net.sha256, inRow: 2 },
+    ]);
+    expect(await named()).toContainEqual({ what: "released", part: "numbers" });
+    await ran("3", released.net.sha256);
+    expect((await named()) ?? []).not.toContainEqual(
+      expect.objectContaining({ what: "released" }),
+    );
+    // This store answers for the list alone.
+    expectLogs("film_learning_failed");
+  });
+
   it("counts a judge that failed, and never one that had nothing to read", async () => {
     await asks(answer(judge));
     const ran = (job: string, part: "failed" | "nothing") =>

@@ -287,6 +287,12 @@ class HandoverTests(unittest.TestCase):
             check.side_effect = formcheck.Unfit("answers differ")
             self.assertEqual(self.put(data, want, "numbers", file, of), 400)
             self.assertIsNone(weights.form_of(folder, "numbers", of))
+            # A hang or a chip that opens nothing is no verdict on the form.
+            for error in (TimeoutError(), chip._Failed()):
+                check.side_effect = error
+                self.assertEqual(self.put(data, want, "numbers", file, of), 503)
+                self.assertIsNone(weights.form_of(folder, "numbers", of))
+                self.assertEqual(list(folder.glob("*.part")), [])
             check.side_effect = None
             self.assertEqual(self.put(data, want, "numbers", file, of), 204)
         check.assert_called_with(CUTS, data)

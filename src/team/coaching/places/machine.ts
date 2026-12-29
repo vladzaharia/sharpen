@@ -115,6 +115,8 @@ export type Learned = {
       }
     /** A number reader has waited three days for its count. */
     | { what: "uncounted" }
+    /** The released network itself failed twice in a row. */
+    | { what: "released"; part: Part }
     /** Game records whose summary could not be read for five nights. */
     | { what: "heads"; missing: number }
   )[];
@@ -370,18 +372,25 @@ export class MachineNotes {
     const asked = this.#uncounted();
     const overdue = asked && Date.now() - asked.since >= uncountedAfter;
     const wanted = [asked, this.#releasedUncounted()];
-    if (
-      !overdue &&
-      !wanted.some((file) => file && this.#tries(file.sha256)?.gave)
-    )
-      return said;
+    const uncounted =
+      overdue || wanted.some((file) => file && this.#tries(file.sha256)?.gave);
+    const released = this.#failed().filter(
+      (f) => f.inRow >= failedTwice && f.sha256 === manifest[f.part].live,
+    );
+    if (!uncounted && !released.length) return said;
     return {
       night: null,
       stuck: null,
       ...said,
       exceptions: [
-        ...(said?.exceptions ?? []).filter(({ what }) => what !== "uncounted"),
-        { what: "uncounted" },
+        ...(said?.exceptions ?? []).filter(
+          ({ what }) => !uncounted || what !== "uncounted",
+        ),
+        ...(uncounted ? [{ what: "uncounted" as const }] : []),
+        ...released.map(({ part }) => ({
+          what: "released" as const,
+          part: part === "numbers" ? part : ("puck" as const),
+        })),
       ],
     };
   }
@@ -456,8 +465,14 @@ export class MachineNotes {
     return done?.sha256 === sha256 && done.set === openSet.sha256;
   }
   #uncounted() {
-    const asked = this.#storage.kv.get<Asked>("count-asked");
-    return asked && !this.#isCounted(asked.sha256) ? asked : undefined;
+    let asked = this.#storage.kv.get<Asked>("count-asked");
+    if (!asked || this.#isCounted(asked.sha256)) return;
+    // A release brought another set before the store asked again: the wait is new.
+    if (asked.set !== openSet.sha256) {
+      asked = { ...asked, set: openSet.sha256, since: Date.now() };
+      this.#storage.kv.put("count-asked", asked);
+    }
+    return asked;
   }
   /** The released number reader, and the mark of the release it was counted in. */
   #released() {
@@ -542,7 +557,9 @@ export class MachineNotes {
     if (this.netsWord() === "released") return [];
     const failed = this.#failed();
     return (checked(this.#storage.kv.get("networks")) ?? []).filter(
-      ({ part, net }) =>
+      ({ part, net, floor }) =>
+        // Nothing stands in for the released one: it stays, and a good run clears it.
+        net.sha256 === floor ||
         !failed.some(
           (f) =>
             f.part === part &&

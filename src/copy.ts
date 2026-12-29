@@ -2642,6 +2642,9 @@ export const NETWORKS_WORD = {
 /** What a network reads, on the film page. */
 export const NETWORK_PART = { numbers: "Numbers", puck: "Puck" } as const;
 
+/** The network a release carries failed twice in a row, after the part's name. */
+export const NETWORK_RELEASED_FAILING = "released network failing";
+
 /** Why a new network did worse than the one before it. */
 export const NETWORK_WORSE = {
   answered: "fewer sure numbers",
