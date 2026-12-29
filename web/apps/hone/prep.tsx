@@ -1,55 +1,27 @@
-import {
-  Binoculars,
-  Film,
-  Flag,
-  ListChecks,
-  Swords,
-  TrafficCone,
-  Tv,
-} from "lucide-react";
-import {
-  Action,
-  Actions,
-  Button,
-  ListRow,
-  RowList,
-  SegmentTime,
-  Strip,
-} from "../../../packages/ui/src";
+import { ChevronRight, Film, ListPlus, Maximize, Tv } from "lucide-react";
+import { Button } from "../../../packages/ui/src";
 import { paintProps } from "../../../packages/ui/src/paint";
 import {
   benchReads,
-  directGames,
   forGame,
   sharedCounters,
 } from "../../../src/team/coaching/reads";
 import type { Metric } from "../../../src/team/coaching/topics";
 import type { HoneGame } from "../../../src/team/coaching/view";
-import { useTop } from "../../shell/stage";
-import { clock, dayLabel, plural } from "../../team/format";
-import { HowTheyPlay } from "./how-they-play";
+import { dayLabel } from "../../team/format";
+import { Row, Rows } from "./one/row";
 import { Bench } from "./prep-bench";
-import { Board } from "./prep-board";
+import { Board, Jobs } from "./prep-board";
 import { paintOf } from "./prep-paint";
-import { Nothing } from "./prep-rink";
+import { Bare, idOf, opponentOf, Part } from "./prep-place";
+import { ScoutGames, scoutGames } from "./prep-scout";
 import { Counted, Cues } from "./prep-verdict";
-import {
-  chosen,
-  gameDay,
-  jobs,
-  type Read,
-  result,
-  verdicts,
-} from "./prep-words";
+import { chosen, jobs, type Read, result, verdicts } from "./prep-words";
 import { toWorkOn, workOn } from "./prep-work";
 import { Control } from "./review/control";
 import { GameCues } from "./review/focus";
-import { matchup, type Surface, scout } from "./review/model";
+import { type Surface, scout } from "./review/model";
 import { GameRink } from "./review/personal";
-
-/** Only a league game is played against a club that can be scouted. */
-const opponentOf = ({ kind, opponent }: HoneGame) =>
-  kind === "game" || kind === "playoff" ? opponent : undefined;
 
 /** The cues of one game: what our team works on and what the opponent does. */
 function cuesOf({ data }: Surface, game: HoneGame, after: boolean): Read[] {
@@ -85,26 +57,31 @@ export function Prep({
 }) {
   const { data } = surface;
   const { next, last, now } = data;
-  const at = phase ?? (!next ? 2 : next.startsAt <= now ? 1 : 0);
+  const begun = next ? (next.startsAt <= now ? 1 : 0) : last ? 2 : 0;
+  // The bench's cues stand in the brief, and so does their old address.
+  const at = phase === 3 ? 0 : (phase ?? begun);
   const game = at === 2 ? last : next;
   if (!game) return <NoGame surface={surface} after={at === 2} />;
   const items = cuesOf(surface, game, at === 2);
-  const go = (to: number) =>
-    surface.open({ name: "prep", phase: to, key: undefined });
   const choose = (key: Metric) =>
     surface.select({ name: "prep", phase: at, key });
   if (at === 1 && items.length)
     return (
-      <Bench
-        items={items}
-        selected={selected}
-        theirs={game.color}
-        choose={choose}
-        surface={surface}
-        leave={() =>
-          surface.stepOut ? surface.stepOut({ name: "prep", phase: 0 }) : go(0)
-        }
-      />
+      <>
+        <h1 className="sr-only">Bench cues</h1>
+        <Bench
+          items={items}
+          selected={selected}
+          theirs={game.color}
+          choose={choose}
+          surface={surface}
+          leave={() =>
+            surface.stepOut
+              ? surface.stepOut({ name: "prep", phase: 0, key: selected })
+              : surface.open({ name: "prep", phase: 0, key: selected })
+          }
+        />
+      </>
     );
   return (
     <Sheet
@@ -114,11 +91,11 @@ export function Prep({
       items={items}
       selected={selected}
       choose={choose}
-      go={go}
     />
   );
 }
 
+/** The one thing for the next game, or what came of it in the last. */
 function Sheet({
   surface,
   game,
@@ -126,7 +103,6 @@ function Sheet({
   items,
   selected,
   choose,
-  go,
 }: {
   surface: Surface;
   game: HoneGame;
@@ -134,17 +110,10 @@ function Sheet({
   items: Read[];
   selected?: Metric | null;
   choose(key: Metric): void;
-  go(phase: number): void;
 }) {
   const { data, open } = surface;
-  const paint = after ? "snow" : paintOf(game.color);
-  useTop(paint);
   const against = opponentOf(game);
   const side = against ? scout(data, against) : undefined;
-  const direct = against ? matchup(data, against) : undefined;
-  const met = direct
-    ? directGames(direct).filter((g) => !after || g.id === game.id)
-    : [];
   const played = after ? verdicts(data, side, game, items) : [];
   const shown = chosen(items, selected);
   const counted = played.find((v) => v.finding.key === shown?.finding.key);
@@ -153,132 +122,98 @@ function Sheet({
   return (
     <Board
       surface={surface}
-      paint={paint}
+      paint={paintOf(game.color)}
       name={game.title}
-      fact={
-        after ? (
-          game.score ? (
-            result(game.score)
-          ) : (
-            dayLabel(game.startsAt, Date.now() / 1000, data.timeZone)
-          )
-        ) : (
-          <>
-            {gameDay(game.startsAt, data.now, data.timeZone)}{" "}
-            <SegmentTime time={clock(game.startsAt, data.timeZone)} />
-          </>
-        )
-      }
       items={items}
       selected={selected}
       choose={choose}
-      head={counted && <Counted of={counted} zone={data.timeZone} />}
-      counted={Boolean(counted)}
+      head={
+        after && (
+          <>
+            {game.score && (
+              <p className="hone-scout__score">{result(game.score)}</p>
+            )}
+            {counted && <Counted of={counted} zone={data.timeZone} />}
+          </>
+        )
+      }
       under={
         played.length > 0 && (
           <Cues verdicts={played} opponent={side?.name} choose={choose} />
         )
       }
-      jobs={after ? undefined : jobs(data, game.unit, items, shown)}
-      label={after ? "In this game" : "Their other habits"}
-      pictures
-      actions={
-        <>
-          <Action
-            sign={<Film />}
-            onClick={() =>
-              open({ name: "team", game: after ? game.id : undefined })
-            }
-          >
-            Reviews
-          </Action>
-          {surface.visit && (
-            <Action
-              sign={<Tv />}
-              onClick={() => surface.visit?.({ page: "replays" })}
-            >
-              Game replays
-            </Action>
-          )}
-        </>
-      }
+      pictures={after ? "In this game" : undefined}
+      counted={!after || Boolean(counted)}
       empty={["No team", "cues yet"]}
       main={
-        job ? (
+        job && (
           <Button
-            variant="primary"
+            variant="ink"
             size="big"
+            wide
             disabled={job.disabled}
             onClick={job.press}
           >
-            <TrafficCone aria-hidden /> {job.words}
+            <ListPlus aria-hidden /> {job.words}
           </Button>
-        ) : (
-          !after &&
-          items.length > 0 && (
-            <Button variant="primary" size="big" onClick={() => go(1)}>
-              <ListChecks aria-hidden /> Bench cues
-            </Button>
-          )
         )
       }
+      actions={!after && scoutGames(surface)}
+      place={{
+        tab: after ? "after" : "brief",
+        id: idOf(game),
+        aside: (
+          <>
+            {!after && shown && (
+              <Part name="Bench cues">
+                <Jobs jobs={jobs(data, game.unit, items, shown)} />
+                <Button
+                  wide
+                  onClick={() =>
+                    open({ name: "prep", phase: 1, key: shown.finding.key })
+                  }
+                >
+                  <Maximize aria-hidden /> Full screen
+                </Button>
+              </Part>
+            )}
+            <After surface={surface} game={after ? game.id : undefined} />
+          </>
+        ),
+      }}
     >
-      <section {...paintProps(paint)} className="hone-prep__list">
-        {!after && against && <HowTheyPlay surface={surface} id={against} />}
+      <section {...paintProps("black")} className="hone-prep__list">
         {after && <Control times={data.evidence?.times} game={game.id} />}
         <GameRink data={data} game={game.id} />
         <GameCues surface={surface} game={game.id} />
       </section>
-      {side && (
-        <Strip
-          paint="black"
-          sign={<Binoculars />}
-          name="Scouting"
-          fact={plural(side.findings.length, "habit")}
-          onPress={() =>
-            open({
-              name: "opponent",
-              id: side.id,
-              game: after ? game.id : undefined,
-            })
-          }
-        />
-      )}
-      {met.length > 0 && direct && (
-        <Strip
-          paint="steel"
-          sign={<Swords />}
-          name="Head to head"
-          fact={plural(met.length, "meeting")}
-          onPress={() =>
-            open({
-              name: "match",
-              id: direct.id,
-              game: after ? game.id : undefined,
-            })
-          }
-        />
-      )}
-      {after
-        ? data.next && (
-            <Strip
-              paint={paintOf(data.next.color)}
-              sign={<ListChecks />}
-              name="Before the game"
-              fact={data.next.title}
-              onPress={() => go(0)}
-            />
-          )
-        : data.last && (
-            <Strip
-              paint="snow"
-              sign={<Flag />}
-              name="After the game"
-              fact={data.last.title}
-              onPress={() => go(2)}
-            />
-          )}
     </Board>
+  );
+}
+
+/** Where the played games are looked at. */
+export function After({ surface, game }: { surface: Surface; game?: string }) {
+  const { open, visit } = surface;
+  const to = <ChevronRight aria-hidden />;
+  return (
+    <Part name="After the game">
+      <Rows label="After the game" small>
+        <Row
+          still={<Film aria-hidden />}
+          name="Reviews"
+          end={to}
+          onOpen={() => open({ name: "team", game })}
+        />
+        {visit && (
+          <Row
+            still={<Tv aria-hidden />}
+            name="Game replays"
+            end={to}
+            onOpen={() => visit({ page: "replays" })}
+          />
+        )}
+      </Rows>
+    </Part>
   );
 }
 
@@ -286,43 +221,34 @@ function NoGame({ surface, after }: { surface: Surface; after: boolean }) {
   const { data, open, visit } = surface;
   const other = after ? data.next : data.last;
   return (
-    <Nothing
-      name={after ? "After the game" : "Before the game"}
+    <Bare
+      surface={surface}
+      tab={after ? "after" : "brief"}
       lines={after ? ["No previous", "game"] : ["No upcoming", "game"]}
+      aside={
+        <>
+          {other && (
+            <Part name={after ? "Next game" : "Last game"}>
+              <Rows label={after ? "Next game" : "Last game"} plain small>
+                <Row
+                  name={other.title}
+                  fact={[
+                    dayLabel(other.startsAt, Date.now() / 1000, data.timeZone),
+                    other.score ? result(other.score) : "",
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
+                  end={<ChevronRight aria-hidden />}
+                  onOpen={() => open({ name: "prep", phase: after ? 0 : 2 })}
+                />
+              </Rows>
+            </Part>
+          )}
+          <After surface={surface} />
+        </>
+      }
     >
-      {other && <h2>{after ? "Next game" : "Last game"}</h2>}
-      {other && (
-        <RowList label={after ? "Next game" : "Last game"}>
-          <ListRow
-            name={other.title}
-            meta={[
-              dayLabel(other.startsAt, Date.now() / 1000, data.timeZone),
-              other.score ? result(other.score) : "",
-            ]
-              .filter(Boolean)
-              .join(", ")}
-            open={
-              <button
-                type="button"
-                onClick={() => open({ name: "prep", phase: after ? 0 : 2 })}
-              />
-            }
-          />
-        </RowList>
-      )}
-      <Actions>
-        <Action
-          sign={<Binoculars />}
-          onClick={() => open({ name: "scouting" })}
-        >
-          Opponents
-        </Action>
-        {visit && (
-          <Action sign={<Tv />} onClick={() => visit({ page: "replays" })}>
-            Game replays
-          </Action>
-        )}
-      </Actions>
-    </Nothing>
+      <ScoutGames visit={visit} />
+    </Bare>
   );
 }

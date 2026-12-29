@@ -1,15 +1,8 @@
-import {
-  Binoculars,
-  ChevronDown,
-  Film,
-  ListChecks,
-  Swords,
-  TrafficCone,
-} from "lucide-react";
-import { useState } from "react";
+import { Binoculars, ListPlus, Swords } from "lucide-react";
 import {
   Action,
   Button,
+  Chips,
   ListRow,
   RowList,
   Strip,
@@ -21,19 +14,22 @@ import { recordingDates } from "../../../src/team/coaching/practice-reads";
 import { habitKey } from "../../../src/team/coaching/rating-types";
 import {
   count,
+  type DateRow,
   directGames,
   forGame,
   gameDates,
 } from "../../../src/team/coaching/reads";
 import type { Metric } from "../../../src/team/coaching/topics";
-import { Task } from "../../shell/side";
 import { useTop } from "../../shell/stage";
-import { dayLabel, plural, stamp } from "../../team/format";
+import { dayLabel, stamp } from "../../team/format";
 import { HowTheyPlay } from "./how-they-play";
-import { Board, Seen } from "./prep-board";
+import { Row, Rows } from "./one/row";
+import { After, Prep } from "./prep";
+import { Board, Jobs, Seen } from "./prep-board";
+import { Bare, habitsOf, idOf, opponentOf, Part } from "./prep-place";
 import { Nothing } from "./prep-rink";
 import { Ticks } from "./prep-ticks";
-import { chosen, firstOpponent, type Read, result } from "./prep-words";
+import { chosen, firstOpponent, jobs, type Read, result } from "./prep-words";
 import { workOn } from "./prep-work";
 import { Rated } from "./rated";
 import { Control } from "./review/control";
@@ -41,13 +37,12 @@ import {
   clubs,
   matchup,
   meetings,
-  type Page,
   type Surface,
   scout,
   shownSkating,
 } from "./review/model";
 import { GamePicker } from "./review/personal";
-import { retained, tendencies } from "./review/report-model";
+import { tendencies } from "./review/report-model";
 
 /** The way on from a report that is gone. */
 export const Reports = ({ surface }: { surface: Surface }) => (
@@ -68,21 +63,114 @@ export function Scouting({ surface }: { surface: Surface }) {
   );
   if (!id)
     return (
-      <Nothing lines={["No scouting", "yet"]}>
-        {surface.visit && (
-          <Button
-            variant="primary"
-            size="big"
-            onClick={() =>
-              surface.visit?.({ page: "video", detail: "scouting" })
-            }
-          >
-            Scout games
-          </Button>
-        )}
-      </Nothing>
+      <Bare
+        surface={surface}
+        tab="brief"
+        id={surface.data.next ? idOf(surface.data.next) : undefined}
+        lines={["No scouting", "reports yet"]}
+      >
+        <ScoutGames visit={surface.visit} />
+      </Bare>
     );
-  return <Opponent surface={surface} id={id} />;
+  return <Brief surface={surface} id={id} />;
+}
+
+/** The same way as the one large button of an empty page. */
+export const ScoutGames = ({ visit }: Pick<Surface, "visit">) =>
+  visit && (
+    <Button
+      variant="primary"
+      size="big"
+      onClick={() => visit({ page: "video", detail: "scouting" })}
+    >
+      Scout games
+    </Button>
+  );
+
+/** The sign that leads to the games one asks to have scouted. */
+export const scoutGames = ({ visit }: Surface) =>
+  visit && (
+    <Action
+      sign={<Binoculars />}
+      onClick={() => visit({ page: "video", detail: "scouting" })}
+    >
+      Scout games
+    </Action>
+  );
+
+/** One club in short: the first thing to know, and what to say about it. */
+export function Brief({ surface, id }: { surface: Surface; id: string }) {
+  const { data, open, select } = surface;
+  const side = scout(data, id);
+  // The next opponent has the calls of the game, ours among them.
+  if (data.next && opponentOf(data.next) === id)
+    return <Prep surface={surface} phase={0} />;
+  if (!side) return <Opponent surface={surface} id={id} />;
+  const items = tendencies(side).map(
+    (finding): Read => ({ finding, subject: { kind: "scout", id } }),
+  );
+  const [read] = items;
+  const games = gameDates(side.findings);
+  return (
+    <Board
+      surface={surface}
+      paint="snow"
+      name="Scouting"
+      items={items}
+      choose={(key) => select({ name: "opponent", id, key })}
+      counted
+      empty={["No clips yet"]}
+      actions={
+        <>
+          {read && <Plan surface={surface} read={read} />}
+          {scoutGames(surface)}
+        </>
+      }
+      place={{
+        tab: "brief",
+        id,
+        aside: (
+          <>
+            {read && (
+              <Part name="Bench cues">
+                <Jobs jobs={jobs(data, [], items, read)} />
+              </Part>
+            )}
+            {games.length > 0 && (
+              <Part name="Games">
+                <Rows label="Games" plain small>
+                  {games.map((g) => (
+                    <Row
+                      key={g.id}
+                      item={g.id}
+                      name={
+                        g.title === data.name ? "Against us" : `vs ${g.title}`
+                      }
+                      end={dayLabel(g.at, Date.now() / 1000, data.timeZone)}
+                      onOpen={() => open({ name: "meeting", game: g.id })}
+                    />
+                  ))}
+                </Rows>
+              </Part>
+            )}
+            <After surface={surface} />
+          </>
+        ),
+      }}
+    />
+  );
+}
+
+/** Puts the drill of a habit into the plan of the next practice. */
+function Plan({ surface, read }: { surface: Surface; read: Read }) {
+  const job = workOn(surface, read);
+  return (
+    job && (
+      <Action sign={<ListPlus />} disabled={job.disabled} onClick={job.press}>
+        {job.words}
+      </Action>
+    )
+  );
 }
 
 export function Opponent({
@@ -101,140 +189,124 @@ export function Opponent({
   habits?: boolean;
 }) {
   const { data, open, select } = surface;
-  const [menu, setMenu] = useState(false);
   const side = scout(data, id);
   const alone = !side && clubs(data).find((s) => s.id === id);
-  useTop(side || alone ? "snow" : "steel");
-  const opponents = menu && (
-    <Opponents surface={surface} current={id} onClose={() => setMenu(false)} />
-  );
+  const at = { surface, tab: "habits", id } as const;
   if (alone)
     return (
-      <>
-        <section {...paintProps("snow")} className="hone-prep__list">
-          <div className="hone-prep__pick">
-            <Who name={alone.name} onClick={() => setMenu(true)} />
-          </div>
-          <HowTheyPlay
-            surface={surface}
-            id={id}
-            action={
-              surface.visit && (
-                <Button
-                  variant="primary"
-                  onClick={() =>
-                    surface.visit?.({ page: "video", detail: "scouting" })
-                  }
-                >
-                  Scout games
-                </Button>
-              )
-            }
-          />
-        </section>
-        {opponents}
-      </>
+      <Bare
+        {...at}
+        lines={["No clips yet"]}
+        aside={<Recent surface={surface} />}
+        below={
+          <section {...paintProps("black")} className="hone-prep__list">
+            <HowTheyPlay
+              surface={surface}
+              id={id}
+              arrive={habits}
+              action={
+                surface.visit && (
+                  <Button
+                    variant="primary"
+                    onClick={() =>
+                      surface.visit?.({ page: "video", detail: "scouting" })
+                    }
+                  >
+                    Scout games
+                  </Button>
+                )
+              }
+            />
+          </section>
+        }
+      />
     );
   if (!side)
     return (
-      <Nothing lines={["Scouting", "unavailable"]}>
+      <Bare {...at} lines={["Scouting report", "unavailable"]}>
         <Reports surface={surface} />
-      </Nothing>
+      </Bare>
     );
   const dates = gameDates(side.findings);
+  // Without a key the address is the short report of the club.
+  const first = tendencies(side, game, lead)[0]?.key;
   const change = (to?: string) =>
     select({
       name: "opponent",
       id,
       game: to,
-      key: selected ?? undefined,
-      lead: selected ?? undefined,
+      key: selected ?? first,
+      lead: selected ?? first,
     });
+  const picks = (
+    <Dates games={dates} game={game} change={change} zone={data.timeZone} />
+  );
+  // A game they played against us may have none of their habits on film.
+  const met = matchup(data, id);
+  const played = met && directGames(met).some((g) => g.id === game);
   if (game && !dates.some((d) => d.id === game))
     return (
-      <Nothing lines={["Game", "unavailable"]}>
+      <Bare
+        {...at}
+        game={game}
+        lines={played ? ["No clips", "in this game"] : ["Game", "unavailable"]}
+        aside={played && <Part name="Habits">{picks}</Part>}
+      >
         <Button variant="primary" size="big" onClick={() => change()}>
           {ALL_DATES}
         </Button>
-      </Nothing>
+      </Bare>
     );
   const findings = tendencies(side, game, lead);
   if (selected && !side.findings.some((f) => f.key === selected))
     return (
-      <Nothing lines={["Finding", "unavailable"]}>
+      <Bare {...at} lines={["Finding", "unavailable"]}>
         <Button
           variant="primary"
           size="big"
-          onClick={() => select({ name: "opponent", id, game })}
+          onClick={() => select(habitsOf(data, id, game))}
         >
           All habits
         </Button>
-      </Nothing>
+      </Bare>
     );
   if (selected && findings.length && !findings.some((f) => f.key === selected))
     return (
-      <Nothing lines={["No clips", "in this game"]}>
+      <Bare
+        {...at}
+        game={game}
+        lines={["No clips", "in this game"]}
+        aside={<Part name="Habits">{picks}</Part>}
+      >
         <Button variant="primary" size="big" onClick={() => change()}>
           {ALL_DATES}
         </Button>
-      </Nothing>
+      </Bare>
     );
   const items = findings.map(
     (finding): Read => ({ finding, game, subject: { kind: "scout", id } }),
   );
   const read = chosen(items, selected);
-  const job = read && workOn(surface, read);
-  const direct = matchup(data, id);
-  const met = direct ? directGames(direct) : [];
-  const now = met.filter((g) => !game || g.id === game);
   return (
-    <>
-      <Board
-        surface={surface}
-        paint="snow"
-        start="rink"
-        name="Scouting"
-        fact={plural(game ? 1 : side.played, "game")}
-        head={
-          <div>
-            <Who name={side.name} onClick={() => setMenu(true)} />
-            <ul className="hone-prep__facts">
-              <li>{plural(retained(findings), "clip")}</li>
-              {!game && (
-                <li>
-                  Through{" "}
-                  {dayLabel(side.last, Date.now() / 1000, data.timeZone)}
-                </li>
-              )}
-              {data.next?.opponent === id && (
-                <li>
-                  Plays you{" "}
-                  {dayLabel(
-                    data.next.startsAt,
-                    Date.now() / 1000,
-                    data.timeZone,
-                  )}
-                </li>
-              )}
-            </ul>
-          </div>
-        }
-        games={
-          <Games
-            games={dates}
-            game={game}
-            change={change}
-            all={ALL_DATES}
-            zone={data.timeZone}
-          />
-        }
-        items={items}
-        selected={selected}
-        choose={(key) => select({ name: "opponent", id, game, key, lead })}
-        label="Habits"
-        empty={["No clips yet"]}
-        seen={
-          read && (
+    <Board
+      surface={surface}
+      paint="snow"
+      start="rink"
+      name="Scouting"
+      items={items}
+      selected={selected}
+      choose={(key) => select({ name: "opponent", id, game, key, lead })}
+      label="Habits"
+      empty={["No clips yet"]}
+      seen={
+        <>
+          {/* First, so that nothing that comes later moves it. */}
+          {!game && shownSkating(data, id) && (
+            <section {...paintProps("black")} className="hone-prep__list">
+              <HowTheyPlay surface={surface} id={id} arrive={habits} />
+            </section>
+          )}
+          {read && (
             <Seen read={read} own={data.name} zone={data.timeZone}>
               <ByGame
                 read={read}
@@ -251,104 +323,83 @@ export function Opponent({
               />
               <Rated kind="habit" subject={habitKey(id, read.finding.key)} />
             </Seen>
-          )
-        }
-        actions={
-          <>
-            {job && (
-              <Action
-                sign={<TrafficCone />}
-                disabled={job.disabled}
-                onClick={job.press}
-              >
-                {job.words}
-              </Action>
-            )}
-            {id === data.next?.opponent && !game && (
-              <Action
-                sign={<ListChecks />}
-                onClick={() => open({ name: "prep", phase: 1 })}
-              >
-                Bench cues
-              </Action>
-            )}
-            {surface.visit && (
-              <Action
-                sign={<Binoculars />}
-                onClick={() =>
-                  surface.visit?.({ page: "video", detail: "scouting" })
-                }
-              >
-                Scout games
-              </Action>
-            )}
-          </>
-        }
-      >
-        {!game && shownSkating(data, id) && (
-          <section {...paintProps("snow")} className="hone-prep__list">
-            <HowTheyPlay surface={surface} id={id} arrive={habits} />
-          </section>
-        )}
-        {game && (
-          <Strip
-            paint="black"
-            name="Game review"
-            fact={dayLabel(
-              dates.find((d) => d.id === game)?.at ?? side.last,
-              Date.now() / 1000,
-              data.timeZone,
-            )}
-            onPress={() => open({ name: "meeting", game })}
-          />
-        )}
-        {now.length > 0 && (
-          <Strip
-            paint="steel"
-            sign={<Swords />}
-            name="Head to head"
-            fact={data.name}
-            onPress={() => open({ name: "match", id, game })}
-          />
-        )}
-      </Board>
-      {opponents}
-    </>
+          )}
+        </>
+      }
+      actions={
+        <>
+          {read && <Plan surface={surface} read={read} />}
+          {scoutGames(surface)}
+        </>
+      }
+      place={{
+        tab: "habits",
+        id,
+        game,
+        dates: picks,
+        foot: <Recent surface={surface} />,
+      }}
+    >
+      {game && (
+        <Part name="This game">
+          <RowList label="This game">
+            <ListRow
+              name="Game review"
+              meta={dayLabel(
+                dates.find((d) => d.id === game)?.at ?? side.last,
+                Date.now() / 1000,
+                data.timeZone,
+              )}
+              open={
+                <button
+                  type="button"
+                  onClick={() => open({ name: "meeting", game })}
+                />
+              }
+            />
+          </RowList>
+        </Part>
+      )}
+    </Board>
   );
 }
 
-/** Names the club, and opens the others. */
-const Who = ({ name, onClick }: { name: string; onClick(): void }) => (
-  <div className="hone-prep__who">
-    <b>{name}</b>
-    <Button onClick={onClick}>
-      Opponents <ChevronDown aria-hidden />
-    </Button>
-  </div>
-);
-
-/** Two or three games stand side by side; more of them are a list. */
-export function Games(props: React.ComponentProps<typeof GamePicker>) {
-  const { games, game, change, all } = props;
-  if (!games.length) return null;
-  if (games.length > 3 || !all) return <GamePicker {...props} />;
-  const when = recordingDates(
-    games.map((g) => g.at),
-    props.zone,
-  );
+/** All games or one of them. More than three are a list. */
+export function Dates({
+  games,
+  game,
+  change,
+  zone,
+}: {
+  games: DateRow[];
+  game?: string;
+  change(game?: string): void;
+  zone?: string;
+}) {
+  if (games.length < 2 && !game) return null;
+  if (games.length > 3)
+    return (
+      <GamePicker
+        games={games}
+        game={game}
+        change={change}
+        all={ALL_DATES}
+        zone={zone}
+      />
+    );
   return (
-    <Slab
+    <Chips
+      single
       label="Game"
-      value={game ?? "all"}
+      value={[game ?? ""]}
       options={[
-        { value: "all", label: all },
+        { value: "", label: ALL_DATES, count: games.length },
         ...games.map((g) => ({
           value: g.id,
-          label: dayLabel(g.at, Date.now() / 1000, props.zone),
-          say: `${when(g.at)}, ${g.title}`,
+          label: dayLabel(g.at, Date.now() / 1000, zone),
         })),
       ]}
-      onChange={(id) => change(id === "all" ? undefined : id)}
+      onChange={([id]) => change(id || undefined)}
     />
   );
 }
@@ -404,17 +455,8 @@ function ByGame({
   );
 }
 
-/** Every club with a report, and the games they were seen in. */
-function Opponents({
-  surface: { data, open },
-  current,
-  onClose,
-}: {
-  surface: Surface;
-  current: string;
-  onClose(): void;
-}) {
-  const known = clubs(data);
+/** The games that were seen, whoever played in them. */
+function Recent({ surface: { data, open } }: { surface: Surface }) {
   const recent = meetings(data.evidence?.scouts ?? []);
   // The game a report's figures are from, where no habit lists it.
   const read = (data.evidence?.skating ?? []).flatMap((s) =>
@@ -429,74 +471,46 @@ function Opponents({
     [...recent.map((g) => g.at), ...read.map((s) => s.game.at)],
     data.timeZone,
   );
-  const go = (page: Page) => {
-    onClose();
-    open(page);
-  };
+  if (!recent.length && !read.length) return null;
   return (
-    <Task title="Opponents" onClose={onClose}>
-      <RowList label="Opponents">
-        {known.map((s) => (
+    <Part name="Recent games">
+      <RowList label="Recent games">
+        {recent.map((g) => (
           <ListRow
-            key={s.id}
-            item={s.id}
-            name={s.name}
-            meta={
-              s.side &&
-              `${plural(s.side.played, "game")}, ${plural(s.side.findings.length, "finding")}, ${dayLabel(s.side.last, Date.now() / 1000, data.timeZone)}`
+            key={g.id}
+            item={g.id}
+            name={
+              g.sides.length > 1
+                ? g.sides.map((s) => s.name).join(" vs ")
+                : `${g.sides[0]?.name} vs ${g.title}`
             }
+            meta={when(g.at)}
             open={
               <button
                 type="button"
-                aria-current={s.id === current || undefined}
-                onClick={() => go({ name: "opponent", id: s.id })}
+                onClick={() => open({ name: "meeting", game: g.id })}
+              />
+            }
+          />
+        ))}
+        {read.map((g) => (
+          <ListRow
+            key={g.id}
+            item={g.id}
+            name={`${g.name} vs ${g.game.vs}`}
+            meta={when(g.game.at)}
+            open={
+              <button
+                type="button"
+                onClick={() =>
+                  open({ name: "opponent", id: g.id, habits: true })
+                }
               />
             }
           />
         ))}
       </RowList>
-      {recent.length + read.length > 0 && (
-        <>
-          <h3>Recent games</h3>
-          <RowList label="Recent games">
-            {recent.map((g) => (
-              <ListRow
-                key={g.id}
-                item={g.id}
-                name={
-                  g.sides.length > 1
-                    ? g.sides.map((s) => s.name).join(" vs ")
-                    : `${g.sides[0]?.name} vs ${g.title}`
-                }
-                meta={when(g.at)}
-                open={
-                  <button
-                    type="button"
-                    onClick={() => go({ name: "meeting", game: g.id })}
-                  />
-                }
-              />
-            ))}
-            {read.map((g) => (
-              <ListRow
-                key={g.id}
-                item={g.id}
-                name={`${g.name} vs ${g.game.vs}`}
-                meta={when(g.game.at)}
-                open={
-                  <button
-                    type="button"
-                    onClick={() =>
-                      go({ name: "opponent", id: g.id, habits: true })
-                    }
-                  />
-                }
-              />
-            ))}
-          </RowList>
-        </>
-      )}
-    </Task>
+    </Part>
   );
 }
 

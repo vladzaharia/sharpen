@@ -143,151 +143,177 @@ export function reviewLink(page: Page): Visit {
   }
 }
 
-export function honeEntry(
-  {
-    section,
-    game,
-    player,
-    detail,
-    replay,
-    perspective,
-    subject,
-    topic,
-    spacing,
-    teamNote,
-    phase,
-    move,
-    role,
-    lesson,
-  }: Search,
-  hash = "",
-): Visit {
-  // A saved selector is only an opaque key in this viewer's current set.
-  const choices = {
-    ...(spacing && /^[a-f0-9]{16}$/.test(spacing) && { spacing }),
-    ...(teamNote && /^[a-f0-9]{16}$/.test(teamNote) && { teamNote }),
+const position = ({ role }: Search) =>
+  role === "goalie" || role === "skater" ? ({ role } as const) : {};
+
+const skating = ({ move }: Search) =>
+  move === "wide" || move === "through" || move === "inside"
+    ? ({ move } as const)
+    : {};
+
+// A saved selector is only an opaque key in this viewer's current set.
+const chosen = ({ spacing, teamNote }: Search) => ({
+  ...(spacing && /^[a-f0-9]{16}$/.test(spacing) && { spacing }),
+  ...(teamNote && /^[a-f0-9]{16}$/.test(teamNote) && { teamNote }),
+});
+
+type Address = (search: Search, hash: string) => Visit;
+
+const filmList =
+  (page: "scrimmages" | "replays"): Address =>
+  (search) => {
+    const { game, detail, lesson, perspective, replay } = search;
+    return {
+      page,
+      ...position(search),
+      game,
+      detail,
+      ...(page === "scrimmages" && lesson && { lesson }),
+      ...(perspective === "player" && { playerView: true }),
+      ...(game &&
+      replay &&
+      /^\d{1,5}(?:\.\d{1,9})?$/.test(replay) &&
+      Number(replay) <= 14400
+        ? { at: Number(replay) }
+        : {}),
+    };
   };
-  const observed = choices.spacing || choices.teamNote;
-  const view =
-    role === "goalie" || role === "skater" ? ({ role } as const) : {};
-  const skating =
-    move === "wide" || move === "through" || move === "inside"
-      ? ({ move } as const)
-      : {};
-  switch (section) {
-    case "camera":
-      if (game && detail === undefined) return { page: section, game };
-      if (game === undefined && detail && /^[a-f0-9]{32}$/.test(detail))
-        return { page: section, detail };
-      return { page: "hub" };
-    case "example":
-      return { page: section, game, detail };
-    case "film":
-      return { page: "review", game, detail, film: subject ?? "", ...view };
-    case "focus": {
-      // Only a plain, dated example carries a recording. A team cue, recap,
-      // player page or playback cursor has its own independent game context.
-      const dated =
-        detail && detail !== "team" && detail !== "recap" && !player && !replay;
-      return { page: section, detail, ...view, ...(dated && game && { game }) };
-    }
-    case "ice":
-      return { page: section, detail };
-    case "scrimmages":
-    case "replays":
-      return {
-        page: section,
-        ...view,
-        game,
-        detail,
-        ...(section === "scrimmages" && lesson && { lesson }),
-        ...(perspective === "player" && { playerView: true }),
-        ...(game &&
-        replay &&
-        /^\d{1,5}(?:\.\d{1,9})?$/.test(replay) &&
-        Number(replay) <= 14400
-          ? { at: Number(replay) }
-          : {}),
-      };
-    case "review":
-    case "players":
-      return {
-        page: section,
-        ...(section === "review" && view),
-        game,
-        player,
-        ...skating,
-        ...(observed && { filters: choices }),
-      };
-    case "team":
-      return {
-        page: section,
-        ...view,
-        game,
-        ...(isMetric(detail) && { detail }),
-        ...(choices.teamNote && { filters: { teamNote: choices.teamNote } }),
-      };
-    case "scouting":
-    case "matchups":
-      // A message names the opponent itself, and is about how they play.
-      if (section === "scouting" && detail?.startsWith("["))
-        return { page: section, detail: `${keyOf(detail)}.habits` };
-      // A saved report has its own club selector. Drop unrelated drill setups.
-      return detail && /^[a-f0-9]{16}(?:\.|$)/.test(detail)
-        ? { page: section, game, detail }
-        : { page: section, game };
-    case "goalies":
-    case "findings":
-    case "coaching":
-    case "watch":
-      return {
-        page: section,
-        ...((section === "findings" || section === "coaching") && view),
-        detail,
-        ...skating,
-        ...((subject || game || topic || observed) && {
-          filters: { subject, game, topic, ...choices },
-        }),
-      };
-    case "onice":
-    case "path":
-    case "away":
-    case "sessions":
-      return {
-        page: section,
-        detail,
-        ...((role === "goalie" || role === "skater") && { role }),
-      };
-    case "library":
-      return (
-        drillBookmark(hash) ??
-        (detail === "goalie" ? { page: section, detail } : { page: section })
-      );
-    case "prep": {
-      const index = ["before", "bench", "after"].indexOf(phase ?? "");
-      return {
-        page: section,
-        ...(index >= 0 && { phase: index }),
-        ...(isMetric(detail) && { detail }),
-      };
-    }
-    case "plan":
-      return { page: section, ...(role === "goalie" && { role }) };
-    case "basics":
-    case "log":
-    case "shared":
-    case "privacy":
-    case "development":
-      return { page: section };
-    case "video":
-      return detail === "scouting"
-        ? { page: section, detail }
-        : { page: section, game };
-    default:
-      return section && /^\d{1,9}$/.test(section)
-        ? { page: Number(section), detail }
-        : { page: "hub" };
-  }
+
+const reviewed =
+  (page: "review" | "players"): Address =>
+  (search) => {
+    const filters = chosen(search);
+    return {
+      page,
+      ...(page === "review" && position(search)),
+      game: search.game,
+      player: search.player,
+      ...skating(search),
+      ...((filters.spacing || filters.teamNote) && { filters }),
+    };
+  };
+
+const rivals =
+  (page: "scouting" | "matchups"): Address =>
+  ({ game, detail }) => {
+    // A message names the opponent itself, and is about how they play.
+    if (page === "scouting" && detail?.startsWith("["))
+      return { page, detail: `${keyOf(detail)}.habits` };
+    // A saved report has its own club selector. Drop unrelated drill setups.
+    return detail && /^[a-f0-9]{16}(?:\.|$)/.test(detail)
+      ? { page, game, detail }
+      : { page, game };
+  };
+
+const listed =
+  (page: "goalies" | "findings" | "coaching" | "watch"): Address =>
+  (search) => {
+    const { detail, subject, game, topic } = search;
+    const choices = chosen(search);
+    return {
+      page,
+      ...((page === "findings" || page === "coaching") && position(search)),
+      detail,
+      ...skating(search),
+      ...((subject || game || topic || choices.spacing || choices.teamNote) && {
+        filters: { subject, game, topic, ...choices },
+      }),
+    };
+  };
+
+const training =
+  (page: "onice" | "path" | "away" | "sessions"): Address =>
+  (search) => ({ page, detail: search.detail, ...position(search) });
+
+const plain =
+  (page: "basics" | "log" | "shared" | "privacy" | "development"): Address =>
+  () => ({ page });
+
+/** Every address that was ever sent, by its section, and the page it opens.
+ * A message, a notice or a phone keeps its address: change the row, never
+ * the name. A drill's number is the one address without a row. */
+const addresses: Record<string, Address> = {
+  findings: listed("findings"),
+  goalies: listed("goalies"),
+  coaching: listed("coaching"),
+  watch: listed("watch"),
+  review: reviewed("review"),
+  players: reviewed("players"),
+  team: (search) => {
+    const { game, detail } = search;
+    const { teamNote } = chosen(search);
+    return {
+      page: "team",
+      ...position(search),
+      game,
+      ...(isMetric(detail) && { detail }),
+      ...(teamNote && { filters: { teamNote } }),
+    };
+  },
+  film: (search) => ({
+    page: "review",
+    game: search.game,
+    detail: search.detail,
+    film: search.subject ?? "",
+    ...position(search),
+  }),
+  example: ({ game, detail }) => ({ page: "example", game, detail }),
+  scrimmages: filmList("scrimmages"),
+  replays: filmList("replays"),
+  prep: ({ phase, detail }) => {
+    const index = ["before", "bench", "after", "cues"].indexOf(phase ?? "");
+    return {
+      page: "prep",
+      ...(index >= 0 && { phase: index }),
+      ...(isMetric(detail) && { detail }),
+    };
+  },
+  scouting: rivals("scouting"),
+  matchups: rivals("matchups"),
+  library: ({ detail }, hash) =>
+    drillBookmark(hash) ??
+    (detail === "goalie" ? { page: "library", detail } : { page: "library" }),
+  basics: plain("basics"),
+  path: training("path"),
+  development: plain("development"),
+  log: plain("log"),
+  plan: ({ role }) => ({ page: "plan", ...(role === "goalie" && { role }) }),
+  shared: plain("shared"),
+  focus: (search) => {
+    const { detail, game, player, replay } = search;
+    // Only a plain, dated example carries a recording. A team cue, recap,
+    // player page or playback cursor has its own independent game context.
+    const dated =
+      detail && detail !== "team" && detail !== "recap" && !player && !replay;
+    return {
+      page: "focus",
+      detail,
+      ...position(search),
+      ...(dated && game && { game }),
+    };
+  },
+  ice: ({ detail }) => ({ page: "ice", detail }),
+  camera: ({ game, detail }) => {
+    if (game && detail === undefined) return { page: "camera", game };
+    if (game === undefined && detail && /^[a-f0-9]{32}$/.test(detail))
+      return { page: "camera", detail };
+    return { page: "hub" };
+  },
+  video: ({ game, detail }) =>
+    detail === "scouting" ? { page: "video", detail } : { page: "video", game },
+  privacy: plain("privacy"),
+  sessions: training("sessions"),
+  onice: training("onice"),
+  away: training("away"),
+};
+
+export function honeEntry(search: Search, hash = ""): Visit {
+  const { section, detail } = search;
+  if (section && Object.hasOwn(addresses, section))
+    return (addresses[section] as Address)(search, hash);
+  return section && /^\d{1,9}$/.test(section)
+    ? { page: Number(section), detail }
+    : { page: "hub" };
 }
 
 /** Only page selectors travel between browsers. The router adds the
@@ -320,7 +346,9 @@ export function honeSearch(visit: Visit): Search {
     spacing: filters?.spacing,
     teamNote: filters?.teamNote,
     phase:
-      phase === undefined ? undefined : ["before", "bench", "after"][phase],
+      phase === undefined
+        ? undefined
+        : ["before", "bench", "after", "cues"][phase],
     role: visit.role,
     lesson: visit.resource ? keyOf(visit.resource) : visit.lesson,
   };

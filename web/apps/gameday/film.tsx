@@ -370,7 +370,7 @@ export function GameFilm({
                 game={game.id}
                 className={buttonClass({ variant: "primary" })}
               >
-                Game prep
+                Scouting
               </HoneLink>
             </>
           }

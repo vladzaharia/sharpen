@@ -185,7 +185,7 @@ describe("the head a section of the training page waits under", () => {
   it.each([
     ["plan", "Group plan"],
     ["focus", "Game focus"],
-    ["prep", "Opponent brief"],
+    ["prep", "Scouting"],
     ["players", "Player coaching"],
     ["away", "Training"],
   ])("Rally ?section=%s", (section, name) => {

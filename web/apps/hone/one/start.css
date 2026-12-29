@@ -1,0 +1,43 @@
+@layer screens {
+  .hone-start {
+    display: grid;
+    gap: 10px;
+    min-inline-size: 0;
+  }
+  .hone-start .hone-start__go {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 0 10px;
+    padding: 4px 16px;
+    text-align: start;
+    line-height: 1.1;
+  }
+  /* On a side or a sheet no field gives it a color: there it is Hone+'s. */
+  .hone-start .hone-start__go:not([data-paint] *) {
+    --button: var(--hone);
+    --button-ink: var(--hone-ink);
+  }
+  .hone-start .hone-start__go > svg {
+    inline-size: calc(20 * var(--icon));
+    block-size: calc(20 * var(--icon));
+  }
+  .hone-start__go > svg[data-full] {
+    fill: currentColor;
+  }
+  .hone-start__words {
+    flex: 0 1 auto;
+    min-inline-size: min-content;
+  }
+  .hone-start__min {
+    flex: none;
+    margin-inline-start: auto;
+    font-size: 0.86em;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .hone-start__more {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+    gap: 10px;
+  }
+}

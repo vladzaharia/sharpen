@@ -19,7 +19,7 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
   /** @param {string} name */
   const heading = (name) =>
     page.getByRole("heading", { name, exact: true }).first().waitFor();
-  const games = page.getByRole("radiogroup", { name: "Game", exact: true });
+  const games = page.getByRole("group", { name: "Game", exact: true });
   const habits = page.getByRole("list", { name: "Habits", exact: true });
   /** @param {string} name */
   const habit = (name) =>
@@ -27,21 +27,31 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
   /** @param {string} name @param {string} seen */
   const lit = async (name, seen) => {
     await habits
-      .locator('button[aria-pressed="true"]', { hasText: name })
+      .getByRole("listitem")
+      .filter({ has: page.locator('[aria-current="true"]') })
+      .filter({ hasText: name })
       .filter({ hasText: seen })
       .waitFor();
-    assert.equal(await habits.locator('[aria-pressed="true"]').count(), 1);
+    assert.equal(await habits.locator('[aria-current="true"]').count(), 1);
   };
-  const watch = button("Watch clip");
-  const versus = page.getByRole("button", { name: /^Head to head/ });
+  const watch = button(/^Watch /);
+  /** @param {string} name */
+  const tab = (name) =>
+    page
+      .getByRole("radiogroup", { name: "Scouting", exact: true })
+      .getByRole("radio", { name, exact: true });
   const picked = () => new URL(page.url()).searchParams.get("game");
   const deep = new URL(page.url());
 
   await openDoor(page, "Scouting");
   await heading("Scouting");
+  assert.equal(await tab("Brief").isChecked(), true);
+  await tab("Habits").check({ force: true });
   assert.equal(
-    await games.getByRole("radio", { name: "All dates" }).isChecked(),
-    true,
+    await games
+      .getByRole("button", { name: /^All dates/ })
+      .getAttribute("aria-pressed"),
+    "true",
   );
   assert.equal(await habits.getByRole("button").count(), 6);
   await lit("Inside pressure", "3 of 5");
@@ -59,11 +69,10 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
     .click();
   await lit("Wide entries", "0 of 3");
   assert.equal(picked(), "scouting-game");
-  await versus.waitFor();
   await page.getByText(asSaid("No matching plays in this game.")).waitFor();
   assert.equal(await page.getByText(topics.scout1.observed).count(), 0);
   assert.equal(await page.getByText(topics.scout1.action).count(), 0);
-  assert.equal(await button(/^Practice,/).count(), 0);
+  assert.equal(await button(/^Practice from film/).count(), 0);
   await button("Examples, Wide entries").waitFor();
 
   await habit("Inside pressure").click();
@@ -116,12 +125,11 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
   await lit("Near-post looks", "1 of 3");
   assert.equal(picked(), "scouting-game");
 
-  await games.getByRole("radio").last().check({ force: true });
+  await games.getByRole("button").last().click();
   await habit("Wide entries").click();
   await lit("Wide entries", "3 of 3");
   await page.getByText(topics.scout1.observed).waitFor();
   assert.equal(picked(), "old");
-  assert.equal(await versus.count(), 0);
   await habit("Inside pressure").click();
   await lit("Inside pressure", "2 of 3");
   assert.equal(await watch.count(), 0);
@@ -143,14 +151,18 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
   await page.keyboard.press("Enter");
   await lit("Inside pressure", "1 of 2");
   await watch.waitFor();
-  await versus.click();
-  await heading("Head to head");
+  await tab("Lines").check({ force: true });
+  await page.getByRole("heading", { name: "Lines", exact: true }).waitFor();
   assert.equal(picked(), "scouting-game");
-  await button("Back").click();
+  await tab("Habits").check({ force: true });
   await watch.waitFor();
+  assert.equal(picked(), "scouting-game");
+  await lit("Inside pressure", "1 of 2");
   deep.searchParams.set("detail", `${keyOf("unknown")}.scout3`);
   await page.goto(deep.href);
-  await page.getByText("Scouting unavailable", { exact: true }).waitFor();
+  await page
+    .getByText("Scouting report unavailable", { exact: true })
+    .waitFor();
   assert.equal(await habits.count(), 0);
   assert.deepEqual(traffic.clips, []);
   assert.deepEqual(

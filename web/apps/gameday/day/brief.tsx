@@ -1,5 +1,5 @@
 import { Link, useSearch } from "@tanstack/react-router";
-import { Maximize, Swords } from "lucide-react";
+import { Binoculars, Maximize } from "lucide-react";
 import { useState } from "react";
 import {
   Actions,
@@ -11,6 +11,7 @@ import {
 } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { Slab } from "../../../../packages/ui/src/slab";
+import { SCOUTING } from "../../../../src/copy";
 import { benchCall, count } from "../../../../src/team/coaching/reads";
 import { type Finding, topics } from "../../../../src/team/coaching/topics";
 import type { Turn } from "../../../shell/next";
@@ -64,7 +65,7 @@ function Prep({ phase, big }: { phase: "before" | "bench"; big?: boolean }) {
           Full screen
         </>
       ) : (
-        inAction(<Swords aria-hidden />, "Game prep")
+        inAction(<Binoculars aria-hidden />, SCOUTING)
       )}
     </Link>
   );

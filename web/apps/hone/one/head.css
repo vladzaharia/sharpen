@@ -1,0 +1,123 @@
+@layer screens {
+  .hone-head {
+    container-type: inline-size;
+    min-inline-size: 0;
+    inline-size: 100%;
+  }
+  .hone-head__field {
+    --rise: calc(100cqi * var(--tan));
+    padding: var(--band-top, 0px) var(--pad-r) calc(var(--rise) + 14px)
+      var(--pad);
+    background: var(--block);
+    color: var(--ink);
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--rise)), 0 100%);
+  }
+  .hone-head__line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0 12px;
+    min-block-size: 78px;
+    margin-block-end: 16px;
+    padding-block-start: calc(100cqi * var(--tan) + 2px);
+    --choice: 1em;
+    font: 800 var(--t-lead) / 1.15 var(--heading);
+    font-stretch: 82%;
+    transform: skewY(var(--slope));
+    transform-origin: 0 100%;
+  }
+  .hone-head__name,
+  .hone-head__end {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-inline-size: 0;
+    min-block-size: 44px;
+    overflow-wrap: anywhere;
+  }
+  .hone-head__end {
+    margin-inline-start: auto;
+    font-size: 1.125rem;
+  }
+  /* Level, close under the name, its words below the name's. */
+  .hone-head__under {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    min-block-size: 44px;
+    margin-block: -14px 6px;
+    font: 800 1.125rem / 1.2 var(--heading);
+    font-stretch: 82%;
+  }
+  /* The black runs in from the edge of the page. */
+  .hone-head__tag {
+    --plus-tag: transparent;
+    --plus-room: 0;
+    display: flex;
+    flex: none;
+    align-items: center;
+    min-block-size: 38px;
+    margin-inline-start: calc(-1 * var(--pad));
+    padding-inline: 10px 18px;
+    background: var(--black);
+    clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+  }
+  .hone-head__sign > svg {
+    display: block;
+    inline-size: calc(26 * var(--icon));
+    block-size: calc(26 * var(--icon));
+  }
+  .hone-head__back {
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: 48px;
+    block-size: 48px;
+    margin: 0 -10px 0 -12px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+  }
+  .hone-head__back:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -4px;
+  }
+  .hone-head__bar {
+    margin-block-end: 16px;
+  }
+  .hone-head__body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  @media (min-width: 48em) {
+    .hone-head__line {
+      font-size: 1.375rem;
+    }
+    .hone-head__end,
+    .hone-head__under {
+      font-size: var(--t-lead);
+    }
+  }
+  @media (min-width: 68.75em) {
+    .hone-head__line {
+      min-block-size: 96px;
+    }
+  }
+  @media (forced-colors: active) {
+    .hone-head__field {
+      border-block-end: 1px solid CanvasText;
+    }
+  }
+  @media print {
+    .hone-head__field {
+      background: none;
+      color: inherit;
+      clip-path: none;
+    }
+  }
+}

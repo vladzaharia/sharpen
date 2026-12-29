@@ -1,0 +1,76 @@
+@layer screens {
+  .hone-numbers {
+    container: hone-numbers / inline-size;
+    display: grid;
+    gap: 18px;
+    min-inline-size: 0;
+  }
+  .hone-numbers__list {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px 12px;
+    margin: 0;
+  }
+  .hone-numbers__list > div {
+    display: grid;
+    gap: 4px;
+    align-content: start;
+  }
+  .hone-numbers__list dt {
+    color: var(--dim, var(--muted));
+    font-size: var(--t-small);
+    font-weight: 600;
+    overflow-wrap: break-word;
+  }
+  .hone-numbers__list dd {
+    margin: 0;
+    font: 850 var(--t-title) / 1 var(--heading);
+    font-stretch: 74%;
+    font-variant-numeric: tabular-nums;
+  }
+  .hone-numbers__wait {
+    display: block;
+    inline-size: 2.5ch;
+    block-size: 1lh;
+    border-radius: 4px;
+    background: var(--raised);
+  }
+  /* The ice from their own net to the other one. */
+  .hone-numbers__zones {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1.25fr;
+    min-block-size: 62px;
+    margin: 0;
+    overflow: clip;
+    border: 2px solid var(--day-line);
+    border-radius: 26px;
+    background: var(--rink-ice);
+    color: var(--black);
+  }
+  .hone-numbers__zones > div {
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 4px;
+    text-align: center;
+  }
+  .hone-numbers__zones > div + div {
+    border-inline-start: 3px solid var(--rink-blue);
+  }
+  .hone-numbers__zones dt {
+    font: 650 var(--t-small) / 1 var(--body);
+  }
+  .hone-numbers__zones dd {
+    margin: 0;
+    font: 850 1.375rem / 1 var(--heading);
+    font-stretch: 78%;
+    font-variant-numeric: tabular-nums;
+  }
+  @container hone-numbers (max-width: 19rem) {
+    .hone-numbers__list {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+}

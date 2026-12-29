@@ -10,13 +10,11 @@ import {
   GAME_PREP,
   GOALIE_TRAINING,
   GROUP_PLAN,
-  HEAD_TO_HEAD,
   HONE_PLUS,
   LOG,
   MY_FOCUS,
   MY_PLAN,
   OPEN_ICE,
-  OPPONENT_BRIEF,
   PLAYER_COACHING,
   REVIEWED_CLIPS,
   REVIEWS,
@@ -120,7 +118,10 @@ function headOf(
     case "replays":
       return plus(GAME_FILM, "replays", "black");
     case "prep":
-      return plus(staff ? OPPONENT_BRIEF : GAME_PREP, "game prep");
+      return plus(
+        staff ? SCOUTING : GAME_PREP,
+        staff ? "scouting" : "game prep",
+      );
     case "findings":
     case "review":
     case "team":
@@ -128,9 +129,8 @@ function headOf(
     case "players":
       return plus(PLAYER_COACHING, "player coaching");
     case "scouting":
-      return plus(SCOUTING, "scouting");
     case "matchups":
-      return plus(HEAD_TO_HEAD, "head to head");
+      return plus(SCOUTING, "scouting");
     default:
       return product === HONE_PLUS
         ? plus(product, product)

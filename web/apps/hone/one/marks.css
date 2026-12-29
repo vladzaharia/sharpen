@@ -1,0 +1,167 @@
+@layer screens {
+  .hone-marks {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    flex: none;
+    font-family: var(--heading);
+  }
+  .hone-marks__slats {
+    display: inline-flex;
+    gap: 3px;
+  }
+  .hone-marks__slats > i {
+    inline-size: 9px;
+    block-size: 19px;
+    border: 1.5px solid currentColor;
+    transform: skewX(var(--slant));
+  }
+  .hone-marks__slats > i[data-on] {
+    background: currentColor;
+  }
+  .hone-marks__words {
+    font: 800 var(--marks, 1.0625rem) / 1.1 var(--heading);
+    font-stretch: 82%;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .hone-marks__rail {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    inline-size: 100%;
+    min-block-size: 44px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: 800 var(--t-body) / 1.15 var(--heading);
+    font-stretch: 85%;
+    text-align: start;
+  }
+  .hone-marks__rail:is(button) {
+    inline-size: calc(100% + 16px);
+    margin-inline: -8px;
+    padding-inline: 8px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .hone-marks__name {
+    flex: 1 1 8rem;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .hone-marks__at {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .hone-marks__stops {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+  }
+  .hone-marks__stops > i {
+    position: relative;
+    inline-size: 12px;
+    block-size: 12px;
+    border: 2px solid currentColor;
+    border-radius: 50%;
+  }
+  .hone-marks__stops > i + i::before {
+    content: "";
+    position: absolute;
+    inset-inline-end: calc(100% + 2px);
+    inset-block-start: calc(50% - 1px);
+    inline-size: 13px;
+    border-block-start: 2px solid currentColor;
+  }
+  .hone-marks__stops > i[data-stop] {
+    background: currentColor;
+  }
+  .hone-marks__stops > i[data-stop="here"] {
+    inline-size: 18px;
+    block-size: 18px;
+  }
+
+  .hone-marks__route {
+    display: grid;
+    margin: 2px 0 14px;
+    padding: 0;
+    list-style: none;
+  }
+  .hone-marks__route > li {
+    position: relative;
+    display: grid;
+    grid-template-columns: 30px minmax(0, 1fr);
+    align-items: center;
+    min-block-size: 44px;
+    font-weight: 600;
+  }
+  .hone-marks__route > li::before {
+    content: "";
+    z-index: 1;
+    inline-size: 14px;
+    block-size: 14px;
+    margin-inline-start: 3px;
+    border: 2.5px solid currentColor;
+    border-radius: 50%;
+    background: var(--block, var(--ground));
+  }
+  .hone-marks__route > li:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    inset-inline-start: 9px;
+    inset-block-start: 50%;
+    block-size: 100%;
+    border-inline-start: 2.5px solid currentColor;
+  }
+  .hone-marks__route > li[data-stop]::before {
+    background: currentColor;
+  }
+  .hone-marks__route > li[data-stop="here"] {
+    font: 800 var(--t-lead) / 1.1 var(--heading);
+    font-stretch: 82%;
+  }
+  .hone-marks__route > li[data-stop="here"]::before {
+    inline-size: 20px;
+    block-size: 20px;
+    margin-inline-start: 0;
+  }
+  .hone-marks__route button {
+    min-block-size: 44px;
+    margin-inline-start: -8px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-stretch: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  .hone-marks__rail:focus-visible,
+  .hone-marks__route button:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .hone-marks__slats > i[data-on] {
+      animation: hone-marks-pop 340ms var(--ease) backwards;
+      animation-delay: calc(var(--n) * 60ms + 120ms);
+    }
+  }
+  @keyframes hone-marks-pop {
+    from {
+      opacity: 0;
+      transform: skewX(var(--slant)) scaleY(0.1);
+    }
+  }
+}

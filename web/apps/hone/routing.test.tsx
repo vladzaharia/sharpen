@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { PracticeState } from "../../../src/team/coaching/practice-api";
+import { keyOf } from "../../../src/team/coaching/report-key";
 import { activity, drills, groupFit } from "../../../src/training/practice";
 import { StageContext } from "../../shell/stage";
 import { drillDestination } from "./bookmark";
@@ -774,4 +775,276 @@ it("opens the exact ice session or jersey clip while keeping viewer identity sep
   ]) {
     expect(iceSelection(game, bad)?.selected).toBeUndefined();
   }
+});
+
+/** Every row of the plan for Hone+ in fewer places. An address is read the
+ * same in Stride and Rally, with and without Hone+: which of the two, and
+ * which plan, is asked by the page, not here. `later` is where the row leads
+ * once that place is live; a release changes its rows' `now` and `later`. */
+describe("every old Hone address", () => {
+  const opponent = JSON.stringify(["sharks"]);
+  const key = "a".repeat(16);
+  const session = "b".repeat(32);
+  const rows: [address: string, now: Visit, later: string][] = [
+    ["", { page: "hub" }, "Overview"],
+    ["section=hub", { page: "hub" }, "Overview"],
+    [
+      "section=findings&detail=skater",
+      { page: "findings", detail: "skater" },
+      "Reviews, same subject, habit and date; role kept",
+    ],
+    [
+      "section=findings&subject=team&game=g1&topic=touch&role=goalie",
+      {
+        page: "findings",
+        role: "goalie",
+        detail: undefined,
+        filters: { subject: "team", game: "g1", topic: "touch" },
+      },
+      "Reviews, same subject, habit and date; role kept",
+    ],
+    [
+      "section=goalies&detail=findings",
+      { page: "goalies", detail: "findings" },
+      "Reviews, goalie",
+    ],
+    [
+      "section=review&game=g1&role=skater&move=wide",
+      {
+        page: "review",
+        role: "skater",
+        game: "g1",
+        player: undefined,
+        move: "wide",
+      },
+      "Reviews, same subject and date; Rally: Team or Players side",
+    ],
+    [
+      `section=review&spacing=${key}`,
+      {
+        page: "review",
+        game: undefined,
+        player: undefined,
+        filters: { spacing: key },
+      },
+      "Reviews, same subject and date",
+    ],
+    [
+      "section=players&player=p1&game=g1",
+      { page: "players", game: "g1", player: "p1" },
+      "Reviews, same player and date; Rally: Players side",
+    ],
+    [
+      `section=team&game=g1&detail=touch&teamNote=${key}`,
+      { page: "team", game: "g1", filters: { teamNote: key }, detail: "touch" },
+      "Reviews, same habit and date; Rally: Team side",
+    ],
+    [
+      "section=coaching&detail=touch&subject=personal&topic=touch",
+      {
+        page: "coaching",
+        detail: "touch",
+        filters: { subject: "personal", game: undefined, topic: "touch" },
+      },
+      "Reviews, What to do, same habit",
+    ],
+    [
+      "section=watch&detail=skater",
+      { page: "watch", detail: "skater" },
+      "Reviews, that habit's clips",
+    ],
+    [
+      "section=watch&detail=touch&subject=team&game=g1",
+      {
+        page: "watch",
+        detail: "touch",
+        filters: { subject: "team", game: "g1", topic: undefined },
+      },
+      "Reviews, that date's clips of the habit",
+    ],
+    [
+      "section=film&subject=personal&detail=touch&game=g1",
+      { page: "review", game: "g1", detail: "touch", film: "personal" },
+      "The date with that clip on top",
+    ],
+    [
+      "section=example&game=g1&detail=touch",
+      { page: "example", game: "g1", detail: "touch" },
+      "The date with that clip on top",
+    ],
+    [
+      "section=scrimmages&game=2026-12-05&detail=7.1&lesson=l1",
+      {
+        page: "scrimmages",
+        game: "2026-12-05",
+        detail: "7.1",
+        lesson: "l1",
+      },
+      "That date, sweater and resource kept",
+    ],
+    [
+      "section=scrimmages",
+      { page: "scrimmages", game: undefined, detail: undefined },
+      "Reviews, film list, chip Scrimmages",
+    ],
+    [
+      "section=scrimmages&game=2026-12-05&replay=37",
+      { page: "scrimmages", game: "2026-12-05", detail: undefined, at: 37 },
+      "The replay room",
+    ],
+    [
+      "section=replays&game=g1&replay=0",
+      { page: "replays", game: "g1", detail: undefined, at: 0 },
+      "The replay room",
+    ],
+    [
+      "section=replays&game=g1&replay=49.25&perspective=player&detail=7.1",
+      {
+        page: "replays",
+        game: "g1",
+        detail: "7.1",
+        playerView: true,
+        at: 49.25,
+      },
+      "The replay room",
+    ],
+    [
+      "section=replays&game=g1&role=skater",
+      { page: "replays", role: "skater", game: "g1", detail: undefined },
+      "The replay room",
+    ],
+    [
+      "section=replays",
+      { page: "replays", game: undefined, detail: undefined },
+      "Reviews, film list, All",
+    ],
+    [
+      "section=prep",
+      { page: "prep" },
+      "Rally: Scouting, Brief of the next opponent; Stride: Game prep",
+    ],
+    [
+      "section=prep&phase=before",
+      { page: "prep", phase: 0 },
+      "Rally: Scouting, Brief of the next opponent; Stride: Game prep",
+    ],
+    [
+      "section=prep&phase=bench",
+      { page: "prep", phase: 1 },
+      "Rally: Bench cues over Scouting; Stride: Game prep",
+    ],
+    [
+      "section=prep&phase=after",
+      { page: "prep", phase: 2 },
+      "Rally: Reviews, Team, the last game; Stride: Game prep",
+    ],
+    [
+      `section=scouting&detail=${encodeURIComponent(opponent)}`,
+      { page: "scouting", detail: `${keyOf(opponent)}.habits` },
+      "Scouting, Habits of that opponent",
+    ],
+    [
+      `section=scouting&detail=${key}`,
+      { page: "scouting", game: undefined, detail: key },
+      "Scouting, Brief of that opponent",
+    ],
+    [
+      `section=scouting&detail=${key}.touch&game=g1`,
+      { page: "scouting", game: "g1", detail: `${key}.touch` },
+      "Scouting, Habits of that opponent",
+    ],
+    [
+      `section=scouting&detail=${key}.habits`,
+      { page: "scouting", game: undefined, detail: `${key}.habits` },
+      "Scouting, Habits of that opponent",
+    ],
+    [
+      `section=matchups&detail=${key}&game=g1`,
+      { page: "matchups", game: "g1", detail: key },
+      "Scouting, Lines",
+    ],
+    [
+      "section=goalies",
+      { page: "goalies", detail: undefined },
+      "OnIce Training, chip Goalie",
+    ],
+    ["section=library", { page: "library" }, "OnIce Training, Drills"],
+    [
+      "section=library&detail=goalie",
+      { page: "library", detail: "goalie" },
+      "OnIce Training, Drills",
+    ],
+    [
+      "section=library#catch-release/2s",
+      { page: 6, detail: "2s" },
+      "As today: the drill",
+    ],
+    ["section=basics", { page: "basics" }, "OnIce Training, Drills"],
+    [
+      "section=path",
+      { page: "path", detail: undefined },
+      "OnIce Training, Skills",
+    ],
+    [
+      "section=path&detail=edges",
+      { page: "path", detail: "edges" },
+      "As today: the skill's page",
+    ],
+    ["section=development", { page: "development" }, "OnIce Training, Skills"],
+    ["section=log", { page: "log" }, "OnIce Training, Log"],
+    ["section=plan", { page: "plan" }, "OnIce Training, My plan open"],
+    [
+      "section=plan&role=goalie",
+      { page: "plan", role: "goalie" },
+      "OnIce Training, My plan open",
+    ],
+    ["section=shared", { page: "shared" }, "OnIce Training, Shared plans open"],
+    [
+      "section=focus&detail=drill&game=g1",
+      { page: "focus", detail: "drill", game: "g1" },
+      "As today",
+    ],
+    [
+      `section=ice&detail=${session}`,
+      { page: "ice", detail: session },
+      "As today",
+    ],
+    [
+      `section=camera&detail=${session}`,
+      { page: "camera", detail: session },
+      "As today",
+    ],
+    ["section=camera&game=g1", { page: "camera", game: "g1" }, "As today"],
+    ["section=video&game=g1", { page: "video", game: "g1" }, "As today"],
+    [
+      "section=video&detail=scouting",
+      { page: "video", detail: "scouting" },
+      "As today",
+    ],
+    ["section=privacy", { page: "privacy" }, "As today"],
+    [
+      "section=sessions&detail=0",
+      { page: "sessions", detail: "0" },
+      "As today",
+    ],
+    [
+      "section=onice&detail=skills",
+      { page: "onice", detail: "skills" },
+      "As today",
+    ],
+    [
+      "section=away&detail=exercises&role=goalie",
+      { page: "away", detail: "exercises", role: "goalie" },
+      "As today",
+    ],
+    ["section=6&detail=2s", { page: 6, detail: "2s" }, "As today"],
+    ["section=constructor", { page: "hub" }, "Overview"],
+  ];
+
+  it.each(rows)("reads %s", (address, now) => {
+    const url = new URL(`https://sharpen.example/?${address}`);
+    expect(
+      honeEntry(Object.fromEntries(url.searchParams), url.hash),
+    ).toStrictEqual(now);
+  });
 });

@@ -1,0 +1,122 @@
+@layer screens {
+  .hone-row {
+    --list-inset: 0px;
+    --still: 112px;
+    min-inline-size: 0;
+  }
+  .hone-row .list-row {
+    min-block-size: 80px;
+  }
+  .hone-row[data-small] .list-row {
+    min-block-size: 52px;
+  }
+  .hone-row .list-rows > :is(ul, ol) {
+    column-gap: 14px;
+  }
+  .hone-row .list-row__text {
+    gap: 3px;
+    line-height: 1.2;
+  }
+  .hone-row .list-row__meta {
+    font-size: 0.875rem;
+  }
+  .hone-row__verdict {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+  }
+  .hone-row__verdict > svg {
+    flex: none;
+    inline-size: calc(18 * var(--icon));
+    block-size: calc(18 * var(--icon));
+  }
+  .hone-row__still {
+    position: relative;
+    display: grid;
+    place-items: center;
+    inline-size: var(--still);
+    min-block-size: 64px;
+  }
+  .hone-row[data-small] .hone-row__still {
+    inline-size: auto;
+    min-block-size: 0;
+  }
+  .hone-row__still > :is(.hone-still, .hone-drills__still) {
+    --ratio: 1.75;
+    inline-size: 100%;
+  }
+  .hone-row__still > .crest {
+    inline-size: 44px;
+    block-size: 44px;
+  }
+  .hone-row__still > svg:not(.crest) {
+    inline-size: calc(22 * var(--icon));
+    block-size: calc(22 * var(--icon));
+    color: var(--dim, var(--muted));
+  }
+  .hone-row__tab {
+    position: absolute;
+    z-index: 2;
+    inset: auto auto 0 0;
+    padding: 0 9px 0 6px;
+    background: var(--film);
+    color: var(--film-ink);
+    font: 750 0.8125rem / 1.125rem var(--heading);
+    font-stretch: 85%;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    clip-path: polygon(0 0, 100% 0, calc(100% - 4px) 100%, 0 100%);
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
+  }
+  .hone-row__end {
+    --marks: 1em;
+    display: grid;
+    justify-items: end;
+    gap: 3px;
+    font: 750 0.9375rem / 1.2 var(--heading);
+    font-stretch: 88%;
+    overflow-wrap: normal;
+  }
+  .hone-row__end > small {
+    color: var(--dim, var(--muted));
+    font: 500 0.8125rem / 1.3 var(--body);
+  }
+  .hone-row__verdict[data-tone="good"] {
+    color: var(--success);
+  }
+  .hone-row__verdict[data-tone="bad"] {
+    color: var(--danger);
+  }
+  /* The one that stands on the page keeps its colors and has a dot. */
+  .hone-row .hone-row__here.list-row {
+    color: inherit;
+  }
+  .hone-row__here .list-row__name::after {
+    content: "";
+    display: inline-block;
+    inline-size: 8px;
+    block-size: 8px;
+    margin-inline-start: 8px;
+    border-radius: 50%;
+    background: var(--hone);
+    vertical-align: 2px;
+  }
+  @media (hover: hover) {
+    .hone-row .list-row:has(.list-row__open):hover .list-row__name {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+  }
+  /* Large text on a narrow page: the still gives its room to the words. */
+  @container list-rows (max-width: 18rem) {
+    .hone-row__still {
+      --still: 64px;
+      min-block-size: 40px;
+    }
+    .hone-row__tab {
+      display: none;
+    }
+  }
+}
