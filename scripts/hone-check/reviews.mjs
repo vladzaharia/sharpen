@@ -13,14 +13,7 @@ import {
 } from "../hone-replay-check.mjs";
 import { dates, gameId } from "../hone-replay-fixture.mjs";
 import { unfold } from "../hone-training-check.mjs";
-import {
-  button,
-  capture,
-  gameOnNext,
-  heading,
-  openJob,
-  until,
-} from "./frame.mjs";
+import { button, capture, gameOnNext, heading, until } from "./frame.mjs";
 
 /** @param {Harness} t @param {Traffic} traffic */
 export async function clips(t, traffic) {
@@ -88,20 +81,6 @@ export async function player(t, traffic) {
   await capture(t, "stride");
   await checkGameReplay(t, traffic, {}, capture);
   // The findings and their examples stand on the game's preparation.
-  await openJob(page, "prep");
-  await button(page, "Game prep").click();
-  await heading(page, "Game prep");
-  await button(page, "Examples").click();
-  await heading(page, "Reviews");
-  await heading(page, "Teaching example");
-  await heading(page, "Recent games");
-  assert.deepEqual(traffic.clips, []);
-  await button(page, "Back").click();
-  await heading(page, "Game prep");
-  // Beside the list of pages, the list is the way back.
-  if (t.size[0] === "phone") await button(page, "Back").click();
-  else await page.getByRole("link", { name: "Overview", exact: true }).click();
-  await hubHeading(page, "Hone+");
   await gameOnNext(t);
   const prep = page.getByRole("link", { name: /Game prep/ });
   await prep.waitFor();
@@ -111,6 +90,13 @@ export async function player(t, traffic) {
   await prep.click();
   await heading(page, "Game prep");
   await heading(page, "My unit");
+  await button(page, "Examples").click();
+  await heading(page, "Reviews");
+  await heading(page, "Teaching example");
+  await heading(page, "Recent games");
+  assert.deepEqual(traffic.clips, []);
+  await button(page, "Back").click();
+  await heading(page, "Game prep");
   await button(page, "Examples").click();
   await heading(page, "Reviews");
   await clips(t, traffic);
@@ -139,8 +125,7 @@ export async function staffReview(t, traffic) {
   const home = page.url();
   await checkGameReplay(t, traffic, { staff: true }, capture);
   await page.goto(home);
-  await openJob(page, "prep");
-  await button(page, "Opponent brief").click();
+  await visitHone(page, "Scouting");
   // Under the drawing the film takes no focus.
   const toDo = page.getByText("What to do", { exact: true }).first();
   if (await toDo.isVisible()) {
@@ -151,7 +136,7 @@ export async function staffReview(t, traffic) {
     await page.getByText("What happened", { exact: true }).first().click();
   }
   // The bench shows one call at a time, and closing it keeps the call.
-  await button(page, "Bench cues").click();
+  await button(page, "Full screen").filter({ hasText: "Full screen" }).click();
   const bench = page.getByRole("region", { name: "Bench cues", exact: true });
   const cues = bench.getByRole("radiogroup", { name: "Cues", exact: true });
   // The call is announced only when its live region outlasts the cue.

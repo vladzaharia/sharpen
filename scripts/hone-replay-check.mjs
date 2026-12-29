@@ -277,15 +277,7 @@ async function manualOpen(page, reason) {
   }, reason);
   let attempts;
   try {
-    await button(page, "Game replays").click();
-    await page.locator(".hone-reviews").waitFor();
-    // Without a reload, which would lose the policy.
-    await page.evaluate((id) => {
-      const replay = new URL(location.href);
-      replay.searchParams.set("section", "replays");
-      replay.searchParams.set("game", id);
-      history.pushState({}, "", replay.href);
-    }, gameId);
+    await toReplay(page);
     await frame(page, "blue");
     await playback(page, "Play").waitFor();
     assert.equal(await seconds(page), 0);
@@ -297,7 +289,7 @@ async function manualOpen(page, reason) {
   await playback(page, "Play").click();
   await pauseAfterProgress(page, 0);
   await up(page).click();
-  await button(page, "Game replays").waitFor();
+  await hubHeading(page, "Hone+");
 }
 
 /** @param {Traffic["replays"]} reads @param {number} seconds @param {number} [part] */
@@ -411,25 +403,22 @@ const whose = (page, name) =>
     .getByRole("radio", { name, exact: typeof name === "string" })
     .check({ force: true });
 
-/** @param {Harness} t @param {Traffic} traffic @param {string | import("playwright").Locator} action @param {string} id @param {number} at @param {boolean} [list] */
-async function openReplay(
-  { page, errors },
-  traffic,
-  action,
-  id,
-  at,
-  list = false,
-) {
-  const start = traffic.replays.length;
-  await (typeof action === "string" ? button(page, action) : action).click();
-  // In Stride the games stand in a list, and the game keeps its own address.
-  if (list) {
-    await page.locator(".hone-reviews").waitFor();
-    const replay = new URL(page.url());
+/** The game by its own address, without a reload, which would lose what the
+ * check has put in the page. @param {Page} page */
+const toReplay = (page) =>
+  page.evaluate((id) => {
+    const replay = new URL(location.href);
     replay.searchParams.set("section", "replays");
     replay.searchParams.set("game", id);
-    await page.goto(replay.href);
-  }
+    history.pushState({}, "", replay.href);
+  }, gameId);
+
+/** @param {Harness} t @param {Traffic} traffic @param {string | import("playwright").Locator | (() => Promise<unknown>)} action @param {string} id @param {number} at */
+async function openReplay({ page, errors }, traffic, action, id, at) {
+  const start = traffic.replays.length;
+  if (typeof action === "function") await action();
+  else
+    await (typeof action === "string" ? button(page, action) : action).click();
   const title = page.locator(".hone-room__name b");
   await title.waitFor();
   assert.ok(
@@ -789,8 +778,19 @@ async function freeze(page, group, name, at, color) {
 async function scoutReplay(page, traffic, capture) {
   const start = traffic.replays.length;
   await openDoor(page, "Scouting");
-  await button(page, "Opponents").click();
-  await button(page, "Northshore vs Ice Owls").click();
+  await page
+    .getByRole("radiogroup", { name: "Scouting", exact: true })
+    .getByRole("radio", { name: "Habits", exact: true })
+    .check({ force: true });
+  await page
+    .getByRole("list", { name: "By game" })
+    .locator("li", { hasText: "Against us" })
+    .getByRole("button")
+    .click();
+  await page
+    .getByRole("list", { name: "Habits", exact: true })
+    .getByRole("button", { name: /^Inside pressure/ })
+    .click();
   const watch = button(page, "Game film, 2:44, Inside pressure");
   await watch.waitFor();
   assert.equal(traffic.replays.length, start);
@@ -846,16 +846,11 @@ async function scoutReplay(page, traffic, capture) {
     [...document.querySelectorAll("video")].every((v) => v.paused),
   );
   await privateScreen(page);
-  for (const heading of ["Game review", "Scouting"]) {
-    await button(page, "Back").click();
-    await page
-      .getByRole("heading", { name: heading, exact: true, level: 1 })
-      .waitFor();
-  }
-  // Beside the open menu the overview is one press away, so no arrow stands here.
-  if ((page.viewportSize()?.width ?? 0) < 768)
-    await button(page, "Back").click();
-  else await visitHone(page, "Overview");
+  await button(page, "Back").click();
+  await page
+    .getByRole("heading", { name: "Scouting", exact: true, level: 1 })
+    .waitFor();
+  await visitHone(page, "Overview");
   await hubHeading(page, "Hone+");
 }
 
@@ -887,7 +882,7 @@ async function wear(page, color) {
 
 /** @param {Harness} t @param {Traffic} traffic @param {import("./hone-browser-fixture.mjs").Scenario} [options] @param {(t:Harness, name: string)=>Promise<void>} [capture] */
 export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
-  await openReplay(t, traffic, "Game replays", gameId, 0, !staff);
+  await openReplay(t, traffic, () => toReplay(t.page), gameId, 0);
   await gameLong(t.page);
   if (!staff && t.size[0] === "phone") {
     // Losing the viewer grant on the next part must also remove prior pixels.
@@ -1119,7 +1114,7 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
   // Scrolled past the film, its small bar stands where the header is.
   await t.page.evaluate(() => scrollTo(0, 0));
   await button(t.page, "Back").click();
-  await button(t.page, "Game replays").waitFor();
+  await hubHeading(t.page, "Hone+");
   if (!staff && t.size[0] === "desktop") {
     await manualOpen(page, "hidden");
     await manualOpen(page, "blocked");
@@ -1130,9 +1125,7 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
       traffic,
       capture && (() => capture(t, "scout-frames")),
     );
-  // On the way back a desk's Reviews reads the length of the clip on top of it.
-  const onTop = !staff && t.size[0] === "desktop" ? ["second"] : [];
-  assert.deepEqual(traffic.clips, onTop);
+  assert.deepEqual(traffic.clips, []);
   assert.deepEqual(traffic.writes, []);
 }
 
