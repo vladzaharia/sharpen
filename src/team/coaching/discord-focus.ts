@@ -456,7 +456,7 @@ function panel(
           : null;
   const title =
     mode === "coaching"
-      ? "Coaching"
+      ? "What to do"
       : recap
         ? "Game recap"
         : team

@@ -827,7 +827,7 @@ it("keeps a goalie's matched drop-in reachable with or without a personal read",
     (await click(report.id("My open ice"), me, entry.value)).text,
   ).not.toContain("Your jersey");
   await db((sql) => sql.exec("UPDATE team_hone SET plus_granted=0"));
-  expect((await reviews()).has("Game replays")).toBe(false);
+  expect((await reviews()).has("All film")).toBe(false);
   expect(
     (await click(report.id("My open ice"), me, entry.value)).has(
       "Watch replay",

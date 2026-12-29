@@ -165,7 +165,7 @@ async function handle(request: Interaction): Promise<Page> {
   // The same choice under the name the Hone+ home gives it.
   const now = (name: string) =>
     ({
-      Coaching: "Team review",
+      "What to do": "Team review",
       TrainAway: "Off the ice",
       Training: "Hone+",
     })[name];

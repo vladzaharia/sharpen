@@ -219,7 +219,7 @@ function reviewLinks(c: Training) {
         buttons.push(c.button("ice", "Open ice"));
     }
     if (replays.some((r) => r.kind === "scrimmage" || r.sessionId))
-      buttons.push(c.open("Game replays", "replays"));
+      buttons.push(c.allFilm());
   }
   buttons.push(
     c.open(role === "skater" ? "Skater reviews" : "Goalie reviews", {
