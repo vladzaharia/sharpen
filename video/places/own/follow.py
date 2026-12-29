@@ -317,9 +317,10 @@ def ours(older: str, newer: str, signers: str = SIGNERS) -> bool:
 
     Says whether there was a signed one: merges alone are nobody's, and prove no key.
     """
-    # Anybody can have made a clean merge, with any date on it.
-    newest = ("--no-commit-header", "--no-merges", "--max-count=1", "--format=%ct")
-    since = int(lines("rev-list", *newest, older)[0]) - OLDEST
+    # Anybody can have made a clean merge, with any date on it: it neither counts here, nor may it
+    # hide a newer commit from git, which walks by date.
+    dates = lines("rev-list", "--no-commit-header", "--no-merges", "--format=%ct", older)
+    since = max(map(int, dates)) - OLDEST
     proven = False
     form = "--format=%H %ct %T %P"
     for line in lines("rev-list", "--no-commit-header", form, newer, f"^{older}"):

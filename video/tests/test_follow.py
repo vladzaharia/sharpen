@@ -413,6 +413,47 @@ class JudgeTests(MadeUpLine):
                 self.live(fresh)
                 self.assertEqual(follow.judge(), fresh)
 
+    def test_merges_with_old_dates_hide_no_newer_commit(self) -> None:
+        """Git walks by date: it comes to what lies under such a merge last."""
+        now, long_ago = self.when, NOW - 200 * DAY
+        self.git("checkout", "-q", "-b", "long-ago", self.first)
+        self.when = long_ago
+        old = self.commit({"web/old": "1"})
+        self.git("checkout", "-q", "main")
+        self.when = now
+        known = self.merge("long-ago")
+        self.when = NOW - 10_000 * DAY
+        tree = self.git("rev-parse", f"{known}^{{tree}}")
+        hiding = self.made(tree, self.made(tree, known, old), old)
+        self.install(hiding)
+        self.when = long_ago
+        self.git("checkout", "-q", "-B", "given-up", hiding)
+        given_up = self.commit({FILM: "given up"})
+        self.git("checkout", "-q", "main")
+        self.when = now
+        self.live(self.merge("given-up"))
+        self.not_ours(given_up)
+
+    def test_the_limit_counts_from_the_newest_commit_that_is_no_merge(self) -> None:
+        newest = self.when
+        self.when = newest + 20 * DAY
+        installed = self.made(f"{self.second}^{{tree}}", self.second, self.first)
+        self.install(installed)
+        for days, taken in ((29, True), (31, False)):
+            with self.subTest(days):
+                self.git("checkout", "-q", "-B", "given-up", installed)
+                self.when = newest - days * DAY
+                old = self.commit({FILM: f"{days} days"})
+                self.git("checkout", "-q", "main")
+                self.git("reset", "-q", "--hard", installed)
+                self.when = newest + 20 * DAY
+                live = self.merge("given-up")
+                self.live(live)
+                if taken:
+                    self.assertEqual(follow.judge(), live)
+                else:
+                    self.not_ours(old)
+
     def test_the_checks_have_to_have_passed(self) -> None:
         red = {"conclusion": "failure"}
         for name, runs in (
