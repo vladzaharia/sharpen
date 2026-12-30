@@ -674,13 +674,16 @@ describe("taking out", () => {
 
   it("says a game is not gone while its film is in the bucket, and takes it out when asked again", async () => {
     const { film } = await saved(1);
+    // The runtime moves an alarm that is past by the real clock to now.
+    const later = NOW + 3650 * DAY;
+    vi.setSystemTime(later);
     await without(["list"], async () => {
       const removed = await call("remove", { film, reason: "wrong_game" });
       expect(removed).toMatchObject({ status: 200, done: false, deleted: [] });
     });
     expect((await inBucket()).length).toBe(1);
     expect((await rows("files")).length).toBe(1);
-    expect(await next()).toBe(NOW + 60_000);
+    expect(await next()).toBe(later + 60_000);
     // Nothing was removed yet, so the log does not say so.
     expect(await rows("log")).toEqual([]);
     const again = await call("remove", { film, reason: "wrong_game" });
