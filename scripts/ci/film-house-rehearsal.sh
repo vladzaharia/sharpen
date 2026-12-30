@@ -183,8 +183,8 @@ ready() {
     mkdir "$WORK"
     git -C "$CHECKOUT" archive HEAD video/places video/vision video/livebarn video/processor \
         video/reviewer video/teach video/tests/test_walls.py video/tests/test_teach_round.py \
-        video/tests/tiny_onnx.py \
-        src/team/coaching/topics.json | tar -x -C "$WORK"
+        video/tests/tiny_onnx.py video/tests/record_made_up.py \
+        lab/src/rounds.ts src/team/coaching/topics.json | tar -x -C "$WORK"
     # What these commits ask by themselves is answered here: the repository, the app, GitHub's list.
     local own=$WORK/video/places/own
     sed -i '' "s|^REPOSITORY=https.*|REPOSITORY=$BARE|" "$own/setup.sh"
