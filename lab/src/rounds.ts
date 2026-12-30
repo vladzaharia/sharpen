@@ -2512,14 +2512,15 @@ export class Rounds {
     }
   }
   private second(row: RoundRow, turn: TurnRow, end: End) {
-    const film = this.shelf().find((one) => one.film === turn.film_id);
-    if (film && againOf(film, row.onnx)) return this.on(row, row.wait);
-    this.letGo(
-      `kind = 'record' AND film_id = ? AND made_by = ?`,
-      turn.film_id,
-      row.onnx,
-    );
+    if (this.keepsWhole(row, turn)) return this.on(row, row.wait);
     if (end.end === "done") this.trouble(row, "files");
+  }
+  /** A second reading stays when it is whole, however its turn ended. Less than that goes. */
+  private keepsWhole(row: RoundRow, turn: TurnRow): boolean {
+    const film = this.shelf().find((one) => one.film === turn.film_id);
+    if (film && againOf(film, row.onnx)) return true;
+    this.drop(row, turn);
+    return false;
   }
 
   private settle(row: RoundRow, turn: TurnRow, said: Said | null) {
@@ -2624,6 +2625,8 @@ export class Rounds {
     this.set(name, { wait, word: null, same: 0, still: 0 });
   }
   private trouble(row: RoundRow, word: string, turn?: TurnRow) {
+    // Left lying, a part would pass for one of an earlier release, and the count would begin anew.
+    if (turn?.kind === "record") this.keepsWhole(row, turn);
     const times = row.same + 1;
     this.set(row.name, { word, same: times });
     // Whatever broke, a night has two tries for it.

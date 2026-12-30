@@ -496,6 +496,65 @@ describe("a round of teaching", () => {
     for (const key of old) expect(stored).not.toContain(key);
   });
 
+  /** What ends a turn cannot be written down. */
+  const torn = () =>
+    sql(
+      `CREATE TRIGGER torn BEFORE UPDATE OF gave_way ON rounds BEGIN SELECT RAISE(ABORT, 'torn'); END`,
+    );
+  const again = async () =>
+    (await rows("files"))
+      .filter(({ kind }) => kind === "record")
+      .map(({ name }) => name)
+      .sort();
+  it.each([
+    ["is told", async () => {}, "patience"],
+    ["cannot be written down", torn, "broken"],
+  ])(
+    "stops when a second reading breaks three times after its first file, and the end %s",
+    async (_, tear, word) => {
+      await turn(await wants("wants reading", [CHOOSE]), {
+        ...lessons,
+        ...laid,
+        "state-1": "one",
+      });
+      await tear();
+      for (const [n, day] of [0, 0, 1].entries()) {
+        vi.setSystemTime(NOW + day * DAY);
+        const program = new Reader();
+        const courier = await taken(program);
+        expect(courier.handed).not.toHaveProperty("kind");
+        await courier.begin();
+        await program.finish();
+        // Of all that it names it hands over one.
+        const { "head.json": head } = program.files;
+        program.files = { "head.json": head as Uint8Array };
+        await courier.until(async () => (await again()).length > 0);
+        await courier.until(free);
+        expect(await round()).toMatchObject({
+          state: n < 2 ? "open" : "stopped",
+          word,
+          same: n + 1,
+        });
+        expect(await again()).toEqual([]);
+      }
+    },
+  );
+
+  it("keeps a whole second reading whose end cannot be written down", async () => {
+    await turn(await wants("wants reading", [CHOOSE]), {
+      ...lessons,
+      ...laid,
+      "state-1": "one",
+    });
+    await torn();
+    await second();
+    await sql(`DROP TRIGGER torn`);
+    expect(await again()).toEqual(OPENED);
+    expect(await round()).toMatchObject({ state: "open", same: 1 });
+    const next = await turn({ state: "goes on" }, { "state-2": "two" });
+    expect(next.games.at(-1)?.again?.map(({ name }) => name)).toEqual(OPENED);
+  });
+
   it("waits no longer for a network that is online", async () => {
     await passed();
     await sql(
