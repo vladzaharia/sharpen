@@ -55,6 +55,9 @@ import {
   told,
 } from "./machine";
 
+/** What the teaching program opens of a second reading. */
+const OPENED = ["head.json", "numbers.json", "record.tar", "solver.json"];
+
 describe("whose turn an exam is", () => {
   it("is the last set until it was used three times, then the oldest free games", () => {
     const stock = ["5", "4", "3", "2", "1"];
@@ -124,10 +127,8 @@ describe("a round of teaching", () => {
       Object.keys(lessons).sort(),
     );
     const choose = next.games.at(-1);
-    expect(choose?.again?.map(({ name }) => name)).toEqual([
-      "record.tar",
-      "solver.json",
-    ]);
+    // Everything that the program opens there: video/tests/test_teach_round.py.
+    expect(choose?.again?.map(({ name }) => name)).toEqual(OPENED);
     // The exam is written before one of its games is handed out.
     expect(await round()).toMatchObject({
       exam: JSON.stringify(EXAM),
@@ -421,6 +422,139 @@ describe("a round of teaching", () => {
     expect(chosen(next).map(({ again }) => !!again)).toEqual([true, false]);
   });
 
+  it("reads a choosing game once more of which too little was kept", async () => {
+    await turn(await wants("wants reading", [CHOOSE]), {
+      ...lessons,
+      ...laid,
+      "state-1": "one",
+    });
+    // As an earlier release left the round after its reading: two files, and two turns that broke on them.
+    const film = films[CHOOSE] as string;
+    const candidate = await sha(CANDIDATE);
+    const old = await Promise.all(
+      ["record.tar", "solver.json"].map(async (name) => {
+        const id = crypto.randomUUID();
+        // The same bytes as the next reading makes, the worst case.
+        const bytes = new Reader().files[name] as Uint8Array;
+        await sql(
+          `INSERT INTO files (id, film_id, kind, place, bytes, sha256, name, stored_at, made_by) VALUES (?, ?, 'record', 'bucket', ?, ?, ?, ?, ?)`,
+          id,
+          film,
+          bytes.length,
+          await sha(bytes),
+          name,
+          NOW,
+          candidate,
+        );
+        await env.FILMS.put(`${film}/${id}`, bytes);
+        return `${film}/${id}`;
+      }),
+    );
+    await sql(
+      `UPDATE rounds SET word = 'broken', same = 2, cuts = 2, gave_way = 0, done = 0, whole = 1, still = 0, night = '2036-01-09', still_night = '2036-01-09'`,
+    );
+    expect(await round()).toMatchObject({
+      state: "open",
+      wait: "reading",
+      again: JSON.stringify([CHOOSE]),
+      onnx: candidate,
+    });
+
+    // The first step is the reading, with that network. One that breaks does not end the round.
+    const program = new Reader();
+    const courier = await taken(program);
+    expect(courier.handed).not.toHaveProperty("kind");
+    await courier.begin();
+    await courier.until(() => !!program.order);
+    expect(program.order).toMatchObject({
+      keep: ["record"],
+      weights: { numbers: { sha256: candidate } },
+    });
+    program.status = { state: "failed", error: "broken" };
+    await courier.until(free);
+    expect(await round()).toMatchObject({
+      state: "open",
+      wait: "reading",
+      same: 1,
+    });
+
+    await second();
+    expect(await round()).toMatchObject({ state: "open", word: null, same: 0 });
+    // Then the turn, with the whole reading and nothing of the old one.
+    const next = await turn({ state: "goes on" }, { "state-2": "two" });
+    expect(next.state?.name).toBe("state-1");
+    expect(next.games.at(-1)).toMatchObject({
+      game: CHOOSE,
+      again: OPENED.map((name) => ({ name })),
+      again_with: candidate,
+    });
+    const records = (await rows("files")).filter(
+      ({ kind }) => kind === "record",
+    );
+    expect(records.map(({ name }) => name).sort()).toEqual(OPENED);
+    const stored = await inBucket();
+    for (const key of old) expect(stored).not.toContain(key);
+  });
+
+  /** What ends a turn cannot be written down. */
+  const torn = () =>
+    sql(
+      `CREATE TRIGGER torn BEFORE UPDATE OF gave_way ON rounds BEGIN SELECT RAISE(ABORT, 'torn'); END`,
+    );
+  const again = async () =>
+    (await rows("files"))
+      .filter(({ kind }) => kind === "record")
+      .map(({ name }) => name)
+      .sort();
+  it.each([
+    ["is told", async () => {}, "patience"],
+    ["cannot be written down", torn, "broken"],
+  ])(
+    "stops when a second reading breaks three times after its first file, and the end %s",
+    async (_, tear, word) => {
+      await turn(await wants("wants reading", [CHOOSE]), {
+        ...lessons,
+        ...laid,
+        "state-1": "one",
+      });
+      await tear();
+      for (const [n, day] of [0, 0, 1].entries()) {
+        vi.setSystemTime(NOW + day * DAY);
+        const program = new Reader();
+        const courier = await taken(program);
+        expect(courier.handed).not.toHaveProperty("kind");
+        await courier.begin();
+        await program.finish();
+        // Of all that it names it hands over one.
+        const { "head.json": head } = program.files;
+        program.files = { "head.json": head as Uint8Array };
+        await courier.until(async () => (await again()).length > 0);
+        await courier.until(free);
+        expect(await round()).toMatchObject({
+          state: n < 2 ? "open" : "stopped",
+          word,
+          same: n + 1,
+        });
+        expect(await again()).toEqual([]);
+      }
+    },
+  );
+
+  it("keeps a whole second reading whose end cannot be written down", async () => {
+    await turn(await wants("wants reading", [CHOOSE]), {
+      ...lessons,
+      ...laid,
+      "state-1": "one",
+    });
+    await torn();
+    await second();
+    await sql(`DROP TRIGGER torn`);
+    expect(await again()).toEqual(OPENED);
+    expect(await round()).toMatchObject({ state: "open", same: 1 });
+    const next = await turn({ state: "goes on" }, { "state-2": "two" });
+    expect(next.games.at(-1)?.again?.map(({ name }) => name)).toEqual(OPENED);
+  });
+
   it("waits no longer for a network that is online", async () => {
     await passed();
     await sql(
@@ -508,9 +642,9 @@ describe("a round of teaching", () => {
       await second();
       const again = async () =>
         (await rows("files")).filter(({ kind }) => kind === "record");
-      expect(await again()).toHaveLength(2);
+      expect(await again()).toHaveLength(OPENED.length);
       await turn({ state: "goes on" }, { "state-2": "two" });
-      expect(await again()).toHaveLength(2);
+      expect(await again()).toHaveLength(OPENED.length);
       const bars = { ...BARS, "the open exam": false };
       await turn(
         state === "failed" ? { state, bars, taught_on: [] } : { state },

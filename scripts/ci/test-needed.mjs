@@ -22,6 +22,7 @@ const repo = {
   "video/Dockerfile": "",
   "video/lab/films/folder.py": "",
   "lab/src/lab.ts": "",
+  "lab/src/rounds.ts": "",
   "ios/Stride/App.swift": "",
   "android/app/Main.java": "",
   "scripts/build-client.mjs": 'import "./build-themes.mjs";',
@@ -135,6 +136,7 @@ test("the set-up's rehearsal runs for what it installs and tries", () => {
     "video/places/own/follow.plist",
     "video/tests/test_walls.py",
     "video/tests/test_follow.py",
+    "lab/src/rounds.ts",
     "scripts/ci/film-house-rehearsal.sh",
   ])
     assert.ok(after(file).includes("film-house"), file);

@@ -376,17 +376,16 @@ const lessonOf = (part: Part, { game, files }: Film) =>
       name === lessonName(part, game) &&
       made_by === String(LAB_TEACH.forms[part]),
   );
-/** The second reading with this candidate: both files, or null. */
+/** The second reading with this candidate: all its files, or null. */
 function againOf({ files }: Film, onnx: string | null): Stored[] | null {
   const found = files.filter(
     ({ kind, made_by }) => kind === "record" && made_by === onnx,
   );
-  return found.length === SECOND.length ? found : null;
+  return found.length === NUMBERS.length ? found : null;
 }
-/** What is kept of a second reading. */
-const SECOND = ["record.tar", "solver.json"];
-/** What a trial or watch compares of the old network's reading, and of each other one. */
+/** What the program opens of a reading to count its numbers: of a second reading, and of each in a trial or watch. */
 const NUMBERS = ["head.json", "numbers.json", "record.tar", "solver.json"];
+/** What a trial or watch compares of the old network's reading, and of each other one. */
 const COMPARED: Record<Part, { old: string[]; other: string[] }> = {
   numbers: { old: NUMBERS, other: NUMBERS },
   puck: {
@@ -1198,6 +1197,17 @@ export class Rounds {
       if (part !== "numbers") continue;
       if (film.readBy !== row.base) return this.anew(row, film);
       if (againOf(film, row.onnx)) continue;
+      // Less than the whole is only left of a release that kept too little: what broke on it was no fault of the round.
+      if (
+        film.files.some((q) => q.kind === "record" && q.made_by === row.onnx)
+      ) {
+        this.letGo(
+          `kind = 'record' AND film_id = ? AND made_by = ?`,
+          film.film,
+          row.onnx,
+        );
+        this.set(row.name, { word: null, same: 0 });
+      }
       // Old and new are compared on readings of one version.
       return film.made === record.made
         ? ({
@@ -2017,7 +2027,7 @@ export class Rounds {
     if (!this.wants(turn)) return null;
     const row = this.row(turn.round);
     if (turn.kind === "record") {
-      if (!SECOND.includes(made.name)) return "skip";
+      if (!NUMBERS.includes(made.name)) return "skip";
       return this.keepFile(turn.film_id ?? "", "record", row.onnx, made);
     }
     if (turn.kind === "beside") {
@@ -2502,14 +2512,15 @@ export class Rounds {
     }
   }
   private second(row: RoundRow, turn: TurnRow, end: End) {
-    const film = this.shelf().find((one) => one.film === turn.film_id);
-    if (film && againOf(film, row.onnx)) return this.on(row, row.wait);
-    this.letGo(
-      `kind = 'record' AND film_id = ? AND made_by = ?`,
-      turn.film_id,
-      row.onnx,
-    );
+    if (this.keepsWhole(row, turn)) return this.on(row, row.wait);
     if (end.end === "done") this.trouble(row, "files");
+  }
+  /** A second reading stays when it is whole, however its turn ended. Less than that goes. */
+  private keepsWhole(row: RoundRow, turn: TurnRow): boolean {
+    const film = this.shelf().find((one) => one.film === turn.film_id);
+    if (film && againOf(film, row.onnx)) return true;
+    this.drop(row, turn);
+    return false;
   }
 
   private settle(row: RoundRow, turn: TurnRow, said: Said | null) {
@@ -2614,6 +2625,8 @@ export class Rounds {
     this.set(name, { wait, word: null, same: 0, still: 0 });
   }
   private trouble(row: RoundRow, word: string, turn?: TurnRow) {
+    // Left lying, a part would pass for one of an earlier release, and the count would begin anew.
+    if (turn?.kind === "record") this.keepsWhole(row, turn);
     const times = row.same + 1;
     this.set(row.name, { word, same: times });
     // Whatever broke, a night has two tries for it.

@@ -304,6 +304,65 @@ class Rounds(unittest.TestCase):
         (folder / "solver.json").write_text('{"looks": [], "reads": {}}')
 
 
+def kept_again() -> list[str]:
+    """What the store keeps of a second reading: `keep` of lab/src/rounds.ts."""
+    source = (VIDEO.parent / "lab/src/rounds.ts").read_text()
+    keeps = re.search(r"if \(!(\w+)\.includes\(made\.name\)\) return \"skip\";", source)
+    assert keeps
+    names = re.search(rf"^const {keeps[1]} = \[([^\]]*)\];", source, re.MULTILINE)
+    assert names
+    return re.findall(r'"([^"]+)"', names[1])
+
+
+@unittest.skipUnless(INSTALLED, "Needs what teaching needs installed (teach/requirements.txt)")
+class SecondReading(unittest.TestCase):
+    def test_the_judge_finds_all_it_opens_among_what_the_store_keeps(self) -> None:
+        sys.path.insert(0, str(VIDEO / "teach"))
+        import judge
+        import record_made_up
+        from parts import numbers
+
+        from vision.record.form import pack, record_file
+
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name).resolve()
+        whole, again = root / "whole", root / "again"
+        head, parts = record_made_up.made_up()
+        for name, files in parts.items():
+            made = head["parts"][name]
+            for n, rows in files.items():
+                file = whole / "record" / record_file(name, made["make"], n, made["files"])
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_bytes(pack(rows))
+        (whole / "head.json").write_text(json.dumps(head))
+        (whole / "numbers.json").write_text(json.dumps(record_made_up.NUMBERS))
+        judge.use(str(VIDEO))
+        given = judge.load(whole)[0]
+        (whole / "solver.json").write_text(
+            json.dumps({"looks": given["looks"], "reads": given["reads"]})
+        )
+        with tarfile.open(whole / "record.tar", "w") as archive:
+            archive.add(whole / "record", "record")
+
+        again.mkdir()
+        for name in kept_again():
+            if name == "record.tar":
+                server.unpack(whole / name, again, record=True)
+            else:
+                (again / name).write_bytes((whole / name).read_bytes())
+        turn = SimpleNamespace(
+            work=root / "work", code=VIDEO, check=lambda: None,
+            folder=lambda game, which="folder": game[which],
+        )  # fmt: skip
+        turn.work.mkdir()
+        game = {"game": "398911", "folder": whole, "again": again,
+                "dressed": {"home": [9, 17], "away": [10, 30]}}  # fmt: skip
+        today, new = numbers.readings(turn, [game])
+        self.assertIsNotNone(new["sure_players"])
+        self.assertEqual(new, today)
+
+
 @unittest.skipUnless(INSTALLED, "Needs what teaching needs installed (teach/requirements.txt)")
 class Noise(unittest.TestCase):
     """A judge that is off today's by just what noise explains: the exam lets it through,

@@ -128,16 +128,15 @@ class StoreTests(unittest.TestCase):
 
     def game(self, gifts: Gifts, number: str, side: str, *, whole=True, again="") -> dict:
         """`Game` of orders.ts, with the names the film store keeps."""
-        record = tar({"record/1.json": b"{}"})
         files = {
             "head.json": b"{}",
             "numbers.json": b"[]",
-            "record.tar": record,
+            "record.tar": tar({"record/1.json": b"{}"}),
             "crops.jsonl": b"{}\n",
             "numbers-1.tar": tar({"cut.jpg": b"cut"}),
             "solver.json": b"{}",
         }
-        second = {"record.tar": record, "solver.json": b"{}"}
+        second = {n: files[n] for n in ("head.json", "numbers.json", "record.tar", "solver.json")}
         return {
             "game": number,
             "played": "2026-11-01",
@@ -341,7 +340,6 @@ class PlainTests(unittest.TestCase):
             ("state-3", tar({"a.json": b"{}"})),
         ):
             self.assertTrue(self.looked(name, data), name)
-
 
 
 class UnpackTests(unittest.TestCase):

@@ -131,10 +131,12 @@ export function inputs(files, read) {
   jobs["film-house"] = [
     ...how,
     ...files.filter((file) =>
-      /^video\/(places|teach|vision|livebarn|processor|reviewer)\/|^video\/tests\/(test_walls|test_teach_round|tiny_onnx|test_follow)\.py$/.test(
+      /^video\/(places|teach|vision|livebarn|processor|reviewer)\/|^video\/tests\/(test_walls|test_teach_round|tiny_onnx|record_made_up|test_follow)\.py$/.test(
         file,
       ),
     ),
+    // Which files the store keeps of a second reading, for test_teach_round.
+    "lab/src/rounds.ts",
     "src/team/coaching/topics.json",
     "scripts/ci/film-house-rehearsal.sh",
   ];
