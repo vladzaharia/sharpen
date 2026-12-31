@@ -4,7 +4,7 @@ WORKDIR /app
 COPY video/browser/package.json video/browser/package-lock.json ./
 RUN npm ci --no-fund --no-audit --ignore-scripts
 
-FROM python:3.13-slim-trixie@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534
+FROM python:3.15-slim-trixie@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
 # ONNX Runtime reads ORT_DISABLE_TELEMETRY as it loads, so it is set for every program here.
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 ORT_DISABLE_TELEMETRY=1 HONE_BROWSER_PATH=/usr/bin/chromium HONE_YOLOX_PATH=/opt/hone/yolox.onnx
 WORKDIR /app/video
