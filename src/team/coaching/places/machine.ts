@@ -328,11 +328,14 @@ export class MachineNotes {
   }
   async note(
     state: string,
-    report: Report | undefined,
+    said: Report | undefined,
     origin: string,
     has: string | null,
   ) {
     const at = Date.now();
+    // A spare machine asks beside its job: the film it has then is that job's own.
+    const working = state === "spare";
+    const report = said && working ? { ...said, left: false } : said;
     const before = this.#storage.kv.get<Last>("machine");
     this.#storage.kv.put<Last>("machine", { at, state, origin, report });
     if (report?.why === "walls" || report?.last?.ended === "walls") {
@@ -378,7 +381,11 @@ export class MachineNotes {
     }
     // A break starts the hours anew; what was told stays told.
     else if (!behind?.told) this.#storage.kv.delete("behind");
-    if (report?.left) this.#owe("film");
+    // Told once, until a question between jobs says that none is left.
+    if (report?.left) {
+      if (!this.#storage.kv.get("left") && this.#owe("film"))
+        this.#storage.kv.put("left", true);
+    } else if (report && !working) this.#storage.kv.delete("left");
     await this.#schedule();
   }
   /** The one sender: no question waits for Discord. It also finds the place away, 12 hours after a question. */
@@ -695,10 +702,11 @@ export class MachineNotes {
   #owed() {
     return this.#storage.kv.get<Owed[]>("owed") ?? [];
   }
+  /** Whether it is to be told now: not while it waits to be sent, nor within the hour after it was. */
   #owe(what: Trouble) {
     const now = Date.now();
-    if (this.#owed().some((one) => one.what === what)) return;
-    if (now - (this.#told()[what] ?? -hour) < hour) return;
+    if (this.#owed().some((one) => one.what === what)) return false;
+    if (now - (this.#told()[what] ?? -hour) < hour) return false;
     this.#storage.kv.put("owed", [
       ...this.#owed(),
       { what, since: now, tries: 0, next: now },
@@ -707,6 +715,7 @@ export class MachineNotes {
       "failures",
       [...this.now().failures, { at: now, what }].slice(-failuresKept),
     );
+    return true;
   }
   /** Tells the operators, each kind at most once an hour after it went out. */
   async tell(what: Trouble) {

@@ -10,7 +10,11 @@ import worker from "../src/index";
 import { sha256Hex } from "../src/sha256";
 import { filmProtocol } from "../src/team/coaching/budget-pricing";
 import type { Choosing } from "../src/team/coaching/places/choose";
-import { limits, reportOf } from "../src/team/coaching/places/report";
+import {
+  limits,
+  reportOf,
+  spareCourier,
+} from "../src/team/coaching/places/report";
 import { HoneRunner } from "../src/team/coaching/runner";
 import said from "./fixtures/places-report.json";
 import { expectLogs } from "./setup";
@@ -385,7 +389,7 @@ describe("what the courier says and hears", () => {
     );
   });
 
-  it("tells of walls, film left and 12 hours away, each once an hour", async () => {
+  it("tells of walls, film left and 12 hours away, each once", async () => {
     const bad = { ...good, why: "walls", left: true };
     await ask(bad);
     await ask(bad);
@@ -393,9 +397,58 @@ describe("what the courier says and hears", () => {
     expect(await told()).toEqual(["walls", "film"]);
     vi.setSystemTime(Date.now() + 3600_000);
     await ask(bad);
-    expect(await told()).toEqual(["walls", "film", "film"]);
+    expect(await told()).toEqual(["walls", "film"]);
     vi.setSystemTime(Date.now() + 12 * 3600_000);
     await deliver();
     expect((await told()).at(-1)).toBe("away");
+  });
+
+  it("does not take the film of a night job under way for film left over", async () => {
+    const working = { ...good, courier: spareCourier, left: true };
+    /** A night of it: the courier asks beside its job, and between two jobs. */
+    for (let hour = 0; hour < 6; hour++) {
+      await ask(working, keys[0], hashes[0], { state: "spare" });
+      await deliver();
+      expect((await coordinator().machine()).last).toMatchObject({
+        state: "spare",
+        report: { left: false },
+      });
+      later(3600_000);
+      await ask({ ...working, left: false });
+    }
+    expect(await told()).toEqual([]);
+    expect(sent).toEqual([]);
+    // Between jobs it counts, whatever was said during one.
+    await ask(working, keys[0], hashes[0], { state: "busy" });
+    expect(await told()).toEqual(["film"]);
+  });
+
+  it("tells of film left once, until none is left", async () => {
+    const left = { ...good, why: "unclean", left: true };
+    const busy = { state: "busy" };
+    for (let hour = 0; hour < 9; hour++) {
+      await ask(left, keys[0], hashes[0], busy);
+      await deliver();
+      later(3600_000);
+      // A job's own film says nothing of what was left.
+      await ask(
+        { ...good, courier: spareCourier, left: true },
+        keys[0],
+        hashes[0],
+        { state: "spare" },
+      );
+    }
+    expect(await told()).toEqual(["film"]);
+    await ask();
+    await ask(left, keys[0], hashes[0], busy);
+    await deliver();
+    expect(await told()).toEqual(["film", "film"]);
+    // Within the hour nothing is told twice. What stays is told after it.
+    await ask();
+    await ask(left, keys[0], hashes[0], busy);
+    expect(await told()).toEqual(["film", "film"]);
+    later(3600_000);
+    await ask(left, keys[0], hashes[0], busy);
+    expect(await told()).toEqual(["film", "film", "film"]);
   });
 });
