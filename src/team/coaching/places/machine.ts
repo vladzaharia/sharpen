@@ -760,7 +760,12 @@ export class MachineNotes {
         "owed",
         this.#owed().flatMap((one) => {
           if (one.what !== what) return [one];
-          if (sent || now - one.since >= givenUp) return [];
+          if (sent) return [];
+          if (now - one.since >= givenUp) {
+            // It reached nobody, so what is still there is told anew.
+            if (what === "film") this.#storage.kv.delete("left");
+            return [];
+          }
           const pause = pauses[one.tries] ?? (pauses.at(-1) as number);
           return [{ ...one, tries: one.tries + 1, next: now + pause }];
         }),

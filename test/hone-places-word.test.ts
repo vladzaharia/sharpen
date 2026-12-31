@@ -327,6 +327,32 @@ describe("what the courier says and hears", () => {
     expect(owed?.map(({ what }) => what)).toEqual(["away"]);
   });
 
+  it("tells anew of film still left when a day of tries reached nobody", async () => {
+    expectLogs("film_tell_failed");
+    let open = false;
+    const post = globalThis.fetch;
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      open ? post(url, init) : Response.json({}, { status: 403 }),
+    );
+    const left = { ...good, why: "unclean", left: true };
+    const stays = () =>
+      ask(left, keys[0], hashes[0], { state: "busy" }).then(deliver);
+    for (let hour = 0; hour < 24; hour++) {
+      await stays();
+      later(3600_000);
+    }
+    expect(await told()).toEqual(["film"]);
+    // The day is over and it is given up. The next question tells it again.
+    await stays();
+    open = true;
+    await stays();
+    expect(await told()).toEqual(["film", "film"]);
+    expect(sent.at(-1)?.body).toContain("Film could not be deleted");
+    later(3600_000);
+    await stays();
+    expect(await told()).toEqual(["film", "film"]);
+  });
+
   it("tells a courier that is too old, and gives it no game", async () => {
     await ask();
     expect(await queue()).toMatchObject({ place: "own" });
