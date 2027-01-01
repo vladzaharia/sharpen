@@ -398,9 +398,42 @@ export async function skatingReview(t, traffic) {
   await heading(page, "Skating");
   await button(page, "Report a wrong jersey").click();
   await button(page, "Hide plays").click();
-  await page.locator(".hone-skate-line").waitFor({ state: "detached" });
+  // Neither the picture nor the clips of that jersey stay.
+  const lines = page.locator(".hone-skate-line");
+  await lines.first().waitFor({ state: "detached" });
   assert.equal(await positioning.count(), 0);
   assert.equal(traffic.writes[0]?.action, "dispute");
   assert.deepEqual(duplicateKeys, []);
   assert.deepEqual(t.errors, []);
+}
+
+/** A player with shifts and moments on film, and no graded play.
+ * @param {Harness} t @param {Traffic} traffic */
+export async function ownShifts(t, traffic) {
+  const { page } = t;
+  await openDoor(page, "Reviews");
+  await heading(page, "24 shifts");
+  await button(page, "Watch my shifts").waitFor();
+  const dates = page.getByRole("region", { name: "Scrimmages", exact: true });
+  await button(dates, /^Sun Jan 12, 2025, 4 shifts/).waitFor();
+  assert.equal(await page.getByText("No clips yet").count(), 0);
+  assert.deepEqual(traffic.replays, [], "A page must not fetch private video");
+  await capture(t, "own-shifts");
+  // The team's side has the same film, and nobody's shifts.
+  await button(page, "Ice Owls").click();
+  await heading(page, "6 scrimmages");
+  await button(page, "Watch replay").waitFor();
+  const ours = page.getByRole("list", { name: "Clips", exact: true });
+  await ours
+    .getByRole("button", { name: /^Watch / })
+    .first()
+    .waitFor();
+  assert.equal(await page.getByText("No clips yet").count(), 0);
+  assert.equal(await button(page, "Watch my shifts").count(), 0);
+  await capture(t, "team-film");
+  await button(page, "Me").click();
+  await heading(page, "24 shifts");
+  const moment = "Watch Inside support, Sun Jan 12, 2025, shift 1, 0:15";
+  await button(page, moment).click();
+  await checkAutoplay(page, 15.2);
 }

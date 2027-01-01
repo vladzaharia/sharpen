@@ -20,13 +20,17 @@ import { DrillStill } from "../film/drills";
 import { momentStills } from "../film/stills";
 import type { HomeProps } from "../hub";
 import { datedReplay, dateName } from "../one/dates";
+import { shiftWords } from "../one/own-shifts";
 import { Row, Rows } from "../one/row";
 import { answerWords } from "../replay/answer-words";
 import { Still } from "../replay/clips-list";
+import { reviewsModel } from "../reviews/model";
+import { scoring } from "../scrimmages/score";
 import { About } from "./about";
 import { drillOf, latestClips, playVisit } from "./clips";
 import {
   newestPlayer,
+  newScrimmage,
   ofTeam,
   reviewed,
   shownOn,
@@ -55,7 +59,11 @@ const Part = ({ name, children }: { name: string; children: ReactNode }) => (
 const session = (kind: string) =>
   kind === "scrimmage" || kind === "practice" ? kind : undefined;
 
-const signOf = ({ title, kind, color }: HoneGame) => {
+const signOf = ({
+  title,
+  kind,
+  color,
+}: Pick<HoneGame, "title" | "color"> & { kind: string }) => {
   if (kind === "practice") return <TrafficCone aria-hidden />;
   if (kind === "scrimmage") return <Swords aria-hidden />;
   return (
@@ -80,7 +88,13 @@ function New(props: HomeProps) {
     : staff
       ? ofTeam(data)
       : toWorkOn(data.evidence?.personal, trainingPosition(data, false));
-  if (!play && !meets && !last && !habit && !player)
+  const date = film && datedReplay(film.game);
+  const mine = staff ? undefined : newScrimmage(data, date?.at);
+  const alone = !play && !meets && !last && !habit && !player && !mine;
+  const other = alone
+    ? reviewsModel(data, { kind: staff ? "team" : "personal" }).film[0]
+    : undefined;
+  if (alone && !other)
     return (
       <Part name="New">
         <p className="hone-overview__quiet">No film yet</p>
@@ -89,9 +103,57 @@ function New(props: HomeProps) {
         </Button>
       </Part>
     );
-  const has = last && reviewed(data, staff, last);
-  const date = film && datedReplay(film.game);
+  // One date has one row, and the one with the shifts says more.
+  const before =
+    last &&
+    !(
+      mine &&
+      session(last.kind) &&
+      clubDay(last.startsAt) === clubDay(mine.session.startsAt)
+    )
+      ? last
+      : undefined;
+  const has = before && reviewed(data, staff, before);
   const kind = date && dateName(date);
+  const past = [
+    mine && {
+      at: mine.session.startsAt,
+      row: (
+        <Row
+          key="mine"
+          item={mine.game}
+          still={<Swords aria-hidden />}
+          name={`${clubDay(mine.session.startsAt)}, scrimmage`}
+          fact={shiftWords(mine)}
+          end={mine.session.goals.length > 0 && scoring(mine.session).score}
+          onOpen={() =>
+            visit?.({ page: "date", game: mine.game, filters: own })
+          }
+        />
+      ),
+    },
+    before && {
+      at: before.startsAt,
+      row: (
+        <Row
+          key="before"
+          item={before.id}
+          still={signOf(before)}
+          name={nameOf(before)}
+          fact={clubDay(before.startsAt)}
+          end={before.score && resultWords(...before.score)}
+          note={has === false && "Not reviewed"}
+          onOpen={() =>
+            has === undefined
+              ? go(staff ? "team" : "findings")
+              : visit?.({ page: "date", game: before.id, filters: own })
+          }
+        />
+      ),
+    },
+  ]
+    .filter((one) => !!one)
+    .sort((a, b) => b.at - a.at);
   return (
     <Part name="New">
       {film && play && date && (
@@ -126,21 +188,18 @@ function New(props: HomeProps) {
             onOpen={() => go(staff ? "scouting" : "prep")}
           />
         )}
-        {last && (
+        {other && (
           <Row
-            item={last.id}
-            still={signOf(last)}
-            name={nameOf(last)}
-            fact={clubDay(last.startsAt)}
-            end={last.score && resultWords(...last.score)}
-            note={has === false && "Not reviewed"}
-            onOpen={() =>
-              has === undefined
-                ? go(staff ? "team" : "findings")
-                : visit?.({ page: "date", game: last.id, filters: own })
-            }
+            item={other.id}
+            still={signOf({ ...other, kind: other.session ?? "game" })}
+            name={dateName(other)}
+            fact={clubDay(other.at)}
+            end={other.end}
+            note={other.note}
+            onOpen={() => visit?.(other.open)}
           />
         )}
+        {past.map(({ row }) => row)}
         {habit && (
           <Row
             still={<Shown finding={habit} {...props} />}

@@ -89,7 +89,7 @@ function Everybody(props: PlayersProps) {
   const { game } = visit;
   const { rows, dates } = playerRows(data, game);
   const choices = useDressed(props, dates);
-  const seen = rows.some((p) => p.habit || p.games);
+  const seen = rows.some((p) => p.habit || p.games || p.shifts);
   const side = { data, rows, game, busy, go };
   const to = (next: Visit) => {
     stopPlayback();

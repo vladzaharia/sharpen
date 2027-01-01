@@ -11,7 +11,9 @@ import {
 import type { HoneGame } from "../../../../src/team/coaching/view";
 import { activeSheet } from "../../../../src/training/away/session";
 import { nextSet } from "../../../../src/training/away/workout";
+import { clubDay } from "../club-zone";
 import type { HubData } from "../data";
+import { ownShifts } from "../one/own-film";
 
 /** The habit that went well least often. One that went well every time needs no work. */
 export function toWorkOn(
@@ -59,6 +61,16 @@ export function newestPlayer({ evidence, practice }: HubData) {
     return found ? [{ player, ...found }] : [];
   });
   return all.toSorted((a, b) => b.game.at - a.game.at)[0];
+}
+
+/** The reader's newest scrimmage, until a clip is newer or of the same day. */
+export function newScrimmage(data: HubData, clipAt?: number) {
+  const [film] = ownShifts(data, { kind: "personal" });
+  if (!film) return;
+  const at = film.session.startsAt;
+  const seen =
+    clipAt !== undefined && (clipAt >= at || clubDay(clipAt) === clubDay(at));
+  return seen ? undefined : film;
 }
 
 /** Whether there is film of a date, and whether anything was made of it yet. */

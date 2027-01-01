@@ -9,6 +9,7 @@ import type { HoneData } from "../../../../src/team/coaching/view";
 import { viewerFirst } from "../../../../src/team/viewer-first";
 import type { DateClip } from "../date/model";
 import type { Dated } from "../one/dates";
+import { ownShifts } from "../one/own-film";
 import { clipsOf } from "../review/clips";
 import {
   forGame,
@@ -42,6 +43,8 @@ export type PlayerRow = {
   habit?: Finding;
   /** Games with numbers and nothing seen yet. */
   games: number;
+  /** Shifts on the film of the chosen scrimmages. */
+  shifts: number;
   /** Where the film saw them. Empty before it did. */
   roles: Role[];
 };
@@ -87,7 +90,16 @@ export function playerRows(data: HoneData, game?: string) {
     if (!info) return [];
     const findings = resolve(data, { kind: "player", id }).findings ?? [];
     const reviews = (data.reviews ?? []).filter((r) => r.personId === id);
+    const film = ownShifts(data, { kind: "player", id });
+    for (const { game: date, session } of film)
+      dates.set(date, {
+        id: date,
+        at: session.startsAt,
+        title: session.opponent,
+        session: "scrimmage",
+      });
     for (const d of datesOf(findings, reviews)) dates.set(d.id, d);
+    const shown = film.filter((f) => !game || f.game === game);
     const here = gameDates(findings, reviews).filter(
       (d) => !game || d.id === game,
     );
@@ -105,8 +117,10 @@ export function playerRows(data: HoneData, game?: string) {
         wore: print?.number,
         color: print?.color,
         habit,
-        games: here.length,
-        roles: rolesOf(findings, reviews, game),
+        // The review of a scrimmage is no game: its shifts are counted.
+        games: here.filter((d) => !film.some((f) => f.game === d.id)).length,
+        shifts: shown.reduce((sum, f) => sum + f.shifts.length, 0),
+        roles: rolesOf(findings, reviews, game, shown.length > 0),
       },
     ];
   });
@@ -119,13 +133,19 @@ export function playerRows(data: HoneData, game?: string) {
   };
 }
 
-const rank = (p: PlayerRow) => (p.habit ? 0 : p.games ? 1 : 2);
+const rank = (p: PlayerRow) => (p.habit ? 0 : p.games || p.shifts ? 1 : 2);
 
 type Reviews = NonNullable<HoneData["reviews"]>;
 
 /** A roster position alone does not say who was in net. */
-function rolesOf(findings: Finding[], reviews: Reviews, game?: string) {
+function rolesOf(
+  findings: Finding[],
+  reviews: Reviews,
+  game?: string,
+  skated?: boolean,
+) {
   const roles = new Set<Role>([
+    ...(skated ? (["skater"] as const) : []),
     ...habitsOf(forGame(findings, game)).map(roleOf),
     ...reviews.filter((r) => !game || r.gameId === game).map((r) => r.role),
   ]);
