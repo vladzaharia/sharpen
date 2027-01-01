@@ -382,7 +382,7 @@
       "requested_by": null
     },
     {
-      "id": "roster:t1:2132:1893528000",
+      "id": "roster:t1:2132:1893528000000",
       "team_id": "t1",
       "kind": "roster",
       "payload": {
@@ -583,7 +583,7 @@
       "requested_by": null
     },
     {
-      "id": "season-import:t1:2132:1893528000",
+      "id": "season-import:t1:2132:1893528000000",
       "team_id": "t1",
       "kind": "season-import",
       "payload": {
@@ -715,7 +715,7 @@
       "requested_by": null
     },
     {
-      "id": "sheet-backfill:game-56740#1:1893528000:scoresheet",
+      "id": "sheet-backfill:game-56740#1:1893528000000:scoresheet",
       "team_id": "t1",
       "kind": "sheet-backfill",
       "payload": {
@@ -737,7 +737,7 @@
       "requested_by": null
     },
     {
-      "id": "sheet-backfill:game-56740#1:1893528000:summary",
+      "id": "sheet-backfill:game-56740#1:1893528000000:summary",
       "team_id": "t1",
       "kind": "sheet-backfill",
       "payload": {
@@ -759,7 +759,7 @@
       "requested_by": null
     },
     {
-      "id": "sheet-backfill:game-56740#1:1893528000:team-stats",
+      "id": "sheet-backfill:game-56740#1:1893528000000:team-stats",
       "team_id": "t1",
       "kind": "sheet-backfill",
       "payload": {
@@ -1492,7 +1492,7 @@
     "league_sync_log": [
       {
         "id": 1,
-        "job_id": "season-import:t1:2132:1893528000",
+        "job_id": "season-import:t1:2132:1893528000000",
         "team_id": "t1",
         "kind": "season-import",
         "outcome": "applied",
@@ -1501,7 +1501,7 @@
       },
       {
         "id": 2,
-        "job_id": "roster:t1:2132:1893528000",
+        "job_id": "roster:t1:2132:1893528000000",
         "team_id": "t1",
         "kind": "roster",
         "outcome": "applied",
@@ -1591,7 +1591,7 @@
       },
       {
         "id": 12,
-        "job_id": "sheet-backfill:game-56740#1:1893528000:scoresheet",
+        "job_id": "sheet-backfill:game-56740#1:1893528000000:scoresheet",
         "team_id": "t1",
         "kind": "sheet-backfill",
         "outcome": "applied",
@@ -1600,7 +1600,7 @@
       },
       {
         "id": 13,
-        "job_id": "sheet-backfill:game-56740#1:1893528000:summary",
+        "job_id": "sheet-backfill:game-56740#1:1893528000000:summary",
         "team_id": "t1",
         "kind": "sheet-backfill",
         "outcome": "applied",
@@ -1609,7 +1609,7 @@
       },
       {
         "id": 14,
-        "job_id": "sheet-backfill:game-56740#1:1893528000:team-stats",
+        "job_id": "sheet-backfill:game-56740#1:1893528000000:team-stats",
         "team_id": "t1",
         "kind": "sheet-backfill",
         "outcome": "applied",

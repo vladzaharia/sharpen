@@ -248,7 +248,7 @@ async function inServer<T>(
           LEAGUE,
           SEASON,
           OURS,
-          s(NOW),
+          NOW,
           sync,
         ),
       jobs,
@@ -1087,7 +1087,7 @@ describe("through the Workshop and the league feed", () => {
         LEAGUE,
         SEASON,
         OURS,
-        s(NOW),
+        NOW,
       );
       const stored = state.storage.kv.get<object>("settings") ?? {};
       state.storage.kv.put("settings", {
@@ -1511,7 +1511,7 @@ describe("review fixes", () => {
         LEAGUE,
         SEASON,
         OURS,
-        s(NOW),
+        NOW,
       );
       expect(leagueWake(ctx.core, NOW)).toEqual([]);
     });
@@ -1782,7 +1782,7 @@ describe("league alerts", () => {
         LEAGUE,
         SEASON,
         `${OURS}-b`,
-        s(NOW),
+        NOW,
       );
       ctx.feed.status.hold = { until: s(NOW) * 1000 + DAY, reason: "refused" };
       await ctx.run(NOW);

@@ -184,7 +184,7 @@ function linkSameTeams(
       row.season_ref,
       link.league_team_ref,
       actorId,
-      now,
+      now * 1000,
     ).rowsWritten
       ? 1
       : 0;

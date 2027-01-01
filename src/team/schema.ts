@@ -2773,4 +2773,14 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     name: "team-0130-goals-by-final",
     run: initGoalsByFinal,
   },
+  {
+    // Carried and calendar links were written in seconds, all others in milliseconds. A link's time is part of its
+    // import's key, so each one turned here has its season and roster asked for once more, within the usual limits.
+    name: "team-0132-link-times",
+    run(sql) {
+      sql.exec(
+        "UPDATE team_league_links SET confirmed_at = confirmed_at * 1000 WHERE confirmed_at < 100000000000",
+      );
+    },
+  },
 ];

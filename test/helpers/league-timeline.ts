@@ -221,7 +221,7 @@ export class Timeline {
         link.leagueRef,
         link.seasonRef,
         link.teamRef,
-        Math.floor(at / 1000),
+        at,
         link.sync ?? "auto",
       );
       state.storage.kv.put("modules", {

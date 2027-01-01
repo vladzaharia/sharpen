@@ -3267,7 +3267,7 @@ export class Workshop extends DurableObject<Env> {
               source.id,
               leagueRef,
               actor.id,
-              now,
+              now * 1000,
             );
           }
           requestReplan(core, now);

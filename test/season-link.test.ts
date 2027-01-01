@@ -4,12 +4,14 @@ import { NO_LEAGUE_TO_LINK } from "../src/copy";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import { Profiles } from "../src/profiles";
 import type { Who } from "../src/team/games";
+import { currentRoster } from "../src/team/league/matching";
 import type { LeagueSource } from "../src/team/league/source";
 import { khlSource } from "../src/team/league/sources/khl/index";
 import { SOURCE_RUNTIMES } from "../src/team/league/sources/runtimes";
 import { teamModule } from "../src/team/module";
 import { applyPlayerAction } from "../src/team/players";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
+import { seasonAction } from "../src/team/season";
 import { namespace } from "./helpers";
 import { useTeamModule } from "./team-stub";
 
@@ -28,13 +30,15 @@ const manager: Who = {
 const NOW = Date.UTC(2026, 11, 9, 20) / 1000;
 
 let sequence = 0;
-function inServer<T>(run: (sql: SqlStorage) => T): Promise<T> {
+function inServer<T>(
+  run: (sql: SqlStorage, storage: DurableObjectStorage) => T,
+): Promise<T> {
   return runInDurableObject(
     namespace().getByName(`season-link-${sequence++}`),
     (_, state) => {
       runMigrations(state.storage, CORE_MIGRATIONS);
       runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
-      return run(state.storage.sql);
+      return run(state.storage.sql, state.storage);
     },
   );
 }
@@ -113,6 +117,58 @@ describe("season link", () => {
           .exec("SELECT 1 FROM team_league_links WHERE season_ref IN ('2002')")
           .toArray(),
       ).toEqual([]);
+    }));
+
+  it("counts a carried link as newer than last season's hand-made one, and keeps it its week", () =>
+    inServer((sql, storage) => {
+      const team = new Profiles(sql).saveTeam({ name: "Blue Team" });
+      setSource(sql, team, "khl");
+      for (const [season, player] of [
+        ["2100", "old"],
+        ["2143", "new"],
+      ]) {
+        sql.exec(
+          "INSERT INTO league_teams (provider, league_ref, season_ref, league_team_ref, name, seen_at) VALUES ('khl', '9941', ?, '11260', 'Blue', 0)",
+          season,
+        );
+        sql.exec(
+          "INSERT INTO league_roster (provider, league_ref, season_ref, league_team_ref, player_ref, first_seen, last_seen) VALUES ('khl', '9941', ?, '11260', ?, 0, 0)",
+          season,
+          player,
+        );
+        sql.exec(
+          "INSERT INTO league_seasons (provider, league_ref, season_ref, discovered_at, first_game_at, started_at) VALUES ('khl', '9941', ?, 0, ?, ?)",
+          season,
+          Number(season),
+          season === "2100" ? 1 : null,
+        );
+      }
+      link(sql, team, "https://krakenhockeyleague.com/team/11260?season=2100");
+      expect(
+        seasonAction(
+          sql,
+          { manager: true, administrator: true },
+          manager.actorId,
+          { action: "season-link", season: "2143" },
+          Math.floor(Date.now() / 1000) + 1,
+          undefined,
+          { storage },
+        ),
+      ).toEqual({ linked: 1 });
+      expect(currentRoster(sql).map((row) => row.player_ref)).toEqual(["new"]);
+
+      // Neither season is on the list, so a full one drops only links more than a week old.
+      sql.exec("DELETE FROM league_seasons");
+      for (let ref = 2001; ref <= 2010; ref++)
+        link(
+          sql,
+          team,
+          `https://krakenhockeyleague.com/team/11260?season=${ref}`,
+        );
+      expect(() => link(sql, team)).not.toThrow();
+      expect(() =>
+        link(sql, team, "https://krakenhockeyleague.com/team/1?season=2200"),
+      ).toThrow("A team links up to 12 seasons.");
     }));
 
   it("stores no link for a team with no league and a link no source names", () =>
