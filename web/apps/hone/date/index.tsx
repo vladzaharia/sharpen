@@ -86,7 +86,8 @@ import { dateChoice, dateName } from "../one/dates";
 import { type Half, HalfSwitch } from "../one/half";
 import { Head } from "../one/head";
 import { Numbers } from "../one/numbers";
-import { atSecond } from "../one/own-film";
+import { atSecond, ownFilm } from "../one/own-film";
+import { OwnMoments } from "../one/own-shifts";
 import { Row, Rows, Verdict } from "../one/row";
 import { SkillWay } from "../one/skill";
 import { Start } from "../one/start";
@@ -226,6 +227,11 @@ export function DatePage(props: Props) {
   const skater = skaterOf(session, jersey.number);
   const own = skaterOf(session, jersey.own);
   const mine = !!skater && skater.number === session?.myNumber;
+  /** The shifts and moments of this subject, where no play was counted. */
+  const theirs = useMemo(
+    () => ownFilm({ data, staff }, subject).find((f) => f.game === game),
+    [data, staff, subject, game],
+  );
   const [watched, watch] = useState({
     game,
     id: visit.watch,
@@ -311,9 +317,11 @@ export function DatePage(props: Props) {
                   ? isScrimmage(game)
                     ? "Scrimmage unavailable"
                     : "Nothing from this game yet"
-                  : model.standing === "film"
-                    ? "Not reviewed"
-                    : "No clips yet"));
+                  : theirs
+                    ? plural(theirs.shifts.length, "shift")
+                    : model.standing === "film"
+                      ? "Not reviewed"
+                      : "No clips yet"));
   const waiting =
     !habit &&
     !ended &&
@@ -480,6 +488,14 @@ export function DatePage(props: Props) {
       : model.review && !done && model.review.number === skater?.number
         ? playerReads({ data, staff }, model.review)
         : [];
+  /** What plays where no clip was graded. The team has no shifts of its own. */
+  const moments = done
+    ? undefined
+    : subject.kind === "team"
+      ? session && reads.length > 0
+        ? { game, session, shifts: [], moments: reads }
+        : undefined
+      : theirs;
   const [lastRead, setRead] = useState<string>();
   const read = readOf(
     reads,
@@ -758,7 +774,8 @@ export function DatePage(props: Props) {
               <div className="hone-date__say">
                 {spent ? (
                   <p>
-                    {spent.role === "goalie"
+                    {spent.role === "goalie" ||
+                    words === plural(spent.shifts, "shift")
                       ? `${filmClock(spent.seconds)} on the ice`
                       : `${plural(spent.shifts, "shift")}, ${filmClock(spent.seconds)} on the ice`}
                   </p>
@@ -888,10 +905,19 @@ export function DatePage(props: Props) {
                 />
               ))}
             </Rows>
+          ) : model.standing === "expired" ? (
+            <p className="hone-date__none">No clips left</p>
+          ) : moments ? (
+            <OwnMoments
+              key={`${subjectKey(subject)}.${game}`}
+              label="Clips"
+              film={[moments]}
+              dated={false}
+              busy={busy}
+              onWatch={leave}
+            />
           ) : (
-            <p className="hone-date__none">
-              {model.standing === "expired" ? "No clips left" : "No clips yet"}
-            </p>
+            <p className="hone-date__none">No clips yet</p>
           )}
           {choices.length > 0 && (
             <Ways

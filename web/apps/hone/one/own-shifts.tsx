@@ -113,7 +113,7 @@ export function OwnMoments({
   onWatch,
 }: {
   label: string;
-  film: OwnFilm[];
+  film: Pick<OwnFilm, "game" | "session" | "shifts" | "moments">[];
   busy?: boolean;
   /** Says the day of each. On a date the page does. */
   dated?: boolean;
