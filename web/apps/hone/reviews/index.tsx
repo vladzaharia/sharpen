@@ -82,6 +82,8 @@ import { type Dated, dateChoice, dateName } from "../one/dates";
 import { HalfSwitch } from "../one/half";
 import { Head } from "../one/head";
 import { Marks, Rail } from "../one/marks";
+import { ownFilm } from "../one/own-film";
+import { OwnMoments, OwnShifts } from "../one/own-shifts";
 import { Row, Rows, Verdict } from "../one/row";
 import { SkillWay } from "../one/skill";
 import { Start } from "../one/start";
@@ -190,12 +192,23 @@ function EveryDate(props: Props & { results?: Results }) {
     go(next);
   };
 
-  const own = { name: data.name, logoUrl: props.logo };
+  const club = { name: data.name, logoUrl: props.logo };
   const [choosing, choose] = useState(false);
   const choices = clipSources(data, staff);
   const topic = habit && topics[habit];
   const goalie = data.practice.position === "goalie";
   const mine = subject.kind === "personal";
+  // The shifts are a skater's. Who plays both sees them on that side.
+  const shifts = useMemo(
+    () =>
+      props.both && goalie && mine ? [] : ownFilm({ data, staff }, subject),
+    [data, staff, subject, props.both, goalie, mine],
+  );
+  /** With no play counted the shifts are the page. */
+  const own = finding ? [] : shifts;
+  const other = own.length
+    ? film.filter((d) => !own.some(({ game }) => game === d.id))
+    : film;
   const inside = (view: Opened, next: Visit) => leave(opened(view, next));
   const filters = { subject: subjectKey(subject), topic: habit };
   const drill = habit && drillFor(habit);
@@ -241,7 +254,7 @@ function EveryDate(props: Props & { results?: Results }) {
               label="Dates"
               value={null}
               all={EVERY_DATE}
-              rows={film.map((d) => dateChoice(dressed(d, results, own)))}
+              rows={film.map((d) => dateChoice(dressed(d, results, club)))}
               paint={paint}
               onChange={(id) => {
                 const next = film.find((d) => d.id === id);
@@ -293,7 +306,7 @@ function EveryDate(props: Props & { results?: Results }) {
                   key={`${subject.kind}.${habit}`}
                   {...{ finding, clip, pick }}
                   results={results}
-                  own={own}
+                  own={club}
                   open={(game) =>
                     leave(
                       dateVisit(subject, game, {
@@ -305,16 +318,26 @@ function EveryDate(props: Props & { results?: Results }) {
                 />
               )}
             </>
+          ) : own.length > 0 ? (
+            <OwnShifts
+              key={subjectKey(subject)}
+              film={own}
+              watch={mine ? "Watch my shifts" : "Watch shifts"}
+              busy={busy}
+              onWatch={leave}
+              onDate={(game) => leave(dateVisit(subject, game))}
+            />
           ) : (
             <None {...{ props, subject, goalie, leave }} />
           )}
         </Head>
       </div>
       <div className="hone-date__below">
+        {own.length > 0 && mine && <First {...{ props, goalie, leave }} />}
         <FilmList
-          film={film}
+          film={other}
           results={results}
-          own={own}
+          own={club}
           start={visit.list}
           open={leave}
         />
@@ -347,9 +370,18 @@ function EveryDate(props: Props & { results?: Results }) {
             }}
           />
         )}
-        {(clips.length > 0 || choices.length > 0) && (
+        {(clips.length > 0 || choices.length > 0 || own.length > 0) && (
           <section>
             <h2 className="hone-date__h">Every time</h2>
+            {own.length > 0 && (
+              <OwnMoments
+                key={subjectKey(subject)}
+                label="Every time"
+                film={own}
+                busy={busy}
+                onWatch={leave}
+              />
+            )}
             {habit && (
               <Clips
                 key={habit}
@@ -951,6 +983,46 @@ function None({ props, subject, goalie, leave }: Part) {
         </div>
       )}
     </>
+  );
+}
+
+/** The drill to begin with, where the shifts have the page. */
+function First({ props, goalie, leave }: Omit<Part, "subject">) {
+  const { data, send, busy, offline } = props;
+  const { card, kept, finish } = useStep(
+    { data, send },
+    goalie ? "goalie" : "skater",
+  );
+  if (!card) return null;
+  const { title, minutes } = card.x;
+  const on = kept === card.step.id;
+  return (
+    <section>
+      <h2 className="hone-date__h">Drill</h2>
+      <Rows label="Drill" action>
+        <Row
+          still={<DrillStill drill={card.x} cut />}
+          name={title}
+          says={`Start ${title}`}
+          fact={card.step.cue}
+          end={`${minutes} min`}
+          action={
+            <IconButton
+              variant="quiet"
+              label="Done"
+              aria-pressed={on}
+              disabled={busy || offline}
+              onClick={() => void finish(card.step.id)}
+            >
+              <Check aria-hidden />
+            </IconButton>
+          }
+          onOpen={() =>
+            leave({ page: card.drill.i, detail: card.detail, run: true })
+          }
+        />
+      </Rows>
+    </section>
   );
 }
 
