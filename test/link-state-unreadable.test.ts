@@ -31,11 +31,15 @@ it("never leaves an Apple or Google row usable when the link's state cannot be r
   let reads = 0;
   await expect(
     runWithRequestState(new WeakMap(), async () => {
-      const ctx = { body: { callbackURL: "/" }, context } as never;
+      const ctx = {
+        body: { callbackURL: "/" },
+        context,
+        setSignedCookie: async () => "",
+      } as never;
       // Puts the link's state in the request, as a link's start does.
       await generateState(ctx, {
         link: { userId: user.id, email: "link@example.com" },
-      }).catch(() => undefined);
+      });
       const state = (await getOAuthState()) as object;
       Object.defineProperty(state, "link", {
         get: () => (reads++ === 0 ? { userId: user.id } : undefined),
