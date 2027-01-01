@@ -1990,6 +1990,21 @@ try {
                 .count(),
               1,
             );
+            // A side stays open until its save is through. The button is still
+            // enabled when the write arrives, so watch it go off and come back.
+            await tileDialog
+              .getByRole("button", { name: "Retry", exact: true })
+              .evaluate((button) => {
+                let off = false;
+                window.retryThrough = false;
+                new MutationObserver((_, observer) => {
+                  if (button.disabled) off = true;
+                  else if (off) {
+                    window.retryThrough = true;
+                    observer.disconnect();
+                  }
+                }).observe(button, { attributeFilter: ["disabled"] });
+              });
             const retried = await written(() =>
               tileDialog
                 .getByRole("button", { name: "Retry", exact: true })
@@ -1997,11 +2012,7 @@ try {
             );
             assert.equal(retried.action, "team-logo-retry");
             assert.equal(retried.teamId, team.id);
-            // A side stays open until its save is through.
-            await tileDialog
-              .getByRole("button", { name: "Retry", exact: true })
-              .and(page.locator(":enabled"))
-              .waitFor();
+            await page.waitForFunction(() => window.retryThrough);
           }
         }
         const sourced = await written(() =>
