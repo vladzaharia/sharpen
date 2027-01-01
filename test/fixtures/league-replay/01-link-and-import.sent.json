@@ -7,7 +7,7 @@
   },
   "jobs": [
     {
-      "id": "roster:t1:2132:1893528000",
+      "id": "roster:t1:2132:1893528000000",
       "team_id": "t1",
       "kind": "roster",
       "payload": {
@@ -44,7 +44,7 @@
       "requested_by": null
     },
     {
-      "id": "season-import:t1:2132:1893528000",
+      "id": "season-import:t1:2132:1893528000000",
       "team_id": "t1",
       "kind": "season-import",
       "payload": {
@@ -117,7 +117,7 @@
       {
         "guild_id": "100000000000000002",
         "key": "khl:roster:9939:2132",
-        "job_id": "roster:t1:2132:1893528000",
+        "job_id": "roster:t1:2132:1893528000000",
         "request": {
           "key": "khl:roster:9939:2132",
           "url": "https://krakenhockeyleague.com/team/9939/roster/?season=2132",
@@ -153,7 +153,7 @@
       {
         "guild_id": "100000000000000002",
         "key": "khl:schedule:2132:9939",
-        "job_id": "season-import:t1:2132:1893528000",
+        "job_id": "season-import:t1:2132:1893528000000",
         "request": {
           "key": "khl:schedule:2132:9939",
           "url": "https://krakenhockeyleague.com/hlm/schedule_export.asp?season=2132&team=9939",

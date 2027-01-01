@@ -207,6 +207,29 @@ function confirmPlayer(
     );
 }
 
+/**
+ * A team's current link is its newest, whatever the provider. After a change of source, a newer link of another one
+ * would stay current, so the new source's newest link takes the time of the change (milliseconds).
+ */
+export function makeLinkCurrent(
+  sql: Sql,
+  teamId: string,
+  provider: string,
+  at: number,
+) {
+  sql.exec(
+    `UPDATE team_league_links SET confirmed_at = ?
+     WHERE (team_id, provider, league_ref, season_ref) = (
+         SELECT team_id, provider, league_ref, season_ref FROM available_league_links
+         WHERE team_id = ? AND provider = ? AND conflict IS NULL ORDER BY confirmed_at DESC LIMIT 1)
+       AND EXISTS (SELECT 1 FROM available_league_links o WHERE o.team_id = team_league_links.team_id
+         AND o.provider <> team_league_links.provider AND o.conflict IS NULL AND o.confirmed_at >= team_league_links.confirmed_at)`,
+    at,
+    teamId,
+    provider,
+  );
+}
+
 /** Links a team to a league team for one season. A league team another team holds that season is refused. */
 function confirmLeagueTeam(
   sql: Sql,
@@ -248,13 +271,16 @@ function confirmLeagueTeam(
     .toArray()[0]?.league_team_ref;
   // A person linking a team that was stopped sets its source again, even to the link it kept (a team with no row takes
   // it from the link's own trigger).
-  sql.exec(
-    "UPDATE team_league_sources SET source = ?, inherited = 0, set_by = ?, set_at = ? WHERE team_id = ? AND source = 'none'",
-    ref.provider,
-    actor,
-    Math.floor(Date.now() / 1000),
-    teamId,
-  );
+  const restarted = sql
+    .exec(
+      "UPDATE team_league_sources SET source = ?, inherited = 0, set_by = ?, set_at = ? WHERE team_id = ? AND source = 'none' RETURNING team_id",
+      ref.provider,
+      actor,
+      Math.floor(Date.now() / 1000),
+      teamId,
+    )
+    .toArray().length;
+  if (restarted) makeLinkCurrent(sql, teamId, ref.provider, Date.now());
   // The same link again changes nothing more, so its import is not planned twice.
   if (before === ref.team) return;
   sql.exec(

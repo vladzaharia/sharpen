@@ -2773,4 +2773,26 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     name: "team-0130-goals-by-final",
     run: initGoalsByFinal,
   },
+  {
+    // Carried and calendar links were written in seconds, all others in milliseconds. A link's time is part of its
+    // import's key, so each one turned here has its season and roster asked for once more, within the usual limits.
+    name: "team-0132-link-times",
+    run(sql) {
+      sql.exec(
+        "UPDATE team_league_links SET confirmed_at = confirmed_at * 1000 WHERE confirmed_at < 100000000000",
+      );
+      // A calendar link left behind by a team that went back to its league is now the newer one. Only the other
+      // providers' times move, so nothing of the current link is imported again for this.
+      sql.exec(`
+        UPDATE team_league_links AS l SET confirmed_at = c.at - 1
+        FROM (
+          SELECT k.team_id, k.provider, MAX(k.confirmed_at) AS at
+          FROM available_league_links k
+          JOIN team_league_sources s ON s.team_id = k.team_id AND s.source = k.provider AND s.source <> 'none'
+          WHERE k.conflict IS NULL GROUP BY k.team_id
+        ) c
+        WHERE c.team_id = l.team_id AND l.provider <> c.provider AND l.confirmed_at >= c.at
+      `);
+    },
+  },
 ];

@@ -152,7 +152,7 @@ async function inServer<T>(
       LEAGUE,
       SEASON,
       OURS,
-      options.confirmedAt ?? s(NOW - 30 * DAY),
+      options.confirmedAt ?? NOW - 30 * DAY,
     );
     sql.exec(
       "INSERT INTO league_seasons (provider, league_ref, season_ref, started_at, started_by, discovered_at) VALUES ('khl', ?, ?, ?, 'm', 0)",
@@ -989,7 +989,7 @@ describe("a game both teams of this server play", () => {
         LEAGUE,
         SEASON,
         THEIRS,
-        s(NOW - 30 * DAY),
+        NOW - 30 * DAY,
       );
       addGame(ctx.sql, other, "g9", GAME_REF, s(NOW - 3 * HOUR));
       ctx.sql.exec(
@@ -1529,7 +1529,7 @@ describe("backfill", () => {
         // Settled backfill is never planned again, even weeks later.
         expect(await drain(NOW + 20 * DAY)).toEqual([]);
       },
-      { confirmedAt: s(NOW - 2 * HOUR) },
+      { confirmedAt: NOW - 2 * HOUR },
     );
   });
 
@@ -1542,7 +1542,7 @@ describe("backfill", () => {
           ctx.team,
           LEAGUE,
           OURS,
-          s(NOW - 2 * HOUR),
+          NOW - 2 * HOUR,
         );
         ctx.sql.exec(
           "INSERT INTO league_seasons (provider, league_ref, season_ref, started_at, started_by, discovered_at) VALUES ('khl', ?, '50', ?, 'm', 0)",
@@ -1586,7 +1586,7 @@ describe("backfill", () => {
           10,
         );
       },
-      { confirmedAt: s(NOW - 2 * HOUR) },
+      { confirmedAt: NOW - 2 * HOUR },
     );
   });
 });

@@ -83,7 +83,7 @@
       "requested_by": null
     },
     {
-      "id": "roster:t1:2132:1893528000",
+      "id": "roster:t1:2132:1893528000000",
       "team_id": "t1",
       "kind": "roster",
       "payload": {
@@ -174,7 +174,7 @@
       "requested_by": null
     },
     {
-      "id": "season-import:t1:2132:1893528000",
+      "id": "season-import:t1:2132:1893528000000",
       "team_id": "t1",
       "kind": "season-import",
       "payload": {
@@ -594,7 +594,7 @@
     "league_sync_log": [
       {
         "id": 1,
-        "job_id": "season-import:t1:2132:1893528000",
+        "job_id": "season-import:t1:2132:1893528000000",
         "team_id": "t1",
         "kind": "season-import",
         "outcome": "applied",
@@ -603,7 +603,7 @@
       },
       {
         "id": 2,
-        "job_id": "roster:t1:2132:1893528000",
+        "job_id": "roster:t1:2132:1893528000000",
         "team_id": "t1",
         "kind": "roster",
         "outcome": "applied",
@@ -820,7 +820,7 @@
     ],
     "delivered": [
       {
-        "jobId": "season-import:t1:2132:1893528000",
+        "jobId": "season-import:t1:2132:1893528000000",
         "response": {
           "key": "khl:schedule:2132:9939",
           "status": 200,
@@ -832,7 +832,7 @@
         }
       },
       {
-        "jobId": "roster:t1:2132:1893528000",
+        "jobId": "roster:t1:2132:1893528000000",
         "response": {
           "key": "khl:roster:9939:2132",
           "status": 200,

@@ -129,7 +129,7 @@ function missingParts(
       .toArray().length > 0;
   if (!score) missing.push("score");
   // A game played before the link has its sheet from the backfill.
-  if (!readSheet || !game.game_ref || game.ends_at <= link.confirmed_at)
+  if (!readSheet || !game.game_ref || game.ends_at * 1000 <= link.confirmed_at)
     return missing;
   return [...missing, ...stagedMissing(p.kv, link, source, game.game_ref)];
 }
@@ -615,7 +615,7 @@ export function planSheets(
       link.provider,
       link.league_ref,
       link.season_ref,
-      link.confirmed_at,
+      Math.floor(link.confirmed_at / 1000),
     )
     .toArray();
   const fetched = (ref: string) =>

@@ -1,3 +1,4 @@
+import { makeLinkCurrent } from "../../core/links";
 import type { Core } from "../../core/module";
 import { InputError } from "../../errors";
 import { pageAwaited } from "../coaching/scout-sheet";
@@ -184,6 +185,7 @@ export function setTeamSource(
       now,
       Number(inherited),
     );
+    if (source !== "none") makeLinkCurrent(sql, teamId, source, now * 1000);
     if (before === "none") return true;
     dropLinkBody(core, teamId, before);
     const kv = core.storage.kv;

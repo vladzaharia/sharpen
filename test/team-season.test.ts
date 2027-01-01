@@ -151,7 +151,7 @@ function inServer<T>(run: (ctx: Ctx) => Promise<T> | T): Promise<T> {
       LEAGUE,
       SEASON,
       OURS,
-      s(NOW),
+      NOW,
     );
     const answer = (one: Sent, body: string, ms: number, code = 200) =>
       state.storage.transactionSync(() =>

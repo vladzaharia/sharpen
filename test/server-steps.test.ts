@@ -180,6 +180,77 @@ describe("the steps that build a server's tables", () => {
     );
   });
 
+  it("turns link times kept in seconds into milliseconds, once", async () => {
+    const step = "team-0132-link-times";
+    const server = namespace().getByName("before-link-times");
+    const times = (sql: SqlStorage) =>
+      sql
+        .exec<{ confirmed_at: number }>(
+          "SELECT confirmed_at FROM team_league_links ORDER BY season_ref",
+        )
+        .toArray()
+        .map((row) => row.confirmed_at);
+    const again = async () => {
+      // Run again after a restart, as when its mark was lost.
+      await runInDurableObject(server, (_, { storage }) => {
+        storage.sql.exec("DELETE FROM _migrations WHERE name=?", step);
+      });
+      await evictDurableObject(server);
+      return runInDurableObject(server, (_, { storage }) => times(storage.sql));
+    };
+    await runInDurableObject(server, (_, { storage }) => {
+      storage.sql.exec("INSERT INTO teams(id,name) VALUES('t','T')");
+      for (const [season, at] of [
+        ["1", 1_800_000_000],
+        ["2", 1_800_000_000_123],
+      ])
+        storage.sql.exec(
+          "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES ('t', 'khl', '1', ?, '1', 'm', ?)",
+          season,
+          at,
+        );
+    });
+    const kept = [1_800_000_000_000, 1_800_000_000_123];
+    expect(await again()).toEqual(kept);
+    expect(await again()).toEqual(kept);
+  });
+
+  it("keeps a league link current over a calendar link left behind", async () => {
+    const server = namespace().getByName("before-link-times-calendar");
+    await runInDurableObject(server, (_, { storage }) => {
+      storage.sql.exec("INSERT INTO teams(id,name) VALUES('t','T')");
+      // Linked by hand, then a calendar, then the league again: the calendar link stayed, in seconds.
+      for (const [provider, at] of [
+        ["khl", 1_800_000_000_123],
+        ["ical", 1_800_000_100],
+      ])
+        storage.sql.exec(
+          "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES ('t', ?, '1', '1', '1', 'm', ?)",
+          provider,
+          at,
+        );
+      storage.sql.exec(
+        "UPDATE team_league_sources SET source='khl' WHERE team_id='t'",
+      );
+      storage.sql.exec(
+        "DELETE FROM _migrations WHERE name='team-0132-link-times'",
+      );
+    });
+    await evictDurableObject(server);
+    await runInDurableObject(server, (_, { storage }) => {
+      expect(
+        storage.sql
+          .exec(
+            "SELECT provider, confirmed_at FROM team_league_links ORDER BY confirmed_at DESC",
+          )
+          .toArray(),
+      ).toEqual([
+        { provider: "khl", confirmed_at: 1_800_000_000_123 },
+        { provider: "ical", confirmed_at: 1_800_000_000_122 },
+      ]);
+    });
+  });
+
   it("brings a server from before the film numbers to a new server's tables", async () => {
     const fresh = await runInDurableObject(
       namespace().getByName("new-server"),
