@@ -117,7 +117,8 @@ export function playerRows(data: HoneData, game?: string) {
         wore: print?.number,
         color: print?.color,
         habit,
-        games: here.length,
+        // The review of a scrimmage is no game: its shifts are counted.
+        games: here.filter((d) => !film.some((f) => f.game === d.id)).length,
         shifts: shown.reduce((sum, f) => sum + f.shifts.length, 0),
         roles: rolesOf(findings, reviews, game, shown.length > 0),
       },

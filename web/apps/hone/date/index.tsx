@@ -294,6 +294,23 @@ export function DatePage(props: Props) {
     (subject.kind === "personal" && data.last?.id === game
       ? data.last.official
       : null);
+  // A player's reads belong to the jersey of their review, never to another.
+  const reads =
+    subject.kind === "team"
+      ? session
+        ? teamReads(session)
+        : []
+      : model.review && !done && model.review.number === skater?.number
+        ? playerReads({ data, staff }, model.review)
+        : [];
+  /** What plays where no clip was graded. The team has no shifts of its own. */
+  const moments = done
+    ? undefined
+    : subject.kind === "team"
+      ? session && reads.length > 0
+        ? { game, session, shifts: [], moments: reads }
+        : undefined
+      : theirs;
   const words = done
     ? "Jersey reported"
     : missing && half === "happened"
@@ -313,9 +330,11 @@ export function DatePage(props: Props) {
                     : "Nothing from this game yet"
                   : theirs
                     ? plural(theirs.shifts.length, "shift")
-                    : model.standing === "film"
-                      ? "Not reviewed"
-                      : "No clips yet"));
+                    : moments
+                      ? plural(moments.moments.length, "clip")
+                      : model.standing === "film"
+                        ? "Not reviewed"
+                        : "No clips yet"));
   const waiting =
     !habit &&
     !ended &&
@@ -473,23 +492,6 @@ export function DatePage(props: Props) {
       : whose && !done
         ? controlOf(data.evidence?.times, game, whose)
         : [];
-  // A player's reads belong to the jersey of their review, never to another.
-  const reads =
-    subject.kind === "team"
-      ? session
-        ? teamReads(session)
-        : []
-      : model.review && !done && model.review.number === skater?.number
-        ? playerReads({ data, staff }, model.review)
-        : [];
-  /** What plays where no clip was graded. The team has no shifts of its own. */
-  const moments = done
-    ? undefined
-    : subject.kind === "team"
-      ? session && reads.length > 0
-        ? { game, session, shifts: [], moments: reads }
-        : undefined
-      : theirs;
   const [lastRead, setRead] = useState<string>();
   const read = readOf(
     reads,

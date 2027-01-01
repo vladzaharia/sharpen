@@ -20,7 +20,6 @@ import { DrillStill } from "../film/drills";
 import { momentStills } from "../film/stills";
 import type { HomeProps } from "../hub";
 import { datedReplay, dateName } from "../one/dates";
-import { ownFilm } from "../one/own-film";
 import { shiftWords } from "../one/own-shifts";
 import { Row, Rows } from "../one/row";
 import { answerWords } from "../replay/answer-words";
@@ -31,6 +30,7 @@ import { About } from "./about";
 import { drillOf, latestClips, playVisit } from "./clips";
 import {
   newestPlayer,
+  newScrimmage,
   ofTeam,
   reviewed,
   shownOn,
@@ -89,10 +89,7 @@ function New(props: HomeProps) {
       ? ofTeam(data)
       : toWorkOn(data.evidence?.personal, trainingPosition(data, false));
   const date = film && datedReplay(film.game);
-  // A scrimmage is new as long as no clip is newer.
-  const [seen] = staff ? [] : ownFilm({ data, staff }, { kind: "personal" });
-  const mine =
-    seen && !(date && date.at >= seen.session.startsAt) ? seen : undefined;
+  const mine = staff ? undefined : newScrimmage(data, date?.at);
   const alone = !play && !meets && !last && !habit && !player && !mine;
   const other = alone
     ? reviewsModel(data, { kind: staff ? "team" : "personal" }).film[0]
@@ -118,6 +115,45 @@ function New(props: HomeProps) {
       : undefined;
   const has = before && reviewed(data, staff, before);
   const kind = date && dateName(date);
+  const past = [
+    mine && {
+      at: mine.session.startsAt,
+      row: (
+        <Row
+          key="mine"
+          item={mine.game}
+          still={<Swords aria-hidden />}
+          name={`${clubDay(mine.session.startsAt)}, scrimmage`}
+          fact={shiftWords(mine)}
+          end={mine.session.goals.length > 0 && scoring(mine.session).score}
+          onOpen={() =>
+            visit?.({ page: "date", game: mine.game, filters: own })
+          }
+        />
+      ),
+    },
+    before && {
+      at: before.startsAt,
+      row: (
+        <Row
+          key="before"
+          item={before.id}
+          still={signOf(before)}
+          name={nameOf(before)}
+          fact={clubDay(before.startsAt)}
+          end={before.score && resultWords(...before.score)}
+          note={has === false && "Not reviewed"}
+          onOpen={() =>
+            has === undefined
+              ? go(staff ? "team" : "findings")
+              : visit?.({ page: "date", game: before.id, filters: own })
+          }
+        />
+      ),
+    },
+  ]
+    .filter((one) => !!one)
+    .sort((a, b) => b.at - a.at);
   return (
     <Part name="New">
       {film && play && date && (
@@ -152,18 +188,6 @@ function New(props: HomeProps) {
             onOpen={() => go(staff ? "scouting" : "prep")}
           />
         )}
-        {mine && (
-          <Row
-            item={mine.game}
-            still={<Swords aria-hidden />}
-            name={`${clubDay(mine.session.startsAt)}, scrimmage`}
-            fact={shiftWords(mine)}
-            end={mine.session.goals.length > 0 && scoring(mine.session).score}
-            onOpen={() =>
-              visit?.({ page: "date", game: mine.game, filters: own })
-            }
-          />
-        )}
         {other && (
           <Row
             item={other.id}
@@ -175,21 +199,7 @@ function New(props: HomeProps) {
             onOpen={() => visit?.(other.open)}
           />
         )}
-        {before && (
-          <Row
-            item={before.id}
-            still={signOf(before)}
-            name={nameOf(before)}
-            fact={clubDay(before.startsAt)}
-            end={before.score && resultWords(...before.score)}
-            note={has === false && "Not reviewed"}
-            onOpen={() =>
-              has === undefined
-                ? go(staff ? "team" : "findings")
-                : visit?.({ page: "date", game: before.id, filters: own })
-            }
-          />
-        )}
+        {past.map(({ row }) => row)}
         {habit && (
           <Row
             still={<Shown finding={habit} {...props} />}

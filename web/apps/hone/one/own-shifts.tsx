@@ -51,7 +51,7 @@ export function OwnShifts({
       <div className="hone-date__poster" data-empty>
         <Poster lines={[plural(shifts, "shift")]} as="h2" />
       </div>
-      <p className="hone-own__sum">
+      <p className="hone-own-shifts__sum">
         {plural(film.length, "scrimmage")}, {filmClock(Math.round(seconds))} on
         the ice
       </p>
@@ -66,7 +66,10 @@ export function OwnShifts({
           <Play aria-hidden fill="currentColor" /> {watch}
         </Button>
       )}
-      <section className="hone-own hone-reviews__film" aria-label={SCRIMMAGES}>
+      <section
+        className="hone-own-shifts hone-reviews__film"
+        aria-label={SCRIMMAGES}
+      >
         <ul>
           {film.slice(0, whole ? undefined : FEW).map((one) => {
             const { game, session } = one;
@@ -163,14 +166,14 @@ export function OwnMoments({
               item={id}
               still={
                 map && (
-                  <span className="hone-still hone-own__map" aria-hidden>
+                  <span className="hone-still hone-own-shifts__map" aria-hidden>
                     {map}
                   </span>
                 )
               }
               tab={drawn ? replayClock(at) : undefined}
               name={name}
-              says={`Watch ${words(name, fact, drawn && replayClock(at))}`}
+              says={`Watch ${words(name, fact, drawn && replayClock(at), end)}`}
               fact={fact}
               end={end}
               onOpen={busy ? undefined : () => onWatch(visit)}

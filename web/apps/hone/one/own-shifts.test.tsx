@@ -167,6 +167,40 @@ it("holds the shifts of a date under Clips", () => {
   expect(page).not.toContain("No clips yet");
 });
 
+it("counts the clips of a team's date without a graded play", () => {
+  const observations = [
+    { at: 30, kind: "wide", read: "a" },
+    { at: 90, kind: "wall", read: "b" },
+  ];
+  const page = draw(
+    <DatePage
+      {...props(read({ myNumber: 18, observations } as never), {
+        page: "date",
+        game: `scrimmage-${dates[0]}`,
+        filters: { subject: "team" },
+      })}
+    />,
+  );
+  expect(page).toContain("2 clips");
+  expect(page).not.toContain("No clips yet");
+});
+
+it("puts a newer league game above the scrimmage under New", () => {
+  const last = {
+    id: "g9",
+    title: "Hogs",
+    kind: "game",
+    startsAt: now - 86_400,
+    score: [3, 2],
+  };
+  const page = draw(
+    <News
+      {...({ data: { ...mine, last }, go: () => {} } as unknown as HomeProps)}
+    />,
+  );
+  expect(page).toMatch(/Hogs.*scrimmage 2 shifts/);
+});
+
 it("shows the newest own scrimmage under New", () => {
   const page = draw(
     <News {...({ data: mine, go: () => {} } as unknown as HomeProps)} />,
@@ -181,6 +215,12 @@ it("counts the shifts of a player in Rally's list and on their page", () => {
     true,
   );
   expect(list).toMatch(/Wu 4 shifts/);
+  const [review] = theirs.reviews ?? [];
+  const reviews = [...(theirs.reviews ?? []), { ...review, gameId: "g1" }];
+  const both = { ...theirs, reviews } as HubData;
+  expect(
+    draw(<PlayersPage {...props(both, { page: "players" }, true)} />, true),
+  ).toMatch(/Wu 1 game/);
   const one = draw(
     <PlayersPage
       {...props(theirs, { page: "players", player: "two" }, true)}

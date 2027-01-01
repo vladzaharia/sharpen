@@ -113,10 +113,10 @@ export function PlayersList({ data, rows, game, busy, go }: SideProps) {
                   <small>
                     {p.habit
                       ? topics[p.habit.key].name
-                      : p.shifts
-                        ? plural(p.shifts, "shift")
+                      : p.games
+                        ? plural(p.games, "game")
                         : film
-                          ? plural(p.games, "game")
+                          ? plural(p.shifts, "shift")
                           : link
                             ? "Link player"
                             : "No clips"}

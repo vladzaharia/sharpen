@@ -424,7 +424,10 @@ export async function ownShifts(t, traffic) {
   await heading(page, "6 scrimmages");
   await button(page, "Watch replay").waitFor();
   const ours = page.getByRole("list", { name: "Clips", exact: true });
-  await ours.getByRole("button", { name: /^Watch / }).first().waitFor();
+  await ours
+    .getByRole("button", { name: /^Watch / })
+    .first()
+    .waitFor();
   assert.equal(await page.getByText("No clips yet").count(), 0);
   assert.equal(await button(page, "Watch my shifts").count(), 0);
   await capture(t, "team-film");
