@@ -185,16 +185,17 @@ const SHOOT = "First period, we shoot";
 /** One date of one subject: its film, its clips, its numbers and its drill. */
 export function DatePage(props: Props) {
   const { data, staff, visit, busy, change, go, onBack } = props;
-  const game = visit.game ?? "";
   const asked = visit.filters?.subject;
   const subject = useMemo(
     () => subjectOf(data, staff, asked),
     [data, staff, asked],
   );
   const model = useMemo(
-    () => dateModel(data, subject, game),
-    [data, subject, game],
+    () => dateModel(data, subject, visit.game ?? ""),
+    [data, subject, visit.game],
   );
+  // A pair goes by the game's own id, by whichever address it was opened.
+  const { game } = model;
   const root = useRef<HTMLDivElement>(null);
   const wide = useMedia("(min-width: 75em)");
   const beside = useBeside(root, props.origin);
@@ -422,8 +423,14 @@ export function DatePage(props: Props) {
   const reports = !staff && !!me && subject.kind === "personal";
   const version = data.reviewVersions?.[game];
   // A scrimmage says which jersey it is.
-  const pending =
-    session?.myNumber !== undefined && version
+  // A pair reports the graded jersey, and the archive's where none was graded.
+  const graded =
+    session && game !== scrimmageKey(session.date)
+      ? personalGame(data, game)
+      : undefined;
+  const pending = graded
+    ? graded
+    : session?.myNumber !== undefined && version
       ? {
           id: game,
           version,

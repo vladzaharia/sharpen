@@ -1,12 +1,14 @@
 import { Play } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "../../../../packages/ui/src";
+import { evenings } from "../../../../src/team/coaching/evening";
 import {
   spacingCues,
   spacingLesson,
   spacingReview,
 } from "../../../../src/team/coaching/position-review";
 import type { Scrimmage } from "../../../../src/team/coaching/scrimmage-types";
+import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
 import {
   skatingCues,
   skatingReview,
@@ -14,6 +16,7 @@ import {
 import type { RouteKind } from "../../../../src/team/coaching/study-skating";
 import type { Recap } from "../../../../src/team/coaching/view";
 import { summaries } from "../../../../src/training/summary";
+import { clubZone } from "../club-zone";
 import type { HubData, Visit } from "../data";
 import {
   type Moment,
@@ -72,8 +75,18 @@ function placed(
 /** What the film of one date holds on a player's skating and on where they stood. */
 export function playerReads(viewer: Viewer, review: Recap): SkatingRead[] {
   const { staff } = viewer;
-  const skating = skatingReview(viewer, [review]);
-  const spacing = spacingReview(viewer, [review]);
+  // The reads of a pair's review are the ones of its evening in the archive.
+  const session = evenings(viewer.data, clubZone()).session(review.gameId);
+  const recap =
+    session && review.gameId !== scrimmageKey(session.date)
+      ? {
+          ...review,
+          gameId: scrimmageKey(session.date),
+          startsAt: session.startsAt,
+        }
+      : review;
+  const skating = skatingReview(viewer, [recap]);
+  const spacing = spacingReview(viewer, [recap]);
   return [
     ...(skating?.patterns.flatMap(({ move, summary, matches }) =>
       matches.map((example) => {

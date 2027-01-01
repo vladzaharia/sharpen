@@ -1,3 +1,4 @@
+import { evenings } from "../../../../src/team/coaching/evening";
 import { directGames } from "../../../../src/team/coaching/reads";
 import { keyOf } from "../../../../src/team/coaching/report-key";
 import {
@@ -10,6 +11,7 @@ import {
   type Metric,
 } from "../../../../src/team/coaching/topics";
 import type { HoneData, Recap } from "../../../../src/team/coaching/view";
+import { clubZone } from "../club-zone";
 import type { Visit } from "../data";
 import { personalIce } from "../ice/model";
 import { type Dated, datedReplay } from "../one/dates";
@@ -98,8 +100,10 @@ const personOf = (data: HoneData, subject: DateSubject) =>
 export function dateModel(
   data: HoneData,
   subject: DateSubject,
-  game: string,
+  asked: string,
 ): DateModel {
+  const evening = evenings(data, clubZone());
+  const game = evening.id(asked);
   const { title, findings: all = [] } = resolve(data, subject);
   const id = personOf(data, subject);
   const reviews = (data.reviews ?? []).filter(
@@ -110,24 +114,32 @@ export function dateModel(
   // The film has the least to say of a date, so what was seen in it wins.
   for (const listing of data.replays ?? []) {
     const row = datedReplay(listing);
-    const open = recordingVisit(listing, ice, row.id);
-    rows.set(listing.game, {
+    const open = evening.session(row.id)
+      ? undefined
+      : recordingVisit(listing, ice, row.id);
+    const id = evening.id(row.id);
+    rows.set(id, {
       ...row,
+      id,
       ...(open ? { open } : { note: "Not reviewed" }),
     });
   }
-  for (const r of reviews)
-    rows.set(r.gameId, {
-      id: r.gameId,
+  for (const r of reviews) {
+    const id = evening.id(r.gameId);
+    rows.set(id, {
+      id,
       at: r.startsAt,
       title: r.title,
-      ...(isScrimmage(r.gameId) && { session: "scrimmage" as const }),
+      ...((isScrimmage(id) || evening.session(id)) && {
+        session: "scrimmage" as const,
+      }),
     });
+  }
   for (const { games } of all)
     for (const { id, at, title, session } of games)
-      rows.set(id, { id, at, title, session });
+      rows.set(evening.id(id), { id: evening.id(id), at, title, session });
   for (const one of data.scrimmages?.sessions ?? []) {
-    const id = scrimmageKey(one.date);
+    const id = evening.id(scrimmageKey(one.date));
     rows.set(id, {
       id,
       at: one.startsAt,
@@ -141,11 +153,15 @@ export function dateModel(
   const clips = findings
     .flatMap((f) => clipsOf(f).map((clip) => ({ ...clip, habit: f.key })))
     .toSorted((a, b) => +a.matched - +b.matched);
-  const review = reviews.find((r) => r.gameId === game);
-  const replay = data.replays?.find((r) => r.game === game);
-  const session = data.scrimmages?.sessions.find(
-    (s) => scrimmageKey(s.date) === game,
-  );
+  const session = evening.session(game);
+  // What still goes by the archive's address stands behind the game's own.
+  const archive = session && scrimmageKey(session.date);
+  const review =
+    reviews.find((r) => r.gameId === game) ??
+    reviews.find((r) => r.gameId === archive);
+  const replay =
+    data.replays?.find((r) => r.game === game) ??
+    data.replays?.find((r) => r.game === archive);
   const standing: Standing = clips.length
     ? "clips"
     : findings.length
