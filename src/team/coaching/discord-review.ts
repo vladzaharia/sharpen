@@ -15,6 +15,7 @@ import { focusOptions, gameCues, reviewPractice } from "./discord-focus";
 import { drillLinks, observation, prep, scouting } from "./discord-game";
 import { observationButtons } from "./discord-observations";
 import { rateRow } from "./discord-rate";
+import { evenings } from "./evening";
 import { printed } from "./ice-prints";
 import { spacingCues, spacingReview } from "./position-review";
 import { profiles } from "./practice-reads";
@@ -141,9 +142,11 @@ function history(c: Training) {
     (c.staff ? evidence?.team : evidence?.personal) ?? [],
     recaps,
   );
+  // A scrimmage the archive also holds is one date, the game's own.
+  const evening = evenings(c.data, c.zone());
   if (c.staff)
     for (const s of c.data.scrimmages?.sessions ?? []) {
-      const id = scrimmageKey(s.date);
+      const id = evening.id(scrimmageKey(s.date));
       if (!dates.some((d) => d.id === id))
         dates.push({ id, at: s.startsAt, title: "Scrimmage" });
     }
@@ -610,7 +613,7 @@ function review(c: Training, action: string) {
     lines.push(resultLineOf(c.sql, date.id) ?? "");
   // Only the same dated, confirmed jersey can link a recap to its shifts.
   const session = c.staff
-    ? c.data.scrimmages?.sessions.find((s) => scrimmageKey(s.date) === date.id)
+    ? evenings(c.data, c.zone()).session(date.id)
     : recap && personalSession(c, recap);
   const skating =
     session && recap && !scoped.length ? skatingReview(c, [recap]) : undefined;

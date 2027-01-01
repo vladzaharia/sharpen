@@ -1,6 +1,7 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { counted, TEAMS_OFF } from "../src/copy";
+import { gameDateTime } from "../src/core/game-clock";
 import { giveCredits } from "../src/credits/grants";
 import { linkEmoji, messageSize } from "../src/discord-layout";
 import { internalPath, publicUrl } from "../src/hosts";
@@ -31,6 +32,7 @@ import {
 } from "./helpers";
 import { partsOf } from "./message-aggregate";
 import { formViolations } from "./message-rules";
+import { scrimmageFixture } from "./scrimmage-fixture";
 import { outbound } from "./setup";
 import { seedDivision } from "./strength-fixture";
 import { useTeamModule } from "./team-stub";
@@ -1627,6 +1629,25 @@ describe("Private scouting", () => {
     expect(
       past.control("Practice a drill").options?.map((o) => o.value),
     ).toEqual(page.control("Practice a drill").options?.map((o) => o.value));
+  });
+
+  it("lists a scrimmage once where the archive has its evening too", async () => {
+    await seed();
+    await db((sql) => {
+      film(sql, "scrimmage");
+      const date = gameDateTime(current() - 86400)
+        .toPlainDate()
+        .toString();
+      sql.exec(
+        "INSERT INTO hone_scrimmages(team_id,local_date,report) VALUES(?,?,?)",
+        team,
+        date,
+        JSON.stringify(scrimmageFixture(date)),
+      );
+    });
+    const page = await click(`${staff}-review`, captain);
+    // One date needs no choice between dates.
+    expect(page.has("Pick a game")).toBe(false);
   });
 
   it("keeps expired hits in the count, separates other looks and excludes unclear reads", async () => {
