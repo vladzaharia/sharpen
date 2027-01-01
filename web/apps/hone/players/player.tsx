@@ -59,7 +59,12 @@ export function usePlayer(data: PlayersProps["data"], id: string) {
   const reviews = (data.reviews ?? [])
     .filter((r) => r.personId === id)
     .map((r) => ({ ...r, gameId: evening.id(r.gameId) }))
-    .toSorted((a, b) => b.startsAt - a.startsAt);
+    .toSorted((a, b) => b.startsAt - a.startsAt)
+    // Both halves of a pair can have counted them.
+    .filter(
+      (r, i, all) =>
+        all.findIndex((o) => o.gameId === r.gameId && o.role === r.role) === i,
+    );
   const all = known?.findings ?? [];
   const habits = habitsOf(all);
   const [first] = habits;

@@ -183,6 +183,16 @@ describe("a scrimmage known twice", () => {
     expect(playersOn(unseen, "own").map((p) => p.id)).toEqual(["one"]);
   });
 
+  it("lists one recap where both halves counted the player", () => {
+    const both = {
+      ...recapped,
+      reviews: [recap, { ...recap, gameId: "own" }],
+    } as unknown as HubData;
+    expect(usePlayer(both, "one").reviews.map((r) => r.gameId)).toEqual([
+      "own",
+    ]);
+  });
+
   it("reads an old address of Players", () => {
     const old = playerRows(recapped, archive).rows;
     expect(old).toEqual(playerRows(recapped, "own").rows);
