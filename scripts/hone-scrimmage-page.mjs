@@ -45,6 +45,20 @@ export function scrimmagePage(page) {
       await date.filter({ hasText: `${dayName(iso)}, scrimmage` }).waitFor();
       if (number !== undefined) assert.equal(await jersey(), number);
     },
+    /** From Reviews: its row among one's own scrimmages, else in the film.
+     * @param {string} iso @param {string} [number] */
+    async open(iso, number) {
+      const film = page.getByRole("list", { name: "Film", exact: true });
+      await page
+        .getByRole("region", { name: "Scrimmages", exact: true })
+        .or(film)
+        .getByRole("listitem")
+        .filter({ hasText: dayName(iso) })
+        .getByRole("button")
+        .first()
+        .click();
+      await this.shows(iso, number);
+    },
     /** @param {string} iso */
     async toDate(iso) {
       await date.click();
