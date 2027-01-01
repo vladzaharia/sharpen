@@ -1,3 +1,4 @@
+import { evenings } from "../../../../src/team/coaching/evening";
 import { scoring } from "../../../../src/team/coaching/scrimmage-review";
 import {
   type ClipMarker,
@@ -7,6 +8,7 @@ import {
   topics,
 } from "../../../../src/team/coaching/topics";
 import type { HoneData } from "../../../../src/team/coaching/view";
+import { clubZone } from "../club-zone";
 import type { Visit } from "../data";
 import {
   type DateSubject,
@@ -60,22 +62,28 @@ export function reviewsModel(data: HoneData, subject: DateSubject) {
     (r) => me !== undefined && r.personId === me,
   );
   const film = new Map<string, FilmDate>();
+  const evening = evenings(data, clubZone());
   const ice = new Set(personalIce(data.replays).map((i) => i.sessionId));
   const add = (row: Dated & Pick<FilmDate, "replay" | "clip">) => {
-    const { replay, clip, end } = film.get(row.id) ?? {};
-    film.set(row.id, {
+    const id = evening.id(row.id);
+    const scrimmage = id.startsWith(SCRIMMAGE) || !!evening.session(id);
+    const { replay, clip, end } = film.get(id) ?? {};
+    film.set(id, {
       replay,
       clip,
       end,
       ...row,
-      session: row.id.startsWith(SCRIMMAGE) ? "scrimmage" : row.session,
-      list: row.id.startsWith(SCRIMMAGE) ? "scrimmages" : "games",
-      open: dateVisit(subject, row.id),
+      id,
+      session: scrimmage ? "scrimmage" : row.session,
+      list: scrimmage ? "scrimmages" : "games",
+      open: dateVisit(subject, id),
     });
   };
   for (const listing of data.replays ?? []) {
     const row = datedReplay(listing);
-    const open = recordingVisit(listing, ice, row.id);
+    const open = evening.session(row.id)
+      ? undefined
+      : recordingVisit(listing, ice, row.id);
     if (open)
       film.set(row.id, {
         ...row,
@@ -97,17 +105,19 @@ export function reviewsModel(data: HoneData, subject: DateSubject) {
     add({ id: r.gameId, at: r.startsAt, title: r.title });
   for (const { games } of findings)
     for (const { id, at, title, session, clips } of games) {
-      const clip = film.get(id)?.clip ?? clips?.at(0);
+      const clip = film.get(evening.id(id))?.clip ?? clips?.at(0);
       add({ id, at, title, session, ...(clip && { clip }) });
     }
   return {
     findings,
     reviews,
     // The games of the numbers behind this page: what is only scouted is none.
-    counted: gameDates(
-      findings.filter((f) => f.seen > 0 && topics[f.key].kind !== "scout"),
-      reviews,
-    ).length,
+    counted: new Set(
+      gameDates(
+        findings.filter((f) => f.seen > 0 && topics[f.key].kind !== "scout"),
+        reviews,
+      ).map((d) => evening.id(d.id)),
+    ).size,
     film: [...film.values()].sort((a, b) => b.at - a.at),
   };
 }

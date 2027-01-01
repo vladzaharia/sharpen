@@ -1,3 +1,4 @@
+import { evenings } from "../../../../src/team/coaching/evening";
 import { roleOf } from "../../../../src/team/coaching/reads";
 import { keyOf } from "../../../../src/team/coaching/report-key";
 import {
@@ -7,6 +8,7 @@ import {
 } from "../../../../src/team/coaching/topics";
 import type { HoneData } from "../../../../src/team/coaching/view";
 import { viewerFirst } from "../../../../src/team/viewer-first";
+import { clubZone } from "../club-zone";
 import type { DateClip } from "../date/model";
 import type { Dated } from "../one/dates";
 import { ownShifts } from "../one/own-film";
@@ -85,6 +87,7 @@ export function playerRows(data: HoneData, game?: string) {
   ]);
   const dates = new Map<string, Dated>();
   const me = data.practice.self?.id;
+  const evening = evenings(data, clubZone());
   const rows = [...ids].flatMap((id): PlayerRow[] => {
     const info = person(data, id);
     if (!info) return [];
@@ -98,7 +101,14 @@ export function playerRows(data: HoneData, game?: string) {
         title: session.opponent,
         session: "scrimmage",
       });
-    for (const d of datesOf(findings, reviews)) dates.set(d.id, d);
+    for (const d of datesOf(findings, reviews)) {
+      const id = evening.id(d.id);
+      dates.set(id, {
+        ...d,
+        id,
+        session: evening.session(id) ? "scrimmage" : d.session,
+      });
+    }
     const shown = film.filter((f) => !game || f.game === game);
     const here = gameDates(findings, reviews).filter(
       (d) => !game || d.id === game,

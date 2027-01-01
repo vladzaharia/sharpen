@@ -49,6 +49,7 @@ import {
   STRENGTH,
 } from "../../../../src/copy";
 import { resultWords } from "../../../../src/core/results";
+import { evenings } from "../../../../src/team/coaching/evening";
 import { clipSources } from "../../../../src/team/coaching/practice-reads";
 import { keyOf } from "../../../../src/team/coaching/report-key";
 import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
@@ -59,7 +60,7 @@ import { relatedSkill } from "../../../../src/training/skills";
 import { PageBack } from "../../../shell/back";
 import { plural } from "../../../team/format";
 import { opponentTeam } from "../../player/shared";
-import { clubDay } from "../club-zone";
+import { clubDay, clubZone } from "../club-zone";
 import { type HubData, type Opened, opened, type Visit } from "../data";
 import date from "../date/date.css?url";
 import {
@@ -895,10 +896,11 @@ function watching(
   leave: (visit: Visit) => void,
 ): Act {
   const id = clip?.row.id;
-  const replay = data.replays?.find((r) => r.game === id);
-  const session = data.scrimmages?.sessions.find(
-    (s) => scrimmageKey(s.date) === id,
-  );
+  const session = id ? evenings(data, clubZone()).session(id) : undefined;
+  const archive = session && scrimmageKey(session.date);
+  const replay =
+    data.replays?.find((r) => r.game === id) ??
+    data.replays?.find((r) => r.game === archive);
   const at = clip && !clip.plain ? second(clip) : 0;
   return {
     label: "Watch replay",

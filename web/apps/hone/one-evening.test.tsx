@@ -1,0 +1,130 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import type { Scrimmage } from "../../../src/team/coaching/scrimmage-types";
+import type { EvidenceGame, Finding } from "../../../src/team/coaching/topics";
+import type { HoneData } from "../../../src/team/coaching/view";
+import { scrimmageFixture } from "../../../test/scrimmage-fixture";
+import { StageContext } from "../../shell/stage";
+import type { HubData } from "./data";
+import { DatePage } from "./date/index";
+import { dateModel } from "./date/model";
+import { ownShifts } from "./one/own-film";
+import { playerRows } from "./players/model";
+import { reviewsModel } from "./reviews/model";
+
+vi.mock("./date/scrimmage.css?url", () => ({ default: "/scrimmage.css" }));
+vi.mock("./one/numbers.css?url", () => ({ default: "/numbers.css" }));
+vi.mock("./film/still", async (original) => ({
+  ...(await original<object>()),
+  FilmStill: () => null,
+}));
+vi.mock("../../offline/signal", async (original) => ({
+  ...(await original<typeof import("../../offline/signal")>()),
+  useSignal: () => ({ on: true }),
+}));
+
+const archive = "scrimmage-2026-12-06";
+const session: Scrimmage = { ...scrimmageFixture("2026-12-06"), myNumber: 8 };
+const self = { id: "one", name: "Hollander", number: "8" };
+const games = [
+  {
+    id: "own",
+    title: "White vs Red",
+    session: "scrimmage",
+    at: session.startsAt,
+    hits: 1,
+    seen: 1,
+    clips: [{ id: "graded", reel: "own", at: 40, matched: true, score: 90 }],
+  } as unknown as EvidenceGame,
+];
+const findings = [
+  { key: "support", hits: 1, seen: 1, unclear: 0, games },
+] as unknown as Finding[];
+const data = {
+  name: "Ice Owls",
+  practice: { self, roster: [self], position: "skater" },
+  evidence: {
+    personal: findings,
+    team: findings,
+    players: [{ id: "one", findings }],
+    scouts: [],
+    matchups: [],
+  },
+  scrimmages: { sessions: [session] },
+  reviews: [],
+  replays: [
+    {
+      id: "scrimmage-film",
+      game: "own",
+      kind: "scrimmage",
+      opponent: "White vs Red",
+      startsAt: session.startsAt,
+      seconds: 3600,
+    },
+  ],
+} as unknown as HoneData;
+const personal = { kind: "personal" as const };
+
+describe("a scrimmage known twice", () => {
+  it("stands once among Reviews, with its score and its film", () => {
+    const { film, counted } = reviewsModel(data, personal);
+    expect(film).toHaveLength(1);
+    expect(film[0]).toMatchObject({
+      id: "own",
+      list: "scrimmages",
+      session: "scrimmage",
+      replay: "scrimmage-film",
+      open: { page: "date", game: "own" },
+    });
+    expect(film[0]?.end).toBeDefined();
+    expect(film[0]?.clip?.id).toBe("graded");
+    expect(counted).toBe(1);
+  });
+
+  it("opens one full page by both addresses", () => {
+    const own = dateModel(data, personal, "own");
+    expect(dateModel(data, personal, archive)).toEqual(own);
+    expect(own.dates.map((d) => d.id)).toEqual(["own"]);
+    expect(own.clips.map((c) => c.id)).toEqual(["graded"]);
+    expect(own.session?.date).toBe("2026-12-06");
+    expect(own.replay?.id).toBe("scrimmage-film");
+    expect(ownShifts(data, personal).map((f) => f.game)).toEqual(["own"]);
+  });
+
+  it("shows the graded clip and the shifts on the one page", () => {
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={new QueryClient()}>
+        <StageContext value={{ stage: null } as never}>
+          <DatePage
+            data={{ ...data, hone: true, plus: true } as unknown as HubData}
+            staff={false}
+            visit={{ page: "date", game: archive }}
+            busy={false}
+            offline={false}
+            both={false}
+            clip={vi.fn()}
+            write={vi.fn()}
+            change={vi.fn()}
+            go={vi.fn()}
+            onBack={vi.fn()}
+          />
+        </StageContext>
+      </QueryClientProvider>,
+    );
+    expect(html).toContain("Shift 1");
+    expect(html).toContain("Outlet support, 1 of 1");
+  });
+
+  it("is one date of a player, counted by its shifts", () => {
+    const linked = {
+      ...data,
+      scrimmages: {
+        sessions: [{ ...session, links: [{ number: 8, personId: "one" }] }],
+      },
+    } as unknown as HoneData;
+    const { rows, dates } = playerRows(linked);
+    expect(dates.map((d) => d.id)).toEqual(["own"]);
+    expect(rows[0]).toMatchObject({ games: 0, shifts: 2 });
+  });
+});

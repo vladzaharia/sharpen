@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { Button, ListRow, RowList } from "../../../../packages/ui/src";
 import { ALL_DATES, MANAGE_FILM, PLAYER_REVIEWS } from "../../../../src/copy";
+import { evenings } from "../../../../src/team/coaching/evening";
 import { teamPattern } from "../../../../src/team/coaching/position-review";
 import { count, roleOf, staffReads } from "../../../../src/team/coaching/reads";
 import { reviewRange } from "../../../../src/team/coaching/review-summary";
@@ -41,7 +42,7 @@ import { filmClock } from "../../../../src/team/film-facts";
 import { relatedSkill } from "../../../../src/training/skills";
 import { GameFigures } from "../../../brand/game-figures";
 import { plural } from "../../../team/format";
-import { clubDates, clubDay } from "../club-zone";
+import { clubDates, clubDay, clubZone } from "../club-zone";
 import { gameFocus, learningVisit, opportunityFor } from "../learning";
 import { DrillPreview } from "../lesson/preview";
 import {
@@ -94,9 +95,10 @@ export function Team({
     (n) => !game || n.game === game,
   );
   const dates = gameDates(all);
+  const evening = evenings(data, clubZone());
   for (const day of [
     ...sessions.map((s) => ({
-      id: scrimmageKey(s.date),
+      id: evening.id(scrimmageKey(s.date)),
       title: "Scrimmage",
       at: s.startsAt,
     })),
@@ -110,7 +112,7 @@ export function Team({
   dates.sort((a, b) => b.at - a.at);
   const day = dates.find((d) => d.id === game);
   const session = game
-    ? sessions.find((s) => scrimmageKey(s.date) === game)
+    ? evening.session(game)
     : !here.length
       ? sessions[0]
       : undefined;
