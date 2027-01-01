@@ -1,3 +1,4 @@
+import { evenings } from "../../../../src/team/coaching/evening";
 import { roleOf } from "../../../../src/team/coaching/reads";
 import { keyOf } from "../../../../src/team/coaching/report-key";
 import {
@@ -7,6 +8,7 @@ import {
 } from "../../../../src/team/coaching/topics";
 import type { HoneData } from "../../../../src/team/coaching/view";
 import { viewerFirst } from "../../../../src/team/viewer-first";
+import { clubZone } from "../club-zone";
 import type { DateClip } from "../date/model";
 import type { Dated } from "../one/dates";
 import { ownShifts } from "../one/own-film";
@@ -77,7 +79,7 @@ export const newest = (findings: Finding[]): DateClip[] =>
     );
 
 /** The players of the team, those with film before those without. */
-export function playerRows(data: HoneData, game?: string) {
+export function playerRows(data: HoneData, asked?: string) {
   const ids = new Set([
     ...(data.evidence?.players ?? []).map((p) => p.id),
     ...(data.reviews ?? []).map((r) => r.personId),
@@ -85,11 +87,16 @@ export function playerRows(data: HoneData, game?: string) {
   ]);
   const dates = new Map<string, Dated>();
   const me = data.practice.self?.id;
+  const evening = evenings(data, clubZone());
+  const game = asked && evening.id(asked);
   const rows = [...ids].flatMap((id): PlayerRow[] => {
     const info = person(data, id);
     if (!info) return [];
     const findings = resolve(data, { kind: "player", id }).findings ?? [];
-    const reviews = (data.reviews ?? []).filter((r) => r.personId === id);
+    // A pair's recap stands under the archive's address.
+    const reviews = (data.reviews ?? [])
+      .filter((r) => r.personId === id)
+      .map((r) => ({ ...r, gameId: evening.id(r.gameId) }));
     const film = ownShifts(data, { kind: "player", id });
     for (const { game: date, session } of film)
       dates.set(date, {
@@ -98,10 +105,10 @@ export function playerRows(data: HoneData, game?: string) {
         title: session.opponent,
         session: "scrimmage",
       });
-    for (const d of datesOf(findings, reviews)) dates.set(d.id, d);
+    for (const d of datesOf(findings, reviews, evening)) dates.set(d.id, d);
     const shown = film.filter((f) => !game || f.game === game);
     const here = gameDates(findings, reviews).filter(
-      (d) => !game || d.id === game,
+      (d) => !game || evening.id(d.id) === game,
     );
     const print =
       here.length > 0
@@ -118,7 +125,9 @@ export function playerRows(data: HoneData, game?: string) {
         color: print?.color,
         habit,
         // The review of a scrimmage is no game: its shifts are counted.
-        games: here.filter((d) => !film.some((f) => f.game === d.id)).length,
+        games: [...new Set(here.map((d) => evening.id(d.id)))].filter(
+          (id) => !film.some((f) => f.game === id),
+        ).length,
         shifts: shown.reduce((sum, f) => sum + f.shifts.length, 0),
         roles: rolesOf(findings, reviews, game, shown.length > 0),
       },
@@ -163,17 +172,27 @@ export function linkable(data: HoneData, { id, number }: Linked) {
 }
 type Linked = Pick<PlayerRow, "id" | "number">;
 
-/** Every date of one player, the newest first. */
-export function datesOf(findings: Finding[], reviews: Reviews): Dated[] {
+/** Every date of one player, the newest first, one for a pair. */
+export function datesOf(
+  findings: Finding[],
+  reviews: Reviews,
+  evening: ReturnType<typeof evenings>,
+): Dated[] {
   const sessions = new Map(
     findings.flatMap((f) => f.games.map((g) => [g.id, g.session] as const)),
   );
-  return gameDates(findings, reviews).map((d) => ({
-    ...d,
-    session:
-      sessions.get(d.id) ??
-      (d.id.startsWith("scrimmage-") ? ("scrimmage" as const) : undefined),
-  }));
+  const dates = gameDates(findings, reviews).map((d) => {
+    const id = evening.id(d.id);
+    return {
+      ...d,
+      id,
+      session:
+        evening.session(id) || d.id.startsWith("scrimmage-")
+          ? ("scrimmage" as const)
+          : sessions.get(d.id),
+    };
+  });
+  return [...new Map(dates.map((d) => [d.id, d])).values()];
 }
 
 /** The newest play of each player, the newest of all first. */
