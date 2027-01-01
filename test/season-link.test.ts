@@ -1,13 +1,16 @@
 import { runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { NO_LEAGUE_TO_LINK } from "../src/copy";
+import { confirm } from "../src/core/links";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
+import type { Core } from "../src/core/module";
 import { Profiles } from "../src/profiles";
 import type { Who } from "../src/team/games";
 import { currentRoster } from "../src/team/league/matching";
 import type { LeagueSource } from "../src/team/league/source";
 import { khlSource } from "../src/team/league/sources/khl/index";
 import { SOURCE_RUNTIMES } from "../src/team/league/sources/runtimes";
+import { setTeamSource } from "../src/team/league/stop";
 import { teamModule } from "../src/team/module";
 import { applyPlayerAction } from "../src/team/players";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
@@ -169,6 +172,49 @@ describe("season link", () => {
       expect(() =>
         link(sql, team, "https://krakenhockeyleague.com/team/1?season=2200"),
       ).toThrow("A team links up to 12 seasons.");
+    }));
+
+  it("makes the league's link current again after a calendar", () =>
+    inServer((sql, storage) => {
+      const team = new Profiles(sql).saveTeam({ name: "Blue Team" });
+      const core = { storage, env: {} } as unknown as Core;
+      const current = () =>
+        sql
+          .exec<{ provider: string }>(
+            "SELECT provider FROM available_league_links ORDER BY confirmed_at DESC LIMIT 1",
+          )
+          .toArray()[0]?.provider;
+      const choose = (source: string, after: number) =>
+        setTeamSource(
+          core,
+          team,
+          source,
+          "m",
+          Math.floor(Date.now() / 1000) + after,
+        );
+      const calendar = (after: number) => {
+        choose("ical", after);
+        sql.exec(
+          "INSERT OR REPLACE INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES (?, 'ical', 'cal-1', 'cal', 'team', 'm', ?)",
+          team,
+          (Math.floor(Date.now() / 1000) + after) * 1000,
+        );
+      };
+      setSource(sql, team, "khl");
+      link(sql, team);
+      calendar(10);
+      expect(current()).toBe("ical");
+      choose("khl", 20);
+      expect(current()).toBe("khl");
+
+      // Stopped while the calendar link was the newer one, then the same league link confirmed again.
+      sql.exec(
+        "UPDATE team_league_links SET confirmed_at = ? - (provider = 'khl') * 1000",
+        Date.now() - 1000,
+      );
+      choose("none", 30);
+      confirm(sql, "team-league", team, "khl:9941:2143:11260", "m");
+      expect(current()).toBe("khl");
     }));
 
   it("stores no link for a team with no league and a link no source names", () =>
