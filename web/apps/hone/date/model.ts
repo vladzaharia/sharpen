@@ -1,5 +1,9 @@
 import { evenings } from "../../../../src/team/coaching/evening";
 import { directGames } from "../../../../src/team/coaching/reads";
+import {
+  printKey,
+  printLabel,
+} from "../../../../src/team/coaching/replay-print";
 import { keyOf } from "../../../../src/team/coaching/report-key";
 import {
   type Scrimmage,
@@ -16,7 +20,13 @@ import type { Visit } from "../data";
 import { personalIce } from "../ice/model";
 import { type Dated, datedReplay } from "../one/dates";
 import { clipsOf, type Seen } from "../review/clips";
-import { forGame, person, resolve } from "../review/model";
+import {
+  forGame,
+  type PersonalGame,
+  person,
+  personalGame,
+  resolve,
+} from "../review/model";
 import { scoring } from "../scrimmages/score";
 
 /** Whose date it is. */
@@ -244,6 +254,27 @@ export function jerseyOf(
       ? (number ?? undefined)
       : undefined,
   };
+}
+
+/** What "Report a wrong jersey" is about. A scrimmage says which jersey it is.
+ * One that is also a game of ours reports the jersey its plays were graded by,
+ * and the archive's where none was. */
+export function reportOf(
+  data: HoneData,
+  { game, session }: Pick<DateModel, "game" | "session">,
+): PersonalGame | undefined {
+  const archive = session && scrimmageKey(session.date);
+  const graded = archive !== game ? personalGame(data, game) : undefined;
+  if (graded || !session || !archive) return graded;
+  const version = data.reviewVersions?.[archive];
+  return session.myNumber !== undefined && version
+    ? {
+        id: archive,
+        version,
+        at: session.startsAt,
+        title: printLabel(printKey(session.myNumber, session.myColor)),
+      }
+    : personalGame(data, archive);
 }
 
 /** The players somebody can read on this date, in the order of the roster. */

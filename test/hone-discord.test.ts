@@ -1650,6 +1650,29 @@ describe("Private scouting", () => {
     expect(page.has("Pick a game")).toBe(false);
   });
 
+  it("gives a player one review of that scrimmage, with its plays", async () => {
+    await seed();
+    await db((sql) => {
+      film(sql, "scrimmage");
+      const date = gameDateTime(current() - 86400)
+        .toPlainDate()
+        .toString();
+      sql.exec(
+        "INSERT INTO hone_scrimmages(team_id,local_date,report) VALUES(?,?,?)",
+        team,
+        date,
+        JSON.stringify(scrimmageFixture(date)),
+      );
+      sql.exec(
+        "INSERT INTO hone_scrimmage_links(team_id,local_date,number,person_id) VALUES(?,?,8,'p0')",
+        team,
+        date,
+      );
+    });
+    const page = await gameNotes(await click(`${personal}-review`));
+    expect(page.has("Pick a game")).toBe(false);
+  });
+
   it("keeps expired hits in the count, separates other looks and excludes unclear reads", async () => {
     await seed();
     await db((sql) => {

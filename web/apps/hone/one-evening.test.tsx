@@ -8,7 +8,8 @@ import { scrimmageFixture } from "../../../test/scrimmage-fixture";
 import { StageContext } from "../../shell/stage";
 import type { HubData } from "./data";
 import { DatePage } from "./date/index";
-import { dateModel } from "./date/model";
+import { dateModel, reportOf } from "./date/model";
+import { viewPosition } from "./links";
 import { ownShifts } from "./one/own-film";
 import { playerRows } from "./players/model";
 import { reviewsModel } from "./reviews/model";
@@ -126,5 +127,30 @@ describe("a scrimmage known twice", () => {
     const { rows, dates } = playerRows(linked);
     expect(dates.map((d) => d.id)).toEqual(["own"]);
     expect(rows[0]).toMatchObject({ games: 0, shifts: 2 });
+  });
+
+  it("is a skater's date by both addresses", () => {
+    for (const game of ["own", archive])
+      expect(viewPosition({ page: "date", game }, data)).toBe("skater");
+    expect(viewPosition({ page: "date", game: "other" }, data)).toBeUndefined();
+  });
+
+  it("reports the graded jersey, and the archive's where none was graded", () => {
+    const versions = { own: "graded", [archive]: "shown" };
+    const report = (evidence: object) => {
+      const read = {
+        ...data,
+        hone: true,
+        plus: true,
+        evidence: { ...data.evidence, ...evidence },
+        reviewVersions: versions,
+      } as unknown as HoneData;
+      return reportOf(read, dateModel(read, personal, archive));
+    };
+    expect(report({})).toMatchObject({ id: "own", version: "graded" });
+    expect(report({ personal: [] })).toMatchObject({
+      id: archive,
+      version: "shown",
+    });
   });
 });

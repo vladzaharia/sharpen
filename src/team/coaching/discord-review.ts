@@ -137,13 +137,17 @@ function history(c: Training) {
     : (reviewHistory(c.data, false)?.filter(
         (r) => r.personId === c.actor.personId,
       ) ?? []);
-  // Keep dated team replay access even if all the decisions were personal.
-  const dates = gameDates(
-    (c.staff ? evidence?.team : evidence?.personal) ?? [],
-    recaps,
-  );
   // A scrimmage the archive also holds is one date, the game's own.
   const evening = evenings(c.data, c.zone());
+  // Keep dated team replay access even if all the decisions were personal.
+  const dates = [
+    ...new Map(
+      gameDates(
+        (c.staff ? evidence?.team : evidence?.personal) ?? [],
+        recaps,
+      ).map((d) => [evening.id(d.id), { ...d, id: evening.id(d.id) }]),
+    ).values(),
+  ];
   if (c.staff)
     for (const s of c.data.scrimmages?.sessions ?? []) {
       const id = evening.id(scrimmageKey(s.date));
@@ -160,7 +164,7 @@ function history(c: Training) {
     dates.push({ id: last.id, title: last.title, at: last.startsAt });
   }
   dates.sort((a, b) => b.at - a.at);
-  return { recaps, dates, overall };
+  return { recaps, dates, overall, evening };
 }
 
 export function reviewButton(c: Training) {
@@ -448,7 +452,7 @@ function review(c: Training, action: string) {
   const { evidence } = c.data;
   check(c.data.hone && c.data.plus && evidence, "Review unavailable.");
   const source = c.staff ? groupFindings(evidence) : evidence.personal;
-  const { recaps, dates, overall } = history(c);
+  const { recaps, dates, overall, evening } = history(c);
   const role = c.staff ? undefined : c.practice.position;
   const title =
     role && c.switchReviews().length
@@ -544,7 +548,10 @@ function review(c: Training, action: string) {
       [row(c.home, c.plan)],
     );
   const game = keyOf(date.id);
-  const recap = recaps.find((r) => r.gameId === date.id);
+  // The shifts of a pair stand under the archive's address.
+  const recap =
+    recaps.find((r) => r.gameId === date.id) ??
+    recaps.find((r) => evening.id(r.gameId) === date.id);
   const scoped = forGame(source, date.id);
   const label = `${escapeMarkdown(date.title)}, ${c.when(date.at)}`;
   const version = c.data.reviewVersions?.[date.id];
@@ -613,7 +620,7 @@ function review(c: Training, action: string) {
     lines.push(resultLineOf(c.sql, date.id) ?? "");
   // Only the same dated, confirmed jersey can link a recap to its shifts.
   const session = c.staff
-    ? evenings(c.data, c.zone()).session(date.id)
+    ? evening.session(date.id)
     : recap && personalSession(c, recap);
   const skating =
     session && recap && !scoped.length ? skatingReview(c, [recap]) : undefined;

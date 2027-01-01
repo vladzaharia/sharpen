@@ -39,10 +39,6 @@ import { Slab } from "../../../../packages/ui/src/slab";
 import { GAME_FOCUS, REVIEWS } from "../../../../src/copy";
 import { resultWords } from "../../../../src/core/results";
 import { clipSources } from "../../../../src/team/coaching/practice-reads";
-import {
-  printKey,
-  printLabel,
-} from "../../../../src/team/coaching/replay-print";
 import { keyOf } from "../../../../src/team/coaching/report-key";
 import { scrimmageResources } from "../../../../src/team/coaching/scrimmage-resources";
 import {
@@ -107,7 +103,7 @@ import frame from "../review/frame.css?url";
 import { JerseyDispute } from "../review/jersey-dispute";
 import {
   observationTime,
-  personalGame,
+  type PersonalGame,
   type ReviewProps,
   type Surface,
 } from "../review/model";
@@ -132,6 +128,7 @@ import {
   jerseyOf,
   playersOn,
   reportKey,
+  reportOf,
   shownClip,
   subjectKey,
   subjectOf,
@@ -269,7 +266,7 @@ export function DatePage(props: Props) {
   const players = staff ? playersOn(data, game) : [];
   const [choosing, choose] = useState(false);
   const [comparing, compare] = useState(false);
-  const [reporting, report] = useState<ReturnType<typeof personalGame>>();
+  const [reporting, report] = useState<PersonalGame>();
   const [reported, setReported] = useState<string>();
   const done = reported === reportKey(subject, game);
 
@@ -421,23 +418,7 @@ export function DatePage(props: Props) {
       : [watchKey, focus, plan, follow];
 
   const reports = !staff && !!me && subject.kind === "personal";
-  const version = data.reviewVersions?.[game];
-  // A scrimmage says which jersey it is.
-  // A pair reports the graded jersey, and the archive's where none was graded.
-  const graded =
-    session && game !== scrimmageKey(session.date)
-      ? personalGame(data, game)
-      : undefined;
-  const pending = graded
-    ? graded
-    : session?.myNumber !== undefined && version
-      ? {
-          id: game,
-          version,
-          at: session.startsAt,
-          title: printLabel(printKey(session.myNumber, session.myColor)),
-        }
-      : personalGame(data, game);
+  const pending = reportOf(data, model);
   const mayReport =
     reports &&
     !done &&
