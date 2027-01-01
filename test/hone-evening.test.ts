@@ -4,14 +4,16 @@ import { evenings } from "../src/team/coaching/evening";
 // 11:30 PM on December 6 in Los Angeles, already the 7th in UTC.
 const late = Date.parse("2026-12-07T07:30:00Z") / 1000;
 const archive = "scrimmage-2026-12-06";
+const session = { date: "2026-12-06", startsAt: late, endsAt: late + 3600 };
 const replay = (game: string, kind = "scrimmage", startsAt = late) => ({
   game,
   kind,
   startsAt,
+  seconds: 3600,
 });
 const of = (
   replays: object[],
-  more: object = { scrimmages: { sessions: [{ date: "2026-12-06" }] } },
+  more: object = { scrimmages: { sessions: [session] } },
 ) =>
   evenings({ replays, ...more } as unknown as Parameters<typeof evenings>[0]);
 
@@ -24,7 +26,7 @@ describe("one evening known twice", () => {
   });
   it("knows the game from what was reviewed", () => {
     const one = of([], {
-      scrimmages: { sessions: [{ date: "2026-12-06" }] },
+      scrimmages: { sessions: [session] },
       evidence: {
         team: [{ games: [{ id: "own", at: late, session: "scrimmage" }] }],
         players: [],
@@ -51,10 +53,21 @@ describe("one evening known twice", () => {
     const one = evenings(
       {
         replays: [replay("own")],
-        scrimmages: { sessions: [{ date: "2026-12-06" }] },
+        scrimmages: { sessions: [session] },
       } as unknown as Parameters<typeof evenings>[0],
       "UTC",
     );
     expect(one.id(archive)).toBe(archive);
+  });
+  it("asks the times as well as the day", () => {
+    const noon = of([replay("noon", "scrimmage", late - 11 * 3600)]);
+    expect(noon.id(archive)).toBe(archive);
+    // A film started before the session still overlaps it.
+    const early = of([replay("early", "scrimmage", late - 600)]);
+    expect(early.id(archive)).toBe("early");
+  });
+  it("takes no drop-in for a game", () => {
+    expect(of([replay("ice-drop-in")]).id(archive)).toBe(archive);
+    expect(of([replay("own"), replay("ice-drop-in")]).id(archive)).toBe("own");
   });
 });
