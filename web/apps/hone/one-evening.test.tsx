@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { evenings } from "../../../src/team/coaching/evening";
 import type { Scrimmage } from "../../../src/team/coaching/scrimmage-types";
 import type { EvidenceGame, Finding } from "../../../src/team/coaching/topics";
 import type { HoneData } from "../../../src/team/coaching/view";
@@ -8,10 +9,11 @@ import { scrimmageFixture } from "../../../test/scrimmage-fixture";
 import { StageContext } from "../../shell/stage";
 import type { HubData } from "./data";
 import { DatePage } from "./date/index";
-import { dateModel, reportOf } from "./date/model";
+import { dateModel, playersOn, reportOf } from "./date/model";
 import { viewPosition } from "./links";
 import { ownShifts } from "./one/own-film";
 import { playerRows } from "./players/model";
+import { usePlayer } from "./players/player";
 import { reviewsModel } from "./reviews/model";
 
 vi.mock("./date/scrimmage.css?url", () => ({ default: "/scrimmage.css" }));
@@ -152,5 +154,59 @@ describe("a scrimmage known twice", () => {
       id: archive,
       version: "shown",
     });
+  });
+
+  const recap = {
+    gameId: archive,
+    personId: "one",
+    number: 8,
+    role: "skater",
+    title: "Scrimmage",
+    startsAt: session.startsAt,
+    shifts: 2,
+  };
+  const recapped = { ...data, reviews: [recap] } as unknown as HoneData;
+
+  it("keeps a recap of the archive with its one date", () => {
+    for (const game of [undefined, "own", archive])
+      expect(playerRows(recapped, game).rows[0]).toMatchObject({
+        games: 1,
+        wore: "8",
+      });
+    expect(
+      usePlayer(recapped as unknown as HubData, "one").dates.map((d) => d.id),
+    ).toEqual(["own"]);
+    const unseen = {
+      ...recapped,
+      evidence: { ...data.evidence, players: [] },
+    } as unknown as HoneData;
+    expect(playersOn(unseen, "own").map((p) => p.id)).toEqual(["one"]);
+  });
+
+  it("reads an old address of Players", () => {
+    const old = playerRows(recapped, archive).rows;
+    expect(old).toEqual(playerRows(recapped, "own").rows);
+    expect(old[0]?.habit?.key).toBe("support");
+  });
+
+  // Another reviewed scrimmage of the day, alone or beside our game.
+  const another = (id: string, at: number) => {
+    const team = [{ ...findings[0], games: [{ ...games[0], id, at }] }];
+    return [
+      { ...data, evidence: { ...data.evidence, team } },
+      { evidence: { team, players: [] }, scrimmages: data.scrimmages },
+    ] as unknown as [HoneData, HoneData];
+  };
+
+  it("takes no drop-in for the game, nor for a second one", () => {
+    const [beside, alone] = another("ice-drop-in", session.startsAt);
+    expect(evenings(beside).id(archive)).toBe("own");
+    expect(evenings(alone).id(archive)).toBe(archive);
+  });
+
+  it("does not pair a noon scrimmage with an evening session", () => {
+    const [beside, alone] = another("noon", session.startsAt - 5 * 3600);
+    expect(evenings(beside).id(archive)).toBe("own");
+    expect(evenings(alone).id(archive)).toBe(archive);
   });
 });

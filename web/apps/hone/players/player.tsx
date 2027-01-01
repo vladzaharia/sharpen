@@ -11,13 +11,14 @@ import {
 import { useState } from "react";
 import { Button, Poster } from "../../../../packages/ui/src";
 import { REVIEWS } from "../../../../src/copy";
+import { evenings } from "../../../../src/team/coaching/evening";
 import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
 import { topics } from "../../../../src/team/coaching/topics";
 import { filmClock } from "../../../../src/team/film-facts";
 import { Task } from "../../../shell/side";
 import { useMedia } from "../../../shell/standing";
 import { plural } from "../../../team/format";
-import { clubDay } from "../club-zone";
+import { clubDay, clubZone } from "../club-zone";
 import { opened } from "../data";
 import {
   type DateClip,
@@ -54,8 +55,10 @@ const FEW = 6;
 /** All there is of one player: what needs work first, the newest first. */
 export function usePlayer(data: PlayersProps["data"], id: string) {
   const known = data.evidence?.players.find((p) => p.id === id);
+  const evening = evenings(data, clubZone());
   const reviews = (data.reviews ?? [])
     .filter((r) => r.personId === id)
+    .map((r) => ({ ...r, gameId: evening.id(r.gameId) }))
     .toSorted((a, b) => b.startsAt - a.startsAt);
   const all = known?.findings ?? [];
   const habits = habitsOf(all);
@@ -67,7 +70,7 @@ export function usePlayer(data: PlayersProps["data"], id: string) {
   const own = habits.length
     ? []
     : ownFilm({ data, staff: true }, { kind: "player", id });
-  return { habits, clips, reviews, dates: datesOf(all, reviews), own };
+  return { habits, clips, reviews, dates: datesOf(all, reviews, evening), own };
 }
 
 type Of = {
@@ -344,7 +347,9 @@ export function PlayerAside({
                 key={r.gameId}
                 item={r.gameId}
                 name={dateName(
-                  dates.find((d) => d.id === r.gameId) ?? { title: r.title },
+                  dates.find((d) => d.id === r.gameId) ?? {
+                    title: r.title,
+                  },
                 )}
                 fact={clubDay(r.startsAt)}
                 end={filmClock(r.seconds)}

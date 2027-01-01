@@ -1,4 +1,4 @@
-import { evenings } from "../../../../src/team/coaching/evening";
+import { evenings, reportHalf } from "../../../../src/team/coaching/evening";
 import { directGames } from "../../../../src/team/coaching/reads";
 import {
   printKey,
@@ -266,15 +266,16 @@ export function reportOf(
   const archive = session && scrimmageKey(session.date);
   const graded = archive !== game ? personalGame(data, game) : undefined;
   if (graded || !session || !archive) return graded;
-  const version = data.reviewVersions?.[archive];
+  const id = reportHalf(game, session, false);
+  const version = data.reviewVersions?.[id];
   return session.myNumber !== undefined && version
     ? {
-        id: archive,
+        id,
         version,
         at: session.startsAt,
         title: printLabel(printKey(session.myNumber, session.myColor)),
       }
-    : personalGame(data, archive);
+    : personalGame(data, id);
 }
 
 /** The players somebody can read on this date, in the order of the roster. */
@@ -282,8 +283,9 @@ export function playersOn(data: HoneData, game: string) {
   const ids = new Set<string>();
   for (const { id, findings } of data.evidence?.players ?? [])
     if (forGame(findings, game).length) ids.add(id);
+  const evening = evenings(data, clubZone());
   for (const r of data.reviews ?? [])
-    if (r.gameId === game) ids.add(r.personId);
+    if (evening.id(r.gameId) === game) ids.add(r.personId);
   return [...ids]
     .flatMap((id) => {
       const who = person(data, id);
