@@ -178,12 +178,7 @@ export async function enter(t, options, traffic) {
     await film.click();
     // Without a date it is the list of them, and a row opens its own.
     await heading(page, "Reviews");
-    await page
-      .getByRole("list", { name: "Film", exact: true })
-      .getByRole("button", { name: /Scrimmage/ })
-      .first()
-      .click();
-    await scrimmagePage(page).shows(dates[0], "0");
+    await scrimmagePage(page).open(dates[0], "0");
     await page.goto(playerUrl(origin));
     // That page has its film in it. What is read from here on is the hub's own.
     if (traffic) traffic.replays.length = 0;

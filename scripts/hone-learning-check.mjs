@@ -30,17 +30,7 @@ export function checkTeaching(capture) {
     const review = "Reviews";
     await visitHone(page, review);
     await page.getByRole("heading", { name: review, exact: true }).waitFor();
-    /** From the list of film to the page of one date. @param {string} iso */
-    const fromList = async (iso) => {
-      await page
-        .getByRole("list", { name: "Film", exact: true })
-        .getByRole("listitem")
-        .filter({ hasText: dayName(iso) })
-        .getByRole("button")
-        .click();
-      await scrimmagePage(page).shows(iso);
-    };
-    await fromList(dates[0]);
+    await scrimmagePage(page).open(dates[0]);
     const resources = page.getByRole("region", { name: "Team film" });
     const picker = resources.getByRole("combobox", { name: "Team example" });
     const scrim = scrimmagePage(page);
@@ -196,7 +186,7 @@ export function checkTeaching(capture) {
       await page
         .getByRole("button", { name: "Team film", exact: true })
         .click();
-      await fromList(dates[0]);
+      await scrimmagePage(page).open(dates[0]);
       await resources.getByText("During your shift 1").waitFor();
       await capture(t, "stride-archive-reviews");
       const report = page.getByRole("button", {

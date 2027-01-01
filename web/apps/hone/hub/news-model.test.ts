@@ -4,6 +4,7 @@ import type { HoneGame } from "../../../../src/team/coaching/view";
 import type { HubData } from "../data";
 import {
   newestPlayer,
+  newScrimmage,
   reviewed,
   shownOn,
   startedWorkout,
@@ -91,5 +92,32 @@ describe("a workout left in the middle", () => {
   it("is nothing without one, and is told also when its plan is unknown", () => {
     expect(about()).toBeUndefined();
     expect(about({ key: "gone", done: 2 })).toBe("Started");
+  });
+});
+
+describe("the newest own scrimmage", () => {
+  const startsAt = Date.UTC(2027, 0, 11, 4) / 1000;
+  const skater = { number: 18, shiftStarts: [5], shiftSeconds: [30] };
+  const data = {
+    scrimmages: {
+      sessions: [
+        {
+          date: "2027-01-10",
+          startsAt,
+          endsAt: startsAt + 3600,
+          goals: [],
+          myNumber: 18,
+          skaters: [skater],
+        },
+      ],
+    },
+  } as unknown as HubData;
+  it("stands until a clip is newer", () => {
+    expect(newScrimmage(data)?.game).toBe("scrimmage-2027-01-10");
+    expect(newScrimmage(data, startsAt - 86_400)).toBeDefined();
+    expect(newScrimmage(data, startsAt + 86_400)).toBeUndefined();
+  });
+  it("never stands beside a clip of the same day", () => {
+    expect(newScrimmage(data, startsAt - 900)).toBeUndefined();
   });
 });
