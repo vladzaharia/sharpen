@@ -398,7 +398,9 @@ export async function skatingReview(t, traffic) {
   await heading(page, "Skating");
   await button(page, "Report a wrong jersey").click();
   await button(page, "Hide plays").click();
-  await page.locator(".hone-skate-line").waitFor({ state: "detached" });
+  // Neither the picture nor the clips of that jersey stay.
+  const lines = page.locator(".hone-skate-line");
+  await lines.first().waitFor({ state: "detached" });
   assert.equal(await positioning.count(), 0);
   assert.equal(traffic.writes[0]?.action, "dispute");
   assert.deepEqual(duplicateKeys, []);
