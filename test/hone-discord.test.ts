@@ -1631,19 +1631,39 @@ describe("Private scouting", () => {
     ).toEqual(page.control("Practice a drill").options?.map((o) => o.value));
   });
 
+  /** The archive's evening of the scrimmage "past", p0's jersey linked. */
+  const archived = (sql: SqlStorage) => {
+    film(sql, "scrimmage");
+    // The archive's film ran while the game did.
+    const { startsAt } = sql
+      .exec<{ startsAt: number }>(
+        "SELECT starts_at AS startsAt FROM games WHERE id='past'",
+      )
+      .one();
+    const date = gameDateTime(startsAt).toPlainDate().toString();
+    sql.exec(
+      "INSERT INTO hone_scrimmages(team_id,local_date,report) VALUES(?,?,?)",
+      team,
+      date,
+      // The sweater the game's film gives p0, or the two would disagree.
+      JSON.stringify({
+        ...scrimmageFixture(date),
+        startsAt,
+        endsAt: startsAt + 430,
+      }).replaceAll('"number":8', '"number":1'),
+    );
+    sql.exec(
+      "INSERT INTO hone_scrimmage_links(team_id,local_date,number,person_id) VALUES(?,?,1,'p0')",
+      team,
+      date,
+    );
+    return keyOf(`scrimmage-${date}`);
+  };
+
   it("lists a scrimmage once where the archive has its evening too", async () => {
     await seed();
     await db((sql) => {
-      film(sql, "scrimmage");
-      const date = gameDateTime(current() - 86400)
-        .toPlainDate()
-        .toString();
-      sql.exec(
-        "INSERT INTO hone_scrimmages(team_id,local_date,report) VALUES(?,?,?)",
-        team,
-        date,
-        JSON.stringify(scrimmageFixture(date)),
-      );
+      archived(sql);
     });
     const page = await click(`${staff}-review`, captain);
     // One date needs no choice between dates.
@@ -1652,25 +1672,36 @@ describe("Private scouting", () => {
 
   it("gives a player one review of that scrimmage, with its plays", async () => {
     await seed();
+    let old = "";
     await db((sql) => {
-      film(sql, "scrimmage");
-      const date = gameDateTime(current() - 86400)
-        .toPlainDate()
-        .toString();
-      sql.exec(
-        "INSERT INTO hone_scrimmages(team_id,local_date,report) VALUES(?,?,?)",
-        team,
-        date,
-        JSON.stringify(scrimmageFixture(date)),
-      );
-      sql.exec(
-        "INSERT INTO hone_scrimmage_links(team_id,local_date,number,person_id) VALUES(?,?,8,'p0')",
-        team,
-        date,
-      );
+      old = archived(sql);
     });
     const page = await gameNotes(await click(`${personal}-review`));
     expect(page.has("Pick a game")).toBe(false);
+    expect(page.text).toContain("Show your blade a stick length");
+    // "Reviews" on the scrimmage, and older messages, ask by the archive's key.
+    const asked = await gameNotes(await click(`${personal}-review:${old}`));
+    expect(asked.text).toBe(page.text);
+  });
+
+  it("keeps Not my number where only the archive read the jersey", async () => {
+    await seed();
+    await db((sql) => {
+      archived(sql);
+      sql.exec("DELETE FROM hone_numbers WHERE person_id='p0'");
+      sql.exec("DELETE FROM game_film WHERE person_id='p0'");
+      // The game's own recording still makes it one of the two.
+      sql.exec(
+        `UPDATE hone_jobs SET ends_at=(SELECT ends_at FROM games WHERE id='past'),
+          coverage='{"replay":{"parts":180,"mapped":true}}' WHERE id=?`,
+        filmJob,
+      );
+    });
+    const review = await gameNotes(await click(`${personal}-review`));
+    const confirm = await click(review.id("Not my number"));
+    expect((await click(confirm.id("Remove it"))).text).toContain(
+      "Removed from your reviews",
+    );
   });
 
   it("keeps expired hits in the count, separates other looks and excludes unclear reads", async () => {

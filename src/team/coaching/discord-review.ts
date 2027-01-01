@@ -15,7 +15,7 @@ import { focusOptions, gameCues, reviewPractice } from "./discord-focus";
 import { drillLinks, observation, prep, scouting } from "./discord-game";
 import { observationButtons } from "./discord-observations";
 import { rateRow } from "./discord-rate";
-import { evenings } from "./evening";
+import { evenings, reportHalf } from "./evening";
 import { printed } from "./ice-prints";
 import { spacingCues, spacingReview } from "./position-review";
 import { profiles } from "./practice-reads";
@@ -421,7 +421,15 @@ function review(c: Training, action: string) {
   const requested =
     first === "skater" || first === "goalie" ? first : undefined;
   const selected = requested ? second : first;
-  const key = action === "review" ? (c.value ?? selected) : selected;
+  const asked = action === "review" ? (c.value ?? selected) : selected;
+  // "Reviews" on a scrimmage, and older messages, ask for the archive's key.
+  const canonical = () => {
+    const evening = evenings(c.data, c.zone());
+    const archived = c.data.scrimmages?.sessions.find(
+      (s) => keyOf(scrimmageKey(s.date)) === asked,
+    );
+    return archived ? keyOf(evening.id(scrimmageKey(archived.date))) : asked;
+  };
   if (requested) {
     const values = c.context.i.data?.values;
     check(
@@ -437,6 +445,7 @@ function review(c: Training, action: string) {
   } else if (!c.staff && c.practice.position) {
     // Stats, scrimmage links and both correction steps identify a game or
     // chart. Resolve the date before checking ownership and the exact version.
+    const key = canonical();
     if (
       key &&
       key !== "overall" &&
@@ -453,6 +462,7 @@ function review(c: Training, action: string) {
   check(c.data.hone && c.data.plus && evidence, "Review unavailable.");
   const source = c.staff ? groupFindings(evidence) : evidence.personal;
   const { recaps, dates, overall, evening } = history(c);
+  const key = canonical();
   const role = c.staff ? undefined : c.practice.position;
   const title =
     role && c.switchReviews().length
@@ -554,7 +564,8 @@ function review(c: Training, action: string) {
     recaps.find((r) => evening.id(r.gameId) === date.id);
   const scoped = forGame(source, date.id);
   const label = `${escapeMarkdown(date.title)}, ${c.when(date.at)}`;
-  const version = c.data.reviewVersions?.[date.id];
+  const half = reportHalf(date.id, evening.session(date.id), scoped.length > 0);
+  const version = c.data.reviewVersions?.[half];
   if (correcting) {
     check(
       !c.staff &&
@@ -575,7 +586,7 @@ function review(c: Training, action: string) {
         ? `${dayLabel(chart.startsAt, null)}, ${chart.date.slice(0, 4)}, ${printLabel(printKey(chart.myNumber, chart.myColor))}`
         : label;
     if (action === "dispute") {
-      c.dispute(date.id);
+      c.dispute(half);
       const remaining = reviewButton(c);
       return c.page(
         "Removed from your reviews",
