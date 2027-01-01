@@ -86,6 +86,7 @@ import { dateChoice, dateName } from "../one/dates";
 import { type Half, HalfSwitch } from "../one/half";
 import { Head } from "../one/head";
 import { Numbers } from "../one/numbers";
+import { atSecond } from "../one/own-film";
 import { Row, Rows, Verdict } from "../one/row";
 import { SkillWay } from "../one/skill";
 import { Start } from "../one/start";
@@ -272,21 +273,9 @@ export function DatePage(props: Props) {
   const drill = topic?.drill;
   const card = habit && opportunityFor(data, subject, habit, game);
   const replay = playerReplay(data, staff, game, model.review);
-  /** The film of a scrimmage at one second, with the open jersey in it. */
-  function atSecond(at: number, shift?: number): Visit {
-    const date = session?.date ?? "";
-    return {
-      page: "scrimmages",
-      game: date,
-      detail: String(skater?.number ?? ""),
-      at,
-      ...(skater && { playerView: true }),
-      ...(shift !== undefined && { bookmark: { game: date, at, shift } }),
-    };
-  }
   const watchReplay =
     replay ??
-    (session && atSecond(0)) ??
+    (session && atSecond(session, skater?.number, 0)) ??
     (model.replay && {
       page: "replays" as const,
       game: model.replay.id,
@@ -926,7 +915,9 @@ export function DatePage(props: Props) {
             {...{ session, skater, staff, nameOf }}
             strip={!!clip}
             choose={wear}
-            watch={(at, shift) => leave(atSecond(at, shift))}
+            watch={(at, shift) =>
+              leave(atSecond(session, skater?.number, at, shift))
+            }
           />
         )}
         {session && skater && (
