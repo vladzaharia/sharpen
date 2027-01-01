@@ -403,6 +403,18 @@ function EveryDate(props: Props & { results?: Results }) {
             )}
           </section>
         )}
+        {finding && shifts.length > 0 && (
+          <section>
+            <h2 className="hone-date__h">Shifts</h2>
+            <OwnMoments
+              key={subjectKey(subject)}
+              label="Shifts"
+              film={shifts}
+              busy={busy}
+              onWatch={leave}
+            />
+          </section>
+        )}
         {staff && todo && others.length > 0 && (
           <Drills {...{ props, leave }} drills={others} />
         )}
