@@ -5,9 +5,11 @@ import { Button, Poster } from "../../../../packages/ui/src";
 import { Slab } from "../../../../packages/ui/src/slab";
 import { ALL_DATES, REVIEWS } from "../../../../src/copy";
 import { resultWords } from "../../../../src/core/results";
+import { evenings } from "../../../../src/team/coaching/evening";
 import { PageBack } from "../../../shell/back";
 import { opponentTeam } from "../../player/shared";
 import { scrollerOf } from "../../scroller";
+import { clubZone } from "../club-zone";
 import type { Visit } from "../data";
 import dates from "../date/date.css?url";
 import { type DateClip, dateVisit, shownClip } from "../date/model";
@@ -86,7 +88,8 @@ function useDressed({ data, staff }: PlayersProps, rows: Dated[]) {
 
 function Everybody(props: PlayersProps) {
   const { data, visit, busy, go, change } = props;
-  const { game } = visit;
+  // An older address names the archive's evening.
+  const game = visit.game && evenings(data, clubZone()).id(visit.game);
   const { rows, dates } = playerRows(data, game);
   const choices = useDressed(props, dates);
   const seen = rows.some((p) => p.habit || p.games || p.shifts);

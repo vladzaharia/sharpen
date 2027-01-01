@@ -15,6 +15,7 @@ import { focusOptions, gameCues, reviewPractice } from "./discord-focus";
 import { drillLinks, observation, prep, scouting } from "./discord-game";
 import { observationButtons } from "./discord-observations";
 import { rateRow } from "./discord-rate";
+import { evenings, reportHalf } from "./evening";
 import { printed } from "./ice-prints";
 import { spacingCues, spacingReview } from "./position-review";
 import { profiles } from "./practice-reads";
@@ -136,14 +137,20 @@ function history(c: Training) {
     : (reviewHistory(c.data, false)?.filter(
         (r) => r.personId === c.actor.personId,
       ) ?? []);
+  // A scrimmage the archive also holds is one date, the game's own.
+  const evening = evenings(c.data, c.zone());
   // Keep dated team replay access even if all the decisions were personal.
-  const dates = gameDates(
-    (c.staff ? evidence?.team : evidence?.personal) ?? [],
-    recaps,
-  );
+  const dates = [
+    ...new Map(
+      gameDates(
+        (c.staff ? evidence?.team : evidence?.personal) ?? [],
+        recaps,
+      ).map((d) => [evening.id(d.id), { ...d, id: evening.id(d.id) }]),
+    ).values(),
+  ];
   if (c.staff)
     for (const s of c.data.scrimmages?.sessions ?? []) {
-      const id = scrimmageKey(s.date);
+      const id = evening.id(scrimmageKey(s.date));
       if (!dates.some((d) => d.id === id))
         dates.push({ id, at: s.startsAt, title: "Scrimmage" });
     }
@@ -157,7 +164,7 @@ function history(c: Training) {
     dates.push({ id: last.id, title: last.title, at: last.startsAt });
   }
   dates.sort((a, b) => b.at - a.at);
-  return { recaps, dates, overall };
+  return { recaps, dates, overall, evening };
 }
 
 export function reviewButton(c: Training) {
@@ -414,7 +421,15 @@ function review(c: Training, action: string) {
   const requested =
     first === "skater" || first === "goalie" ? first : undefined;
   const selected = requested ? second : first;
-  const key = action === "review" ? (c.value ?? selected) : selected;
+  const asked = action === "review" ? (c.value ?? selected) : selected;
+  // "Reviews" on a scrimmage, and older messages, ask for the archive's key.
+  const canonical = () => {
+    const evening = evenings(c.data, c.zone());
+    const archived = c.data.scrimmages?.sessions.find(
+      (s) => keyOf(scrimmageKey(s.date)) === asked,
+    );
+    return archived ? keyOf(evening.id(scrimmageKey(archived.date))) : asked;
+  };
   if (requested) {
     const values = c.context.i.data?.values;
     check(
@@ -430,6 +445,7 @@ function review(c: Training, action: string) {
   } else if (!c.staff && c.practice.position) {
     // Stats, scrimmage links and both correction steps identify a game or
     // chart. Resolve the date before checking ownership and the exact version.
+    const key = canonical();
     if (
       key &&
       key !== "overall" &&
@@ -445,7 +461,8 @@ function review(c: Training, action: string) {
   const { evidence } = c.data;
   check(c.data.hone && c.data.plus && evidence, "Review unavailable.");
   const source = c.staff ? groupFindings(evidence) : evidence.personal;
-  const { recaps, dates, overall } = history(c);
+  const { recaps, dates, overall, evening } = history(c);
+  const key = canonical();
   const role = c.staff ? undefined : c.practice.position;
   const title =
     role && c.switchReviews().length
@@ -541,10 +558,14 @@ function review(c: Training, action: string) {
       [row(c.home, c.plan)],
     );
   const game = keyOf(date.id);
-  const recap = recaps.find((r) => r.gameId === date.id);
+  // The shifts of a pair stand under the archive's address.
+  const recap =
+    recaps.find((r) => r.gameId === date.id) ??
+    recaps.find((r) => evening.id(r.gameId) === date.id);
   const scoped = forGame(source, date.id);
   const label = `${escapeMarkdown(date.title)}, ${c.when(date.at)}`;
-  const version = c.data.reviewVersions?.[date.id];
+  const half = reportHalf(date.id, evening.session(date.id), scoped.length > 0);
+  const version = c.data.reviewVersions?.[half];
   if (correcting) {
     check(
       !c.staff &&
@@ -565,7 +586,7 @@ function review(c: Training, action: string) {
         ? `${dayLabel(chart.startsAt, null)}, ${chart.date.slice(0, 4)}, ${printLabel(printKey(chart.myNumber, chart.myColor))}`
         : label;
     if (action === "dispute") {
-      c.dispute(date.id);
+      c.dispute(half);
       const remaining = reviewButton(c);
       return c.page(
         "Removed from your reviews",
@@ -610,7 +631,7 @@ function review(c: Training, action: string) {
     lines.push(resultLineOf(c.sql, date.id) ?? "");
   // Only the same dated, confirmed jersey can link a recap to its shifts.
   const session = c.staff
-    ? c.data.scrimmages?.sessions.find((s) => scrimmageKey(s.date) === date.id)
+    ? evening.session(date.id)
     : recap && personalSession(c, recap);
   const skating =
     session && recap && !scoped.length ? skatingReview(c, [recap]) : undefined;

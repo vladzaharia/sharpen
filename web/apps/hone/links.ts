@@ -1,9 +1,11 @@
+import { evenings } from "../../../src/team/coaching/evening";
 import { keyOf } from "../../../src/team/coaching/report-key";
 import { scrimmageKey } from "../../../src/team/coaching/scrimmage-types";
 import { isMetric } from "../../../src/team/coaching/topics";
 import type { HoneData } from "../../../src/team/coaching/view";
 import type { Search } from "../../router";
 import { drillBookmark } from "./bookmark";
+import { clubZone } from "./club-zone";
 import { opened, openedViews, type Visit } from "./data";
 import type { FilmExample, Page, Subject } from "./review/model";
 
@@ -11,12 +13,18 @@ import type { FilmExample, Page, Subject } from "./review/model";
 // the position change that replaces a player's practice plan.
 export function viewPosition(
   visit: Visit,
-  data?: Pick<HoneData, "replays">,
+  data?: Pick<HoneData, "evidence" | "replays" | "scrimmages">,
 ): Visit["role"] {
   const { page, detail, game } = visit;
   if (page === "goalies") return "goalie";
   if (page === "ice" || page === "scrimmages") return "skater";
-  if (page === "date" && game?.startsWith("scrimmage-"))
+  // An evening of the archive is a skater's, by either of its addresses.
+  if (
+    page === "date" &&
+    game &&
+    (game.startsWith("scrimmage-") ||
+      (data && evenings(data, clubZone()).session(game)))
+  )
     return visit.role ?? "skater";
   if (page === "replays" && game) {
     const film = data?.replays?.find((r) => r.id === game);

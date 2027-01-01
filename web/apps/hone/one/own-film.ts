@@ -1,3 +1,4 @@
+import { evenings } from "../../../../src/team/coaching/evening";
 import {
   type Scrimmage,
   type ScrimmageSkater,
@@ -5,6 +6,7 @@ import {
 } from "../../../../src/team/coaching/scrimmage-types";
 import type { HoneData, Recap } from "../../../../src/team/coaching/view";
 import { plural } from "../../../team/format";
+import { clubZone } from "../club-zone";
 import type { HubData, Visit } from "../data";
 import { type Shift, shiftsOf } from "../date/hour-model";
 import type { DateSubject } from "../date/model";
@@ -49,12 +51,18 @@ export function dateReplay(
   game: string,
   { review, number }: { review?: Recap; number?: number } = {},
 ): Visit | undefined {
-  const session = data.scrimmages?.sessions.find(
-    (s) => scrimmageKey(s.date) === game,
-  );
-  const replay = data.replays?.find((r) => r.game === game);
+  const evening = evenings(data, clubZone());
+  const id = evening.id(game);
+  const session = evening.session(id);
+  const archive = session && scrimmageKey(session.date);
+  const own = data.replays?.find((r) => r.game === id);
+  const replay = own ?? data.replays?.find((r) => r.game === archive);
   return (
-    playerReplay(data, staff, game, review) ??
+    playerReplay(data, staff, id, review) ??
+    // A pair keeps the replay of the game's own recording.
+    (id !== archive && own
+      ? { page: "replays", game: own.id, at: 0 }
+      : undefined) ??
     (session && atSecond(session, number, 0)) ??
     (replay && { page: "replays", game: replay.id, at: 0 })
   );
@@ -75,6 +83,7 @@ export function ownShifts(
   data: HoneData,
   subject: DateSubject,
 ): Omit<OwnFilm, "moments">[] {
+  const evening = evenings(data, clubZone());
   return (data.scrimmages?.sessions ?? [])
     .flatMap((session) => {
       const number = jerseyOf(session, subject);
@@ -86,7 +95,7 @@ export function ownShifts(
       }));
       if (!shifts.length) return [];
       return {
-        game: scrimmageKey(session.date),
+        game: evening.id(scrimmageKey(session.date)),
         session,
         skater,
         shifts,
@@ -104,12 +113,15 @@ export function ownFilm(
   const { data } = viewer;
   const id = subject.kind === "player" ? subject.id : data.practice.self?.id;
   return ownShifts(data, subject).map((film) => {
-    const review = data.reviews?.find(
-      (r) =>
-        r.gameId === film.game &&
-        r.personId === id &&
-        r.role === "skater" &&
-        r.number === film.skater.number,
+    const [review] = [film.game, scrimmageKey(film.session.date)].flatMap(
+      (game) =>
+        data.reviews?.find(
+          (r) =>
+            r.gameId === game &&
+            r.personId === id &&
+            r.role === "skater" &&
+            r.number === film.skater.number,
+        ) ?? [],
     );
     return {
       ...film,
@@ -148,7 +160,14 @@ export function teamFilm(
       .flatMap((session) => {
         const moments = teamReads(session);
         return moments.length
-          ? { game: scrimmageKey(session.date), session, shifts: [], moments }
+          ? {
+              game: evenings(viewer.data, clubZone()).id(
+                scrimmageKey(session.date),
+              ),
+              session,
+              shifts: [],
+              moments,
+            }
           : [];
       }),
   };
