@@ -404,3 +404,20 @@ export async function skatingReview(t, traffic) {
   assert.deepEqual(duplicateKeys, []);
   assert.deepEqual(t.errors, []);
 }
+
+/** A player with shifts and moments on film, and no graded play.
+ * @param {Harness} t @param {Traffic} traffic */
+export async function ownShifts(t, traffic) {
+  const { page } = t;
+  await openDoor(page, "Reviews");
+  await heading(page, "24 shifts");
+  await button(page, "Watch my shifts").waitFor();
+  const dates = page.getByRole("region", { name: "Scrimmages", exact: true });
+  await button(dates, /^Sun Jan 12, 2025, 4 shifts/).waitFor();
+  assert.equal(await page.getByText("No clips yet").count(), 0);
+  assert.deepEqual(traffic.replays, [], "A page must not fetch private video");
+  await capture(t, "own-shifts");
+  const moment = "Watch Inside support, Sun Jan 12, 2025, shift 1, 0:15";
+  await button(page, moment).click();
+  await checkAutoplay(page, 15.2);
+}

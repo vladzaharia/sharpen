@@ -36,6 +36,7 @@ import {
 } from "./hone-check/frame.mjs";
 import {
   finalReview,
+  ownShifts,
   player,
   skatingReview,
   staffReview,
@@ -226,6 +227,19 @@ async function runChecks() {
         clipped: true,
       },
       clippedDate,
+    );
+  for (const size of [sizes[0], sizes[2] ?? sizes[1]])
+    await check(
+      size,
+      {
+        tier: "plus",
+        drawn: true,
+        archive: true,
+        learning: true,
+        skating: true,
+        clipped: false,
+      },
+      ownShifts,
     );
   await parts.run("Hone Stride watch", () => checkWatch(false));
   await parts.run("Hone Rally watch", () => checkWatch(true));
