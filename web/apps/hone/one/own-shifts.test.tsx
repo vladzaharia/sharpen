@@ -131,6 +131,9 @@ it("opens Reviews on the reader's shifts over every scrimmage", () => {
   expect(page).toContain("2 scrimmages, 2:40 on the ice");
   expect(page).toContain("Watch my shifts");
   expect(page).not.toContain("No clips yet");
+  // The word belongs to a habit.
+  expect(page).not.toContain("Every time");
+  expect(page).toMatch(/Clips Shift 1/);
 });
 
 it("says that there is nothing where no jersey is the reader's", () => {

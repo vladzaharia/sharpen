@@ -372,11 +372,11 @@ function EveryDate(props: Props & { results?: Results }) {
         )}
         {(clips.length > 0 || choices.length > 0 || own.length > 0) && (
           <section>
-            <h2 className="hone-date__h">Every time</h2>
+            <h2 className="hone-date__h">{finding ? "Every time" : "Clips"}</h2>
             {own.length > 0 && (
               <OwnMoments
                 key={subjectKey(subject)}
-                label="Every time"
+                label="Clips"
                 film={own}
                 busy={busy}
                 onWatch={leave}
