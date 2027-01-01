@@ -29,6 +29,8 @@ import { plusPaint } from "../film";
 import { stopPlayback } from "../lesson";
 import { dateName } from "../one/dates";
 import { type Half, HalfSwitch } from "../one/half";
+import { ownFilm } from "../one/own-film";
+import { OwnMoments, OwnShifts } from "../one/own-shifts";
 import { Row, Rows, Verdict } from "../one/row";
 import { askPlan } from "../practice/asked";
 import { Rated } from "../rated";
@@ -61,7 +63,11 @@ export function usePlayer(data: PlayersProps["data"], id: string) {
   const clips = newest(habits).toSorted(
     (a, b) => +(b.habit === first?.key) - +(a.habit === first?.key),
   );
-  return { habits, clips, reviews, dates: datesOf(all, reviews) };
+  /** With no play counted the shifts are the page. */
+  const own = habits.length
+    ? []
+    : ownFilm({ data, staff: true }, { kind: "player", id });
+  return { habits, clips, reviews, dates: datesOf(all, reviews), own };
 }
 
 type Of = {
@@ -78,7 +84,7 @@ export function PlayerBody({
   props,
   surface,
   player,
-  of: { habits, clips, reviews },
+  of: { habits, clips, reviews, own },
   clip,
   pick,
   half,
@@ -113,18 +119,32 @@ export function PlayerBody({
   const planned = !!setup && !!data.practice.plan?.drills.includes(setup.i);
   return (
     <>
-      <PlayerFilm
-        clip={clip}
-        clips={clips}
-        habit={habit}
-        half={half}
-        label={clip ? `${clubDay(clip.row.at)}, ${clip.row.title}` : REVIEWS}
-        load={props.clip}
-        step={pick}
-      />
-      <div className="hone-date__poster">
-        <Poster key={words} lines={wide ? inTwo(words) : [words]} as="h2" />
-      </div>
+      {own.length > 0 ? (
+        <OwnShifts
+          film={own}
+          watch="Watch shifts"
+          busy={busy}
+          onWatch={leave}
+          onDate={(date) => leave(dateVisit(subject, date))}
+        />
+      ) : (
+        <>
+          <PlayerFilm
+            clip={clip}
+            clips={clips}
+            habit={habit}
+            half={half}
+            label={
+              clip ? `${clubDay(clip.row.at)}, ${clip.row.title}` : REVIEWS
+            }
+            load={props.clip}
+            step={pick}
+          />
+          <div className="hone-date__poster">
+            <Poster key={words} lines={wide ? inTwo(words) : [words]} as="h2" />
+          </div>
+        </>
+      )}
       {habit && (
         <>
           <HalfSwitch
@@ -211,7 +231,7 @@ export function PlayerBody({
 export function PlayerAside({
   props,
   player,
-  of: { habits, clips, reviews, dates },
+  of: { habits, clips, reviews, dates, own },
   clip,
   pick,
 }: Of) {
@@ -292,6 +312,13 @@ export function PlayerAside({
               />
             ))}
           </Rows>
+        ) : own.length ? (
+          <OwnMoments
+            label="Clips"
+            film={own}
+            busy={props.busy}
+            onWatch={open}
+          />
         ) : (
           <p className="hone-date__none">
             {habits.length ? "No clips left" : "No clips yet"}

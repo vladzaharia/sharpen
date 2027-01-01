@@ -97,7 +97,7 @@ export function PlayersList({ data, rows, game, busy, go }: SideProps) {
       )}
       <ul className="hone-players__list" aria-label="Players">
         {(both && role ? of(role) : rows).map((p) => {
-          const film = !!p.habit || p.games > 0;
+          const film = !!p.habit || p.games > 0 || p.shifts > 0;
           const link = !film && !!linkable(data, p);
           return (
             <li key={p.id}>
@@ -113,11 +113,13 @@ export function PlayersList({ data, rows, game, busy, go }: SideProps) {
                   <small>
                     {p.habit
                       ? topics[p.habit.key].name
-                      : film
-                        ? plural(p.games, "game")
-                        : link
-                          ? "Link player"
-                          : "No clips"}
+                      : p.shifts
+                        ? plural(p.shifts, "shift")
+                        : film
+                          ? plural(p.games, "game")
+                          : link
+                            ? "Link player"
+                            : "No clips"}
                     {p.color && `, ${p.color}`}
                   </small>
                 </span>
