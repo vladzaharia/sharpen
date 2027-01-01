@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { Scrimmage } from "../../../../src/team/coaching/scrimmage-types";
 import type { Recap } from "../../../../src/team/coaching/view";
 import type { HubData } from "../data";
-import { ownFilm } from "./own-film";
+import type { FilmDate } from "../reviews/model";
+import { ownFilm, teamFilm } from "./own-film";
 
 vi.mock("./row.css?url", () => ({ default: "/row.css" }));
 vi.mock("../replay/rink.css?url", () => ({ default: "/rink.css" }));
@@ -146,6 +147,70 @@ describe("Own film", () => {
     expect(film.map((f) => [f.skater.number, f.moments.length])).toEqual([
       [7, 0],
       [18, 1],
+    ]);
+  });
+});
+
+describe("Team film", () => {
+  const row = (day: number, more: Partial<FilmDate> = {}): FilmDate => ({
+    id: `scrimmage-${date(day)}`,
+    at: at(day),
+    title: "",
+    session: "scrimmage",
+    list: "scrimmages",
+    open: { page: "date", game: `scrimmage-${date(day)}` },
+    ...more,
+  });
+  const game = (day: number) =>
+    row(day, { id: `game-${day}`, session: undefined, list: "games" });
+
+  it("counts what the list holds, by its one kind or as dates", () => {
+    const words = (film: FilmDate[]) => teamFilm(viewer([]), film).words;
+    expect(words([row(19), row(12)])).toBe("2 scrimmages");
+    expect(words([game(19)])).toBe("1 game");
+    expect(words([row(19), game(12)])).toBe("2 dates");
+    expect(words([{ ...game(19), session: "practice" }])).toBe("1 date");
+  });
+
+  it("opens the newest date with a recording, as the date itself does", () => {
+    const open = viewer([scrimmage(12)]);
+    expect(teamFilm(open, [game(19), row(12)]).watch).toEqual({
+      page: "scrimmages",
+      game: "2030-01-12",
+      detail: "",
+      at: 0,
+    });
+    open.data.replays = [
+      { id: "tape", game: "game-19" },
+    ] as unknown as HubData["replays"];
+    expect(teamFilm(open, [game(19), row(12)]).watch).toMatchObject({
+      page: "replays",
+      game: "tape",
+    });
+    expect(teamFilm(open, [game(5)]).watch).toBeUndefined();
+  });
+
+  it("never opens the reader's own open ice for the team", () => {
+    const ice = row(19, { list: "ice", open: { page: "ice", detail: "s" } });
+    expect(teamFilm(viewer([]), [ice]).watch).toBeUndefined();
+  });
+
+  it("holds the team's moments and nobody's shifts", () => {
+    const mine = { myNumber: 18, myColor: 9 };
+    const observations = [{ kind: "wide", at: 30, end: 36, read: "Wide" }];
+    const seen = { ...mine, observations } as unknown as Partial<Scrimmage>;
+    const { moments } = teamFilm(
+      viewer([scrimmage(12, mine), scrimmage(19, seen)], [recap(12)]),
+      [row(19), row(12)],
+    );
+    expect(moments).toMatchObject([
+      {
+        game: "scrimmage-2030-01-19",
+        shifts: [],
+        moments: [
+          { at: 30, shift: undefined, visit: { game: "2030-01-19", at: 30 } },
+        ],
+      },
     ]);
   });
 });

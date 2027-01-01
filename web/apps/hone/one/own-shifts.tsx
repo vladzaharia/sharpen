@@ -103,8 +103,8 @@ export function OwnShifts({
   );
 }
 
-/** The moments on film, each with its line on the ice. Where nobody's line was
- * measured, the shifts themselves. */
+/** The moments on film, each with its line on the ice, or as words where nobody's
+ * line was measured. Without moments, the shifts themselves. */
 export function OwnMoments({
   label,
   film,
@@ -122,6 +122,7 @@ export function OwnMoments({
   const [whole, show] = useState(false);
   const words = (...parts: (string | false | undefined)[]) =>
     parts.filter(Boolean).join(", ");
+  const drawn = film.some(({ moments }) => moments.some((m) => m.map));
   const moments = film.flatMap(({ game, session, moments }) =>
     moments.map((m) => ({
       id: `${game}.${m.id}`,
@@ -131,13 +132,13 @@ export function OwnMoments({
       fact: words(
         dated && clubDay(session.startsAt),
         m.shift !== undefined && `${dated ? "shift" : "Shift"} ${m.shift}`,
+        !drawn && replayClock(m.at),
       ),
       end: undefined,
       visit: m.visit,
     })),
   );
-  const drawn = moments.length > 0;
-  const rows = drawn
+  const rows = moments.length
     ? moments
     : film.flatMap(({ game, session, shifts }) =>
         shifts.map(({ index, from, to, visit }) => ({

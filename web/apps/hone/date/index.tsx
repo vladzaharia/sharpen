@@ -86,7 +86,7 @@ import { dateChoice, dateName } from "../one/dates";
 import { type Half, HalfSwitch } from "../one/half";
 import { Head } from "../one/head";
 import { Numbers } from "../one/numbers";
-import { atSecond, ownFilm } from "../one/own-film";
+import { atSecond, dateReplay, ownFilm } from "../one/own-film";
 import { OwnMoments } from "../one/own-shifts";
 import { Row, Rows, Verdict } from "../one/row";
 import { SkillWay } from "../one/skill";
@@ -108,7 +108,6 @@ import { JerseyDispute } from "../review/jersey-dispute";
 import {
   observationTime,
   personalGame,
-  playerReplay,
   type ReviewProps,
   type Surface,
 } from "../review/model";
@@ -278,15 +277,10 @@ export function DatePage(props: Props) {
   const setup = habit && drillFor(habit);
   const drill = topic?.drill;
   const card = habit && opportunityFor(data, subject, habit, game);
-  const replay = playerReplay(data, staff, game, model.review);
-  const watchReplay =
-    replay ??
-    (session && atSecond(session, skater?.number, 0)) ??
-    (model.replay && {
-      page: "replays" as const,
-      game: model.replay.id,
-      at: 0,
-    });
+  const watchReplay = dateReplay({ data, staff }, game, {
+    review: model.review,
+    number: skater?.number,
+  });
   const leave = (next: Visit) => {
     stopPlayback();
     go(next);

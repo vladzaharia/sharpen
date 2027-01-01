@@ -136,6 +136,23 @@ it("opens Reviews on the reader's shifts over every scrimmage", () => {
   expect(page).toMatch(/Clips Shift 1/);
 });
 
+it("counts the team's film on its side, in Stride and in Rally", () => {
+  const filters = { subject: "team" };
+  const team = (data: HubData, staff = false) =>
+    draw(
+      <Reviews {...props(data, { page: "reviews", filters }, staff)} />,
+      staff,
+    );
+  const page = team(mine);
+  expect(page).toContain("2 scrimmages Watch replay");
+  expect(page).not.toContain("Add film");
+  expect(page).not.toContain("No clips yet");
+  expect(team(theirs, true)).toContain("2 scrimmages Watch replay Add film");
+  const none = { ...mine, scrimmages: undefined, reviews: [] } as HubData;
+  expect(team(none)).toContain("No clips yet");
+  expect(team(none)).not.toContain("Watch replay");
+});
+
 it("says that there is nothing where no jersey is the reader's", () => {
   const nobody = { ...read({}), reviews: [] } as HubData;
   const page = draw(<Reviews {...props(nobody, { page: "reviews" })} />);

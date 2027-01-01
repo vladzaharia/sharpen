@@ -419,6 +419,17 @@ export async function ownShifts(t, traffic) {
   assert.equal(await page.getByText("No clips yet").count(), 0);
   assert.deepEqual(traffic.replays, [], "A page must not fetch private video");
   await capture(t, "own-shifts");
+  // The team's side has the same film, and nobody's shifts.
+  await button(page, "Ice Owls").click();
+  await heading(page, "6 scrimmages");
+  await button(page, "Watch replay").waitFor();
+  const ours = page.getByRole("list", { name: "Clips", exact: true });
+  await ours.getByRole("button", { name: /^Watch / }).first().waitFor();
+  assert.equal(await page.getByText("No clips yet").count(), 0);
+  assert.equal(await button(page, "Watch my shifts").count(), 0);
+  await capture(t, "team-film");
+  await button(page, "Me").click();
+  await heading(page, "24 shifts");
   const moment = "Watch Inside support, Sun Jan 12, 2025, shift 1, 0:15";
   await button(page, moment).click();
   await checkAutoplay(page, 15.2);

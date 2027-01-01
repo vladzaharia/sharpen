@@ -82,7 +82,7 @@ import { type Dated, dateChoice, dateName } from "../one/dates";
 import { HalfSwitch } from "../one/half";
 import { Head } from "../one/head";
 import { Marks, Rail } from "../one/marks";
-import { ownFilm } from "../one/own-film";
+import { ownFilm, teamFilm } from "../one/own-film";
 import { OwnMoments, OwnShifts } from "../one/own-shifts";
 import { Row, Rows, Verdict } from "../one/row";
 import { SkillWay } from "../one/skill";
@@ -206,6 +206,15 @@ function EveryDate(props: Props & { results?: Results }) {
   );
   /** With no play counted the shifts are the page. */
   const own = finding ? [] : shifts;
+  /** The same for the team, which has no shifts of its own. */
+  const ours = useMemo(
+    () =>
+      subject.kind === "team" && !finding && film.length
+        ? teamFilm({ data, staff }, film)
+        : undefined,
+    [data, staff, subject, finding, film],
+  );
+  const played = ours?.moments ?? own;
   const other = own.length
     ? film.filter((d) => !own.some(({ game }) => game === d.id))
     : film;
@@ -218,7 +227,7 @@ function EveryDate(props: Props & { results?: Results }) {
   const card = habit && opportunityFor(data, subject, habit);
   const plan = drill && planned(props, drill);
   /** The drills of the other habits, each once. */
-  const ours =
+  const strength =
     staff && subject.kind === "team"
       ? data.evidence?.strength?.ours
       : undefined;
@@ -327,6 +336,8 @@ function EveryDate(props: Props & { results?: Results }) {
               onWatch={leave}
               onDate={(game) => leave(dateVisit(subject, game))}
             />
+          ) : ours ? (
+            <TeamFilm {...{ staff, busy, leave }} film={ours} />
           ) : (
             <None {...{ props, subject, goalie, leave }} />
           )}
@@ -370,14 +381,14 @@ function EveryDate(props: Props & { results?: Results }) {
             }}
           />
         )}
-        {(clips.length > 0 || choices.length > 0 || own.length > 0) && (
+        {(clips.length > 0 || choices.length > 0 || played.length > 0) && (
           <section>
             <h2 className="hone-date__h">{finding ? "Every time" : "Clips"}</h2>
-            {own.length > 0 && (
+            {played.length > 0 && (
               <OwnMoments
                 key={subjectKey(subject)}
                 label="Clips"
-                film={own}
+                film={played}
                 busy={busy}
                 onWatch={leave}
               />
@@ -418,10 +429,10 @@ function EveryDate(props: Props & { results?: Results }) {
         {staff && todo && others.length > 0 && (
           <Drills {...{ props, leave }} drills={others} />
         )}
-        {ours && (
+        {strength && (
           <section>
             <h2 className="hone-date__h">{STRENGTH.heading}</h2>
-            <Strength block={ours} work={workOn(leave)} />
+            <Strength block={strength} work={workOn(leave)} />
           </section>
         )}
         <section>
@@ -993,6 +1004,39 @@ function None({ props, subject, goalie, leave }: Part) {
             }}
           />
         </div>
+      )}
+    </>
+  );
+}
+
+/** The team's film without a graded play: how much, and the newest of it. */
+function TeamFilm({
+  film: { words, watch },
+  staff,
+  busy,
+  leave,
+}: Pick<Props, "staff" | "busy"> &
+  Pick<Part, "leave"> & { film: ReturnType<typeof teamFilm> }) {
+  return (
+    <>
+      <div className="hone-date__poster" data-empty>
+        <Poster lines={[words]} as="h2" />
+      </div>
+      {watch && (
+        <Button
+          variant="ink"
+          size="big"
+          wide
+          disabled={busy}
+          onClick={() => leave(watch)}
+        >
+          <Tv aria-hidden /> Watch replay
+        </Button>
+      )}
+      {staff && (
+        <Button variant="quiet" wide onClick={() => leave({ page: "video" })}>
+          <Upload aria-hidden /> Add film
+        </Button>
       )}
     </>
   );

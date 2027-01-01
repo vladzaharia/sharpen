@@ -3,11 +3,14 @@ import {
   type ScrimmageSkater,
   scrimmageKey,
 } from "../../../../src/team/coaching/scrimmage-types";
-import type { HoneData } from "../../../../src/team/coaching/view";
+import type { HoneData, Recap } from "../../../../src/team/coaching/view";
+import { plural } from "../../../team/format";
 import type { HubData, Visit } from "../data";
 import { type Shift, shiftsOf } from "../date/hour-model";
 import type { DateSubject } from "../date/model";
-import { playerReads, type SkatingRead } from "../date/skating";
+import { playerReads, type SkatingRead, teamReads } from "../date/skating";
+import { playerReplay } from "../review/model";
+import type { FilmDate } from "../reviews/model";
 
 export type OwnShift = Shift & { visit: Visit };
 
@@ -37,6 +40,24 @@ export function atSecond(
     ...(number !== undefined && { playerView: true }),
     ...(shift !== undefined && { bookmark: { game: date, at, shift } }),
   };
+}
+
+/** What "Watch replay" opens for a date: its recording, or the film of its
+ * scrimmage with the open jersey in it. */
+export function dateReplay(
+  { data, staff }: { data: HoneData; staff: boolean },
+  game: string,
+  { review, number }: { review?: Recap; number?: number } = {},
+): Visit | undefined {
+  const session = data.scrimmages?.sessions.find(
+    (s) => scrimmageKey(s.date) === game,
+  );
+  const replay = data.replays?.find((r) => r.game === game);
+  return (
+    playerReplay(data, staff, game, review) ??
+    (session && atSecond(session, number, 0)) ??
+    (replay && { page: "replays", game: replay.id, at: 0 })
+  );
 }
 
 /** The jersey the link of a person has here. Who may not see it got none. */
@@ -97,4 +118,38 @@ export function ownFilm(
         : [],
     };
   });
+}
+
+/** What a team has on film where no play of it was graded: how much, the newest
+ * recording, and what each scrimmage shows of where the team stood. */
+export function teamFilm(
+  viewer: { data: HubData; staff: boolean },
+  film: FilmDate[],
+) {
+  const all = (list: FilmDate["list"]) => film.every((d) => d.list === list);
+  const noun = all("scrimmages")
+    ? "scrimmage"
+    : // A practice stands among the games and is none.
+      all("games") && !film.some((d) => d.session)
+      ? "game"
+      : "date";
+  let watch: Visit | undefined;
+  for (const { id, open } of film) {
+    // Open ice is the reader's own, never the team's.
+    if (open.page === "ice") continue;
+    watch = open.page === "replays" ? open : dateReplay(viewer, id);
+    if (watch) break;
+  }
+  return {
+    words: plural(film.length, noun),
+    watch,
+    moments: (viewer.data.scrimmages?.sessions ?? [])
+      .toSorted((a, b) => b.startsAt - a.startsAt)
+      .flatMap((session) => {
+        const moments = teamReads(session);
+        return moments.length
+          ? { game: scrimmageKey(session.date), session, shifts: [], moments }
+          : [];
+      }),
+  };
 }
